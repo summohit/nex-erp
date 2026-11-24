@@ -1,8 +1,8 @@
+import { ClPayoutComponent } from './cl-payout/cl-payout';
 import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/components/date-preset-filter/date-preset-filter';
 import { Component, OnInit, OnDestroy, inject, signal, computed, HostListener, Input } from '@angular/core';
 import { CompOffHistoryComponent } from '../shared/components/comp-off-history/comp-off-history';
 import { CommonModule, DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -22,13 +22,14 @@ import { ActionCellRendererComponent } from '../shared/components/action-cell-re
 import { forkJoin, firstValueFrom } from 'rxjs';
 import { SkeletonComponent } from '../shared/components/skeleton/skeleton.component';
 import { SearchableSelectComponent, SearchableSelectOption } from '../shared/components/searchable-select/searchable-select.component';
-import { 
-  LucideCheck, 
-  LucideStarHalf, 
-  LucideAlertCircle, 
-  LucideX, LucideAlertTriangle, 
-  LucidePlane, 
-  LucideStar, 
+import {
+  LucideCheck,
+  LucideStarHalf,
+  LucideAlertCircle,
+  LucideX,
+  LucideAlertTriangle,
+  LucidePlane,
+  LucideStar,
   LucideCalendar,
   LucideUploadCloud,
   LucideFile,
@@ -37,21 +38,17 @@ import {
   LucideFilter,
   LucideTrash2,
   LucideEdit,
-  LucideGrid,
-  LucideList,
   LucideChevronLeft,
   LucideChevronRight,
   LucideSearch,
   LucideClock,
   LucideFlag,
   LucideUser,
-  LucideBuilding,
-  LucideBriefcase,
-  LucideMail,
   LucideHistory,
   LucideUpload,
   LucideDownload,
-  LucideCalendarPlus, LucidePencil,
+  LucideCalendarPlus,
+  LucidePencil,
   LucideUsers,
   LucideSparkles,
   LucideRefreshCw
@@ -87,10 +84,11 @@ import { AttendanceFilterDrawerComponent, AttendanceFilterValue, AttendanceDateP
   selector: 'app-attendance-leave',
   standalone: true,
   imports: [
+    ClPayoutComponent,
     DatePresetFilterComponent,
     PageHeaderComponent,
     CompOffHistoryComponent,
-    CommonModule, RouterLink,
+    CommonModule,
     FormsModule, 
     LucideCheck,
     LucideStarHalf,
@@ -107,8 +105,6 @@ import { AttendanceFilterDrawerComponent, AttendanceFilterValue, AttendanceDateP
     LucideFilter,
     LucideTrash2,
     LucideEdit,
-    LucideGrid,
-    LucideList,
     LucideChevronLeft,
     LucideChevronRight,
     LucideSearch,
@@ -118,9 +114,6 @@ import { AttendanceFilterDrawerComponent, AttendanceFilterValue, AttendanceDateP
     SearchableSelectComponent,
     AttendanceFilterDrawerComponent,
     LucideUser,
-    LucideBuilding,
-    LucideBriefcase,
-    LucideMail,
     LucideHistory,
     LucideUpload,
     LucideDownload,

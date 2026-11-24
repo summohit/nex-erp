@@ -1,21 +1,13 @@
 <div class="lfv-page">
   <!-- Header -->
-  <div class="lfv-header">
-    <div class="lfv-title">
-      <div class="lfv-title-icon"><svg lucideNavigation [size]="20"></svg></div>
-      <div>
-        <h1>
-          Live Field Visits
-          @if (isToday()) { <span class="lfv-live"><i></i>Live</span> } @else { <span class="lfv-past">Past day</span> }
-        </h1>
-        <p>Delhi NCR journeys. Phones share their route only between Start journey and End journey.</p>
-      </div>
-    </div>
+  <app-page-header icon="navigation" section="Field Visits" heading="Live Field Visits" subtitle="Delhi NCR journeys. Phones share their route only between Start journey and End journey.">
+    
     <div class="lfv-header-actions">
+      @if (isToday()) { <span class="lfv-live"><i></i>Live</span> } @else { <span class="lfv-past">Past day</span> }
       @if (updatedAt()) { <span class="lfv-updated">Updated {{ updatedAt() | date:'h:mm:ss a' }}</span> }
       <button class="lfv-btn" (click)="refresh()"><svg lucideRefreshCw [size]="15"></svg> Refresh</button>
     </div>
-  </div>
+  </app-page-header>
 
   <!-- KPI tiles -->
   <div class="lfv-kpis">

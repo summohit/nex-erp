@@ -16,11 +16,9 @@ import {
   PayProfileRow,
 } from '../../services/payroll.service';
 import {
-  LucideArrowLeft,
   LucideChevronDown,
   LucidePlus,
   LucideSave,
-  LucideCheck,
   LucideCheckCircle2,
   LucideAlertCircle,
   LucideFileText,
@@ -31,12 +29,9 @@ import {
   LucideCalculator,
   LucideCalendarDays,
   LucideSparkles,
-  LucideCopy,
   LucideEye,
   LucideHistory,
-  LucideX,
   LucideRefreshCw,
-  LucideChevronRight,
 } from '@lucide/angular';
 
 /**
@@ -52,10 +47,8 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     FormsModule,
     RouterModule,
     LucideChevronDown,
-    LucideArrowLeft,
     LucidePlus,
     LucideSave,
-    LucideCheck,
     LucideCheckCircle2,
     LucideAlertCircle,
     LucideFileText,
@@ -66,12 +59,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     LucideCalculator,
     LucideCalendarDays,
     LucideSparkles,
-    LucideCopy,
     LucideEye,
     LucideHistory,
-    LucideX,
     LucideRefreshCw,
-    LucideChevronRight,
   ],
   templateUrl: './pay-profile-detail.html',
   styleUrls: ['./pay-profiles.css'],

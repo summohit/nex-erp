@@ -2020,3 +2020,12 @@ select.form-control:disabled {
 .hc-calc { font-size: 12px; color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 6px; padding: 1px 8px; }
 .hc-lock { font-size: 11px; color: #92400e; background: #fef3c7; border: 1px solid #fde68a; border-radius: 999px; padding: 1px 8px; }
 .org-empty-node { justify-content: center; border: 1px dashed #cbd5e1 !important; background: #f8fafc !important; color: #94a3b8; font-size: 12.5px; font-weight: 500; padding: 12px !important; box-shadow: none !important; }
+
+/* #19 photo viewer */
+.file-input.file-input-off { pointer-events: none; }
+.avatar-viewable { cursor: zoom-in; }
+.photo-viewer { position: fixed; inset: 0; z-index: 2000; background: rgba(15, 23, 42, .88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; cursor: zoom-out; }
+.photo-viewer img { max-width: min(92vw, 900px); max-height: 82vh; object-fit: contain; border-radius: 12px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); cursor: default; background: #FFF; }
+.photo-viewer-name { color: #E2E8F0; font-size: 14px; font-weight: 600; }
+.photo-viewer-close { position: absolute; top: 18px; right: 22px; width: 40px; height: 40px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, .14); color: #FFF; font-size: 18px; cursor: pointer; }
+.photo-viewer-close:hover { background: rgba(255, 255, 255, .26); }

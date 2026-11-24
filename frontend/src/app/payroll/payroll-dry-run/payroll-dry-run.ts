@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,7 +7,6 @@ import { HotToastService } from '@ngneat/hot-toast';
 import { PayrollDryRunResult, PayrollDryRunRow, PayrollService } from '../../services/payroll.service';
 import { PayslipViewComponent, PayslipViewData } from '../payslip-view/payslip-view';
 import {
-  LucideArrowLeft,
   LucideSparkles,
   LucideShieldCheck,
   LucideCalendar,
@@ -40,11 +40,10 @@ type Filter = 'ALL' | 'OK' | 'CHECK' | 'BLOCKED';
 @Component({
   selector: 'app-payroll-dry-run',
   standalone: true,
-  imports: [
+  imports: [PageHeaderComponent, 
     CommonModule,
     FormsModule,
     RouterModule,
-    LucideArrowLeft,
     LucideSparkles,
     LucideShieldCheck,
     LucideCalendar,

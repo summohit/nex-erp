@@ -1,18 +1,10 @@
 <div class="attendance-list-page">
-  <header class="page-header">
-    <div class="heading">
-      <button type="button" class="back-button" (click)="back()" aria-label="Back to attendance">
-        <svg lucideArrowLeft [size]="18"></svg>
-      </button>
-      <div>
-        <h1>Attendance List</h1>
-        <p>Employees ranked from best to worst attendance for {{ periodLabel() }}.</p>
-      </div>
-    </div>
+  <app-page-header icon="list" section="Attendance" heading="Attendance List" [showBack]="true" backLabel="Attendance" (back)="back()" [subtitle]="'Employees ranked from best to worst attendance for ' + periodLabel() + '.'">
+    
     <button type="button" class="refresh-button" (click)="load()" [disabled]="loading()">
       <svg lucideRefreshCw [size]="15" [class.spinning]="loading()"></svg> Refresh
     </button>
-  </header>
+  </app-page-header>
 
   <section class="filter-card" aria-label="Attendance period filters">
     <div class="filter-field">

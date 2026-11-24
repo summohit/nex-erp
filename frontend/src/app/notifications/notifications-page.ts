@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../shared/components/page-header/page-header';
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
@@ -14,7 +15,7 @@ import { SkeletonComponent } from '../shared/components/skeleton/skeleton.compon
 @Component({
   selector: 'app-notifications-page',
   standalone: true,
-  imports: [
+  imports: [PageHeaderComponent, 
     CommonModule, SkeletonComponent,
     LucideCheck, LucideCheckCheck, LucideInbox,
     LucideRefreshCw, LucideChevronLeft, LucideChevronRight,

@@ -5,7 +5,6 @@ import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../services/auth.service';
-import { StatCardComponent } from '../../shared/components/stat-card/stat-card.component';
 import { ChartCardComponent } from '../../shared/components/chart-card/chart-card.component';
 import {
   LucideArrowLeft,
@@ -25,8 +24,6 @@ import {
   LucideGlobe,
   LucideTag,
   LucideFilter,
-  LucideCheckCircle2,
-  LucideBarChart3,
   LucideHourglass,
   LucideBuilding2
 } from '@lucide/angular';
@@ -105,7 +102,6 @@ interface DashboardData {
   imports: [
     CommonModule,
     FormsModule,
-    StatCardComponent,
     ChartCardComponent,
     LucideArrowLeft,
     LucideTrendingUp,
@@ -124,8 +120,6 @@ interface DashboardData {
     LucideGlobe,
     LucideTag,
     LucideFilter,
-    LucideCheckCircle2,
-    LucideBarChart3,
     LucideHourglass,
     LucideBuilding2
   ],

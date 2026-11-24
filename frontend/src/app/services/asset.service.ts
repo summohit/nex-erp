@@ -65,7 +65,7 @@ export interface HardwareRequest {
   urgency: 'LOW' | 'MEDIUM' | 'HIGH';
   subject?: string;
   reason: string;
-  requestDetails?: { neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string };
+  requestDetails?: { subcategory?: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string };
   images?: string | string[];
   status: 'PENDING' | 'APPROVED' | 'FULFILLED' | 'REJECTED';
   rejectionReason?: string;
@@ -109,6 +109,11 @@ export interface InventoryItem {
   totalValue: number;
   statusLabel: string;
   lowStock: boolean;
+  lowStockThreshold?: number;
+  customLowStock?: boolean;
+  monthIssued?: number;
+  monthlyLimit?: number | null;
+  overMonthlyLimit?: boolean;
   expiringSoon: boolean;
   createdAt: string;
 }
@@ -134,6 +139,9 @@ export interface InventoryTransaction {
   createdBy?: { id: number; email: string; role: string };
   createdAt: string;
 }
+
+export type InventoryOptionType = 'CATEGORY' | 'SUBCATEGORY' | 'BRAND' | 'VENDOR' | 'OFFICE' | 'AREA' | 'RACK' | 'BIN';
+export interface InventoryOption { id: number; type: InventoryOptionType; name: string; parent: string; isActive?: boolean; }
 
 @Injectable({
   providedIn: 'root'
@@ -205,6 +213,12 @@ export class AssetService {
   }
 
   // 4. Product/Batch Inventory
+  // Inventory Setup lists, shared by everyone (21 Nov 2026)
+  getInventoryOptions(): Observable<InventoryOption[]> { return this.http.get<InventoryOption[]>(`${this.apiUrl}/inventory-options`); }
+  createInventoryOption(body: { type: InventoryOptionType; name: string; parent?: string; isActive?: boolean }): Observable<InventoryOption> { return this.http.post<InventoryOption>(`${this.apiUrl}/inventory-options`, body); }
+  updateInventoryOption(id: number, body: { name?: string; parent?: string; isActive?: boolean }): Observable<InventoryOption> { return this.http.put<InventoryOption>(`${this.apiUrl}/inventory-options/${id}`, body); }
+  deleteInventoryOption(id: number): Observable<any> { return this.http.delete(`${this.apiUrl}/inventory-options/${id}`); }
+
   getInventoryItems(): Observable<InventoryItem[]> {
     return this.http.get<InventoryItem[]>(`${this.apiUrl}/inventory`);
   }

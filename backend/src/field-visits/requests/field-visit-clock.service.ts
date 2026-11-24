@@ -103,6 +103,8 @@ export class FieldVisitClockService {
       orderBy: [{ requestId: 'desc' }, { id: 'desc' }],
       select: this.DAY_SELECT,
     });
+    // Overnight hours (24 Nov 2026): last night's visit is still "today" until clocked out.
+    days.unshift(...await this.openOvernightFromYesterday(employee.id));
 
     return Promise.all(days.map(async (day) => ({
       ...day,
@@ -189,7 +191,35 @@ export class FieldVisitClockService {
 
   // ─── Finding the day ───────────────────────────────────────────────────────
 
-  private async dayForToday(employeeId: number, requestId?: number) {
+  /** True when the visit's hours run past midnight (e.g. 23:30–02:30). */
+  static isOvernight(r: { startTime?: string | null; endTime?: string | null }): boolean {
+    return !!r.startTime && !!r.endTime && r.endTime <= r.startTime;
+  }
+
+  /**
+   * Overnight hours (24 Nov 2026): a visit day that started last night, is
+   * clocked in and not yet out. Its clock-out happens after midnight, on the
+   * next calendar day.
+   */
+  private async openOvernightFromYesterday(employeeId: number, requestId?: number) {
+    const yesterday = new Date(istDateKey(new Date()).getTime() - 86_400_000);
+    const rows = await this.prisma.fieldVisitAttendance.findMany({
+      where: {
+        employeeId, visitDate: yesterday,
+        status: { in: OPEN_VISIT_DAYS },
+        clockInTime: { not: null }, clockOutTime: null,
+        request: { status: FIELD_VISIT_STATUS.APPROVED, ...(requestId ? { id: Number(requestId) } : {}) },
+      },
+      select: this.DAY_SELECT,
+    });
+    return rows.filter((d: any) => FieldVisitClockService.isOvernight(d.request));
+  }
+
+  private async dayForToday(employeeId: number, requestId?: number, forClockOut = false) {
+    if (forClockOut) {
+      const open = await this.openOvernightFromYesterday(employeeId, requestId);
+      if (open.length === 1) return open[0];
+    }
     const days = await this.prisma.fieldVisitAttendance.findMany({
       where: {
         employeeId,
@@ -332,7 +362,7 @@ export class FieldVisitClockService {
 
   async clockOut(userId: number, data: ClockData) {
     const employee = await this.employeeOf(userId);
-    const day = await this.dayForToday(employee.id, data?.requestId);
+    const day = await this.dayForToday(employee.id, data?.requestId, true);
 
     if (!day.clockInTime) {
       throw new BadRequestException('You have not clocked into this field visit yet.');

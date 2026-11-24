@@ -21,10 +21,7 @@ import {
   LucideUser,
   LucideUsers,
   LucideExternalLink,
-  LucideAlertCircle,
   LucideCheck,
-  LucideCalendar,
-  LucideSparkles,
   LucideTrash2,
   LucideRefreshCw
 } from '@lucide/angular';
@@ -58,10 +55,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideUser,
     LucideUsers,
     LucideExternalLink,
-    LucideAlertCircle,
     LucideCheck,
-    LucideCalendar,
-    LucideSparkles,
     LucideTrash2,
     LucideRefreshCw,
     AgGridAngular

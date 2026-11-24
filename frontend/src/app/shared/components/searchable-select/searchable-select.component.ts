@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, HostListener, ElementRef, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, HostListener, ElementRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LucideChevronDown, LucideSearch, LucideX, LucideCheck, LucideLoader2 } from '@lucide/angular';
@@ -25,7 +25,7 @@ export interface SearchableSelectOption {
   templateUrl: './searchable-select.component.html',
   styleUrls: ['./searchable-select.component.css']
 })
-export class SearchableSelectComponent {
+export class SearchableSelectComponent implements OnInit, OnDestroy {
   private elementRef = inject(ElementRef);
   private static nextInstanceId = 0;
   private readonly instanceId = ++SearchableSelectComponent.nextInstanceId;
@@ -69,6 +69,10 @@ export class SearchableSelectComponent {
     );
   }
 
+  trackByOption(_index: number, opt: SearchableSelectOption) {
+    return opt.id;
+  }
+
   onImageError(opt: SearchableSelectOption) {
     opt.avatarUrl = undefined;
   }
@@ -101,6 +105,21 @@ export class SearchableSelectComponent {
     this.valueChange.emit(null);
   }
 
+  private readonly onDocumentPointerDown = (event: PointerEvent) => {
+    if (this.isOpen && !this.elementRef.nativeElement.contains(event.target as Node)) {
+      this.isOpen = false;
+    }
+  };
+
+  ngOnInit() {
+    // Capture phase ensures clicks inside modals with stopPropagation() still close the dropdown.
+    document.addEventListener('pointerdown', this.onDocumentPointerDown, true);
+  }
+
+  ngOnDestroy() {
+    document.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
+  }
+
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent) {
     if (!this.elementRef.nativeElement.contains(event.target)) {
@@ -109,8 +128,8 @@ export class SearchableSelectComponent {
   }
 
   @HostListener('document:app-select-open', ['$event'])
-  onAnotherSelectOpened(event: CustomEvent<number>) {
-    if (event.detail !== this.instanceId) this.isOpen = false;
+  onAnotherSelectOpened(event: Event) {
+    if ((event as CustomEvent<number>).detail !== this.instanceId) this.isOpen = false;
   }
 }
 

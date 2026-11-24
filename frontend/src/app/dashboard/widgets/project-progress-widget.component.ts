@@ -19,7 +19,7 @@ import { ProjectProgressItem } from '../services/dashboard-analytics-mock.servic
           <div>
             <div class="pp-title-row">
               <h3>Project Delivery Progress</h3>
-              <span class="pp-badge">{{ projects?.length || 0 }} active</span>
+              <span class="pp-badge">{{ projects.length || 0 }} active</span>
             </div>
             <p class="pp-sub">Milestone completion rate &amp; target delivery dates</p>
           </div>
@@ -32,12 +32,12 @@ import { ProjectProgressItem } from '../services/dashboard-analytics-mock.servic
 
       <div class="pp-skeleton" *ngIf="loading"></div>
 
-      <div class="pp-empty" *ngIf="!loading && !projects?.length">
+      <div class="pp-empty" *ngIf="!loading && !projects.length">
         <strong>No data yet</strong>
         <span>Assigned projects and milestones will appear here.</span>
       </div>
 
-      <div class="pp-list" *ngIf="!loading && projects?.length">
+      <div class="pp-list" *ngIf="!loading && projects.length">
         <a
           routerLink="/projects"
           class="pp-item"

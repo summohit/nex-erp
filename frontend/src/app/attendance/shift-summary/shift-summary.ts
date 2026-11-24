@@ -1,10 +1,15 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideChevronLeft, LucideChevronRight, LucideCalendarDays,
-  LucideClock, LucideUsers, LucideAlertCircle, LucideInbox, LucideDownload,
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideCalendarDays,
+  LucideAlertCircle,
+  LucideInbox,
+  LucideDownload,
 } from '@lucide/angular';
 import { AttendanceService, ShiftPeriodSummary, ShiftPeriodRow } from '../../services/attendance';
 import { AttendanceFilterDrawerComponent, AttendanceFilterValue } from '../../shared/components/attendance-filter-drawer/attendance-filter-drawer';
@@ -20,10 +25,10 @@ import { AttendanceFilterDrawerComponent, AttendanceFilterValue } from '../../sh
 @Component({
   selector: 'app-shift-summary',
   standalone: true,
-  imports: [
+  imports: [PageHeaderComponent, 
     CommonModule, FormsModule,
     LucideChevronLeft, LucideChevronRight, LucideCalendarDays,
-    LucideClock, LucideUsers, LucideAlertCircle, LucideInbox, LucideDownload, AttendanceFilterDrawerComponent,
+    LucideAlertCircle, LucideInbox, LucideDownload, AttendanceFilterDrawerComponent,
   ],
   templateUrl: './shift-summary.html',
   styleUrls: ['./shift-summary.css'],

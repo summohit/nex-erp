@@ -62,7 +62,12 @@
   </div>
 
   <!-- Probation, notice period and PIPs (19 Oct 2026) -->
-  <app-people-watch *ngIf="activeTab() === 'probation'" mode="probation"></app-people-watch>
+  <div class="probation-view-switch" *ngIf="activeTab() === 'probation'" role="group" aria-label="Probation view">
+    <button type="button" [class.on]="probationView() === 'current'" (click)="probationView.set('current')">Current probation</button>
+    <button type="button" [class.on]="probationView() === 'history'" (click)="probationView.set('history')">Probation History</button>
+  </div>
+  <app-people-watch *ngIf="activeTab() === 'probation' && probationView() === 'current'" mode="probation"></app-people-watch>
+  <app-probation-history *ngIf="activeTab() === 'probation' && probationView() === 'history'"></app-probation-history>
   <app-people-watch *ngIf="activeTab() === 'people'" mode="others"></app-people-watch>
 
   <!-- Goals Tab -->

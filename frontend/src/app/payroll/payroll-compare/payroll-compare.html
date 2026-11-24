@@ -1,25 +1,11 @@
 <div class="pc-page">
   <!-- Header with Breadcrumb and Period Selector -->
-  <header class="pc-header">
-    <div class="pc-header-left">
-      <div class="pc-breadcrumb-row">
-        <button type="button" class="pc-back-pill" (click)="back()">
-          <svg lucideArrowLeft [size]="14"></svg>
-          <span>Back to Pay Profiles</span>
-        </button>
-      </div>
-      <div class="pc-title-row">
-        <h1>Old Payroll vs New Engine</h1>
-        <span class="pc-badge-engine">
+  <app-page-header icon="compare" section="Payroll" heading="Old Payroll vs New Engine" [showBack]="true" backLabel="Pay Profiles" (back)="back()" subtitle="Take-home pay side by side: legacy monthly run vs the Phase 2 formula engine. Nothing is saved or overwritten.">
+    
+    <span class="pc-badge-engine">
           <svg lucideGitCompare [size]="13"></svg>
           <span>Engine Simulation Sandbox</span>
         </span>
-      </div>
-      <p class="pc-header-desc">
-        Side-by-side comparative simulation of employee take-home pay: legacy monthly run (hardcoded statutory rates) versus the Phase 2 formula engine.
-        <strong>Nothing is saved or overwritten.</strong>
-      </p>
-    </div>
 
     <!-- Period Controller -->
     <div class="pc-period-card">
@@ -47,7 +33,7 @@
         <a class="pc-btn-run" routerLink="/payroll/dry-run" style="text-decoration: none">Dry run payslips →</a>
       </div>
     </div>
-  </header>
+  </app-page-header>
 
   <!-- Shimmer Skeleton -->
   <div class="pc-skel-wrap" *ngIf="loading() && !result()">

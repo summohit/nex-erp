@@ -2,8 +2,11 @@ import { Component, computed, input, model, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
-  LucideSearch, LucideX, LucideGlobe, LucideBuilding2, LucideMapPin,
-  LucideCheck, LucideLayers
+  LucideSearch,
+  LucideX,
+  LucideGlobe,
+  LucideBuilding2,
+  LucideMapPin
 } from '@lucide/angular';
 import { TaskLocation } from '../../../services/task-locations.service';
 
@@ -25,7 +28,6 @@ let pickerSeq = 0;
     CommonModule,
     FormsModule,
     LucideSearch, LucideX, LucideGlobe, LucideBuilding2, LucideMapPin,
-    LucideCheck, LucideLayers
   ],
   template: `
     <div class="lp-card">

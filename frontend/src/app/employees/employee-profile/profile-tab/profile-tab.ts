@@ -1,15 +1,34 @@
+import { PhotoCropperComponent } from '../../../shared/components/photo-cropper/photo-cropper.component';
 import { Component, Input, Output, EventEmitter, OnInit, inject } from '@angular/core';
+import { HostListener } from '@angular/core';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Observable, of } from 'rxjs';
-import {
-  LucidePlus, LucideX,
-  LucideTrash2, LucideLayoutGrid,
-  LucideCreditCard, LucideUser, LucideShieldCheck, LucideGraduationCap,
-  LucidePlane, LucideUsers, LucideSettings, LucideEdit2, LucidePaperclip, LucideMapPin,
-  LucideUploadCloud, LucideFileText, LucideCheckCircle2, LucideMail,
-  LucideBriefcase, LucideCalendar, LucideClock, LucideCircleHelp, LucideImage, LucideDownload
+import { LucideEye,
+  LucidePlus,
+  LucideX,
+  LucideTrash2,
+  LucideLayoutGrid,
+  LucideCreditCard,
+  LucideUser,
+  LucideShieldCheck,
+  LucideGraduationCap,
+  LucidePlane,
+  LucideUsers,
+  LucideSettings,
+  LucideEdit2,
+  LucidePaperclip,
+  LucideMapPin,
+  LucideUploadCloud,
+  LucideFileText,
+  LucideCheckCircle2,
+  LucideMail,
+  LucideBriefcase,
+  LucideClock,
+  LucideCircleHelp,
+  LucideImage,
+  LucideDownload
 } from '@lucide/angular';
 import { EmployeeService, Employee } from '../../../services/employee.service';
 import { MasterDataService, Branch, Department, Designation } from '../../../services/master-data.service';
@@ -91,6 +110,8 @@ const PROFILE_FORMATS: { key: keyof ProfileFormErrors; upper?: boolean; strip?: 
   selector: 'app-profile-tab',
   standalone: true,
   imports: [
+    PhotoCropperComponent,
+    LucideEye,
     CommonModule,
     FormsModule,
     LucidePlus,
@@ -112,7 +133,6 @@ const PROFILE_FORMATS: { key: keyof ProfileFormErrors; upper?: boolean; strip?: 
     LucideCheckCircle2,
     LucideMail,
     LucideBriefcase,
-    LucideCalendar,
     LucideClock,
     LucideCircleHelp,
     LucideImage,
@@ -835,10 +855,26 @@ export class ProfileTabComponent implements OnInit {
     });
   }
 
+  /** #20 (23 Nov 2026): picked photo waits in the crop window before upload. */
+  cropFile: File | null = null;
+
   handleAvatarUpload(event: any) {
     if (!this.canEditPersonalDetails) return;
-    const file = event.target.files[0];
+    const file: File | undefined = event.target.files[0];
+    event.target.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) { this.toast.error('Choose a JPG, PNG or GIF image.'); return; }
+    this.cropFile = file;
+  }
+
+  onCropCancelled() { this.cropFile = null; }
+
+  onCropped(file: File) {
+    this.cropFile = null;
+    this.uploadAvatarFile(file);
+  }
+
+  private uploadAvatarFile(file: File) {
     // Upload the file and keep only its URL. A data: URL saved here lands in
     // every employee list response — four photos once made the directory 25 MB.
     const form = new FormData();
@@ -859,12 +895,17 @@ export class ProfileTabComponent implements OnInit {
         this.toast.error(err.error?.message || 'Photo upload failed. Use a JPG or PNG under 5 MB.');
       }
     });
-    event.target.value = '';
   }
 
   isUploadingAvatar = false;
   isSavingAvatar = false;
   isDownloadMenuOpen = false;
+  /** #19 (23 Nov 2026): full-screen photo viewer. */
+  isPhotoViewerOpen = false;
+  openPhotoViewer() { if (this.formData?.avatarUrl) { this.isDownloadMenuOpen = false; this.isPhotoViewerOpen = true; } }
+  closePhotoViewer() { this.isPhotoViewerOpen = false; }
+  @HostListener('document:keydown.escape')
+  onEscClosePhoto() { if (this.isPhotoViewerOpen) this.isPhotoViewerOpen = false; }
 
   private saveAvatarUrl(avatarUrl: string, successMessage: string) {
     if (!this.employeeData?.id) return;

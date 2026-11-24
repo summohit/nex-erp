@@ -376,10 +376,10 @@ export class FieldVisitRequestsService {
 
     const startTime = this.parseTime(data?.startTime, 'Expected clock-in');
     const endTime = this.parseTime(data?.endTime, 'Expected clock-out');
-    if (endTime <= startTime) {
-      throw new BadRequestException(
-        'The expected clock-out has to be after the clock-in — a visit running past midnight is raised as two days',
-      );
+    // Overnight hours (24 Nov 2026): a clock-out earlier than the clock-in is
+    // the next morning (e.g. 23:30–02:30). Only identical times are refused.
+    if (endTime === startTime) {
+      throw new BadRequestException('The expected clock-in and clock-out cannot be the same time');
     }
 
     const employeeIds = [
@@ -1075,8 +1075,8 @@ export class FieldVisitRequestsService {
     if (endDate < startDate) throw new BadRequestException('The visit cannot end before it starts');
     const startTime = next.startTime ?? request.startTime;
     const endTime = next.endTime ?? request.endTime;
-    if (endTime <= startTime) {
-      throw new BadRequestException('The expected clock-out has to be after the clock-in');
+    if (endTime === startTime) {
+      throw new BadRequestException('The expected clock-in and clock-out cannot be the same time');
     }
 
     const changes = diffFields(request, next);

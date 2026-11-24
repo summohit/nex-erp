@@ -2,14 +2,30 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
 import { QuillModule } from 'ngx-quill';
 import {
-  LucidePlus, LucideX, LucideSearch, LucideTrash2, LucideEye, LucideFileText,
-  LucideSend, LucideCode, LucideArrowLeft, LucideChevronRight, LucideChevronDown, LucideEdit3,
-  LucidePrinter, LucideCheck, LucideCalendar, LucideUser, LucideSparkles,
-  LucideMail, LucidePhone, LucideCopy, LucideCheckCircle2, LucideClock, LucideMoreHorizontal
+  LucidePlus,
+  LucideX,
+  LucideSearch,
+  LucideTrash2,
+  LucideEye,
+  LucideFileText,
+  LucideSend,
+  LucideCode,
+  LucideChevronDown,
+  LucideEdit3,
+  LucidePrinter,
+  LucideCheck,
+  LucideCalendar,
+  LucideUser,
+  LucideSparkles,
+  LucideMail,
+  LucidePhone,
+  LucideCopy,
+  LucideCheckCircle2,
+  LucideClock,
+  LucideMoreHorizontal
 } from '@lucide/angular';
 import { MatMenuModule } from '@angular/material/menu';
 import { LettersService, LetterTemplate, MergeTag, GeneratedLetter } from '../../services/letters.service';
@@ -22,9 +38,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   selector: 'app-letter-templates',
   standalone: true,
   imports: [PageHeaderComponent, 
-    CommonModule, FormsModule, RouterLink, QuillModule, MatMenuModule, LucidePlus, LucideX, LucideSearch,
+    CommonModule, FormsModule, QuillModule, MatMenuModule, LucidePlus, LucideX, LucideSearch,
     LucideTrash2, LucideEye, LucideFileText, LucideSend, LucideCode,
-    LucideArrowLeft, LucideChevronRight, LucideChevronDown, LucideEdit3, LucidePrinter,
+    LucideChevronDown, LucideEdit3, LucidePrinter,
     LucideCheck, LucideCalendar, LucideUser, LucideSparkles,
     LucideMail, LucidePhone, LucideCopy, LucideClock, LucideMoreHorizontal
   ],

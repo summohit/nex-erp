@@ -17,8 +17,7 @@ import { ExpenseStatusCellRendererComponent } from '../shared/components/expense
 import { SearchableSelectComponent, SearchableSelectOption } from '../shared/components/searchable-select/searchable-select.component';
 import { PageHeaderComponent } from '../shared/components/page-header/page-header';
 import { UploadService } from '../services/upload.service';
-import { 
-  LucideFilter, 
+import {
   LucideMoreHorizontal,
   LucideChevronDown,
   LucideChevronRight,
@@ -36,15 +35,11 @@ import { ExpenseReceiptCellRendererComponent } from '../shared/components/expens
     PayProfilesComponent,
     FormsModule,
     AgGridModule,
-    LucideFilter,
     LucideUploadCloud,
     LucideX,
     MatMenuModule,
     SearchableSelectComponent,
     PageHeaderComponent,
-    ExpenseStatusCellRendererComponent,
-    ExpenseActionCellRendererComponent,
-    ExpenseReceiptCellRendererComponent
   ],
   templateUrl: './payroll.html',
   styleUrls: ['./payroll.css']

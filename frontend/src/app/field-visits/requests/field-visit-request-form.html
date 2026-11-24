@@ -498,6 +498,8 @@
                 <svg lucideCircleAlert [size]="14"></svg>
                 <span>{{ endTimeErrorMessage() }}</span>
               </div>
+            } @else if (isOvernightHours) {
+              <div style="margin-top:6px;font-size:12px;color:#B45309">Overnight — clock-out is the next morning.</div>
             }
           </div>
         </div>

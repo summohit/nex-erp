@@ -1,3 +1,4 @@
+import { clPayoutByRequest } from '../leaves/cl-sl-policy';
 import { personalDaysOff } from '../common/weekly-offs';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -1105,7 +1106,9 @@ export class PayrollService {
       // the rate its own days are priced at, and must not push the month's
       // gross past the ESI ceiling or the TDS threshold, which are tests on
       // regular salary rather than on everything paid in the month.
-      const encashment = Number(month) === LEAVE_YEAR_CLOSING_MONTH
+      // #23 (23 Nov 2026): policy companies pay CL only by approved request
+      // (below), so the automatic December payout is off for them.
+      const encashment = Number(month) === LEAVE_YEAR_CLOSING_MONTH && !clPayoutByRequest(companyId)
         ? await this.computeLeaveEncashment(emp.id, Number(year), dailyRate)
         : { lines: [], days: 0, amount: 0, ratePerDay: 0 };
 
@@ -1116,6 +1119,32 @@ export class PayrollService {
           amount: line.amount,
         });
         totalEarnings += line.amount;
+      }
+
+      // #23: approved CL payout requests for this pay month. Rate = monthly
+      // gross ÷ working days; pays only CL still unused, so nothing twice.
+      const clPayouts: { requestId: number; leaveTypeId: number; leaveYear: number; days: number; rate: number; amount: number }[] = [];
+      if (clPayoutByRequest(companyId)) {
+        const reqs = await this.prisma.leaveEncashmentRequest.findMany({
+          where: { companyId, employeeId: emp.id, payMonth: Number(month), payYear: Number(year), status: { in: ['APPROVED', 'PAID'] } },
+        });
+        const gross = totalEarnings;
+        const rate = workingDaysInMonth > 0 ? gross / workingDaysInMonth : 0;
+        for (const r of reqs) {
+          const bal = await this.prisma.leaveBalance.findFirst({ where: { employeeId: emp.id, leaveTypeId: r.leaveTypeId, year: r.year } });
+          const left = bal ? Math.max(0, Number(bal.allocated) - Number(bal.used)) : 0;
+          const days = Math.max(0, Math.min(Number(r.days), left));
+          if (days <= 0) continue;
+          const amount = Math.round(rate * days * 100) / 100;
+          const lt = await this.prisma.leaveType.findUnique({ where: { id: r.leaveTypeId }, select: { name: true } });
+          payslipItemsData.push({
+            componentName: `${LEAVE_ENCASHMENT_PREFIX} — ${lt?.name || 'Casual Leave'} (${days} day${days === 1 ? '' : 's'}, ${r.year})`,
+            type: 'EARNING',
+            amount,
+          });
+          totalEarnings += amount;
+          clPayouts.push({ requestId: r.id, leaveTypeId: r.leaveTypeId, leaveYear: r.year, days, rate: Math.round(rate * 100) / 100, amount });
+        }
       }
 
       const netPay = Math.max(0, Math.round((totalEarnings - totalDeductions - lossOfPay + expenseAmount) * 100) / 100);
@@ -1190,6 +1219,19 @@ export class PayrollService {
             payslipId: payslip.id,
             companyId,
           })),
+        });
+      }
+
+      // #23: record the CL payouts against this slip (rewritten on regenerate).
+      for (const p of clPayouts) {
+        await this.prisma.leaveEncashment.upsert({
+          where: { employeeId_leaveTypeId_year: { employeeId: emp.id, leaveTypeId: p.leaveTypeId, year: p.leaveYear } },
+          update: { days: p.days, ratePerDay: p.rate, amount: p.amount, payslipId: payslip.id },
+          create: { employeeId: emp.id, leaveTypeId: p.leaveTypeId, year: p.leaveYear, days: p.days, ratePerDay: p.rate, amount: p.amount, payslipId: payslip.id, companyId },
+        });
+        await this.prisma.leaveEncashmentRequest.update({
+          where: { id: p.requestId },
+          data: { status: 'PAID', paidDays: p.days, paidAmount: p.amount, payslipId: payslip.id },
         });
       }
 

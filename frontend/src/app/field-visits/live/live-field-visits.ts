@@ -1,8 +1,21 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { AfterViewInit, Component, ElementRef, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
-  LucideRefreshCw, LucideMapPin, LucideNavigation, LucideClock, LucideRoute, LucideWifiOff, LucideUsers,
-  LucideSearch, LucideChevronLeft, LucideChevronRight, LucideX, LucideLocateFixed, LucideFlag, LucideLogIn, LucideLogOut, LucideTimer,
+  LucideRefreshCw,
+  LucideMapPin,
+  LucideNavigation,
+  LucideClock,
+  LucideRoute,
+  LucideWifiOff,
+  LucideSearch,
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideX,
+  LucideFlag,
+  LucideLogIn,
+  LucideLogOut,
+  LucideTimer,
 } from '@lucide/angular';
 import { TravelAllowanceService, LiveJourney } from '../../services/travel-allowance';
 
@@ -30,9 +43,9 @@ const STAGE: Record<LiveJourney['stage'], { label: string; color: string; bg: st
 @Component({
   selector: 'app-live-field-visits',
   standalone: true,
-  imports: [
-    CommonModule, LucideRefreshCw, LucideMapPin, LucideNavigation, LucideClock, LucideRoute, LucideWifiOff, LucideUsers,
-    LucideSearch, LucideChevronLeft, LucideChevronRight, LucideX, LucideLocateFixed, LucideFlag, LucideLogIn, LucideLogOut, LucideTimer,
+  imports: [PageHeaderComponent, 
+    CommonModule, LucideRefreshCw, LucideMapPin, LucideNavigation, LucideClock, LucideRoute, LucideWifiOff,
+    LucideSearch, LucideChevronLeft, LucideChevronRight, LucideX, LucideFlag, LucideLogIn, LucideLogOut, LucideTimer,
   ],
   templateUrl: './live-field-visits.html',
   styleUrl: './live-field-visits.css',

@@ -228,6 +228,9 @@
       Leave Balances
     </button>
   </div>
+  <!-- #23 December CL payout (employee card + HR approvals) -->
+  <app-cl-payout *ngIf="activeTab() === 'leave' && !profileEmployeeId && leaveSection() !== 'balances' && leaveSection() !== 'regularizations'"></app-cl-payout>
+
   <app-attendance-filter-drawer
     [open]="filterDrawerOpen()"
     [title]="activeTab() === 'attendance' ? 'Attendance filters' : (leaveSection() === 'balances' ? 'Leave balance filters' : 'Leave request filters')"

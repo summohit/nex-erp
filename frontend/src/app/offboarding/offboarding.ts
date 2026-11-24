@@ -17,18 +17,17 @@ import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/comp
 import {
   LucideDoorOpen,
   LucideCheckCircle2,
-  LucideClock, LucideUserMinus,
+  LucideClock,
+  LucideUserMinus,
   LucideXCircle,
   LucideClipboardCheck,
   LucideX,
-  LucideEye,
   LucideMail,
   LucideCalendarDays,
   LucideMessageSquare,
   LucideUserRound,
   LucidePlus,
-  LucideSearch,
-  LucideRefreshCw
+  LucideSearch
 } from '@lucide/angular';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -49,14 +48,12 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideXCircle,
     LucideClipboardCheck,
     LucideX,
-    LucideEye,
     LucideMail,
     LucideCalendarDays,
     LucideMessageSquare,
     LucideUserRound,
     LucidePlus,
     LucideSearch,
-    LucideRefreshCw
   ],
   templateUrl: './offboarding.html',
   styleUrls: ['./offboarding.css']
@@ -646,7 +643,8 @@ export class OffboardingComponent implements OnInit {
         this.offboardingService.getResignations().subscribe((res) => {
           this.resignations.set(res);
           const r = res.find((x) => x.id === hid);
-          if (r) this.openHandover(r);
+          // A colleague receiving the handover isn't in this list — open it by id.
+          this.openHandover(r ?? ({ id: hid } as any));
         });
       }
     });
@@ -1078,6 +1076,8 @@ export class OffboardingComponent implements OnInit {
         const fill = () => (h?.form?.projects || []).forEach((p: any) => {
           if (p.handoverToId && !p.handoverToName) { const e = this.employees().find((x: any) => x.id === p.handoverToId); if (e) p.handoverToName = this.personLabel(e); }
         });
+        // keep the main receiver's name in step too
+        const f = h?.form; if (f?.handoverToId && !f.handoverToName) { const e = this.employees().find((x: any) => x.id === f.handoverToId); if (e) f.handoverToName = this.personLabel(e); }
         if (this.employees().length) fill(); else this.employeeService.getEmployees().subscribe(res => { this.employees.set(res || []); fill(); });
         this.handover.set(h);
       },
@@ -1103,6 +1103,9 @@ export class OffboardingComponent implements OnInit {
     const v = String(row.handoverToName || '').trim().toLowerCase();
     const hit = this.handoverPeople().find((e: any) => this.personLabel(e).toLowerCase() === v || `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim().toLowerCase() === v);
     row.handoverToId = hit ? hit.id : null;
+  }
+  applyMainToAll(form: any) {
+    for (const p of form.projects || []) { p.handoverToId = form.handoverToId ?? null; p.handoverToName = form.handoverToName; }
   }
   addWorkRow() { this.handover()?.form.work.push({ task: '', handoverToId: null, status: 'PENDING' }); }
   addProjectRow() { this.handover()?.form.projects.push({ name: '', client: '', currentStatus: '', handoverToId: null, status: 'PENDING' }); }

@@ -7,14 +7,11 @@ import { EmployeeService } from '../../services/employee.service';
 import { DialogService } from '../../shared/services/dialog.service';
 import {
   LucideLayers,
-  LucideFolder,
   LucideGitBranch,
   LucidePlus,
   LucideLink,
   LucideArrowUpRight,
   LucideCheckSquare,
-  LucideUsers,
-  LucideCheck,
   LucideInfo,
   LucideCoins,
   LucideSplit,
@@ -22,8 +19,6 @@ import {
   LucideUnlink,
   LucideAlertTriangle,
   LucideX,
-  LucideArrowRight,
-  LucideClock,
 } from '@lucide/angular';
 
 /**
@@ -40,14 +35,11 @@ import {
     CommonModule,
     RouterModule,
     LucideLayers,
-    LucideFolder,
     LucideGitBranch,
     LucidePlus,
     LucideLink,
     LucideArrowUpRight,
     LucideCheckSquare,
-    LucideUsers,
-    LucideCheck,
     LucideInfo,
     LucideCoins,
     LucideSplit,
@@ -55,8 +47,6 @@ import {
     LucideUnlink,
     LucideAlertTriangle,
     LucideX,
-    LucideArrowRight,
-    LucideClock,
   ],
   template: `
     @if (project(); as p) {

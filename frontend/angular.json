@@ -30,6 +30,12 @@
             "styles": [
               "node_modules/quill/dist/quill.snow.css",
               "src/styles.css"
+            ],
+            "allowedCommonJsDependencies": [
+              "jszip",
+              "dagre",
+              "webcola",
+              "quill-delta"
             ]
           },
           "configurations": {
@@ -48,8 +54,8 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "120kB",
-                  "maximumError": "200kB"
+                  "maximumWarning": "200kB",
+                  "maximumError": "250kB"
                 }
               ],
               "outputHashing": "all",

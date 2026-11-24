@@ -3,12 +3,23 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideX, LucideEdit2, LucideCheck, LucideSend, LucideTrash2,
-  LucideClock, LucideUser, LucideBuilding, LucideLayers,
-  LucideAlertCircle, LucideCheckCircle2, LucideFlame,
-  LucideMessageSquare, LucideArrowRight, LucideHistory,
-  LucideSparkles, LucideCopy, LucideCalendar, LucideSearch,
-  LucideChevronDown, LucideImage, LucideImagePlus, LucidePaperclip
+  LucideX,
+  LucideEdit2,
+  LucideCheck,
+  LucideSend,
+  LucideTrash2,
+  LucideClock,
+  LucideLayers,
+  LucideCheckCircle2,
+  LucideArrowRight,
+  LucideHistory,
+  LucideSparkles,
+  LucideCopy,
+  LucideSearch,
+  LucideChevronDown,
+  LucideImage,
+  LucideImagePlus,
+  LucidePaperclip
 } from '@lucide/angular';
 import { TicketService, Ticket, TicketComment, TicketEmployee, TicketPermissions, TicketMoveUpdate } from '../../../services/ticket.service';
 import { AuthService } from '../../../services/auth.service';
@@ -46,10 +57,10 @@ import { noticeBodyHtml, noticeBodyText } from '../../../services/notices';
   imports: [
     CommonModule, FormsModule,
     LucideX, LucideEdit2, LucideCheck, LucideSend, LucideTrash2,
-    LucideClock, LucideUser, LucideBuilding, LucideLayers,
-    LucideAlertCircle, LucideCheckCircle2, LucideFlame,
-    LucideMessageSquare, LucideArrowRight, LucideHistory,
-    LucideSparkles, LucideCopy, LucideCalendar, LucideSearch,
+    LucideClock, LucideLayers,
+    LucideCheckCircle2,
+    LucideArrowRight, LucideHistory,
+    LucideSparkles, LucideCopy, LucideSearch,
     LucideChevronDown, LucideImage, LucideImagePlus, LucidePaperclip, QuillModule,
   ],
   templateUrl: './ticket-detail.html',

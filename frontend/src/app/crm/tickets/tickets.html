@@ -1,14 +1,9 @@
 <div class="tickets-page page-container" [class.in-profile]="profileEmployeeId">
 
   <!-- Enhanced Page Header Card -->
-  <div class="page-header-card" *ngIf="!profileEmployeeId">
-    <div class="header-title-group">
-      <div class="header-title-row">
-        <h1>Helpdesk & Tickets</h1>
-        <span class="tickets-count-pill">{{ tickets.length }} Ticket{{ tickets.length === 1 ? '' : 's' }}</span>
-      </div>
-      <p>Track, manage, and resolve system issues, bug reports, and feature requests</p>
-    </div>
+  <app-page-header *ngIf="!profileEmployeeId" icon="ticket" section="Helpdesk" heading="Helpdesk & Tickets" subtitle="Track, manage, and resolve system issues, bug reports, and feature requests">
+    
+    <span class="tickets-count-pill">{{ tickets.length }} Ticket{{ tickets.length === 1 ? '' : 's' }}</span>
 
     <div class="header-actions-group">
       <!-- Refresh Button -->
@@ -28,7 +23,7 @@
         <span>New Ticket</span>
       </button>
     </div>
-  </div>
+  </app-page-header>
 
   <!-- KPI / Stats Row — skeleton mirrors the real card shape so nothing jumps -->
   <div class="stats-row" *ngIf="!profileEmployeeId && !stats">

@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,13 +7,29 @@ import { AgGridModule } from 'ag-grid-angular';
 import { ColDef, GridApi, GridReadyEvent, AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideTicket, LucidePlus, LucideRefreshCw, LucideSearch,
-  LucideChevronDown, LucideX, LucideFilter, LucideRotateCcw,
-  LucideBuilding, LucideLayers, LucideAlertCircle, LucideTimer,
-  LucideCheckCircle2, LucideFlame, LucideEye, LucideUser,
-  LucideInbox, LucideCheck, LucideSlidersHorizontal, LucideSparkles,
-  LucideLaptop, LucideSmartphone, LucideHelpCircle, LucideClock,
-  LucideImagePlus, LucideTrash2, LucideLoader2, LucideInfo,
+  LucideTicket,
+  LucidePlus,
+  LucideRefreshCw,
+  LucideSearch,
+  LucideChevronDown,
+  LucideX,
+  LucideFilter,
+  LucideRotateCcw,
+  LucideBuilding,
+  LucideLayers,
+  LucideAlertCircle,
+  LucideTimer,
+  LucideCheckCircle2,
+  LucideFlame,
+  LucideUser,
+  LucideInbox,
+  LucideCheck,
+  LucideSparkles,
+  LucideClock,
+  LucideImagePlus,
+  LucideTrash2,
+  LucideLoader2,
+  LucideInfo,
   LucideXCircle
 } from '@lucide/angular';
 import { QuillModule } from 'ngx-quill';
@@ -30,14 +47,14 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 @Component({
   selector: 'app-tickets',
   standalone: true,
-  imports: [
+  imports: [PageHeaderComponent, 
     CommonModule, FormsModule, AgGridModule, QuillModule,
     LucideTicket, LucidePlus, LucideRefreshCw, LucideSearch,
     LucideChevronDown, LucideX, LucideFilter, LucideRotateCcw,
     LucideBuilding, LucideLayers, LucideAlertCircle, LucideTimer,
-    LucideCheckCircle2, LucideFlame, LucideEye, LucideUser,
-    LucideInbox, LucideCheck, LucideSlidersHorizontal, LucideSparkles,
-    LucideLaptop, LucideSmartphone, LucideHelpCircle, LucideClock,
+    LucideCheckCircle2, LucideFlame, LucideUser,
+    LucideInbox, LucideCheck, LucideSparkles,
+    LucideClock,
     LucideImagePlus, LucideTrash2, LucideLoader2, LucideInfo,
     LucideXCircle,
     TicketDetailComponent, ChartCardComponent, SkeletonComponent,

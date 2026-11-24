@@ -34,7 +34,7 @@
           (click)="setStatus(s.key)">
           <span class="tab-label">{{ s.label }}</span>
           <span class="tab-count-pill" [class.active-pill]="statusFilter() === s.key">
-            {{ statusCounts()[s.key] ?? 0 }}
+            {{ statusCounts()[s.key] }}
           </span>
         </button>
       }
@@ -377,7 +377,7 @@
                         @if (m.employee.avatarUrl) {
                           <img [src]="m.employee.avatarUrl" [alt]="m.employee.firstName + ' ' + m.employee.lastName" />
                         } @else {
-                          <span class="assigned-avatar-fallback">{{ (m.employee.firstName?.[0] || '') + (m.employee.lastName?.[0] || '') }}</span>
+                          <span class="assigned-avatar-fallback">{{ (m.employee.firstName[0] || '') + (m.employee.lastName[0] || '') }}</span>
                         }
                         <span class="assignee-tooltip" role="tooltip">{{ m.employee.firstName }} {{ m.employee.lastName }}</span>
                       </span>

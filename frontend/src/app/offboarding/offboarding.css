@@ -3062,3 +3062,7 @@
 .letter-body:focus { box-shadow: 0 0 0 2px #bfdbfe; border-radius: 4px; }
 .letter-body .ql-align-center { text-align: center; }
 .letter-stamp { max-height: 100px; margin-top: 16px; display: block; }
+
+.ho-main-to { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid #c7d7fe; background: #f5f8ff; border-radius: 10px; }
+.ho-main-to label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #344054; flex: 1 1 260px; max-width: 360px; }
+.ho-main-hint { font-size: 12px; color: #475569; flex: 1 1 220px; }

@@ -14,6 +14,10 @@
           <span>Table</span>
         </button>
       </div>
+      <!-- Biometric attendance (24 Nov 2026) -->
+      <button type="button" class="btn-toggle-view" style="margin-left:8px;border:1px solid #E2E8F0;border-radius:8px" (click)="openBiometric()" title="Pull punches from the biometric device">
+        <svg lucideClock [size]="14"></svg><span>Biometric</span>
+      </button>
   </app-page-header>
 
   <app-attendance-filter-drawer
@@ -766,12 +770,12 @@
           <strong class="cell-tip-dur-val">{{ calculateWorkHours(tl.clockIn, tl.clockOut).text }}</strong>
         </div>
 
-        <div class="cell-tooltip-missed" *ngIf="tip.day.record?.clockOutReason">
+        <div class="cell-tooltip-missed" *ngIf="tip.day.record.clockOutReason">
           <svg lucideAlertTriangle [size]="12" aria-hidden="true"></svg>
-          <span><strong>Missed clock-out:</strong> "{{ tip.day.record?.clockOutReason }}"</span>
+          <span><strong>Missed clock-out:</strong> "{{ tip.day.record.clockOutReason }}"</span>
         </div>
 
-        <div class="cell-tooltip-field-visit" *ngIf="tip.day.record?.fieldVisit as fv">
+        <div class="cell-tooltip-field-visit" *ngIf="tip.day.record.fieldVisit as fv">
           <div class="fv-tip-head">
             <svg lucideCar [size]="12" class="fv-tip-svg" aria-hidden="true"></svg>
             <strong>Field Visit</strong>
@@ -912,7 +916,7 @@
             <td>
               <div class="flags-group">
                 <span class="flag-badge field-visit-flag" *ngIf="r.fieldVisit || r.isOnsite"
-                      [title]="r.fieldVisit ? ('Field Visit ' + (r.fieldVisit?.requestNumber || '') + ' at ' + (r.fieldVisit?.location || 'site') + (r.fieldVisit?.startTime ? ' (' + r.fieldVisit?.startTime + ' - ' + r.fieldVisit?.endTime + ')' : '')) : 'On-site Field Visit'">
+                      [title]="r.fieldVisit ? ('Field Visit ' + (r.fieldVisit.requestNumber || '') + ' at ' + (r.fieldVisit.location || 'site') + (r.fieldVisit.startTime ? ' (' + r.fieldVisit.startTime + ' - ' + r.fieldVisit.endTime + ')' : '')) : 'On-site Field Visit'">
                   <svg lucideCar [size]="11"></svg> Field Visit{{ r.fieldVisit?.requestNumber ? (': ' + r.fieldVisit?.requestNumber) : '' }}
                 </span>
                 <span class="flag-badge late" *ngIf="r.isLate">

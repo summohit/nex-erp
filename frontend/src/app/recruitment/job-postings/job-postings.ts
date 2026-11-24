@@ -6,14 +6,28 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import {
-  LucidePlus, LucideBriefcase, LucideMapPin, LucideClock, LucideSparkles,
-  LucideX, LucideMoreVertical, LucideSearch, LucideBold, LucideItalic,
-  LucideList, LucideListOrdered, LucideHelpCircle, LucideTrash2, LucideBuilding,
-  LucideUser, LucideChevronDown, LucideCheck, LucideEye, LucideEyeOff, LucideAlertCircle,
-  LucideSlidersHorizontal
+  LucidePlus,
+  LucideBriefcase,
+  LucideMapPin,
+  LucideClock,
+  LucideSparkles,
+  LucideX,
+  LucideMoreVertical,
+  LucideSearch,
+  LucideBold,
+  LucideItalic,
+  LucideList,
+  LucideListOrdered,
+  LucideHelpCircle,
+  LucideTrash2,
+  LucideBuilding,
+  LucideUser,
+  LucideChevronDown,
+  LucideCheck,
+  LucideEye,
+  LucideEyeOff,
+  LucideAlertCircle
 } from '@lucide/angular';
-import { AgGridAngular } from 'ag-grid-angular';
-import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { ColDef, AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
 import { MasterDataService, Department, Designation, Branch } from '../../services/master-data.service';
 import { JobsService, Job } from '../../services/jobs.service';
@@ -41,8 +55,8 @@ declare var Quill: any;
     LucideSparkles, LucideX, LucideSearch,
     LucideHelpCircle, LucideTrash2, LucideBuilding,
     LucideUser, LucideChevronDown, LucideCheck, LucideEye, LucideEyeOff,
-    LucideAlertCircle, LucideSlidersHorizontal,
-    AgGridAngular, DatePipe, SkeletonComponent
+    LucideAlertCircle,
+    DatePipe
   ],
   templateUrl: './job-postings.html',
   styleUrls: ['./job-postings.css'],
@@ -66,6 +80,28 @@ export class JobPostingsComponent implements OnInit {
   allDesignations = signal<Designation[]>([]);
   branches = signal<Branch[]>([]);
   hrEmployees = signal<Employee[]>([]);
+  /** Everyone, for showing the recruiter already saved on a job. */
+  allStaff = signal<Employee[]>([]);
+
+  /** Same rule as the Employee Directory: not offboarded, account not switched off. */
+  private isActiveStaff(e: Employee): boolean {
+    if (e.offboardingStatus === 'SEPARATED') return false;
+    return !['SUSPENDED', 'INACTIVE', 'BLOCKED'].includes(String(e.user?.status || '').toUpperCase());
+  }
+
+  /**
+   * Recruiter list (23 Nov 2026): anyone in an HR department, with the HR role,
+   * or an HR / recruiter designation — so moves into HR and new HR hires show
+   * up on their own (e.g. Arshi: HR Manager in Training & Development).
+   */
+  private isHrPerson(e: Employee): boolean {
+    const dept = String(e.department?.name || '');
+    const desig = String(e.designation?.name || '');
+    const role = String(e.user?.role || e.role || '').toUpperCase();
+    return role === 'HR'
+      || /^(hr|human resources?)$/i.test(dept.trim()) || /\bhuman resource/i.test(dept)
+      || /\bhr\b|human resource|recruit|talent acquisition/i.test(desig);
+  }
 
   jobs = signal<Job[]>([]);
 
@@ -204,10 +240,11 @@ export class JobPostingsComponent implements OnInit {
       this.branches.set(res);
     });
     this.employeeService.getEmployees().subscribe(res => {
-      this.hrEmployees.set(res.filter(e => e.department?.name === 'HR' || e.department?.name === 'Human Resources'));
-      // Sync selected recruiter if editing
+      this.allStaff.set(res);
+      this.hrEmployees.set(res.filter(e => this.isActiveStaff(e) && this.isHrPerson(e)));
+      // Sync selected recruiter if editing (they may have left since — still show them)
       if (this.jobForm.recruiterId) {
-        const hr = this.hrEmployees().find(e => String(e.id) === String(this.jobForm.recruiterId));
+        const hr = this.allStaff().find(e => String(e.id) === String(this.jobForm.recruiterId));
         if (hr) this.selectedRecruiterEmployee = hr;
       }
     });
@@ -683,16 +720,18 @@ export class JobPostingsComponent implements OnInit {
     if (j?.recruiter?.firstName) {
       return `${j.recruiter.firstName} ${j.recruiter.lastName || ''}`.trim();
     }
-    const hr = this.hrEmployees();
-    if (hr && hr.length > 0) {
-      const assigned = hr[(j?.id || 0) % hr.length];
-      return `${assigned.firstName} ${assigned.lastName || ''}`.trim();
+    // 23 Nov 2026: no made-up names — show the saved recruiter or "Unassigned".
+    if (j?.recruiterId != null) {
+      const e = this.allStaff().find(x => String(x.id) === String(j.recruiterId));
+      if (e) return `${e.firstName} ${e.lastName || ''}`.trim();
     }
-    return 'Aditya Sharma';
+    if (j?.recruiterName) return String(j.recruiterName);
+    return 'Unassigned';
   }
 
   getRecruiterInitials(j: any): string {
     const name = this.getRecruiterName(j);
+    if (name === 'Unassigned') return '—';
     const parts = name.split(' ').filter(Boolean);
     if (parts.length >= 2) {
       return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -702,6 +741,7 @@ export class JobPostingsComponent implements OnInit {
 
   getRecruiterAvatarColor(j: any): string {
     const name = this.getRecruiterName(j);
+    if (name === 'Unassigned') return '#94A3B8';
     const colors = ['#2563eb', '#10b981', '#7c3aed', '#f59e0b', '#dc2626', '#06b6d4', '#4f46e5', '#059669'];
     let hash = 0;
     for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
@@ -1001,7 +1041,7 @@ export class JobPostingsComponent implements OnInit {
     }
     const desig = this.designations().find(d => d.name.toLowerCase() === (job.designation || '').toLowerCase());
     const branch = this.branches().find(b => b.name.toLowerCase() === (job.location || '').toLowerCase());
-    const hr = this.hrEmployees().find(e => e.id === (job as any).recruiterId);
+    const hr = this.allStaff().find(e => e.id === (job as any).recruiterId);
     this.selectedRecruiterEmployee = hr || null;
 
     this.jobForm = {
@@ -1083,7 +1123,7 @@ export class JobPostingsComponent implements OnInit {
 
     const dept = this.departments().find(d => d.name === this.jobForm.departmentName);
     const deptId = dept ? dept.id : null;
-    const hr = this.hrEmployees().find(e => `${e.firstName} ${e.lastName}` === this.jobForm.recruiterName);
+    const hr = this.allStaff().find(e => `${e.firstName} ${e.lastName}` === this.jobForm.recruiterName);
     // Resolve designation: prefer typed name match over stored ID
     const desigByName = this.allDesignations().find(d => d.name.toLowerCase() === (this.jobForm.designationName || '').toLowerCase());
     const desigId = desigByName ? desigByName.id : (Number(this.jobForm.designationId) || null);

@@ -15,6 +15,14 @@ export class LifecycleController {
   @Get('overview')
   overview(@Request() req) { return this.svc.overview(this.v(req)); }
 
+  @Post('probation/:employeeId/revert')
+  revertToProbation(@Request() req, @Param('employeeId', ParseIntPipe) id: number, @Body() body: { endDate?: string; reason?: string }) {
+    return this.svc.revertToProbation(this.v(req), id, body ?? {});
+  }
+
+  @Get('probation/history')
+  probationHistory(@Request() req) { return this.svc.probationHistory(this.v(req)); }
+
   @Get('probation/me')
   myProbation(@Request() req) {
     return this.svc.myProbation(this.v(req));

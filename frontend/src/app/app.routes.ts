@@ -1,29 +1,28 @@
+import { superAdminGuard } from './guards/super-admin.guard';
 import { Routes } from '@angular/router';
 import { isUiV2 } from './core/ui-version';
-import { AuthComponent } from './auth/auth.component';
-import { AuthComponentV2 } from './auth/auth-v2.component';
-import { DashboardComponent } from './dashboard/dashboard.component';
-import { DashboardComponentV2 } from './dashboard/dashboard-v2.component';
 import { MainLayoutComponent } from './layout/main-layout/main-layout';
 import { authGuard } from './guards/auth.guard';
 import { permissionGuard } from './guards/permission.guard';
 import { attendanceHomeGuard, attendanceLandingGuard, companyAttendanceGuard } from './guards/attendance-landing.guard';
-import { EmployeeListComponent } from './employees/employee-list/employee-list';
-import { EmployeeListComponentV2 } from './employees/employee-list/employee-list-v2';
-import { OnboardingComponent } from './employees/onboarding/onboarding';
-import { TimesheetsComponent } from './timesheets/timesheets.component';
 
 // Redesigned screens (UI v2, see core/ui-version.ts): v1 unless ?ui=v2.
-const Auth = isUiV2() ? AuthComponentV2 : AuthComponent;
-const Dashboard = isUiV2() ? DashboardComponentV2 : DashboardComponent;
-const EmployeeList = isUiV2() ? EmployeeListComponentV2 : EmployeeListComponent;
+const loadAuth = () => isUiV2()
+  ? import('./auth/auth-v2.component').then(m => m.AuthComponentV2)
+  : import('./auth/auth.component').then(m => m.AuthComponent);
+const loadDashboard = () => isUiV2()
+  ? import('./dashboard/dashboard-v2.component').then(m => m.DashboardComponentV2)
+  : import('./dashboard/dashboard.component').then(m => m.DashboardComponent);
+const loadEmployeeList = () => isUiV2()
+  ? import('./employees/employee-list/employee-list-v2').then(m => m.EmployeeListComponentV2)
+  : import('./employees/employee-list/employee-list').then(m => m.EmployeeListComponent);
 
 export const routes: Routes = [
   // Public marketing site. Sign in / sign up live on their own routes so they can be
   // linked to directly (and so permissionGuard's existing '/login' redirect resolves).
   { path: '', pathMatch: 'full', loadComponent: () => import('./public/landing/landing').then(m => m.LandingComponent) },
-  { path: 'login', component: Auth, data: { view: 'login' } },
-  { path: 'signup', component: Auth, data: { view: 'register' } },
+  { path: 'login', loadComponent: loadAuth, data: { view: 'login' } },
+  { path: 'signup', loadComponent: loadAuth, data: { view: 'register' } },
   { path: 'auth/check-email', loadComponent: () => import('./auth/check-email/check-email').then(m => m.CheckEmailComponent) },
   { path: 'auth/verify-email', loadComponent: () => import('./auth/verify-email/verify-email').then(m => m.VerifyEmailComponent) },
   { path: 'auth/forgot-password', loadComponent: () => import('./auth/forgot-password/forgot-password').then(m => m.ForgotPasswordComponent) },
@@ -58,7 +57,7 @@ export const routes: Routes = [
     component: MainLayoutComponent, 
     canActivate: [authGuard],
     children: [
-      { path: 'dashboard', component: Dashboard },
+      { path: 'dashboard', loadComponent: loadDashboard },
       { 
         // Delivery > Timesheet. Shares the projects permission, as Field Visits
         // and Tasks do: menus.service grants all three off 'projects', and a
@@ -103,13 +102,13 @@ export const routes: Routes = [
         path: 'employees/directory',
         canActivate: [permissionGuard],
         data: { module: 'employees/directory' },
-        component: EmployeeList
+        loadComponent: loadEmployeeList
       },
       {
         path: 'employees/onboarding',
         canActivate: [permissionGuard],
         data: { module: 'employees/onboarding' },
-        component: OnboardingComponent
+        loadComponent: () => import('./employees/onboarding/onboarding').then(m => m.OnboardingComponent)
       },
       {
         path: 'employees/org-chart',
@@ -231,6 +230,13 @@ export const routes: Routes = [
         loadComponent: () => import('./attendance/clock-out-approvals/clock-out-approvals').then(m => m.ClockOutApprovalsComponent)
       },
       {
+        // Biometric attendance (24 Nov 2026); the API allows HR and Super Admin only.
+        path: 'attendance/biometric',
+        canActivate: [permissionGuard],
+        data: { module: 'attendance/all' },
+        loadComponent: () => import('./attendance/biometric/biometric').then(m => m.BiometricComponent)
+      },
+      {
         path: 'attendance/shift-roster',
         canActivate: [permissionGuard],
         data: { module: 'attendance/shifts' },
@@ -304,7 +310,7 @@ export const routes: Routes = [
       },
       {
         path: 'assets/setup',
-        canActivate: [permissionGuard],
+        canActivate: [permissionGuard, superAdminGuard],
         data: { module: 'assets/inventory' },
         loadComponent: () => import('./assets/inventory-setup/inventory-setup').then(m => m.InventorySetupComponent)
       },

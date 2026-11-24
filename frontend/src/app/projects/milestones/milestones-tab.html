@@ -361,8 +361,8 @@
           <div class="ms-meta-row">
             <!-- Owner Avatar & Name (only displayed if an owner is assigned) -->
             <div class="ms-meta-chip ms-owner-chip" *ngIf="m.owner && ownerName(m) !== 'Unassigned'" [title]="'Assigned owner: ' + ownerName(m)">
-              <div class="ms-avatar-circle" *ngIf="!m.owner?.avatarUrl">{{ ownerInitials(m) }}</div>
-              <img class="ms-avatar-img" *ngIf="m.owner?.avatarUrl" [src]="m.owner!.avatarUrl" [alt]="ownerName(m)" />
+              <div class="ms-avatar-circle" *ngIf="!m.owner.avatarUrl">{{ ownerInitials(m) }}</div>
+              <img class="ms-avatar-img" *ngIf="m.owner.avatarUrl" [src]="m.owner!.avatarUrl" [alt]="ownerName(m)" />
               <span class="ms-owner-text">{{ ownerName(m) }}</span>
             </div>
 

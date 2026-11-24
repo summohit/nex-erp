@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -5,8 +6,6 @@ import { Router, RouterModule } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
 import { PayrollCompareResult, PayrollCompareRow, PayrollService } from '../../services/payroll.service';
 import {
-  LucideArrowLeft,
-  LucideArrowRight,
   LucideGitCompare,
   LucideScale,
   LucideTrendingUp,
@@ -16,7 +15,6 @@ import {
   LucideAlertCircle,
   LucideAlertTriangle,
   LucideCalendar,
-  LucideCalendarDays,
   LucideSparkles,
   LucideChevronDown,
   LucideChevronUp,
@@ -35,12 +33,10 @@ type Filter = 'ALL' | 'DIFFERENT' | 'NO_PROFILE' | 'NO_SALARY';
 @Component({
   selector: 'app-payroll-compare',
   standalone: true,
-  imports: [
+  imports: [PageHeaderComponent, 
     CommonModule,
     FormsModule,
     RouterModule,
-    LucideArrowLeft,
-    LucideArrowRight,
     LucideGitCompare,
     LucideScale,
     LucideTrendingUp,
@@ -50,7 +46,6 @@ type Filter = 'ALL' | 'DIFFERENT' | 'NO_PROFILE' | 'NO_SALARY';
     LucideAlertCircle,
     LucideAlertTriangle,
     LucideCalendar,
-    LucideCalendarDays,
     LucideSparkles,
     LucideChevronDown,
     LucideChevronUp,

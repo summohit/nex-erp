@@ -173,6 +173,16 @@
       </app-searchable-select>
     </div>
 
+    <!-- #17 Role / designation, several at once -->
+    <div class="filter-group">
+      <app-multi-select
+        [options]="designationOptions()"
+        placeholder="All roles"
+        [selected]="filterDesignationIds"
+        (selectedChange)="filterDesignationIds = $event; applyFilters()">
+      </app-multi-select>
+    </div>
+
     <div class="filter-group">
       <app-searchable-select
         [options]="onboardingStatusOptions"
@@ -219,17 +229,8 @@
         </div>
     <div class="filter-group more-field">
       <app-searchable-select
-        [options]="designationOptions()"
-        placeholder="All designations"
-        [value]="filterDesignationId"
-        (valueChange)="filterDesignationId = $event; applyFilters()">
-      </app-searchable-select>
-    </div>
-
-    <div class="filter-group more-field">
-      <app-searchable-select
         [options]="roleOptions"
-        placeholder="All roles"
+        placeholder="All access roles"
         [value]="filterRole"
         (valueChange)="filterRole = $event; applyFilters()">
       </app-searchable-select>

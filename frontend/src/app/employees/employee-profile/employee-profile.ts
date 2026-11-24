@@ -27,7 +27,6 @@ import {
   LucideFolder,
   LucideClock,
   LucideCheck,
-  LucideUsers,
   LucideCalendar
 } from '@lucide/angular';
 
@@ -56,13 +55,15 @@ import {
     LucideFolder,
     LucideClock,
     LucideCheck,
-    LucideUsers,
     LucideCalendar
   ],
   templateUrl: './employee-profile.html',
   styleUrls: ['./employee-profile.css']
 })
 export class EmployeeProfileComponent implements OnInit {
+  /** #19 (23 Nov 2026): header avatar opens the full-size photo. */
+  headerPhotoOpen = false;
+
   /** Set when shown in the profile popup instead of on its own page. */
   @Input() employeeId: number | string | null = null;
   @Input() embedded = false;

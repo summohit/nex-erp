@@ -8,16 +8,24 @@ import { AgGridModule } from 'ag-grid-angular';
 import { ColDef, GridApi, GridReadyEvent, GridOptions, AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideDownload, LucideRefreshCw, LucideX, LucidePlus,
-  LucideTriangleAlert, LucideCalendarDays,
-  LucideSearch, LucideClock, LucideCheckCircle2,
-  LucideTrendingUp, LucidePieChart, LucideUsers,
-  LucideFilter, LucideChevronRight, LucideInfo,
-  LucideFileText, LucideAlertCircle, LucideExternalLink
+  LucideDownload,
+  LucideRefreshCw,
+  LucideX,
+  LucidePlus,
+  LucideTriangleAlert,
+  LucideCalendarDays,
+  LucideSearch,
+  LucideClock,
+  LucideCheckCircle2,
+  LucideTrendingUp,
+  LucideChevronRight,
+  LucideInfo,
+  LucideAlertCircle,
+  LucideExternalLink
 } from '@lucide/angular';
 
 import { LeavesService, QuotaReport, QuotaRow, LeaveRequest } from '../../services/leaves';
-import { AttendanceFilterDrawerComponent, AttendanceFilterValue } from '../../shared/components/attendance-filter-drawer/attendance-filter-drawer';
+import { AttendanceFilterValue } from '../../shared/components/attendance-filter-drawer/attendance-filter-drawer';
 
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 
@@ -31,9 +39,9 @@ export type QuickFilterType = 'ALL' | 'LOW_REMAINING' | 'HIGH_USED' | 'UNASSIGNE
   imports: [
     CommonModule, FormsModule, RouterModule, AgGridModule,
     LucideDownload, LucideRefreshCw, LucideX, LucidePlus, LucideTriangleAlert, LucideCalendarDays,
-    LucideSearch, LucideClock, LucideCheckCircle2, LucideTrendingUp, LucidePieChart,
-    LucideUsers, LucideFilter, LucideChevronRight, LucideInfo, LucideFileText, LucideAlertCircle,
-    LucideExternalLink, AttendanceFilterDrawerComponent, PageHeaderComponent,
+    LucideSearch, LucideClock, LucideCheckCircle2, LucideTrendingUp,
+    LucideChevronRight, LucideInfo, LucideAlertCircle,
+    LucideExternalLink, PageHeaderComponent,
   ],
   templateUrl: './leave-quota.html',
   styleUrls: ['./leave-quota.css'],

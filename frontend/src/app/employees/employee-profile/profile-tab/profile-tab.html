@@ -399,10 +399,10 @@
         <label class="profile-picture-label"><svg lucideImage size="16" aria-hidden="true"></svg><span>Profile Picture <span class="required">*</span></span><svg lucideCircleHelp size="15" class="help-icon photo-help-icon" title="Upload a clear, front-facing JPG, PNG, or GIF under 5 MB" aria-label="Profile photo requirements"></svg></label>
         <small class="error-msg" *ngIf="errors.avatarUrl">{{ errors.avatarUrl }}</small>
         <div class="profile-pic-upload" id="field-avatarUrl" tabindex="-1" [class.error]="errors.avatarUrl" [class.has-image]="formData.avatarUrl" [class.readonly]="!canEditPersonalDetails">
-          <input #avatarInput type="file" (change)="handleAvatarUpload($event)" accept="image/*" [disabled]="!canEditPersonalDetails || isUploadingAvatar || isSavingAvatar" class="file-input">
+          <input #avatarInput type="file" (change)="handleAvatarUpload($event)" accept="image/*" [disabled]="!canEditPersonalDetails || isUploadingAvatar || isSavingAvatar" class="file-input" [class.file-input-off]="formData.avatarUrl">
 
           <div class="avatar-preview">
-            <img [src]="formData.avatarUrl || 'assets/default-avatar.png'" alt="Avatar" *ngIf="formData.avatarUrl">
+            <img [src]="formData.avatarUrl || 'assets/default-avatar.png'" alt="Avatar" *ngIf="formData.avatarUrl" class="avatar-viewable" (click)="openPhotoViewer()" title="Click to view full size">
             <div class="avatar-placeholder" *ngIf="!formData.avatarUrl">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="placeholder-icon"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             </div>
@@ -412,7 +412,8 @@
             <div class="upload-icon-wrapper">
               <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
             </div>
-            <p><strong>{{ formData.avatarUrl ? 'Click to replace' : 'Click to upload' }}</strong> or drag and drop</p>
+            <p *ngIf="!formData.avatarUrl"><strong>Click to upload</strong> or drag and drop</p>
+            <p *ngIf="formData.avatarUrl"><strong>Click the photo to view</strong> · use Change to replace</p>
             <span>JPG, PNG, or GIF · max. 5 MB</span>
           </div>
 
@@ -422,6 +423,7 @@
           </div>
         </div>
         <div class="avatar-actions">
+          <button type="button" class="avatar-action" *ngIf="formData.avatarUrl" (click)="openPhotoViewer()"><svg lucideEye size="15"></svg> View</button>
           <div class="avatar-download-menu">
             <button type="button" class="avatar-action" (click)="toggleDownloadMenu()" [attr.aria-expanded]="isDownloadMenuOpen"><svg lucideDownload size="15"></svg> Download</button>
             <div class="avatar-download-options" *ngIf="isDownloadMenuOpen">
@@ -1091,3 +1093,13 @@
     </div>
   </div>
 </div>
+
+<!-- #19 full-screen profile photo viewer -->
+<div class="photo-viewer" *ngIf="isPhotoViewerOpen" (click)="closePhotoViewer()" role="dialog" aria-label="Profile photo">
+  <button type="button" class="photo-viewer-close" (click)="closePhotoViewer()" aria-label="Close">✕</button>
+  <img [src]="formData.avatarUrl" [alt]="(employeeData?.firstName || '') + ' profile photo'" (click)="$event.stopPropagation()">
+  <span class="photo-viewer-name">{{ employeeData?.firstName }} {{ employeeData?.lastName }}</span>
+</div>
+
+<!-- #20 crop / adjust before upload -->
+<app-photo-cropper *ngIf="cropFile" [file]="cropFile" (cropped)="onCropped($event)" (cancelled)="onCropCancelled()"></app-photo-cropper>

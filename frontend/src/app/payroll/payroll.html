@@ -1866,7 +1866,7 @@
                   <!-- 3b. Grade + pay type -->
                   <td class="td-grade">
                     <div class="grade-cell">
-                      <span class="grade-badge" [ngClass]="getGradeBadgeClass(emp.grade?.name)" *ngIf="emp.grade" [title]="emp.grade.label || ''">{{ emp.grade.name }}</span>
+                      <span class="grade-badge" [ngClass]="getGradeBadgeClass(emp.grade.name)" *ngIf="emp.grade" [title]="emp.grade.label || ''">{{ emp.grade.name }}</span>
                       <span class="grade-badge grade-badge-none" *ngIf="!emp.grade">—</span>
                       <div class="pay-type-wrapper">
                         <select class="pay-type-select" [ngModel]="emp.payType || 'EMPLOYEE'"

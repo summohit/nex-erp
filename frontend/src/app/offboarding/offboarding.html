@@ -1010,6 +1010,15 @@
 
       <!-- Scrollable Active Tab Content -->
       <div class="ho-body">
+        <!-- Main handover person (20 Nov 2026) -->
+        <div class="ho-main-to" *ngIf="handoverTab() !== 'separation' && handoverTab() !== 'receive'">
+          <label><span>Hand over to <span class="required-mark">*</span></span>
+            <input class="ho-input" list="ho-people" [(ngModel)]="hv.form.handoverToName" (ngModelChange)="matchHandoverPerson(hv.form)"
+              placeholder="Type a colleague's name…" [disabled]="!hv.canEdit" autocomplete="off" />
+          </label>
+          <span class="ho-main-hint">They're notified when you submit. Projects with no owner below go to this person.</span>
+          <button type="button" class="btn-outline ho-btn-sm" *ngIf="hv.canEdit && hv.form.handoverToName" (click)="applyMainToAll(hv.form)">Use for all projects</button>
+        </div>
         <!-- Tab 1: Project Handover -->
         <section class="ho-card" *ngIf="handoverTab() === 'projects'">
           <div class="ho-card-head">

@@ -509,3 +509,8 @@
 .pill-btn.active { background: #fff; color: #2563eb; box-shadow: 0 1px 3px rgba(0,0,0,.08), inset 0 -2px 0 #2563eb; }
 .pill-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 .pill-btn.active .pill-count { background: #2563eb; color: #fff; }
+
+/* #21 probation current / history switch */
+.probation-view-switch { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 14px; background: #F1F5F9; border-radius: 10px; }
+.probation-view-switch button { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; }
+.probation-view-switch button.on { background: #FFF; color: #1D4ED8; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }

@@ -6,14 +6,26 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
-  LucideArrowLeft, LucideSearch, LucideUsers, LucideCalendarClock,
-  LucideBriefcase, LucideMapPin, LucideBuilding, LucideEye,
-  LucidePlus, LucideX, LucideSparkles, LucideCheckCircle, LucideXCircle,
-  LucideFileText, LucideMail, LucidePhone, LucideLink, LucideGlobe,
-  LucideClock, LucideTrash2, LucideInbox, LucideStar, LucideAward,
-  LucideLayoutGrid, LucideTable, LucideExternalLink, LucideDownload,
-  LucideCopy, LucideCheck, LucideShare2, LucideChevronRight, LucideInfo,
-  LucideMoreVertical, LucideCalendar, LucideDollarSign, LucideIndianRupee, LucideUserCheck, LucideUserX
+  LucideArrowLeft,
+  LucideSearch,
+  LucideUsers,
+  LucideCalendarClock,
+  LucideEye,
+  LucideX,
+  LucideFileText,
+  LucideMail,
+  LucidePhone,
+  LucideLink,
+  LucideGlobe,
+  LucideClock,
+  LucideLayoutGrid,
+  LucideTable,
+  LucideExternalLink,
+  LucideCopy,
+  LucideCheck,
+  LucideShare2,
+  LucideInfo,
+  LucideCalendar
 } from '@lucide/angular';
 import { HotToastService } from '@ngneat/hot-toast';
 import { JobsService, Job } from '../../services/jobs.service';
@@ -26,13 +38,13 @@ import { CandidatesService, JobApplication } from '../../services/candidates.ser
     PageHeaderComponent, DatePresetFilterComponent,
     CommonModule, FormsModule, DatePipe,
     LucideArrowLeft, LucideSearch, LucideUsers, LucideCalendarClock,
-    LucideBriefcase, LucideMapPin, LucideBuilding, LucideEye,
-    LucidePlus, LucideX, LucideSparkles, LucideCheckCircle, LucideXCircle,
+    LucideEye,
+    LucideX,
     LucideFileText, LucideMail, LucidePhone, LucideLink, LucideGlobe,
-    LucideClock, LucideTrash2, LucideInbox, LucideStar, LucideAward,
-    LucideLayoutGrid, LucideTable, LucideExternalLink, LucideDownload,
-    LucideCopy, LucideCheck, LucideShare2, LucideChevronRight, LucideInfo,
-    LucideMoreVertical, LucideCalendar, LucideDollarSign, LucideIndianRupee, LucideUserCheck, LucideUserX
+    LucideClock,
+    LucideLayoutGrid, LucideTable, LucideExternalLink,
+    LucideCopy, LucideCheck, LucideShare2, LucideInfo,
+    LucideCalendar
   ],
   templateUrl: './job-detail.html',
   styleUrls: ['./job-detail.css']

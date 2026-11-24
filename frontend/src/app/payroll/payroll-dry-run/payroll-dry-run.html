@@ -1,29 +1,15 @@
 <div class="dr-page">
   <!-- Top Navigation & Header -->
-  <header class="dr-header">
-    <div class="dr-header-left">
-      <div class="dr-breadcrumb-row">
-        <button type="button" class="dr-back-pill" (click)="back()">
-          <svg lucideArrowLeft [size]="14"></svg>
-          <span>Back to Compare Old vs New</span>
-        </button>
-      </div>
-      <div class="dr-title-row">
-        <h1>Dry Run Payslips</h1>
-        <span class="dr-badge-simulation">
+  <app-page-header icon="wallet" section="Payroll" heading="Dry Run Payslips" [showBack]="true" backLabel="Compare Old vs New" (back)="back()" subtitle="Pre-flight payslips on the Phase 2 formula engine. Live payroll and draft payslips stay untouched.">
+    
+    <span class="dr-badge-simulation">
           <svg lucideSparkles [size]="13"></svg>
           <span>Engine Pre-flight Sandbox</span>
         </span>
-        <span class="dr-badge-safe">
+    <span class="dr-badge-safe">
           <svg lucideShieldCheck [size]="13"></svg>
           <span>Read-Only · Nothing Saved</span>
         </span>
-      </div>
-      <p class="dr-header-desc">
-        Pre-flight payslip computation powered by the Phase 2 formula engine using assigned pay profiles and attendance loss of pay.
-        <strong>Live payroll batches and draft payslips remain 100% untouched.</strong>
-      </p>
-    </div>
 
     <!-- Period & Simulation Control Deck -->
     <div class="dr-control-deck">
@@ -79,7 +65,7 @@
         </label>
       </div>
     </div>
-  </header>
+  </app-page-header>
 
   <!-- Skeleton Loader -->
   <div class="dr-skel-wrap" *ngIf="loading() && !result()">
@@ -376,7 +362,7 @@
                     <span class="status-dot"></span>
                     <span>{{ statusLabel(x.status) }}</span>
                   </span>
-                  <div class="dr-row-warn" *ngIf="x.warnings?.length" [title]="x.warnings.join('\n')">
+                  <div class="dr-row-warn" *ngIf="x.warnings.length" [title]="x.warnings.join('\n')">
                     <svg lucideAlertTriangle [size]="11"></svg>
                     <span>{{ x.warnings[0] }}</span>
                   </div>
@@ -562,9 +548,9 @@
                   </div>
 
                   <!-- Drawer Warnings & Notes -->
-                  <div class="drawer-notices" *ngIf="x.warnings?.length || x.notes?.length">
+                  <div class="drawer-notices" *ngIf="x.warnings.length || x.notes?.length">
                     <!-- Warnings -->
-                    <div class="notice-card warn" *ngIf="x.warnings?.length">
+                    <div class="notice-card warn" *ngIf="x.warnings.length">
                       <div class="notice-icon">
                         <svg lucideAlertTriangle [size]="16"></svg>
                       </div>

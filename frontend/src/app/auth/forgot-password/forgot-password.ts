@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { LucideMail, LucideArrowRight, LucideRefreshCw, LucideKeyRound, LucideShieldCheck } from '@lucide/angular';
+import { LucideArrowRight, LucideRefreshCw, LucideKeyRound, LucideShieldCheck } from '@lucide/angular';
 import { HotToastService } from '@ngneat/hot-toast';
 import { AuthService } from '../../services/auth.service';
 
@@ -12,7 +12,6 @@ import { AuthService } from '../../services/auth.service';
   imports: [
     CommonModule,
     FormsModule,
-    LucideMail,
     LucideArrowRight,
     LucideRefreshCw,
     LucideKeyRound,

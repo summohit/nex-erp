@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
@@ -12,7 +13,7 @@ import { HotToastService } from '@ngneat/hot-toast';
 @Component({
   selector: 'app-clients-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, AgGridModule, LucidePlus, LucideUploadCloud, LucideX, FormsModule, ReactiveFormsModule],
+  imports: [PageHeaderComponent, CommonModule, RouterModule, AgGridModule, LucidePlus, LucideUploadCloud, LucideX, FormsModule, ReactiveFormsModule],
   templateUrl: './clients-list.html',
   styleUrls: ['./clients-list.css']
 })

@@ -5,12 +5,30 @@ import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import {
-  LucideArrowLeft, LucideMapPin,
-  LucideGlobe, LucideExternalLink, LucideCalendar, LucideAward, LucideUser,
-  LucideUserCheck, LucideBriefcase, LucideLayoutList, LucideMessageSquare,
-  LucideMoreVertical, LucideEdit2, LucideUserPlus, LucideX, LucidePlus, LucideDownload,
-  LucideEye, LucideEdit, LucideTrash2, LucideSearch, LucideChevronLeft, LucideChevronRight,
-  LucideTrendingUp, LucideCheckCircle, LucideClock
+  LucideArrowLeft,
+  LucideMapPin,
+  LucideGlobe,
+  LucideExternalLink,
+  LucideCalendar,
+  LucideAward,
+  LucideUser,
+  LucideUserCheck,
+  LucideBriefcase,
+  LucideLayoutList,
+  LucideMessageSquare,
+  LucideMoreVertical,
+  LucideEdit2,
+  LucideUserPlus,
+  LucideX,
+  LucidePlus,
+  LucideDownload,
+  LucideEye,
+  LucideEdit,
+  LucideTrash2,
+  LucideSearch,
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideTrendingUp
 } from '@lucide/angular';
 import { DialogService } from '../../shared/services/dialog.service';
 import { AddLeadWizardComponent } from './add-lead-wizard/add-lead-wizard.component';
@@ -30,7 +48,7 @@ const LEAD_SOURCES = [
     LucideUserCheck, LucideBriefcase, LucideLayoutList, LucideMessageSquare,
     LucideMoreVertical, LucideEdit2, LucideUserPlus, LucideX, LucidePlus, LucideDownload,
     LucideEye, LucideEdit, LucideTrash2, LucideSearch, LucideChevronLeft, LucideChevronRight,
-    LucideTrendingUp, LucideCheckCircle, LucideClock,
+    LucideTrendingUp,
     AddLeadWizardComponent
   ],
   templateUrl: './lead-contact-profile.html',

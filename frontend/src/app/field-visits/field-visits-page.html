@@ -1,16 +1,11 @@
 <div class="fv-page">
 
   <!-- Header -->
-  <div class="page-header-card">
-    <div>
-      <div class="header-title-row">
-        <h1>{{ isEmployee() ? 'My Field Visit Log' : 'Field Visit Log' }}</h1>
-        <span class="live-pill" *ngIf="summary().active > 0">
+  <app-page-header icon="route" section="Field Visits" [heading]="isEmployee() ? 'My Field Visit Log' : 'Field Visit Log'" [subtitle]="isEmployee() ? 'Your visits logged from the mobile app.' : 'Every visit logged from the mobile app, across all projects.'">
+    
+    <span class="live-pill" *ngIf="summary().active > 0">
           <span class="live-dot"></span>{{ summary().active }} out now
         </span>
-      </div>
-      <p>{{ isEmployee() ? 'Your visits logged from the mobile app.' : 'Every visit logged from the mobile app, across all projects.' }}</p>
-    </div>
 
     <div class="header-actions-group">
       <button class="btn-secondary" (click)="resetFilters()" *ngIf="hasActiveFilters()">
@@ -22,7 +17,7 @@
         <span>Refresh</span>
       </button>
     </div>
-  </div>
+  </app-page-header>
 
   <!-- KPIs — computed over the same filters as the table below -->
   <div class="kpi-grid">

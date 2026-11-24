@@ -6,13 +6,25 @@ import { HttpClient } from '@angular/common/http';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideX, LucidePlus, LucideTrash2, LucideCrosshair,
-  LucideCalendarDays, LucideUsers, LucidePaperclip,
-  LucideSearch, LucideChevronDown, LucideCheck,
-  LucideUpload, LucideFileText, LucideClock, LucideMapPin,
-  LucideLoader, LucideBuilding, LucideRoute, LucideExternalLink,
-  LucideListChecks, LucideFilter, LucideUserRound, LucideUserPlus,
-  LucideCircleAlert, LucideChevronUp,
+  LucideX,
+  LucidePlus,
+  LucideTrash2,
+  LucideCrosshair,
+  LucideCalendarDays,
+  LucideSearch,
+  LucideChevronDown,
+  LucideCheck,
+  LucideUpload,
+  LucideClock,
+  LucideMapPin,
+  LucideLoader,
+  LucideBuilding,
+  LucideRoute,
+  LucideExternalLink,
+  LucideListChecks,
+  LucideFilter,
+  LucideUserPlus,
+  LucideCircleAlert,
 } from '@lucide/angular';
 import {
   FieldVisitRequestsService, FieldVisitRequest, FieldVisitRequestInput, FieldVisitLeaveConflict,
@@ -75,12 +87,12 @@ export type FieldVisitFormMode = 'create' | 'edit' | 'modify';
   imports: [
     CommonModule, FormsModule,
     LucideX, LucidePlus, LucideTrash2, LucideCrosshair,
-    LucideCalendarDays, LucideUsers, LucidePaperclip,
+    LucideCalendarDays,
     LucideSearch, LucideChevronDown, LucideCheck,
-    LucideUpload, LucideFileText, LucideClock, LucideMapPin,
+    LucideUpload, LucideClock, LucideMapPin,
     LucideLoader, LucideBuilding, LucideRoute, LucideExternalLink,
-    LucideListChecks, LucideFilter, LucideUserRound, LucideUserPlus,
-    LucideCircleAlert, LucideChevronUp,
+    LucideListChecks, LucideFilter, LucideUserPlus,
+    LucideCircleAlert,
     VisitLocationFormModalComponent,
   ],
   templateUrl: './field-visit-request-form.html',
@@ -177,7 +189,8 @@ export class FieldVisitRequestFormComponent implements OnInit {
         return !this.form.startTime || !this.form.startTime.trim();
       case 'endTime': {
         if (!this.form.endTime || !this.form.endTime.trim()) return true;
-        if (this.form.startTime && this.form.endTime <= this.form.startTime) return true;
+        // Overnight hours (24 Nov 2026): an earlier clock-out means the next morning.
+        if (this.form.startTime && this.form.endTime === this.form.startTime) return true;
         return false;
       }
       case 'members':
@@ -202,10 +215,15 @@ export class FieldVisitRequestFormComponent implements OnInit {
     return 'Invalid end date';
   }
 
+  /** Overnight hours: clock-out is earlier than clock-in, so it is the next morning. */
+  get isOvernightHours(): boolean {
+    return !!this.form.startTime && !!this.form.endTime && this.form.endTime < this.form.startTime;
+  }
+
   endTimeErrorMessage(): string {
     if (!this.form.endTime) return 'Expected clock-out time is required';
-    if (this.form.startTime && this.form.endTime <= this.form.startTime) {
-      return 'Clock-out time must be after clock-in time';
+    if (this.form.startTime && this.form.endTime === this.form.startTime) {
+      return 'Clock-in and clock-out cannot be the same time';
     }
     return 'Invalid clock-out time';
   }

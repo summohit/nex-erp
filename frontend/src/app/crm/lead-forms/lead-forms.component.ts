@@ -7,10 +7,22 @@ import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-
 import { HotToastService } from '@ngneat/hot-toast';
 import { environment } from '../../../environments/environment';
 import {
-  LucidePlus, LucideChevronLeft, LucideEdit2, LucideCopy, LucideCopyPlus,
-  LucideLink2, LucideTrash2, LucideGripVertical, LucideSave, LucideRotateCcw,
-  LucideExternalLink, LucideFileText,
-  LucideEye, LucideEyeOff, LucideSearch, LucideMail, LucideMessageCircle
+  LucidePlus,
+  LucideEdit2,
+  LucideCopy,
+  LucideCopyPlus,
+  LucideLink2,
+  LucideTrash2,
+  LucideGripVertical,
+  LucideSave,
+  LucideRotateCcw,
+  LucideExternalLink,
+  LucideFileText,
+  LucideEye,
+  LucideEyeOff,
+  LucideSearch,
+  LucideMail,
+  LucideMessageCircle
 } from '@lucide/angular';
 
 interface BuilderField {
@@ -50,7 +62,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   standalone: true,
   imports: [PageHeaderComponent, 
     CommonModule, FormsModule, RouterModule, DragDropModule,
-    LucidePlus, LucideChevronLeft, LucideEdit2, LucideCopy, LucideCopyPlus,
+    LucidePlus, LucideEdit2, LucideCopy, LucideCopyPlus,
     LucideLink2, LucideTrash2, LucideGripVertical, LucideSave, LucideRotateCcw,
     LucideExternalLink, LucideFileText,
     LucideEye, LucideEyeOff, LucideSearch, LucideMail, LucideMessageCircle

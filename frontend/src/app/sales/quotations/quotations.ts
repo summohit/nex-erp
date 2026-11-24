@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { LucidePlus, LucideFileText, LucideCheck, LucideTrash2, LucideArrowRight, LucideX, LucideIndianRupee, LucideUpload } from '@lucide/angular';
+import { LucidePlus, LucideFileText, LucideTrash2, LucideX, LucideIndianRupee, LucideUpload } from '@lucide/angular';
 import { ClientsService } from '../../services/clients';
 import { SearchableSelectComponent } from '../../shared/components/searchable-select/searchable-select.component';
 import { DialogHostComponent } from '../../shared/components/dialog-host/dialog-host.component';
@@ -52,7 +52,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   standalone: true,
   imports: [PageHeaderComponent, 
     CommonModule, FormsModule,
-    LucidePlus, LucideCheck, LucideTrash2, LucideArrowRight, LucideX,
+    LucidePlus, LucideTrash2, LucideX,
     LucideUpload,
     SearchableSelectComponent, DialogHostComponent
   ],

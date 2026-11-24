@@ -1,15 +1,7 @@
 <div class="shift-summary-page">
 
-  <div class="page-head">
-    <div class="page-title-group">
-      <div class="page-icon">
-        <svg lucideCalendarDays [size]="22"></svg>
-      </div>
-      <div>
-        <h1>Shift Attendance</h1>
-        <p>How each shift performed over the period.</p>
-      </div>
-    </div>
+  <app-page-header icon="calendar" section="Attendance" heading="Shift Attendance" subtitle="How each shift performed over the period.">
+    
 
     <div class="period-switch">
       <button type="button" class="filter-toggle" (click)="exportCsv()" [disabled]="!hasRows()" title="Export the visible shift report">
@@ -38,7 +30,7 @@
       (closed)="closeFilters()"
       (applied)="applyAttendanceFilters($event)">
     </app-attendance-filter-drawer>
-  </div>
+  </app-page-header>
 
   <!-- Arrows move a whole period, so they move what the label says. -->
   <div class="period-nav">

@@ -1,3 +1,4 @@
+import { clSlKind, monthlyClSlActive } from '../leaves/cl-sl-policy';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -51,7 +52,7 @@ export class LifecycleService {
     if (!isHrAdmin(v.role)) throw new ForbiddenException('Only HR and admins decide a probation');
     const e = await this.prisma.employee.findFirst({
       where: { id: employeeId, companyId: v.companyId, probationEndDate: { not: null }, probationConfirmedAt: null },
-      select: { id: true, managerId: true, probationReview: true },
+      select: { id: true, managerId: true, probationReview: true, joiningDate: true, probationEndDate: true, probationExtensions: true },
     });
     if (!e) throw new NotFoundException('This person is not on probation');
     if (!e.probationReview && e.managerId && !isSuperAdmin(v.role)) {
@@ -77,6 +78,10 @@ export class LifecycleService {
     // Off the probation list: decided.
     await this.prisma.employee.update({ where: { id: e.id }, data: { probationEndDate: null, probationReview: Prisma.DbNull } });
     const letter = await this.letters.issueProbationLetter(v.companyId, e.id, 'SEPARATION', userId).catch(() => null);
+    await this.logProbation(v, e.id, 'PROBATION_NOT_CONFIRMED', {
+      joiningDate: e.joiningDate, probationEndDate: e.probationEndDate, extensions: e.probationExtensions,
+      reason, lastWorkingDay: lwd, review: e.probationReview ?? null, before: 'ON_PROBATION', after: 'NOTICE_PERIOD', resignationId: resignation.id,
+    });
     return { ok: true, lastWorkingDay: lwd, resignationId: resignation.id, letterId: letter?.id ?? null };
   }
 
@@ -114,6 +119,146 @@ export class LifecycleService {
   }
 
   private name(p: any) { return `${p?.firstName ?? ''} ${p?.lastName ?? ''}`.trim(); }
+
+  // ---------------- Probation history (#21, 23 Nov 2026) ----------------
+  // Decisions are written to the audit log (no schema change). Older
+  // decisions are rebuilt from what the data still holds.
+
+  static readonly PROBATION_ACTIONS = ['PROBATION_CONFIRMED', 'PROBATION_NOT_CONFIRMED', 'PROBATION_EXTENDED', 'PROBATION_REVERTED'];
+
+  private async logProbation(v: Viewer, employeeId: number, action: string, details: Record<string, any>) {
+    await this.prisma.auditLog.create({
+      data: { companyId: v.companyId, actorId: (await this.actorUserId(v)) ?? null, action, entityType: 'EmployeeProbation', entityId: String(employeeId), newValue: details as any },
+    }).catch(() => undefined);
+  }
+
+  /**
+   * #22 (23 Nov 2026): put someone back on probation after a Confirm or a
+   * Not confirm made by mistake. A not-confirmed separation is withdrawn
+   * (offboarding back to NONE). Recorded in Probation History.
+   */
+  async revertToProbation(v: Viewer, employeeId: number, body: { endDate?: string; reason?: string }) {
+    if (!isHrAdmin(v.role)) throw new ForbiddenException('Only HR and admins can revert a probation decision');
+    const reason = String(body?.reason || '').trim();
+    if (reason.length < 10) throw new BadRequestException('Give the reason (at least 10 characters).');
+    const end = this.parseDate(body?.endDate, 'endDate');
+    if (end < this.todayUtc()) throw new BadRequestException('The new probation end date cannot be in the past.');
+
+    const e = await this.prisma.employee.findFirst({
+      where: { id: employeeId, companyId: v.companyId },
+      select: { id: true, firstName: true, lastName: true, userId: true, offboardingStatus: true, probationEndDate: true, probationConfirmedAt: true, joiningDate: true, employmentCategory: true },
+    });
+    if (!e) throw new NotFoundException('Employee not found');
+    if (e.offboardingStatus === 'SEPARATED') throw new BadRequestException('This person has already left — they cannot be put back on probation.');
+    if (e.probationEndDate && !e.probationConfirmedAt) throw new BadRequestException('This person is already on probation.');
+
+    let before: 'CONFIRMED' | 'NOT_CONFIRMED';
+    let resignationId: number | null = null;
+    if (e.probationConfirmedAt) {
+      before = 'CONFIRMED';
+    } else {
+      const res = await this.prisma.resignation.findFirst({
+        where: { employeeId: e.id, companyId: v.companyId, reason: { startsWith: 'Probation not confirmed' }, status: { in: ['PENDING', 'APPROVED'] } },
+        orderBy: { createdAt: 'desc' }, select: { id: true },
+      });
+      if (!res) throw new BadRequestException('Only a confirmed or not-confirmed probation can be reverted.');
+      before = 'NOT_CONFIRMED';
+      resignationId = res.id;
+      const userId = await this.actorUserId(v);
+      await this.offboarding.updateResignationStatus(v.companyId, res.id, userId!, 'WITHDRAWN', undefined, `Reverted to probation: ${reason}`, { role: v.role, employeeId: v.employeeId });
+      await this.prisma.resignation.update({ where: { id: res.id }, data: { stage: 'DONE' } }).catch(() => undefined);
+    }
+
+    await this.prisma.employee.update({
+      where: { id: e.id },
+      data: { probationEndDate: end, probationConfirmedAt: null, probationReview: Prisma.DbNull, offboardingStatus: 'NONE' },
+    });
+    await this.logProbation(v, e.id, 'PROBATION_REVERTED', {
+      joiningDate: e.joiningDate, previousEndDate: e.probationEndDate, newEndDate: end, reason,
+      before, after: 'ON_PROBATION', resignationId, employmentCategory: e.employmentCategory,
+    });
+    try {
+      await this.notifications.notifyEmployees([e.id], {
+        companyId: v.companyId, title: 'Back on probation',
+        message: `Your probation has been reopened until ${end.toISOString().slice(0, 10)}. ${reason}`,
+        type: 'GENERAL', linkUrl: '/employees/me/profile', excludeEmployeeId: v.employeeId,
+      });
+    } catch { /* the revert stands */ }
+    return { ok: true, before, endDate: end, resignationId };
+  }
+
+  async probationHistory(v: Viewer) {
+    const ids = await this.scope(v);
+    if (ids !== null && ids.length === 0) return [];
+    const inScope = ids === null ? {} : { id: { in: ids } };
+    const scopeIds = ids === null ? null : new Set(ids.map(String));
+
+    const logs = await this.prisma.auditLog.findMany({
+      where: { companyId: v.companyId, entityType: 'EmployeeProbation', action: { in: LifecycleService.PROBATION_ACTIONS } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const scoped = logs.filter((l) => !scopeIds || scopeIds.has(l.entityId));
+    const actorIds = [...new Set(scoped.map((l) => l.actorId).filter((x): x is number => x != null))];
+    const actors = actorIds.length ? await this.prisma.user.findMany({
+      where: { id: { in: actorIds } }, select: { id: true, email: true, role: true, employee: { select: { firstName: true, lastName: true } } },
+    }) : [];
+    const actorName = new Map(actors.map((a: any) => [a.id, this.name(a.employee) || a.email]));
+
+    // Older decisions that pre-date the log.
+    const logged = new Set(scoped.map((l) => `${l.action}|${l.entityId}`));
+    const [confirmedPeople, notConfirmed] = await Promise.all([
+      this.prisma.employee.findMany({
+        where: { companyId: v.companyId, ...inScope, probationConfirmedAt: { not: null } },
+        select: { id: true, joiningDate: true, probationConfirmedAt: true, probationExtensions: true, probationReview: true },
+      }),
+      this.prisma.resignation.findMany({
+        where: { employee: { companyId: v.companyId, ...inScope }, reason: { startsWith: 'Probation not confirmed' } },
+        select: { id: true, employeeId: true, reason: true, createdAt: true, approvedLastWorkingDay: true, intendedLastWorkingDay: true, employee: { select: { joiningDate: true } } },
+      }),
+    ]);
+
+    type Row = { id: string; employeeId: number; outcome: string; at: Date; by: string | null; reason: string | null; details: any; recorded: boolean };
+    const rows: Row[] = scoped.map((l) => {
+      const d: any = l.newValue || {};
+      return {
+        id: `log-${l.id}`, employeeId: Number(l.entityId), outcome: l.action.replace('PROBATION_', ''), at: l.createdAt,
+        by: l.actorId != null ? actorName.get(l.actorId) ?? null : null, reason: d.reason ?? null, details: d, recorded: true,
+      };
+    });
+    for (const p of confirmedPeople) {
+      if (logged.has(`PROBATION_CONFIRMED|${p.id}`)) continue;
+      rows.push({ id: `conf-${p.id}`, employeeId: p.id, outcome: 'CONFIRMED', at: p.probationConfirmedAt!, by: null, reason: null,
+        details: { joiningDate: p.joiningDate, extensions: p.probationExtensions, review: p.probationReview }, recorded: false });
+    }
+    for (const r of notConfirmed) {
+      if (logged.has(`PROBATION_NOT_CONFIRMED|${r.employeeId}`)) continue;
+      rows.push({ id: `res-${r.id}`, employeeId: r.employeeId, outcome: 'NOT_CONFIRMED', at: r.createdAt, by: null,
+        reason: r.reason.replace(/^Probation not confirmed:\s*/i, '') || null,
+        details: { joiningDate: r.employee?.joiningDate, lastWorkingDay: r.approvedLastWorkingDay ?? r.intendedLastWorkingDay }, recorded: false });
+    }
+
+    const people = await this.prisma.employee.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.employeeId))] }, companyId: v.companyId },
+      select: { ...PERSON, joiningDate: true, probationEndDate: true, probationConfirmedAt: true, offboardingStatus: true },
+    });
+    const byId = new Map(people.map((p) => [p.id, p]));
+    const sorted = rows
+      .filter((r) => byId.has(r.employeeId))
+      .map((r) => ({ ...r, employee: byId.get(r.employeeId)!, canRevert: false }))
+      .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+    // #22: only a person's latest decision can be reverted, and only while it still stands.
+    const manage = isHrAdmin(v.role);
+    const seen = new Set<number>();
+    for (const r of sorted) {
+      if (seen.has(r.employeeId)) continue;
+      seen.add(r.employeeId);
+      const p: any = r.employee;
+      if (!manage || p.offboardingStatus === 'SEPARATED') continue;
+      if (r.outcome === 'CONFIRMED' && p.probationConfirmedAt) r.canRevert = true;
+      if (r.outcome === 'NOT_CONFIRMED' && !p.probationEndDate) r.canRevert = true;
+    }
+    return sorted;
+  }
 
   /** The three lists for the dashboard cards and the Performance tab. */
   async overview(v: Viewer) {
@@ -232,6 +377,8 @@ export class LifecycleService {
     });
     const credited: { leaveType: string; days: number }[] = [];
     for (const t of types) {
+      // #23: CL/SL under the monthly policy are earned from next month instead.
+      if (clSlKind(t.name) && monthlyClSlActive(year, companyId)) continue;
       const days = proRataDays(t.defaultDays, on, policy.proRataRounding);
       const existing = await this.prisma.leaveBalance.findFirst({ where: { employeeId, leaveTypeId: t.id, year } });
       if (existing) {
@@ -305,7 +452,7 @@ export class LifecycleService {
     if (!isHrAdmin(v.role)) throw new ForbiddenException('Only HR and admins can set probation');
     const e = await this.prisma.employee.findFirst({
       where: { id: employeeId, companyId: v.companyId },
-      select: { id: true, joiningDate: true, probationEndDate: true, probationConfirmedAt: true, probationExtensions: true },
+      select: { id: true, joiningDate: true, probationEndDate: true, probationConfirmedAt: true, probationExtensions: true, probationReview: true },
     });
     if (!e) throw new NotFoundException('Employee not found');
     let end: Date;
@@ -334,6 +481,10 @@ export class LifecycleService {
     });
     let letterId: number | null = null;
     if (extending) {
+      await this.logProbation(v, e.id, 'PROBATION_EXTENDED', {
+        joiningDate: e.joiningDate, probationEndDate: e.probationEndDate, newEndDate: end, extensions: e.probationExtensions + 1,
+        reason: String(body?.reason || '').trim() || null, review: e.probationReview ?? null, before: 'ON_PROBATION', after: 'ON_PROBATION',
+      });
       const reasonText = String(body?.reason || '').trim();
       const letter = await this.letters.issueProbationLetter(v.companyId, e.id, 'EXTENSION', await this.actorUserId(v), {
         '##EXTENSION_REASON##': reasonText ? `Reason: ${reasonText}` : '',
@@ -359,7 +510,7 @@ export class LifecycleService {
     if (!isHrAdmin(v.role)) throw new ForbiddenException('Only HR and admins can confirm probation');
     const e = await this.prisma.employee.findFirst({
       where: { id: employeeId, companyId: v.companyId, probationEndDate: { not: null } },
-      select: { id: true, firstName: true, lastName: true, managerId: true, employmentCategory: true, employmentType: true, probationReview: true, probationEndDate: true },
+      select: { id: true, firstName: true, lastName: true, managerId: true, employmentCategory: true, employmentType: true, probationReview: true, probationEndDate: true, joiningDate: true, probationExtensions: true },
     });
     if (!e) throw new NotFoundException('This person is not on probation');
     // HR waits for the manager's review; a Super Admin may confirm without it.
@@ -382,6 +533,10 @@ export class LifecycleService {
     const dayAfterEnd = e.probationEndDate ? new Date(e.probationEndDate.getTime() + 86400000) : confirmedOn;
     const creditFrom = dayAfterEnd < confirmedOn ? dayAfterEnd : confirmedOn;
     const leaveCredited = await this.creditProRataLeave(v.companyId, e.id, creditFrom);
+    await this.logProbation(v, e.id, 'PROBATION_CONFIRMED', {
+      joiningDate: e.joiningDate, probationEndDate: e.probationEndDate, extensions: e.probationExtensions,
+      madePermanent: permanent, review: e.probationReview ?? null, before: 'ON_PROBATION', after: permanent ? 'PERMANENT' : 'CONFIRMED',
+    });
     const letter = await this.letters.issueProbationLetter(v.companyId, e.id, 'CONFIRMATION', await this.actorUserId(v)).catch(() => null);
     const name = `${e.firstName} ${e.lastName ?? ''}`.trim();
     try {

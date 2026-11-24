@@ -3,11 +3,27 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideMapPin, LucidePlus, LucideX, LucideSearch, LucideCalendar,
-  LucideClock, LucideCheck, LucideCheckCircle2, LucideAlertTriangle,
-  LucideAlertCircle, LucideChevronDown, LucideChevronRight, LucideUser,
-  LucideUsers, LucideUserPlus, LucideTrash2, LucideUpload, LucidePaperclip,
-  LucideFileText, LucideMessageSquare, LucideSave, LucideLayers
+  LucideMapPin,
+  LucidePlus,
+  LucideX,
+  LucideSearch,
+  LucideCalendar,
+  LucideClock,
+  LucideCheck,
+  LucideCheckCircle2,
+  LucideAlertTriangle,
+  LucideAlertCircle,
+  LucideChevronDown,
+  LucideChevronRight,
+  LucideUser,
+  LucideUserPlus,
+  LucideTrash2,
+  LucideUpload,
+  LucidePaperclip,
+  LucideFileText,
+  LucideMessageSquare,
+  LucideSave,
+  LucideLayers
 } from '@lucide/angular';
 import { DialogService } from '../../services/dialog.service';
 import {
@@ -42,7 +58,7 @@ export interface PanelPerson {
     LucideMapPin, LucidePlus, LucideX, LucideSearch, LucideCalendar,
     LucideClock, LucideCheck, LucideCheckCircle2, LucideAlertTriangle,
     LucideAlertCircle, LucideChevronDown, LucideChevronRight, LucideUser,
-    LucideUsers, LucideUserPlus, LucideTrash2, LucideUpload, LucidePaperclip,
+    LucideUserPlus, LucideTrash2, LucideUpload, LucidePaperclip,
     LucideFileText, LucideMessageSquare, LucideSave, LucideLayers
   ],
   template: `
@@ -231,7 +247,7 @@ export interface PanelPerson {
 
                     <div class="tlp-loc-title-group">
                       <span class="tlp-loc-name">{{ name(r) }}</span>
-                      @if (r.location?.level) {
+                      @if (r.location.level) {
                         <span class="tlp-level-tag" [class]="r.location.level.toLowerCase()">
                           {{ r.location.level.toLowerCase() }}
                         </span>

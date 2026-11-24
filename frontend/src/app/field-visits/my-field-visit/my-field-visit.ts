@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { EarlyReleaseService } from '../../services/early-release.service';
 import { HotToastService } from '@ngneat/hot-toast';
 import { Component, HostBinding, Input, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
@@ -6,10 +7,18 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { TravelAllowanceService } from '../../services/travel-allowance';
 import {
-  LucideMapPin, LucideNavigation, LucideClock, LucideCheckCircle,
-  LucideAlertTriangle, LucideRefreshCw, LucideCalendarDays,
-  LucideRoute, LucideCheckCircle2, LucideSparkles, LucideCalendar,
-  LucideTarget, LucideCompass,
+  LucideMapPin,
+  LucideNavigation,
+  LucideClock,
+  LucideCheckCircle,
+  LucideAlertTriangle,
+  LucideRefreshCw,
+  LucideRoute,
+  LucideCheckCircle2,
+  LucideSparkles,
+  LucideCalendar,
+  LucideTarget,
+  LucideCompass,
 } from '@lucide/angular';
 import {
   FieldVisitAttendanceService, FieldVisitDay,
@@ -34,10 +43,10 @@ interface Fix {
 @Component({
   selector: 'app-my-field-visit',
   standalone: true,
-  imports: [
+  imports: [PageHeaderComponent, 
     CommonModule, FormsModule, RouterModule,
     LucideMapPin, LucideNavigation, LucideClock, LucideCheckCircle,
-    LucideAlertTriangle, LucideRefreshCw, LucideCalendarDays,
+    LucideAlertTriangle, LucideRefreshCw,
     LucideRoute, LucideCheckCircle2, LucideSparkles, LucideCalendar,
     LucideTarget, LucideCompass,
   ],

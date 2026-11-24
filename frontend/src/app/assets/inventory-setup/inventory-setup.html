@@ -1,20 +1,344 @@
 <main class="setup-page">
-  <header class="setup-header">
-    <button class="back" (click)="back()"><svg lucideArrowLeft size="18"></svg> Inventory</button>
-    <div><p class="eyebrow">Assets & Inventory</p><h1>Inventory Setup</h1><p class="subtitle">Manage the reference lists used when creating inventory items.</p></div>
-  </header>
-  <section class="setup-grid">
-    <article class="setup-card" *ngFor="let card of cards">
-      <div class="card-icon" [ngSwitch]="card.icon"><svg *ngSwitchCase="'category'" lucideTag size="22"></svg><svg *ngSwitchCase="'brand'" lucideBox size="22"></svg><svg *ngSwitchCase="'subcategory'" lucideLayers size="22"></svg><svg *ngSwitchCase="'vendor'" lucideTruck size="22"></svg></div>
-      <div class="card-copy"><h2>{{ card.title }}</h2><p>{{ card.description }}</p></div>
-      <div class="value-list" *ngIf="!loading(); else loadingValues"><span *ngFor="let value of values()[card.key] | slice:0:6">{{ value }}</span><em *ngIf="values()[card.key].length === 0">No entries yet</em></div>
-      <ng-template #loadingValues><div class="value-list"><em>Loading entries…</em></div></ng-template>
-      <button class="add-button" *ngIf="adding() !== card.key" (click)="openAdd(card.key)"><svg lucidePlus size="16"></svg>{{ card.action }}</button>
-      <div class="inline-add" *ngIf="adding() === card.key">
-        <input [(ngModel)]="draft" [placeholder]="'Enter ' + card.title.toLowerCase() + ' name'" (keydown.enter)="add(card.key)" autofocus>
-        <button type="button" class="save-add" (click)="add(card.key)">Add</button>
-        <button type="button" class="cancel-add" (click)="cancelAdd()">Cancel</button>
-      </div>
-    </article>
+  <app-page-header
+    icon="box"
+    section="Assets & Inventory"
+    heading="Inventory Setup"
+    subtitle="Manage the reference lists used when creating inventory items."
+    [showBack]="true"
+    backLabel="Inventory"
+    (back)="back()">
+    <button type="button" class="setup-btn-primary" (click)="showStorage() ? openStorageAddModal() : openAddModal()">
+      <svg lucidePlus size="15"></svg>
+      <span>Add {{ showStorage() ? 'Storage Location' : activeTabConfig().singular }}</span>
+    </button>
+  </app-page-header>
+
+  <!-- Tabs Bar -->
+  <div class="setup-tabs-shell">
+    <div class="setup-tablist" role="tablist" aria-label="Inventory setup reference lists">
+      <button
+        *ngFor="let tab of tabs"
+        type="button"
+        role="tab"
+        class="setup-tab"
+        [id]="'setup-tab-' + tab.key"
+        [attr.aria-selected]="!showStorage() && activeTab() === tab.key"
+        (click)="selectTab(tab.key)">
+        <span class="setup-tab-icon" [ngSwitch]="tab.icon" aria-hidden="true">
+          <svg *ngSwitchCase="'category'" lucideTag size="15"></svg>
+          <svg *ngSwitchCase="'brand'" lucideBox size="15"></svg>
+          <svg *ngSwitchCase="'subcategory'" lucideLayers size="15"></svg>
+          <svg *ngSwitchCase="'vendor'" lucideTruck size="15"></svg>
+        </span>
+        <span class="setup-tab-label">{{ tab.title }}</span>
+        <span class="setup-tab-count">{{ countFor(tab.key) }}</span>
+      </button>
+      <button type="button" role="tab" class="setup-tab" id="setup-tab-storage" [attr.aria-selected]="showStorage()" (click)="showStorage.set(true)">
+        <span class="setup-tab-icon" aria-hidden="true"><svg lucideBox size="15"></svg></span>
+        <span class="setup-tab-label">Storage Locations</span>
+        <span class="setup-tab-count">{{ storageCount() }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Active Tab Panel -->
+  <section class="setup-panel" role="tabpanel" aria-labelledby="setup-tab-storage" *ngIf="showStorage()">
+    <div class="setup-card-surface">
+      <app-storage-locations #storageLocationsComp [options]="options()" (changed)="reloadOptions()"></app-storage-locations>
+    </div>
   </section>
+
+  <section
+    *ngIf="!showStorage()"
+    class="setup-panel"
+    role="tabpanel"
+    [attr.aria-labelledby]="'setup-tab-' + activeTab()">
+    <div class="setup-card-surface">
+      <!-- Toolbar -->
+      <div class="setup-toolbar">
+        <div class="setup-toolbar-left">
+          <div class="setup-search-wrap">
+            <svg lucideSearch size="15" class="setup-search-icon"></svg>
+            <input
+              type="search"
+              [ngModel]="searchQuery()"
+              (ngModelChange)="searchQuery.set($event)"
+              [placeholder]="'Search ' + activeTabConfig().title.toLowerCase() + '…'"
+              [attr.aria-label]="'Search ' + activeTabConfig().title.toLowerCase()" />
+            <button
+              type="button"
+              class="setup-search-clear"
+              *ngIf="searchQuery()"
+              (click)="searchQuery.set('')"
+              aria-label="Clear search">
+              <svg lucideX size="13"></svg>
+            </button>
+          </div>
+          <div class="setup-filters">
+            <div class="setup-chips" role="group" aria-label="Usage">
+              <button type="button" class="setup-chip" [class.on]="usageFilter() === 'ALL'" (click)="usageFilter.set('ALL')">All <b>{{ usageCount('ALL') }}</b></button>
+              <button type="button" class="setup-chip" [class.on]="usageFilter() === 'USED'" (click)="usageFilter.set('USED')">In use <b>{{ usageCount('USED') }}</b></button>
+              <button type="button" class="setup-chip" [class.on]="usageFilter() === 'UNUSED'" (click)="usageFilter.set('UNUSED')">Not used <b>{{ usageCount('UNUSED') }}</b></button>
+            </div>
+            <div class="setup-select-wrap is-status">
+              <app-searchable-select
+                [options]="statusSelectOptions()"
+                placeholder="All statuses"
+                [clearable]="false"
+                [fullWidth]="true"
+                [value]="statusFilter()"
+                (valueChange)="statusFilter.set($event || 'ALL')">
+              </app-searchable-select>
+            </div>
+            <div *ngIf="activeTab() === 'category'" class="setup-select-wrap is-cat">
+              <app-searchable-select
+                [options]="subcatPresenceOptions"
+                placeholder="All categories"
+                [clearable]="false"
+                [fullWidth]="true"
+                [value]="subcatPresenceFilter()"
+                (valueChange)="subcatPresenceFilter.set($event || 'ALL')">
+              </app-searchable-select>
+            </div>
+            <div *ngIf="activeTab() === 'subcategory'" class="setup-select-wrap is-cat">
+              <app-searchable-select
+                [options]="categorySelectOptions()"
+                placeholder="All categories"
+                [clearable]="true"
+                [fullWidth]="true"
+                [value]="categoryFilter() || null"
+                (valueChange)="categoryFilter.set($event || '')">
+              </app-searchable-select>
+            </div>
+            <div class="setup-select-wrap is-sort">
+              <app-searchable-select
+                [options]="activeSortOptions()"
+                placeholder="Sort by"
+                [clearable]="false"
+                [fullWidth]="true"
+                [value]="sortBy()"
+                (valueChange)="sortBy.set($event || 'AZ')">
+              </app-searchable-select>
+            </div>
+            <button type="button" class="setup-clear" *ngIf="hasFilters()" (click)="clearFilters()">Clear</button>
+          </div>
+        </div>
+
+        <div class="setup-toolbar-right">
+          <span class="setup-showing">
+            Showing <strong>{{ activeRows().length }}</strong> of <strong>{{ countFor(activeTab()) }}</strong>
+          </span>
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div class="setup-loading" *ngIf="loading()">
+        <span class="setup-spinner"></span>
+        <span>Loading {{ activeTabConfig().title.toLowerCase() }}…</span>
+      </div>
+
+      <!-- Table -->
+      <div
+        class="setup-table-wrap"
+        *ngIf="!loading()"
+        tabindex="0"
+        role="region"
+        [attr.aria-label]="activeTabConfig().title + ' table'">
+        <table class="setup-table">
+          <thead>
+            <tr>
+              <th class="col-index">#</th>
+              <th>{{ activeTabConfig().singular }} Name</th>
+              <th *ngIf="activeTab() === 'category'" class="col-subcats">Subcategories</th>
+              <th *ngIf="activeTab() === 'subcategory'">Category</th>
+              <th class="col-usage">Items Using</th>
+              <th class="col-status">Status</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of activeRows(); let i = index">
+              <td class="col-index">
+                <span class="setup-idx">{{ i + 1 }}</span>
+              </td>
+              <td>
+                <div class="setup-name-cell">
+                  <span class="setup-row-icon" [ngSwitch]="activeTabConfig().icon" aria-hidden="true">
+                    <svg *ngSwitchCase="'category'" lucideTag size="14"></svg>
+                    <svg *ngSwitchCase="'brand'" lucideBox size="14"></svg>
+                    <svg *ngSwitchCase="'subcategory'" lucideLayers size="14"></svg>
+                    <svg *ngSwitchCase="'vendor'" lucideTruck size="14"></svg>
+                  </span>
+                  <strong class="setup-row-name">{{ row.name }}</strong>
+                </div>
+              </td>
+              <td *ngIf="activeTab() === 'category'" class="col-subcats">
+                <button
+                  type="button"
+                  class="setup-subcat-pill"
+                  [class.has-subcats]="(row.subcategoryCount || 0) > 0"
+                  (click)="viewSubcategories(row.name)"
+                  [title]="'View subcategories under ' + row.name">
+                  {{ row.subcategoryCount || 0 }} {{ row.subcategoryCount === 1 ? 'subcategory' : 'subcategories' }}
+                </button>
+              </td>
+              <td *ngIf="activeTab() === 'subcategory'"><span class="setup-parent-pill">{{ row.parent || '—' }}</span></td>
+              <td class="col-usage">
+                <span class="setup-usage-pill" [class.has-items]="row.itemCount > 0">
+                  {{ row.itemCount }} {{ row.itemCount === 1 ? 'item' : 'items' }}
+                </span>
+              </td>
+              <td class="col-status">
+                <button
+                  type="button"
+                  class="setup-status-pill setup-status-toggle"
+                  [class.is-inactive]="!row.isActive"
+                  [disabled]="togglingKey() === rowKey(row)"
+                  (click)="toggleActive(row)"
+                  [title]="row.isActive ? 'Click to mark Inactive' : 'Click to mark Active'">
+                  <span class="setup-status-dot"></span>
+                  <span>{{ row.isActive ? 'Active' : 'Inactive' }}</span>
+                </button>
+              </td>
+              <td class="col-actions">
+                <div class="setup-row-actions">
+                  <button
+                    type="button"
+                    class="setup-icon-btn"
+                    (click)="openEditModal(row)"
+                    [attr.aria-label]="'Edit ' + row.name"
+                    title="Edit">
+                    <svg lucidePencil size="14"></svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="setup-icon-btn is-danger"
+                    (click)="deleteEntry(row)"
+                    [attr.aria-label]="'Delete ' + row.name"
+                    title="Delete">
+                    <svg lucideTrash2 size="14"></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <tr *ngIf="activeRows().length === 0">
+              <td [attr.colspan]="(activeTab() === 'category' || activeTab() === 'subcategory') ? 6 : 5" class="setup-empty-cell">
+                <div class="setup-empty-state">
+                  <div class="setup-empty-icon" [ngSwitch]="activeTabConfig().icon" aria-hidden="true">
+                    <svg *ngSwitchCase="'category'" lucideTag size="20"></svg>
+                    <svg *ngSwitchCase="'brand'" lucideBox size="20"></svg>
+                    <svg *ngSwitchCase="'subcategory'" lucideLayers size="20"></svg>
+                    <svg *ngSwitchCase="'vendor'" lucideTruck size="20"></svg>
+                  </div>
+                  <strong>
+                    {{ searchQuery() ? 'No matching ' + activeTabConfig().title.toLowerCase() : 'No ' + activeTabConfig().title.toLowerCase() + ' yet' }}
+                  </strong>
+                  <span>
+                    {{ searchQuery() ? 'Try a different search term or clear the filter.' : activeTabConfig().description }}
+                  </span>
+                  <button
+                    type="button"
+                    class="setup-btn-primary setup-empty-cta"
+                    *ngIf="!searchQuery()"
+                    (click)="openAddModal()">
+                    <svg lucidePlus size="15"></svg>
+                    <span>Add {{ activeTabConfig().singular }}</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Native Modal Dialog for Add / Edit -->
+  <dialog
+    #entryDialog
+    class="setup-dialog"
+    aria-labelledby="setup-dialog-title"
+    closedby="any"
+    (close)="onDialogClose()">
+    <div class="setup-dialog-header">
+      <div class="setup-dialog-heading">
+        <div class="setup-dialog-icon" [ngSwitch]="activeTabConfig().icon" aria-hidden="true">
+          <svg *ngSwitchCase="'category'" lucideTag size="18"></svg>
+          <svg *ngSwitchCase="'brand'" lucideBox size="18"></svg>
+          <svg *ngSwitchCase="'subcategory'" lucideLayers size="18"></svg>
+          <svg *ngSwitchCase="'vendor'" lucideTruck size="18"></svg>
+        </div>
+        <div>
+          <h2 id="setup-dialog-title">
+            {{ modalMode() === 'edit' ? 'Edit ' + activeTabConfig().singular : 'Add ' + activeTabConfig().singular }}
+          </h2>
+          <p>{{ activeTabConfig().description }}</p>
+        </div>
+      </div>
+      <button type="button" class="setup-dialog-close" (click)="closeModal()" aria-label="Close">
+        <svg lucideX size="18"></svg>
+      </button>
+    </div>
+
+    <form class="setup-dialog-form" (ngSubmit)="saveEntry()">
+      <div class="setup-dialog-body">
+        <ng-container *ngIf="activeTab() === 'subcategory'">
+          <label class="setup-field-label">Category <span class="setup-req">*</span></label>
+          <div class="setup-modal-select">
+            <app-searchable-select
+              [options]="categorySelectOptions()"
+              placeholder="Choose a category…"
+              [clearable]="true"
+              [fullWidth]="true"
+              [value]="draftParent() || null"
+              (valueChange)="draftParent.set($event || ''); formError.set('')">
+            </app-searchable-select>
+          </div>
+          <p class="setup-field-hint" *ngIf="!categoryNames().length">Add a category first on the Categories tab.</p>
+        </ng-container>
+        <label class="setup-field-label" for="setup-entry-name">
+          {{ activeTabConfig().singular }} Name <span class="setup-req">*</span>
+        </label>
+        <input
+          #entryNameInput
+          id="setup-entry-name"
+          name="entryName"
+          type="text"
+          class="setup-field-input"
+          [class.is-invalid]="!!formError()"
+          [ngModel]="draft()"
+          (ngModelChange)="draft.set($event); formError.set('')"
+          [placeholder]="activeTabConfig().placeholder"
+          autocomplete="off"
+          autofocus />
+        <p class="setup-field-error" *ngIf="formError()">{{ formError() }}</p>
+
+        <div class="setup-status-field">
+          <div class="setup-status-copy">
+            <span class="setup-field-label">Status</span>
+            <span class="setup-status-help">
+              {{ draftActive() ? 'Active — available in inventory dropdowns' : 'Inactive — hidden from new inventory items' }}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            class="setup-switch"
+            [class.is-on]="draftActive()"
+            [attr.aria-checked]="draftActive()"
+            (click)="draftActive.set(!draftActive())">
+            <span class="setup-switch-thumb"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="setup-dialog-footer">
+        <button type="button" class="setup-btn-ghost" (click)="closeModal()">Cancel</button>
+        <button type="submit" class="setup-btn-primary" [disabled]="saving()">
+          {{ modalMode() === 'edit' ? 'Save changes' : 'Add ' + activeTabConfig().singular }}
+        </button>
+      </div>
+    </form>
+  </dialog>
 </main>

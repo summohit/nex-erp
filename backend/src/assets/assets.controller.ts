@@ -92,6 +92,22 @@ export class AssetsController {
   // ==========================================
   // 3. PRODUCT/BATCH INVENTORY ENDPOINTS
   // ==========================================
+  @Get('inventory-options')
+  @Permissions('assets/inventory')
+  getInventoryOptions(@Request() req) { return this.assetsService.getInventoryOptions(req.user.companyId); }
+
+  @Post('inventory-options')
+  @Permissions('assets/inventory')
+  createInventoryOption(@Request() req, @Body() body: any) { return this.assetsService.createInventoryOption(req.user.companyId, req.user.sub, body); }
+
+  @Put('inventory-options/:id')
+  @Permissions('assets/inventory')
+  updateInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.assetsService.updateInventoryOption(req.user.companyId, req.user.sub, id, body); }
+
+  @Delete('inventory-options/:id')
+  @Permissions('assets/inventory')
+  deleteInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.assetsService.deleteInventoryOption(req.user.companyId, req.user.sub, id); }
+
   @Get('inventory')
   @Permissions('assets/inventory')
   getInventoryItems(@Request() req) {

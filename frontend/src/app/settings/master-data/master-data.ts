@@ -6,12 +6,26 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MasterDataService, Department, Designation, Branch, LeaveType, Holiday, TaskType, ProjectPhase, DefaultProjectTask, VisitLocation } from '../../services/master-data.service';
 import { ShiftsService } from '../../services/shifts.service';
 import { HotToastService } from '@ngneat/hot-toast';
-import { 
-  LucidePlus, LucideX, LucideCalendar, LucideList, LucideChevronLeft, LucideChevronRight, 
-  LucideClock, LucideSearch, LucideSliders, LucideUsers, LucideCheck, 
-  LucideTag, LucideRotateCcw, LucideTimer, LucideMoon,
-  LucideMapPin, LucideBuilding2, LucideCrosshair, LucideExternalLink, LucideAlertCircle, LucideNavigation,
-  LucideInfo, LucideLoader2
+import {
+  LucidePlus,
+  LucideX,
+  LucideCalendar,
+  LucideList,
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideClock,
+  LucideSearch,
+  LucideSliders,
+  LucideUsers,
+  LucideCheck,
+  LucideTag,
+  LucideRotateCcw,
+  LucideTimer,
+  LucideMoon,
+  LucideMapPin,
+  LucideBuilding2,
+  LucideCrosshair,
+  LucideExternalLink
 } from '@lucide/angular';
 import { AgGridAngular } from 'ag-grid-angular';
 import { ColDef, AllCommunityModule, ModuleRegistry, GridOptions, GridApi } from 'ag-grid-community';
@@ -59,8 +73,8 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     LucideChevronLeft, LucideChevronRight, LucideClock, LucideSearch, LucideSliders, 
     LucideUsers, LucideCheck, LucideTag, LucideRotateCcw, 
     LucideTimer, LucideMoon, AgGridAngular,
-    LucideMapPin, LucideBuilding2, LucideCrosshair, LucideExternalLink, LucideAlertCircle, LucideNavigation,
-    LucideInfo, LucideLoader2, TaskLocationsAdminComponent,
+    LucideMapPin, LucideBuilding2, LucideCrosshair, LucideExternalLink,
+    TaskLocationsAdminComponent,
     SearchableSelectComponent, VisitLocationFormModalComponent
   ],
   templateUrl: './master-data.html',

@@ -19,15 +19,11 @@ import {
   LucideBuilding,
   LucideBriefcase,
   LucideMail,
-  LucidePhone,
-  LucideMapPin,
   LucideCrown,
   LucideX,
   LucideExternalLink,
   LucideNetwork,
-  LucideLayers,
   LucideSlidersHorizontal,
-  LucideSparkles,
   LucideCompass
 } from '@lucide/angular';
 import { NgxGraphModule, Node, Edge, Layout } from '@swimlane/ngx-graph';
@@ -82,15 +78,11 @@ export interface DepartmentTheme {
     LucideBuilding,
     LucideBriefcase,
     LucideMail,
-    LucidePhone,
-    LucideMapPin,
     LucideCrown,
     LucideX,
     LucideExternalLink,
     LucideNetwork,
-    LucideLayers,
     LucideSlidersHorizontal,
-    LucideSparkles,
     LucideCompass
   ],
   templateUrl: './org-chart.html',

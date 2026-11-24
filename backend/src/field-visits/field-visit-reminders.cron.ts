@@ -105,11 +105,24 @@ export class FieldVisitRemindersCron implements OnModuleInit, OnModuleDestroy {
   private async remindClockInOut(now: Date, minutes: number) {
     const today = istDateKey(now);
     const days = await this.daysOn(today);
+    // Overnight hours (24 Nov 2026): last night's visit ends this morning, so
+    // its clock-out reminder belongs to today's clock, not yesterday's.
+    const yesterday = istDateKeyShift(now, -1);
+    const overnight = (r: any) => !!r.startTime && !!r.endTime && r.endTime <= r.startTime;
+    for (const day of (await this.daysOn(yesterday)).filter((d) => overnight(d.request))) {
+      const end = hhmmToMinutes(day.request.endTime);
+      if (end != null && day.clockInTime && !day.clockOutTime && this.isDue(minutes, end - FieldVisitRemindersCron.BEFORE_END)) {
+        await this.send(day, yesterday, 'FV_CLOCK_OUT', 'Remember to clock out',
+          `${day.request.requestNumber} ends at ${day.request.endTime}.`
+          + ' Clock out before you leave the site — the same radius applies.');
+      }
+    }
     if (!days.length) return;
 
     for (const day of days) {
       const start = hhmmToMinutes(day.request.startTime);
-      const end = hhmmToMinutes(day.request.endTime);
+      // Today's overnight visit ends tomorrow — handled by tomorrow's pass above.
+      const end = overnight(day.request) ? null : hhmmToMinutes(day.request.endTime);
 
       // Not clocked in, and the day is about to start.
       if (
@@ -201,8 +214,13 @@ export class FieldVisitRemindersCron implements OnModuleInit, OnModuleDestroy {
         status: FIELD_VISIT_STATUS.APPROVED,
         endDate: { lt: today },
       },
-      select: { id: true, requestNumber: true, raisedById: true },
+      select: { id: true, requestNumber: true, raisedById: true, endDate: true, startTime: true, endTime: true },
     });
+    // Overnight hours (24 Nov 2026): a trip whose last night ended yesterday is
+    // still running until this morning's clock-out; close it at tomorrow's sweep.
+    const yesterday = istDateKeyShift(now, -1).getTime();
+    const ready = finished.filter((r) => !(r.startTime && r.endTime && r.endTime <= r.startTime && r.endDate.getTime() >= yesterday));
+    finished.length = 0; finished.push(...ready);
     if (!finished.length) return;
 
     for (const request of finished) {

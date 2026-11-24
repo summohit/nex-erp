@@ -898,6 +898,39 @@ model LeaveRequest {
 ///
 /// One row per employee, per leave type, per year. Rewritten whenever the
 /// December draft is regenerated, and frozen once that payslip is finalized.
+/// #23 (23 Nov 2026): December request to pay out unused Casual Leave.
+/// HR approves; the amount (Gross ÷ working days × days) is paid on the
+/// payslip of payMonth/payYear (the month after the request). Replaces the
+/// old automatic December encashment. Plain ids, no relations, on purpose.
+model LeaveEncashmentRequest {
+  id            Int       @id @default(autoincrement())
+  companyId     Int
+  employeeId    Int
+  leaveTypeId   Int
+  /// Leave year whose CL is paid out.
+  year          Int
+  /// Days asked for; payroll pays min(days, CL still left at that time).
+  days          Float
+  /// Estimate shown when requesting; the payslip has the final figure.
+  estRatePerDay Float     @default(0)
+  estAmount     Float     @default(0)
+  status        String    @default("PENDING") // PENDING, APPROVED, REJECTED, CANCELLED, PAID
+  payMonth      Int
+  payYear       Int
+  note          String?
+  decidedById   Int?
+  decidedAt     DateTime?
+  decisionNote  String?
+  paidDays      Float?
+  paidAmount    Float?
+  payslipId     Int?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId, status])
+  @@index([employeeId, year])
+}
+
 model LeaveEncashment {
   id          Int       @id @default(autoincrement())
   employeeId  Int
@@ -1481,6 +1514,8 @@ model InventoryItem {
   serialNumber   String?
   warrantyExpiry DateTime?
   notes          String?                @db.Text
+  /// Photos of the item (21 Nov 2026): uploaded file URLs, first one is the cover.
+  imageUrls      String[]               @default([])
   status         String                 @default("ACTIVE") // ACTIVE, IN_REPAIR, RETIRED
   companyId      Int
   company        Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -1492,6 +1527,24 @@ model InventoryItem {
 }
 
 // Transaction ledger against an InventoryItem. All quantities are derived from this history.
+/// Inventory Setup reference lists (21 Nov 2026): categories, subcategories
+/// (each under one category, kept in `parent`), brands and vendors. Shared by
+/// everyone; replaces the per-browser list Inventory Setup used to keep.
+model InventoryOption {
+  id          Int      @id @default(autoincrement())
+  companyId   Int
+  type        String   // CATEGORY, SUBCATEGORY, BRAND, VENDOR
+  name        String
+  parent      String   @default("") // category name, for SUBCATEGORY
+  isActive    Boolean  @default(true)
+  createdById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([companyId, type, parent, name])
+  @@index([companyId, type])
+}
+
 model InventoryTransaction {
   id                  Int                    @id @default(autoincrement())
   itemId              Int

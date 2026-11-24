@@ -10,10 +10,24 @@ import { TicketService } from '../../services/ticket.service';
 import { SpotlightSearchComponent } from '../../shared/components/spotlight-search/spotlight-search.component';
 import { LayoutService } from '../../services/layout.service';
 import {
-  LucideSearch, LucideBell, LucideUser, LucideLogOut,
-  LucideSettings, LucideCheck, LucideChevronDown, LucideX, LucideKanban, LucideClock,
-  LucidePlay, LucideSquare, LucideLoader2, LucideLock, LucideEye, LucideEyeOff, LucideTicket,
-  LucideArrowRight, LucideMenu
+  LucideSearch,
+  LucideBell,
+  LucideUser,
+  LucideLogOut,
+  LucideSettings,
+  LucideCheck,
+  LucideChevronDown,
+  LucideX,
+  LucideKanban,
+  LucideClock,
+  LucidePlay,
+  LucideSquare,
+  LucideLoader2,
+  LucideLock,
+  LucideEye,
+  LucideEyeOff,
+  LucideArrowRight,
+  LucideMenu
 } from '@lucide/angular';
 import { HotToastService } from '@ngneat/hot-toast';
 import { DialogService } from '../../shared/services/dialog.service';
@@ -33,7 +47,7 @@ import { ProjectsService } from '../../services/projects';
     SpotlightSearchComponent,
     LucideSearch, LucideBell, LucideUser, LucideLogOut,
     LucideChevronDown, LucideX, LucideKanban, LucideClock,
-    LucidePlay, LucideSquare, LucideLoader2, LucideLock, LucideEye, LucideEyeOff, LucideTicket,
+    LucidePlay, LucideSquare, LucideLoader2, LucideLock, LucideEye, LucideEyeOff,
     LucideArrowRight, LucideMenu
   ],
   templateUrl: './header-v2.html',

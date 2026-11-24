@@ -1,11 +1,36 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Request, Query, ParseIntPipe } from '@nestjs/common';
 import { LeavesService } from './leaves.service';
 import { AuthGuard } from '../auth/auth.guard';
+import { ClPayoutService } from './cl-payout.service';
 
 @Controller('leaves')
 @UseGuards(AuthGuard)
 export class LeavesController {
-  constructor(private readonly leavesService: LeavesService) {}
+  constructor(private readonly leavesService: LeavesService, private readonly clPayout: ClPayoutService) {}
+
+  // ── #23 (23 Nov 2026): December CL payout requests ──
+  private viewer(req: any) {
+    return { companyId: req.user.companyId, role: req.user.role, userId: req.user.sub ?? req.user.userId, employeeId: req.user.employeeId ?? null };
+  }
+
+  @Get('cl-payout/me')
+  clPayoutMine(@Request() req) { return this.clPayout.mine(this.viewer(req)); }
+
+  @Post('cl-payout')
+  clPayoutRequest(@Request() req, @Body() body: { days?: number; note?: string }) { return this.clPayout.request(this.viewer(req), body ?? {}); }
+
+  @Post('cl-payout/:id/cancel')
+  clPayoutCancel(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.clPayout.cancel(this.viewer(req), id); }
+
+  @Get('cl-payout')
+  clPayoutList(@Request() req, @Query('status') status?: string, @Query('year') year?: string) {
+    return this.clPayout.list(this.viewer(req), { status: status || undefined, year: year ? parseInt(year) : undefined });
+  }
+
+  @Post('cl-payout/:id/decide')
+  clPayoutDecide(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { action?: 'APPROVE' | 'REJECT'; note?: string }) {
+    return this.clPayout.decide(this.viewer(req), id, body ?? {});
+  }
 
   @Post('assign-balance')
   assignBalance(@Request() req, @Body() data: { employeeId: number, leaveTypeId: number, allocated: number, year: number, locked?: boolean, bulk?: boolean }) {

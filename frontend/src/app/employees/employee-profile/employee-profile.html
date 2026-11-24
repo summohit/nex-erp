@@ -10,7 +10,7 @@
          The long banner shows only when something needs action. -->
     <section class="ph2" *ngIf="!embedded">
       <div class="ph2-avatar">
-        <img *ngIf="employeeData()?.avatarUrl; else ph2Initials" [src]="employeeData()?.avatarUrl" alt="">
+        <img *ngIf="employeeData()?.avatarUrl; else ph2Initials" [src]="employeeData()?.avatarUrl" alt="" class="ph2-avatar-view" (click)="headerPhotoOpen = true" title="Click to view full size">
         <ng-template #ph2Initials><span>{{ employeeInitials() }}</span></ng-template>
         <span class="ph2-dot" [class.off]="isDeactivated()"></span>
       </div>
@@ -241,4 +241,11 @@
     </div>
     <footer><button type="button" class="btn-cancel-conversion" (click)="conversionOpen.set(false)">Cancel</button><button type="button" class="btn-proceed-conversion" [disabled]="isStartingConversion()" (click)="startConversion()">{{ isStartingConversion() ? 'Saving…' : 'Proceed to Offered' }}</button></footer>
   </section>
+</div>
+
+<!-- #19 header photo viewer -->
+<div class="photo-viewer" *ngIf="headerPhotoOpen && employeeData()?.avatarUrl" (click)="headerPhotoOpen = false" (document:keydown.escape)="headerPhotoOpen = false" role="dialog" aria-label="Profile photo">
+  <button type="button" class="photo-viewer-close" (click)="headerPhotoOpen = false" aria-label="Close">✕</button>
+  <img [src]="employeeData()?.avatarUrl" alt="Profile photo" (click)="$event.stopPropagation()">
+  <span class="photo-viewer-name">{{ employeeData()?.firstName }} {{ employeeData()?.lastName }}</span>
 </div>

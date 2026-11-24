@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 
 import { PrismaService } from '../prisma/prisma.service';
 import { istDateKey } from '../common/timezone.util';
+import { CL_SL_POLICY, clSlKind, monthlyClSlActive } from './cl-sl-policy';
 
 /**
  * Leave accrual and the new year's opening allocation.
@@ -71,7 +72,8 @@ export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
     // leave the employee a year short.
     const opened = month === 1 ? await this.openYear(year) : 0;
     const accrued = await this.processAccruals(year, month);
-    return { accrued, opened };
+    const clSl = await this.processClSlAccrual(year, month);
+    return { accrued: accrued + clSl, opened };
   }
 
   /**
@@ -84,11 +86,13 @@ export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
   async processAccruals(year: number, month: number): Promise<number> {
     const types = await this.prisma.leaveType.findMany({
       where: { accrualAmount: { gt: 0 }, accrualFrequency: { in: ['MONTHLY', 'YEARLY'] } },
-      select: { id: true, name: true, accrualFrequency: true, accrualAmount: true },
+      select: { id: true, name: true, accrualFrequency: true, accrualAmount: true, companyId: true },
     });
 
     let credited = 0;
     for (const type of types) {
+      // #23: CL/SL under the monthly policy are handled by processClSlAccrual.
+      if (clSlKind(type.name) && monthlyClSlActive(year, type.companyId)) continue;
       if (type.accrualFrequency === 'YEARLY' && month !== 1) continue;
 
       const period = type.accrualFrequency === 'MONTHLY'
@@ -122,6 +126,66 @@ export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * #23 (23 Nov 2026): +1.5 CL and +1.5 SL on the 1st of each month, up to the
+   * year's cap (10 / 8), from 2027 for the policy companies. Idempotent per
+   * month via lastAccruedPeriod, like processAccruals. Rows are created for
+   * eligible people who have none yet (joined or confirmed mid-year).
+   */
+  async processClSlAccrual(year: number, month: number): Promise<number> {
+    const period = `${year}-${String(month).padStart(2, '0')}`;
+    const monthStart = new Date(Date.UTC(year, month - 1, 1));
+    let credited = 0;
+    for (const companyId of CL_SL_POLICY.companyIds) {
+      if (!monthlyClSlActive(year, companyId)) continue;
+      const types = (await this.prisma.leaveType.findMany({ where: { companyId }, select: { id: true, name: true } }))
+        .map((t) => ({ ...t, kind: clSlKind(t.name) }))
+        .filter((t): t is { id: number; name: string; kind: 'CL' | 'SL' } => !!t.kind);
+      if (!types.length) continue;
+
+      // Eligible: real, active, not separated, not on an open probation, and
+      // (if confirmed) confirmed before this month began.
+      const people = await this.prisma.employee.findMany({
+        where: {
+          companyId, isCompanyAccount: false,
+          user: { status: { notIn: ['SUSPENDED', 'INACTIVE', 'BLOCKED'] } },
+          offboardingStatus: { not: 'SEPARATED' },
+          NOT: { probationEndDate: { not: null }, probationConfirmedAt: null },
+          OR: [{ probationConfirmedAt: null }, { probationConfirmedAt: { lt: monthStart } }],
+        },
+        select: { id: true },
+      });
+      if (!people.length) continue;
+      const ids = people.map((p) => p.id);
+
+      for (const type of types) {
+        const cap = CL_SL_POLICY.caps[type.kind];
+        await this.prisma.leaveBalance.createMany({
+          data: ids.map((employeeId) => ({ employeeId, leaveTypeId: type.id, year, allocated: 0, used: 0 })),
+          skipDuplicates: true,
+        });
+        const rows = await this.prisma.leaveBalance.findMany({
+          where: {
+            leaveTypeId: type.id, year, employeeId: { in: ids }, locked: false,
+            OR: [{ lastAccruedPeriod: null }, { lastAccruedPeriod: { not: period } }],
+          },
+          select: { id: true, allocated: true },
+        });
+        for (const b of rows) {
+          const next = Math.min(cap, Math.round((Number(b.allocated) + CL_SL_POLICY.perMonth) * 100) / 100);
+          // Stamp even when already at the cap, so the month is marked done.
+          const res = await this.prisma.leaveBalance.updateMany({
+            where: { id: b.id, OR: [{ lastAccruedPeriod: null }, { lastAccruedPeriod: { not: period } }] },
+            data: { allocated: next, lastAccruedPeriod: period },
+          });
+          if (res.count && next > Number(b.allocated)) credited++;
+        }
+        if (rows.length) this.logger.log(`CL/SL policy: ${type.name} for ${period} — ${rows.length} balance(s) checked`);
+      }
+    }
+    return credited;
+  }
+
+  /**
    * Give every active employee their fresh allocation for the new year.
    *
    * Replaces carry-forward, which rolled the previous year's unused days into
@@ -139,6 +203,9 @@ export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
       select: { id: true, name: true, defaultDays: true, companyId: true },
     });
     if (!types.length) return 0;
+    // #23: under the monthly policy CL/SL open at 0 and are earned month by month.
+    const openingDays = (t: { name: string; defaultDays: number; companyId: number }) =>
+      clSlKind(t.name) && monthlyClSlActive(year, t.companyId) ? 0 : t.defaultDays;
 
     // Suspended staff are off payroll and off the leave register — matching
     // payslip generation, which skips them too.
@@ -180,7 +247,7 @@ export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
           employeeId,
           leaveTypeId: type.id,
           year,
-          allocated: type.defaultDays,
+          allocated: openingDays(type),
           used: 0,
         })),
         skipDuplicates: true,

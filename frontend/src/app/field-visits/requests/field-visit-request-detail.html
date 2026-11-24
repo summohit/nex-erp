@@ -607,7 +607,7 @@
                   <span class="tl-action-badge">{{ a.action.replace('_', ' ') | titlecase }}</span>
                   <div class="tl-actor">
                     <div class="mini-avatar xs" [style.background-color]="avatarColor(personName(a.actor))">
-                      @if (a.actor?.avatarUrl) {
+                      @if (a.actor.avatarUrl) {
                         <img [src]="a.actor.avatarUrl" [alt]="personName(a.actor)" />
                       } @else {
                         <span>{{ initials(a.actor) }}</span>

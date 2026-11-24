@@ -146,13 +146,13 @@
             <div class="preview-file-row" *ngIf="!selectedIsPreviewable">
               <svg lucideFileText size="28" class="upload-icon"></svg>
               <div class="preview-file-meta">
-                <span class="preview-file-name" [title]="selectedFile?.name">{{ selectedFile?.name }}</span>
+                <span class="preview-file-name" [title]="selectedFile.name">{{ selectedFile.name }}</span>
                 <span class="preview-file-size">{{ selectedFileSize() }}</span>
               </div>
             </div>
 
             <div class="preview-overlay" *ngIf="selectedIsPreviewable">
-              <p class="selected-file-name">{{ selectedFile?.name }}</p>
+              <p class="selected-file-name">{{ selectedFile.name }}</p>
               <p class="change-text">Click to change</p>
             </div>
 

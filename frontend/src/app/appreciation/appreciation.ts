@@ -19,9 +19,9 @@ import { PageHeaderComponent } from '../shared/components/page-header/page-heade
 import { SearchableSelectComponent, SearchableSelectOption } from '../shared/components/searchable-select/searchable-select.component';
 import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/components/date-preset-filter/date-preset-filter';
 import { ActionCellRendererComponent } from '../shared/components/action-cell-renderer.component';
-import { 
-  LucideTrophy, 
-  LucideStar, 
+import {
+  LucideTrophy,
+  LucideStar,
   LucideRibbon,
   LucidePlus,
   LucideDownload,
@@ -29,12 +29,7 @@ import {
   LucideUploadCloud,
   LucideSearch,
   LucideCalendar,
-  LucideEye,
-  LucideTrash2,
-  LucideEdit2,
-  LucideCheck,
-  LucideMoreHorizontal,
-  LucideFilter
+  LucideTrash2
 } from '@lucide/angular';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -49,7 +44,6 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     PageHeaderComponent,
     SearchableSelectComponent,
     DatePresetFilterComponent,
-    ActionCellRendererComponent,
     LucideTrophy,
     LucideStar,
     LucideRibbon,
@@ -59,12 +53,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideUploadCloud,
     LucideSearch,
     LucideCalendar,
-    LucideEye,
     LucideTrash2,
-    LucideEdit2,
-    LucideCheck,
-    LucideMoreHorizontal,
-    LucideFilter
   ],
   providers: [DatePipe],
   templateUrl: './appreciation.html',

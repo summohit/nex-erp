@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
-import { LucideShieldCheck, LucideUserPlus, LucideX, LucideInfo, LucideRefreshCw } from '@lucide/angular';
+import { LucideUserPlus, LucideX, LucideInfo, LucideRefreshCw } from '@lucide/angular';
 import {
   SearchableSelectComponent, SearchableSelectOption,
 } from '../../shared/components/searchable-select/searchable-select.component';
@@ -30,7 +30,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   standalone: true,
   imports: [PageHeaderComponent, 
     CommonModule, FormsModule, SearchableSelectComponent,
-    LucideShieldCheck, LucideUserPlus, LucideX, LucideInfo, LucideRefreshCw,
+    LucideUserPlus, LucideX, LucideInfo, LucideRefreshCw,
   ],
   templateUrl: './approvals.html',
   styleUrls: ['./approvals.css'],

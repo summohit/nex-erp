@@ -1,3 +1,4 @@
+import { ProbationHistoryComponent } from './probation-history/probation-history';
 import { Component, OnInit, inject, signal, computed, viewChild } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -12,17 +13,16 @@ import { ColDef, AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
 import { PageHeaderComponent } from '../shared/components/page-header/page-header';
 import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 import { LifecycleService } from '../services/lifecycle.service';
-import { 
-  LucideTarget, 
-  LucideAward, 
-  LucideClock, 
+import {
+  LucideTarget,
+  LucideAward,
+  LucideClock,
   LucidePlus,
   LucideX,
   LucideTrash,
   LucideCheck,
   LucideXCircle,
   LucideTrendingUp,
-  LucideUsers,
   LucideCalendar,
   LucideUserCheck,
   LucideAlertTriangle
@@ -34,6 +34,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
   selector: 'app-performance',
   standalone: true,
   imports: [
+    ProbationHistoryComponent,
     PeopleWatchComponent, AgGridAngular, PageHeaderComponent, SearchableSelectComponent,
     CommonModule,
     FormsModule,
@@ -46,7 +47,6 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideCheck,
     LucideXCircle,
     LucideTrendingUp,
-    LucideUsers,
     LucideCalendar,
     LucideUserCheck,
     LucideAlertTriangle
@@ -56,6 +56,9 @@ ModuleRegistry.registerModules([AllCommunityModule]);
   styleUrls: ['./performance.css']
 })
 export class PerformanceComponent implements OnInit {
+  /** #21 (23 Nov 2026): Probation tab — current list or decision history. */
+  probationView = signal<'current' | 'history'>('current');
+
   private performanceService = inject(PerformanceService);
   private employeeService = inject(EmployeeService);
   public authService = inject(AuthService); // changed to public to access in template if needed

@@ -1,14 +1,34 @@
 import { Component, Input, OnInit, computed, inject, signal, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideChevronLeft, LucideChevronRight, LucideChevronDown, LucideX, LucideCalendar,
-  LucideRotateCcw, LucideWandSparkles, LucideTrash2, LucideBadgeCheck, LucideXCircle,
-  LucideBuilding2, LucideMapPin, LucideClock, LucideAlertCircle, LucideCheckCircle2,
-  LucideArrowRight, LucideBriefcase, LucideInfo, LucideUserCheck, LucideUsers, LucideSearch, LucideCheck,
-  LucideHouse, LucideFileSpreadsheet, LucideUpload, LucideDownload, LucideFileText, LucideCalendarCheck, LucidePlus
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideChevronDown,
+  LucideX,
+  LucideCalendar,
+  LucideRotateCcw,
+  LucideWandSparkles,
+  LucideTrash2,
+  LucideBadgeCheck,
+  LucideXCircle,
+  LucideBuilding2,
+  LucideMapPin,
+  LucideClock,
+  LucideAlertCircle,
+  LucideCheckCircle2,
+  LucideArrowRight,
+  LucideBriefcase,
+  LucideInfo,
+  LucideUserCheck,
+  LucideUsers,
+  LucideSearch,
+  LucideCheck,
+  LucideHouse,
+  LucideFileText,
+  LucideCalendarCheck,
+  LucidePlus
 } from '@lucide/angular';
 import { PermissionsService } from '../../services/permissions.service';
 import { ShiftsService, RosterAssignmentPayload, RosterCell, RosterGrid, RosterRow, RosterShift } from '../../services/shifts.service';
@@ -19,7 +39,7 @@ import { WfhService } from '../../services/wfh.service';
 import { EmployeeService } from '../../services/employee.service';
 import { SearchableSelectComponent, SearchableSelectOption } from '../../shared/components/searchable-select/searchable-select.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
-import { AttendanceFilterDrawerComponent, AttendanceFilterValue } from '../../shared/components/attendance-filter-drawer/attendance-filter-drawer';
+import { AttendanceFilterValue } from '../../shared/components/attendance-filter-drawer/attendance-filter-drawer';
 import { firstValueFrom } from 'rxjs';
 
 type ViewMode = 'week' | 'month';
@@ -52,14 +72,13 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   standalone: true,
   imports: [
     PageHeaderComponent,
-    RouterLink,
     CommonModule, FormsModule, LucideChevronLeft, LucideChevronRight, LucideChevronDown, LucideX,
     LucideCalendar, LucideRotateCcw, LucideWandSparkles, LucideTrash2,
     LucideBadgeCheck, LucideXCircle, LucideBuilding2, LucideMapPin,
     LucideClock, LucideAlertCircle, LucideCheckCircle2, LucideArrowRight,
     LucideBriefcase, LucideInfo, LucideUserCheck, LucideUsers, LucideSearch, LucideCheck,
-    LucideHouse, LucideFileSpreadsheet, LucideUpload, LucideDownload, LucideFileText, LucideCalendarCheck, LucidePlus,
-    SearchableSelectComponent, SkeletonComponent, AttendanceFilterDrawerComponent
+    LucideHouse, LucideFileText, LucideCalendarCheck, LucidePlus,
+    SearchableSelectComponent, SkeletonComponent
   ],
   templateUrl: './shift-roster.html',
   styleUrls: ['./shift-roster.css'],

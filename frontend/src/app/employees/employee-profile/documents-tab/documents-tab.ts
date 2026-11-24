@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import {
   LucideEye,
   LucideFileText,
-  LucidePlus,
   LucideTrash2,
   LucideUploadCloud,
   LucideFolderOpen,
@@ -24,7 +23,6 @@ import { HotToastService } from '@ngneat/hot-toast';
     FormsModule,
     LucideEye,
     LucideFileText,
-    LucidePlus,
     LucideTrash2,
     LucideUploadCloud,
     LucideFolderOpen,

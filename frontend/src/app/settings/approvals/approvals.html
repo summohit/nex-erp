@@ -47,8 +47,8 @@
       <ul class="apv-people" *ngIf="group.delegates.length">
         <li class="apv-person" *ngFor="let row of group.delegates">
           <div class="apv-avatar">
-            <img *ngIf="row.employee?.avatarUrl" [src]="row.employee.avatarUrl" [alt]="fullName(row)">
-            <span *ngIf="!row.employee?.avatarUrl">{{ initials(row) }}</span>
+            <img *ngIf="row.employee.avatarUrl" [src]="row.employee.avatarUrl" [alt]="fullName(row)">
+            <span *ngIf="!row.employee.avatarUrl">{{ initials(row) }}</span>
           </div>
           <div class="apv-person-text">
             <strong>{{ fullName(row) }}</strong>

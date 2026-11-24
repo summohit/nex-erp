@@ -1078,7 +1078,7 @@
               <span class="fum-stage-hint">Attach files now; they are uploaded after saving and shown in the follow-up table.</span>
 
               <!-- Existing Attachments (when editing or viewing) -->
-              <div *ngIf="existingFollowUpFiles?.length" class="existing-followup-files-box">
+              <div *ngIf="existingFollowUpFiles.length" class="existing-followup-files-box">
                 <span class="existing-files-label">Existing Attachments ({{ existingFollowUpFiles.length }}):</span>
                 <div class="existing-files-grid">
                   <div *ngFor="let ef of existingFollowUpFiles" class="existing-file-chip">
@@ -1095,7 +1095,7 @@
 
               <!-- Pending Files to upload -->
               <div *ngIf="pendingFollowUpFiles.length" class="pending-file-list">
-                <span class="pending-files-label" *ngIf="existingFollowUpFiles?.length">New Attachments to Upload ({{ pendingFollowUpFiles.length }}):</span>
+                <span class="pending-files-label" *ngIf="existingFollowUpFiles.length">New Attachments to Upload ({{ pendingFollowUpFiles.length }}):</span>
                 <span *ngFor="let file of pendingFollowUpFiles; let i = index" class="pending-file-chip">
                   <ng-container *ngIf="renamingFollowUpFileIndex !== i; else renameFollowUpFileTpl">
                     <span class="chip-file-name" [title]="file.name">

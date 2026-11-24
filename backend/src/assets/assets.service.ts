@@ -10,13 +10,20 @@ export class AssetsService {
   ) {}
 
   /** Keeps the new subject/justification split compatible with existing databases. */
-  private packRequestText(subject: string, reason: string, details?: { neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string }): string {
-    const cleanDetails = Object.fromEntries(Object.entries(details || {}).filter(([, value]) => typeof value === 'string' && value.trim()));
+  private packRequestText(subject: string, reason: string, details?: { subcategory?: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string }): string {
+    const allowed = details ? {
+      subcategory: details.subcategory,
+      neededBy: details.neededBy,
+      workLocation: details.workLocation,
+      preferredSpecs: details.preferredSpecs,
+      budget: details.budget,
+    } : {};
+    const cleanDetails = Object.fromEntries(Object.entries(allowed).filter(([, value]) => typeof value === 'string' && value.trim()));
     const metadata = Object.keys(cleanDetails).length ? `\n[REQUEST_DETAILS]\n${JSON.stringify(cleanDetails)}` : '';
     return `[SUBJECT] ${subject.trim()}\n[JUSTIFICATION]\n${reason.trim()}${metadata}`;
   }
 
-  private unpackRequestText(reason: string): { subject?: string; reason: string; requestDetails?: { neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string } } {
+  private unpackRequestText(reason: string): { subject?: string; reason: string; requestDetails?: { subcategory?: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string } } {
     const match = /^\[SUBJECT\]\s*(.*?)\n\[JUSTIFICATION\]\n([\s\S]*)$/.exec(reason || '');
     if (!match) return { reason };
     const marker = '\n[REQUEST_DETAILS]\n';
@@ -27,7 +34,7 @@ export class AssetsService {
     } catch { return { subject: match[1], reason: match[2] }; }
   }
 
-  private presentHardwareRequest<T extends { reason: string }>(request: T): T & { subject?: string; requestDetails?: { neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string } } {
+  private presentHardwareRequest<T extends { reason: string }>(request: T): T & { subject?: string; requestDetails?: { subcategory?: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string } } {
     const content = this.unpackRequestText(request.reason);
     // Older records stored only a long reason. Give them a compact, readable
     // title so the details drawer never uses the entire justification as its heading.
@@ -348,7 +355,7 @@ export class AssetsService {
     return requests.map(request => this.presentHardwareRequest(request));
   }
 
-  async createHardwareRequest(companyId: number, userId: number, data: { requestType: string; category: string; urgency: string; subject: string; reason: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string; images?: string[] }) {
+  async createHardwareRequest(companyId: number, userId: number, data: { requestType: string; category: string; subcategory?: string; urgency: string; subject: string; reason: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string; images?: string[] }) {
     const employee = await this.prisma.employee.findFirst({ where: { userId, companyId } });
     if (!employee) throw new NotFoundException('Employee profile not found');
 
@@ -384,7 +391,7 @@ export class AssetsService {
     return this.presentHardwareRequest(created);
   }
 
-  async updateHardwareRequest(companyId: number, id: number, userId: number, userRole: string, data: { requestType?: string; category?: string; urgency?: string; subject?: string; reason?: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string; images?: string[] }) {
+  async updateHardwareRequest(companyId: number, id: number, userId: number, userRole: string, data: { requestType?: string; category?: string; subcategory?: string; urgency?: string; subject?: string; reason?: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string; images?: string[] }) {
     const request = await this.prisma.hardwareRequest.findFirst({
       where: { id, companyId },
       include: { employee: true }
@@ -410,6 +417,7 @@ export class AssetsService {
         category: data.category || request.category,
         urgency: data.urgency || request.urgency,
         reason: this.packRequestText(data.subject?.trim() || currentContent.subject || '', data.reason?.trim() || currentContent.reason, {
+          subcategory: data.subcategory !== undefined ? data.subcategory : currentContent.requestDetails?.subcategory,
           neededBy: data.neededBy ?? currentContent.requestDetails?.neededBy,
           workLocation: data.workLocation ?? currentContent.requestDetails?.workLocation,
           preferredSpecs: data.preferredSpecs ?? currentContent.requestDetails?.preferredSpecs,
@@ -549,9 +557,37 @@ export class AssetsService {
     return 'In Stock';
   }
 
-  private decorateItem(item: any, txns: { type: string; quantity: number }[]) {
+  private customLowStockThreshold(notes?: string | null): number | null {
+    const match = String(notes || '').match(/\[\[inventory-purchase:(.*?)\]\]\s*$/s);
+    if (!match) return null;
+    try {
+      const n = Number(JSON.parse(match[1])?.lowStockAt);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    } catch { return null; }
+  }
+
+  /** #14 (23 Nov 2026): optional monthly usage limit saved in the item's purchase note. */
+  private monthlyUsageLimit(notes?: string | null): number | null {
+    const match = String(notes || '').match(/\[\[inventory-purchase:(.*?)\]\]\s*$/s);
+    if (!match) return null;
+    try {
+      const n = Number(JSON.parse(match[1])?.monthlyLimit);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    } catch { return null; }
+  }
+
+  private decorateItem(item: any, txns: { type: string; quantity: number; date?: Date }[]) {
     const metrics = this.computeMetrics(item, txns);
-    const lowStockThreshold = Math.max(1, Math.ceil(item.quantity * 0.2));
+    // Issued this calendar month = assigned + consumed (returns don't undo usage).
+    const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+    const monthIssued = txns
+      .filter(t => (t.type === 'ASSIGNMENT' || t.type === 'CONSUMPTION') && t.date && new Date(t.date) >= monthStart)
+      .reduce((sum, t) => sum + (t.quantity || 0), 0);
+    const monthlyLimit = this.monthlyUsageLimit(item.notes);
+    // #15 (23 Nov 2026): a per-item "low stock alert" threshold (saved in the
+    // purchase note by the item form) wins over the default 20% rule.
+    const customLow = this.customLowStockThreshold(item.notes);
+    const lowStockThreshold = customLow ?? Math.max(1, Math.ceil(item.quantity * 0.2));
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const in30Days = new Date(today); in30Days.setDate(in30Days.getDate() + 30);
 
@@ -561,6 +597,11 @@ export class AssetsService {
       totalValue: (item.quantity || 0) * (item.unitCost || 0),
       statusLabel: this.deriveStatus(item, metrics),
       lowStock: item.status === 'ACTIVE' && metrics.available > 0 && metrics.available <= lowStockThreshold,
+      lowStockThreshold,
+      customLowStock: customLow != null,
+      monthIssued,
+      monthlyLimit,
+      overMonthlyLimit: monthlyLimit != null && monthIssued > monthlyLimit,
       expiringSoon:
         item.itemType === 'CONSUMABLE' &&
         !!item.expiryDate &&
@@ -577,20 +618,14 @@ export class AssetsService {
       }),
       this.prisma.inventoryTransaction.findMany({
         where: { companyId, type: { in: ['ASSIGNMENT', 'RETURN', 'CONSUMPTION', 'EXPIRED'] } },
-        select: { itemId: true, type: true, quantity: true }
+        select: { itemId: true, type: true, quantity: true, date: true }
       })
     ]);
 
-    const missingSerials = items.filter(item => !item.batchNumber);
-    if (missingSerials.length) {
-      await this.prisma.$transaction(missingSerials.map(item => this.prisma.inventoryItem.update({
-        where: { id: item.id },
-        data: { batchNumber: this.inventorySerial(item) }
-      })));
-      items.forEach(item => { if (!item.batchNumber) item.batchNumber = this.inventorySerial(item); });
-    }
+    // #2 (23 Nov 2026): Serial Number is typed by hand and optional — no longer
+    // auto-filled here. Items get a read-only Inventory ID (INV-0001) instead.
 
-    const byItem = new Map<number, { type: string; quantity: number }[]>();
+    const byItem = new Map<number, { type: string; quantity: number; date?: Date }[]>();
     for (const t of txns) {
       if (!byItem.has(t.itemId)) byItem.set(t.itemId, []);
       byItem.get(t.itemId)!.push(t);
@@ -606,7 +641,12 @@ export class AssetsService {
   }
 
   async createInventoryItem(companyId: number, userId: number, data: any) {
-    if (!data.name || !String(data.name).trim()) throw new BadRequestException('Item name is required');
+    // Item Name is optional (24 Nov 2026): fall back to Sub Category, else Category.
+    if (!data.name || !String(data.name).trim()) {
+      const fallback = String(data.subcategory || data.category || '').trim();
+      if (!fallback) throw new BadRequestException('Enter an item name or choose a category');
+      data = { ...data, name: fallback };
+    }
 
     const quantity = this.toInt(data.quantity, 0);
     if (quantity < 0) throw new BadRequestException('Quantity cannot be negative');
@@ -630,6 +670,7 @@ export class AssetsService {
         unitCost,
         purchaseDate,
         supplier: data.supplier || null,
+        imageUrls: this.cleanImages(data.imageUrls),
         batchNumber: data.batchNumber || null,
         expiryDate,
         location: data.location || null,
@@ -654,9 +695,7 @@ export class AssetsService {
       }
     });
 
-    if (!item.batchNumber) {
-      return this.prisma.inventoryItem.update({ where: { id: item.id }, data: { batchNumber: this.inventorySerial(item) } });
-    }
+    // #2: no auto Serial Number on create — left blank unless typed.
     return item;
   }
 
@@ -668,7 +707,7 @@ export class AssetsService {
     return this.prisma.inventoryItem.update({
       where: { id },
       data: {
-        name: data.name !== undefined ? String(data.name).trim() : undefined,
+        name: data.name !== undefined && String(data.name).trim() ? String(data.name).trim() : undefined,
         brand: data.brand !== undefined ? (data.brand || null) : undefined,
         category: data.category !== undefined ? data.category : undefined,
         itemType: data.itemType !== undefined ? (data.itemType === 'ASSET' ? 'ASSET' : 'CONSUMABLE') : undefined,
@@ -682,7 +721,8 @@ export class AssetsService {
         model: data.model !== undefined ? (data.model || null) : undefined,
         serialNumber: data.serialNumber !== undefined ? (data.serialNumber || null) : undefined,
         warrantyExpiry: data.warrantyExpiry !== undefined ? this.parseDate(data.warrantyExpiry) : undefined,
-        notes: data.notes !== undefined ? (data.notes || null) : undefined
+        notes: data.notes !== undefined ? (data.notes || null) : undefined,
+        imageUrls: data.imageUrls !== undefined ? this.cleanImages(data.imageUrls) : undefined
       }
     });
   }
@@ -702,7 +742,7 @@ export class AssetsService {
   }
 
   async getInventoryPurchases(companyId: number) {
-    return this.prisma.inventoryTransaction.findMany({ where: { companyId, type: 'PURCHASE' }, orderBy: [{ date: 'desc' }, { id: 'desc' }], include: { item: { select: { id: true, name: true, unit: true, category: true, brand: true, supplier: true } }, createdBy: { select: { email: true } } } });
+    return this.prisma.inventoryTransaction.findMany({ where: { companyId, type: 'PURCHASE' }, orderBy: [{ date: 'desc' }, { id: 'desc' }], include: { item: { select: { id: true, name: true, unit: true, category: true, brand: true, supplier: true, imageUrls: true } }, createdBy: { select: { email: true } } } });
   }
 
   async setInventoryItemStatus(companyId: number, id: number, status: string) {
@@ -748,7 +788,7 @@ export class AssetsService {
       where: { companyId, type: 'ASSIGNMENT' },
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
       include: {
-        item: { select: { id: true, name: true, category: true, unit: true, itemType: true, batchNumber: true } },
+        item: { select: { id: true, name: true, category: true, unit: true, itemType: true, batchNumber: true, notes: true } },
         employee: {
           select: {
             id: true, firstName: true, lastName: true,
@@ -966,5 +1006,98 @@ export class AssetsService {
     }
 
     return { created, failed: results.length, errors: results };
+  }
+
+  // ── Inventory Setup lists (21 Nov 2026) ──
+  // #9 (23 Nov 2026): storage tree OFFICE → AREA → RACK → BIN. `parent` holds
+  // the path above, joined with " › " (e.g. "Delhi Office › Unit 901").
+  private static OPTION_TYPES = ['CATEGORY', 'SUBCATEGORY', 'BRAND', 'VENDOR', 'OFFICE', 'AREA', 'RACK', 'BIN'];
+  private static PARENTED_TYPES = ['SUBCATEGORY', 'AREA', 'RACK', 'BIN'];
+  private static STORAGE_TYPES = ['OFFICE', 'AREA', 'RACK', 'BIN'];
+
+  private storagePath(parent: string, name: string): string {
+    return parent ? `${parent} › ${name}` : name;
+  }
+
+  /** Storage rows whose parent path is `path` or sits under it. */
+  private async storageDescendants(companyId: number, path: string) {
+    const rows = await this.prisma.inventoryOption.findMany({ where: { companyId, type: { in: ['AREA', 'RACK', 'BIN'] } }, select: { id: true, parent: true } });
+    return rows.filter(r => r.parent === path || r.parent.startsWith(path + ' › '));
+  }
+
+  async getInventoryOptions(companyId: number) {
+    return this.prisma.inventoryOption.findMany({ where: { companyId }, orderBy: [{ type: 'asc' }, { parent: 'asc' }, { name: 'asc' }] });
+  }
+
+  private cleanOption(body: any) {
+    const type = String(body?.type || '').toUpperCase();
+    if (!AssetsService.OPTION_TYPES.includes(type)) throw new BadRequestException('Unknown list.');
+    const name = String(body?.name || '').trim().slice(0, 120);
+    if (!name) throw new BadRequestException('Enter a name.');
+    const parented = AssetsService.PARENTED_TYPES.includes(type);
+    const parent = parented ? String(body?.parent || '').trim().slice(0, 400) : '';
+    if (type === 'SUBCATEGORY' && !parent) throw new BadRequestException('Choose the category this subcategory belongs to.');
+    if (parented && !parent) throw new BadRequestException('Choose where this storage location sits.');
+    return { type, name, parent };
+  }
+
+  async createInventoryOption(companyId: number, userId: number, body: any) {
+    const o = this.cleanOption(body);
+    const isActive = body?.isActive === undefined ? true : Boolean(body.isActive);
+    const dup = await this.prisma.inventoryOption.findFirst({ where: { companyId, type: o.type, parent: { equals: o.parent, mode: 'insensitive' }, name: { equals: o.name, mode: 'insensitive' } } });
+    if (dup) {
+      if (dup.isActive !== isActive) {
+        return this.prisma.inventoryOption.update({ where: { id: dup.id }, data: { isActive } });
+      }
+      return dup;
+    }
+    if (o.type === 'SUBCATEGORY') {
+      await this.prisma.inventoryOption.upsert({ where: { companyId_type_parent_name: { companyId, type: 'CATEGORY', parent: '', name: o.parent } }, update: {}, create: { companyId, type: 'CATEGORY', name: o.parent, isActive: true, createdById: userId } });
+    }
+    const row = await this.prisma.inventoryOption.create({ data: { companyId, ...o, isActive, createdById: userId } });
+    await this.prisma.auditLog.create({ data: { companyId, actorId: userId, action: 'INVENTORY_OPTION_ADDED', entityType: 'InventoryOption', entityId: String(row.id), newValue: { ...o, isActive } as any } }).catch(() => undefined);
+    return row;
+  }
+
+  async updateInventoryOption(companyId: number, userId: number, id: number, body: any) {
+    const cur = await this.prisma.inventoryOption.findFirst({ where: { id, companyId } });
+    if (!cur) throw new NotFoundException('Not found');
+    const isActive = body?.isActive === undefined ? cur.isActive : Boolean(body.isActive);
+    const nameProvided = body?.name !== undefined;
+    const o = nameProvided ? this.cleanOption({ parent: cur.parent, ...body, type: cur.type }) : { type: cur.type, name: cur.name, parent: cur.parent };
+    const row = await this.prisma.inventoryOption.update({ where: { id }, data: { name: o.name, parent: o.parent, isActive } });
+    // Renaming a category moves its subcategories with it.
+    if (cur.type === 'CATEGORY' && cur.name !== o.name) {
+      await this.prisma.inventoryOption.updateMany({ where: { companyId, type: 'SUBCATEGORY', parent: cur.name }, data: { parent: o.name } }).catch(() => undefined);
+    }
+    // #9: renaming a storage node rewrites the path of everything below it.
+    if (AssetsService.STORAGE_TYPES.includes(cur.type) && (cur.name !== o.name || cur.parent !== o.parent)) {
+      const oldPath = this.storagePath(cur.parent, cur.name);
+      const newPath = this.storagePath(o.parent, o.name);
+      const below = await this.storageDescendants(companyId, oldPath);
+      for (const d of below) {
+        await this.prisma.inventoryOption.update({ where: { id: d.id }, data: { parent: newPath + d.parent.slice(oldPath.length) } }).catch(() => undefined);
+      }
+    }
+    await this.prisma.auditLog.create({ data: { companyId, actorId: userId, action: 'INVENTORY_OPTION_EDITED', entityType: 'InventoryOption', entityId: String(id), oldValue: { name: cur.name, parent: cur.parent, isActive: cur.isActive } as any, newValue: { name: o.name, parent: o.parent, isActive } as any } }).catch(() => undefined);
+    return row;
+  }
+
+  async deleteInventoryOption(companyId: number, userId: number, id: number) {
+    const cur = await this.prisma.inventoryOption.findFirst({ where: { id, companyId } });
+    if (!cur) throw new NotFoundException('Not found');
+    await this.prisma.inventoryOption.delete({ where: { id } });
+    if (cur.type === 'CATEGORY') await this.prisma.inventoryOption.deleteMany({ where: { companyId, type: 'SUBCATEGORY', parent: cur.name } });
+    if (AssetsService.STORAGE_TYPES.includes(cur.type)) {
+      const below = await this.storageDescendants(companyId, this.storagePath(cur.parent, cur.name));
+      if (below.length) await this.prisma.inventoryOption.deleteMany({ where: { id: { in: below.map(d => d.id) } } });
+    }
+    await this.prisma.auditLog.create({ data: { companyId, actorId: userId, action: 'INVENTORY_OPTION_REMOVED', entityType: 'InventoryOption', entityId: String(id), oldValue: { type: cur.type, name: cur.name, parent: cur.parent } as any } }).catch(() => undefined);
+    return { ok: true };
+  }
+
+  /** Up to 10 http(s) image URLs (21 Nov 2026). */
+  private cleanImages(v: any): string[] {
+    return (Array.isArray(v) ? v : []).map((x) => String(x || '').trim()).filter((x) => /^https?:\/\//.test(x)).slice(0, 10);
   }
 }

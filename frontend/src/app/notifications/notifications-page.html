@@ -1,13 +1,8 @@
 <div class="notifications-page">
 
-  <div class="page-header-card">
-    <div class="header-title-group">
-      <div class="header-title-row">
-        <h1>Notifications</h1>
-        <span class="unread-pill" *ngIf="unreadCount() > 0">{{ unreadCount() }} unread</span>
-      </div>
-      <p>Everything the system has sent you, newest first.</p>
-    </div>
+  <app-page-header icon="bell" section="Account" heading="Notifications" subtitle="Everything the system has sent you, newest first.">
+    
+    <span class="unread-pill" *ngIf="unreadCount() > 0">{{ unreadCount() }} unread</span>
 
     <div class="header-actions-group">
       <button class="btn-secondary" [class.is-on]="showPrefs()" (click)="togglePrefs()">
@@ -23,7 +18,7 @@
         <span>Mark all read</span>
       </button>
     </div>
-  </div>
+  </app-page-header>
 
   <!-- Preferences -->
   <div class="prefs-card" *ngIf="showPrefs()">

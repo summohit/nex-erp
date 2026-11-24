@@ -1,9 +1,10 @@
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
-import { LucideArrowLeft, LucideCalendarDays, LucideRefreshCw, LucideTrophy, LucideUsers } from '@lucide/angular';
+import { LucideCalendarDays, LucideRefreshCw, LucideTrophy, LucideUsers } from '@lucide/angular';
 import { AttendanceRecord, AttendanceService } from '../../services/attendance';
 
 interface AttendanceRank {
@@ -24,7 +25,7 @@ interface AttendanceRank {
 @Component({
   selector: 'app-attendance-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideArrowLeft, LucideCalendarDays, LucideRefreshCw, LucideTrophy, LucideUsers],
+  imports: [PageHeaderComponent, CommonModule, FormsModule, LucideCalendarDays, LucideRefreshCw, LucideTrophy, LucideUsers],
   templateUrl: './attendance-list.html',
   styleUrls: ['./attendance-list.css'],
 })

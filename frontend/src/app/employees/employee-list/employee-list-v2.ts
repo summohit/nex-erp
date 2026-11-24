@@ -1,3 +1,4 @@
+import { MultiSelectComponent } from '../../shared/components/multi-select/multi-select.component';
 import { Component, inject, OnInit, signal, HostListener, computed, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +17,6 @@ import {
   LucideChevronRight,
   LucideUpload,
   LucideLayoutGrid,
-  LucideList,
   LucideBuilding,
   LucideMail,
   LucidePhone,
@@ -24,7 +24,6 @@ import {
   LucideClock,
   LucideCheckSquare,
   LucideTrendingUp,
-  LucideRotateCcw,
 } from '@lucide/angular';
 import { AgGridAngular } from 'ag-grid-angular';
 import { ColDef, AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
@@ -41,6 +40,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
   selector: 'app-employee-list-v2',
   standalone: true,
   imports: [
+    MultiSelectComponent,
     CommonModule,
     DatePresetFilterComponent,
     PageHeaderComponent,
@@ -54,7 +54,6 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideChevronRight,
     LucideUpload,
     LucideLayoutGrid,
-    LucideList,
     LucideBuilding,
     LucideMail,
     LucidePhone,
@@ -62,7 +61,6 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideClock,
     LucideCheckSquare,
     LucideTrendingUp,
-    LucideRotateCcw,
     AgGridAngular,
     EmployeeDrawerComponent,
     BulkUploadModalComponent,
@@ -271,7 +269,8 @@ export class EmployeeListComponentV2 implements OnInit {
   // Filters state
   searchText = '';
   filterDepartmentId: number | null = null;
-  filterDesignationId: number | null = null;
+  /** #17 (23 Nov 2026): Role filter — pick several designations at once. */
+  filterDesignationIds: number[] = [];
   filterRole: string | null = null;
   filterOnboardingStatus: string | null = null;
   filterOffboardingStatus: string | null = null;
@@ -291,15 +290,15 @@ export class EmployeeListComponentV2 implements OnInit {
   /** "+ Filters" panel and the chips under the bar (12 Nov 2026). */
   moreOpen = false;
   moreFilterCount(): number {
-    return [this.filterDesignationId, this.filterRole, this.filterOffboardingStatus].filter(v => !!v).length;
+    return [this.filterRole, this.filterOffboardingStatus].filter(v => !!v).length;
   }
   activeChips(): { id: string; key: string; value: string }[] {
     const name = (opts: { id: any; name: string }[], v: any) => opts.find(o => String(o.id) === String(v))?.name ?? String(v);
     const chips: { id: string; key: string; value: string }[] = [];
     if (this.filterDepartmentId) chips.push({ id: 'dept', key: 'Department', value: name(this.departmentOptions(), this.filterDepartmentId) });
     if (this.dateRange) chips.push({ id: 'joined', key: 'Joined', value: this.joinedLabel() });
-    if (this.filterDesignationId) chips.push({ id: 'desig', key: 'Designation', value: name(this.designationOptions(), this.filterDesignationId) });
-    if (this.filterRole) chips.push({ id: 'role', key: 'Role', value: name(this.roleOptions, this.filterRole) });
+    if (this.filterDesignationIds.length) chips.push({ id: 'desig', key: 'Role', value: this.filterDesignationIds.map(id => name(this.designationOptions(), id)).join(', ') });
+    if (this.filterRole) chips.push({ id: 'role', key: 'Access role', value: name(this.roleOptions, this.filterRole) });
     if (this.filterOnboardingStatus) chips.push({ id: 'onb', key: 'Onboarding', value: name(this.onboardingStatusOptions, this.filterOnboardingStatus) });
     if (this.filterOffboardingStatus) chips.push({ id: 'offb', key: 'Offboarding', value: name(this.offboardingStatusOptions, this.filterOffboardingStatus) });
     if (this.filterEmploymentStatus) chips.push({ id: 'emp', key: 'Employment', value: name(this.employmentStatusOptions, this.filterEmploymentStatus) });
@@ -312,7 +311,7 @@ export class EmployeeListComponentV2 implements OnInit {
   }
   removeChip(id: string) {
     if (id === 'dept') this.filterDepartmentId = null;
-    if (id === 'desig') this.filterDesignationId = null;
+    if (id === 'desig') this.filterDesignationIds = [];
     if (id === 'role') this.filterRole = null;
     if (id === 'onb') this.filterOnboardingStatus = null;
     if (id === 'offb') this.filterOffboardingStatus = null;
@@ -328,8 +327,9 @@ export class EmployeeListComponentV2 implements OnInit {
   }
 
   gridOptions = {
-    isExternalFilterPresent: () => !!this.dateRange || !!this.filterAccountStatus || this.personalOnly,
+    isExternalFilterPresent: () => !!this.dateRange || !!this.filterAccountStatus || this.personalOnly || this.filterDesignationIds.length > 0,
     doesExternalFilterPass: (node: any) =>
+      (!this.filterDesignationIds.length || this.filterDesignationIds.map(Number).includes(Number(node.data?.designationId ?? node.data?.designation?.id))) &&
       inDateRange(node.data?.joiningDate, this.dateRange) &&
       (!this.personalOnly || (node.data?.user?.status === 'ACTIVE' && this.isPersonalEmail(node.data))) &&
       (!this.filterAccountStatus || this.accountStatus(node.data) === this.filterAccountStatus),
@@ -869,8 +869,9 @@ export class EmployeeListComponentV2 implements OnInit {
     if (this.filterDepartmentId) {
       list = list.filter(e => (e.departmentId ?? e.department?.id) === Number(this.filterDepartmentId));
     }
-    if (this.filterDesignationId) {
-      list = list.filter(e => (e.designationId ?? e.designation?.id) === Number(this.filterDesignationId));
+    if (this.filterDesignationIds.length) {
+      const ids = new Set(this.filterDesignationIds.map(Number));
+      list = list.filter(e => ids.has(Number(e.designationId ?? e.designation?.id)));
     }
     if (this.filterRole) {
       list = list.filter(e => (e.user?.role || e.role) === this.filterRole);
@@ -974,12 +975,7 @@ export class EmployeeListComponentV2 implements OnInit {
       }
     }
     
-    if (this.filterDesignationId) {
-      const desig = this.designations().find(d => d.id === Number(this.filterDesignationId));
-      if (desig) {
-        filterModel['designation.name'] = { filterType: 'text', type: 'equals', filter: desig.name };
-      }
-    }
+    // Role (designations, several at once) is an external filter — see gridOptions.
 
     if (this.filterRole) {
       filterModel['user.role'] = { filterType: 'text', type: 'equals', filter: this.filterRole };
@@ -1007,7 +1003,7 @@ export class EmployeeListComponentV2 implements OnInit {
     let count = 0;
     if (this.searchText && this.searchText.trim()) count++;
     if (this.filterDepartmentId) count++;
-    if (this.filterDesignationId) count++;
+    if (this.filterDesignationIds.length) count++;
     if (this.filterRole) count++;
     if (this.filterOnboardingStatus) count++;
     if (this.filterOffboardingStatus) count++;
@@ -1026,7 +1022,7 @@ export class EmployeeListComponentV2 implements OnInit {
     this.personalOnly = false;
     this.searchText = '';
     this.filterDepartmentId = null;
-    this.filterDesignationId = null;
+    this.filterDesignationIds = [];
     this.filterRole = null;
     this.filterOnboardingStatus = null;
     this.filterOffboardingStatus = null;

@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
-export type DatePreset = 'ALL' | 'TODAY' | 'YESTERDAY' | '7D' | '30D' | 'MONTH' | 'CUSTOM';
+export type DatePreset = 'ALL' | 'TODAY' | 'YESTERDAY' | '7D' | 'LAST_WEEK' | '30D' | 'MONTH' | 'LAST_MONTH' | '6M' | 'CUSTOM';
 /** Inclusive range in local time; null = no date filter. */
 export type DateRange = { from: Date; to: Date } | null;
 
@@ -67,7 +67,8 @@ export class DatePresetFilterComponent {
   open = false;
   readonly presets: { id: DatePreset; long: string }[] = [
     { id: 'ALL', long: 'Any time' }, { id: 'TODAY', long: 'Today' }, { id: 'YESTERDAY', long: 'Yesterday' },
-    { id: '7D', long: 'Last 7 days' }, { id: '30D', long: 'Last 30 days' }, { id: 'MONTH', long: 'This month' },
+    { id: '7D', long: 'Last 7 days' }, { id: 'LAST_WEEK', long: 'Last week' }, { id: '30D', long: 'Last 30 days' },
+    { id: 'MONTH', long: 'This month' }, { id: 'LAST_MONTH', long: 'Last month' }, { id: '6M', long: 'Last 6 months' },
     { id: 'CUSTOM', long: 'Custom range…' },
   ];
 
@@ -112,6 +113,10 @@ export function rangeFor(p: DatePreset, fromMonth = '', toMonth = ''): DateRange
     case '7D': return { from: back(6), to: end(now) };
     case '30D': return { from: back(29), to: end(now) };
     case 'MONTH': return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: end(now) };
+    // Previous Monday–Sunday (21 Nov 2026).
+    case 'LAST_WEEK': { const dow = (now.getDay() + 6) % 7; const mon = back(dow + 7); const sun = back(dow + 1); return { from: mon, to: end(sun) }; }
+    case 'LAST_MONTH': return { from: new Date(now.getFullYear(), now.getMonth() - 1, 1), to: end(new Date(now.getFullYear(), now.getMonth(), 0)) };
+    case '6M': { const d = day(now); d.setMonth(d.getMonth() - 6); return { from: d, to: end(now) }; }
     case 'CUSTOM': {
       if (!fromMonth && !toMonth) return null;
       const [fy, fm] = (fromMonth || toMonth).split('-').map(Number);

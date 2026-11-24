@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../shared/components/page-header/page-header';
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -31,7 +32,7 @@ const EMPTY_SUMMARY: FieldVisitSummary = {
 @Component({
   selector: 'app-field-visits-page',
   standalone: true,
-  imports: [
+  imports: [PageHeaderComponent, 
     CommonModule, FormsModule, RouterModule, SkeletonComponent,
     LucideMapPin, LucideRuler, LucideClock, LucideNavigation, LucideCamera,
     LucideUsers, LucideCheckCircle, LucideFileText, LucideX,

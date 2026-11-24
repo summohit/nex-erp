@@ -172,6 +172,16 @@ export class LeavesService {
     return this.http.get<LeaveRequest[]>(`${this.apiUrl}/requests/me`);
   }
 
+  // ── #23 (23 Nov 2026): December CL payout ──
+  clPayoutMine() { return this.http.get<any>(`${this.apiUrl}/cl-payout/me`); }
+  clPayoutRequest(body: { days?: number; note?: string }) { return this.http.post<any>(`${this.apiUrl}/cl-payout`, body); }
+  clPayoutCancel(id: number) { return this.http.post<any>(`${this.apiUrl}/cl-payout/${id}/cancel`, {}); }
+  clPayoutList(status?: string, year?: number) {
+    const q = new URLSearchParams(); if (status) q.set('status', status); if (year) q.set('year', String(year));
+    return this.http.get<any[]>(`${this.apiUrl}/cl-payout${q.toString() ? '?' + q : ''}`);
+  }
+  clPayoutDecide(id: number, action: 'APPROVE' | 'REJECT', note?: string) { return this.http.post<any>(`${this.apiUrl}/cl-payout/${id}/decide`, { action, note }); }
+
   getRequests() {
     return this.http.get<LeaveRequest[]>(`${this.apiUrl}/requests`);
   }

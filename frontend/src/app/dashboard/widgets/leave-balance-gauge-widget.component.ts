@@ -32,11 +32,11 @@ import { LeaveGaugeItem } from '../services/dashboard-analytics-mock.service';
 
       <div class="lg-skeleton" *ngIf="loading"></div>
 
-      <div class="lg-empty" *ngIf="!loading && !items?.length">
+      <div class="lg-empty" *ngIf="!loading && !items.length">
         <span>No data yet — leave balances will appear once policies are assigned.</span>
       </div>
 
-      <div class="lg-body" *ngIf="!loading && items?.length">
+      <div class="lg-body" *ngIf="!loading && items.length">
         <!-- Overall Quota Summary Strip -->
         <div class="lg-summary-strip">
           <div class="lg-sum-metrics">

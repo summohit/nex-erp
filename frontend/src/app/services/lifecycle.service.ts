@@ -45,12 +45,29 @@ export interface ProbationPolicy {
   proRataRounding: 'DOWN' | 'NEAREST';
 }
 
+export interface ProbationHistoryRow {
+  id: string;
+  employeeId: number;
+  outcome: 'CONFIRMED' | 'NOT_CONFIRMED' | 'EXTENDED' | 'REVERTED';
+  at: string;
+  by: string | null;
+  reason: string | null;
+  recorded: boolean;
+  /** #22: latest decision that can still be undone. */
+  canRevert?: boolean;
+  details: { joiningDate?: string; probationEndDate?: string; newEndDate?: string; previousEndDate?: string; extensions?: number; madePermanent?: boolean; lastWorkingDay?: string; before?: string; after?: string; review?: { rating?: string; recommendation?: string; comments?: string; reviewerName?: string } | null };
+  employee: { id: number; firstName: string; lastName?: string; employeeCode?: string; avatarUrl?: string; department?: { name: string } | null; designation?: { name: string } | null; joiningDate?: string };
+}
+
 @Injectable({ providedIn: 'root' })
 export class LifecycleService {
   private http = inject(HttpClient);
   private url = `${environment.apiUrl}/lifecycle`;
 
   overview(): Observable<LcOverview> { return this.http.get<LcOverview>(`${this.url}/overview`); }
+  /** #21: past probation decisions (confirmed / not confirmed / extended / reverted). */
+  revertToProbation(employeeId: number, body: { endDate: string; reason: string }) { return this.http.post(`${this.url}/probation/${employeeId}/revert`, body); }
+  probationHistory(): Observable<ProbationHistoryRow[]> { return this.http.get<ProbationHistoryRow[]>(`${this.url}/probation/history`); }
   setProbation(employeeId: number, body: { months?: number; endDate?: string; reason?: string }) { return this.http.put(`${this.url}/probation/${employeeId}`, body); }
   getProbationPolicy(): Observable<ProbationPolicy> { return this.http.get<ProbationPolicy>(`${this.url}/probation-policy`); }
   saveProbationPolicy(p: ProbationPolicy): Observable<ProbationPolicy> { return this.http.put<ProbationPolicy>(`${this.url}/probation-policy`, p); }

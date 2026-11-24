@@ -1,24 +1,14 @@
 <div class="assets-page-container">
   <!-- Page Header -->
-  <header class="page-header">
-    <div class="header-title-group">
-      <h1 class="page-title">
-        {{ activeTab() === 'inventory' ? 'Inventory' : activeTab() === 'assignments' ? 'Assignments' : 'Hardware Requests' }}
-      </h1>
-      <p class="page-subtitle">
-        {{ activeTab() === 'inventory' ? 'Track and manage all purchased items'
-           : activeTab() === 'assignments' ? 'Items and devices currently issued across the company'
-           : 'Review employee requests, prioritise urgent needs, and track fulfilment.' }}
-      </p>
-    </div>
-    <div class="header-actions">
+  <app-page-header
+    icon="box"
+    section="Assets & Inventory"
+    [heading]="activeTab() === 'inventory' ? 'Inventory' : activeTab() === 'assignments' ? 'Assignments' : 'Hardware Requests'"
+    [subtitle]="activeTab() === 'inventory' ? 'Track and manage all purchased items'
+      : activeTab() === 'assignments' ? 'Items and devices currently issued across the company'
+      : 'Review employee requests, prioritise urgent needs, and track fulfilment.'">
       <!-- Inventory tab actions -->
       <ng-container *ngIf="isAdmin() && activeTab() === 'inventory'">
-        <button class="btn btn-outline inventory-filter-trigger" (click)="isInventoryFilterOpen.set(true)">
-          <svg lucideFilter size="16"></svg>
-          <span>Filters</span>
-          <span class="filter-count" *ngIf="activeInventoryFilterCount">{{ activeInventoryFilterCount }}</span>
-        </button>
         <input type="file" #importFileInput accept=".csv" class="hidden-file-input" (change)="onImportFileSelected($event)">
         <button class="btn btn-outline" (click)="importFileInput.click()" [disabled]="importing()">
           <svg lucideDownload size="16"></svg>
@@ -53,46 +43,44 @@
           <svg lucidePlus size="16"></svg><span>Submit Request</span>
         </button>
       </ng-container>
-    </div>
-  </header>
-
-  <div class="drawer-overlay inventory-filter-overlay" *ngIf="isInventoryFilterOpen()" (click)="isInventoryFilterOpen.set(false)">
-    <aside class="drawer-panel inventory-filter-drawer" (click)="$event.stopPropagation()" aria-label="Inventory filters">
-      <div class="drawer-header inventory-filter-header">
-        <div><h3>Filter Inventory</h3><p>Refine the items shown in the table.</p></div>
-        <button class="btn-close" (click)="isInventoryFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button>
-      </div>
-      <div class="drawer-body inventory-filter-body">
-        <div class="filter-section">
-          <span class="filter-section-label">Purchase date</span>
-          <label class="form-label">Show items purchased</label>
-          <select class="form-control" [ngModel]="inventoryFilters().dateRange" (ngModelChange)="updateInventoryFilter('dateRange', $event)">
-            <option value="ALL">All time</option><option value="TODAY">Today</option><option value="LAST_7_DAYS">Last week</option><option value="THIS_MONTH">This month</option><option value="LAST_MONTH">Last month</option><option value="LAST_60_DAYS">Last 60 days</option><option value="LAST_90_DAYS">Last 90 days</option><option value="LAST_YEAR">Last 1 year</option>
-          </select>
-        </div>
-        <div class="filter-section">
-          <span class="filter-section-label">Item details</span>
-          <div class="form-group"><label class="form-label">Category</label><select class="form-control" [ngModel]="inventoryFilters().category" (ngModelChange)="updateInventoryFilter('category', $event)"><option value="">All categories</option><option *ngFor="let c of inventoryCategories()" [value]="c.value">{{ c.label }}</option></select></div>
-          <div class="form-group"><label class="form-label">Brand</label><select class="form-control" [ngModel]="inventoryFilters().brand" (ngModelChange)="updateInventoryFilter('brand', $event)"><option value="">All brands</option><option *ngFor="let brand of inventoryBrands()" [value]="brand">{{ brand }}</option></select></div>
-          <div class="form-group"><label class="form-label">Supplier / Vendor</label><select class="form-control" [ngModel]="inventoryFilters().supplier" (ngModelChange)="updateInventoryFilter('supplier', $event)"><option value="">All suppliers</option><option *ngFor="let vendor of inventoryVendors()" [value]="vendor">{{ vendor }}</option></select></div>
-          <div class="form-group"><label class="form-label">Item type</label><select class="form-control" [ngModel]="inventoryFilters().itemType" (ngModelChange)="updateInventoryFilter('itemType', $event)"><option value="">All item types</option><option value="CONSUMABLE">Consumable / Perishable</option><option value="ASSET">Durable Asset</option></select></div>
-        </div>
-        <div class="filter-section">
-          <span class="filter-section-label">Stock &amp; expiry</span>
-          <div class="form-group"><label class="form-label">Stock condition</label><select class="form-control" [ngModel]="inventoryFilters().stock" (ngModelChange)="updateInventoryFilter('stock', $event)"><option value="ALL">All stock conditions</option><option value="AVAILABLE">Available</option><option value="ASSIGNED">Assigned out</option><option value="LOW_STOCK">Low stock</option><option value="OUT_OF_STOCK">Out of stock</option></select></div>
-          <div class="form-group"><label class="form-label">Expiry status</label><select class="form-control" [ngModel]="inventoryFilters().expiry" (ngModelChange)="updateInventoryFilter('expiry', $event)"><option value="ALL">All expiry statuses</option><option value="NO_EXPIRY">No expiry</option><option value="EXPIRING">Expiring soon</option><option value="EXPIRED">Expired</option></select></div>
-        </div>
-      </div>
-      <div class="drawer-footer inventory-filter-footer"><button class="btn btn-outline" (click)="clearInventoryFilters()">Clear all</button><button class="btn btn-primary" (click)="isInventoryFilterOpen.set(false)">Show {{ filteredInventoryItems().length }} items</button></div>
-    </aside>
-  </div>
+  </app-page-header>
 
   <div class="drawer-overlay inventory-filter-overlay" *ngIf="isAssignmentFilterOpen()" (click)="isAssignmentFilterOpen.set(false)">
     <aside class="drawer-panel inventory-filter-drawer" (click)="$event.stopPropagation()" aria-label="Assignment filters">
       <div class="drawer-header inventory-filter-header"><div><h3>Filter Assignments</h3><p>Focus on the assignments that need attention.</p></div><button class="btn-close" (click)="isAssignmentFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button></div>
       <div class="drawer-body inventory-filter-body">
-        <div class="filter-section"><span class="filter-section-label">Item &amp; recipient</span><div class="form-group"><label class="form-label">Item / Asset</label><input class="form-control" [ngModel]="assignmentFilters().item" (ngModelChange)="updateAssignmentFilter('item', $event)" placeholder="Search item or asset tag"></div><div class="form-group"><label class="form-label">Assigned employee</label><select class="form-control" [ngModel]="assignmentFilters().employeeId" (ngModelChange)="updateAssignmentFilter('employeeId', $event)"><option value="">All employees</option><option *ngFor="let employee of assignmentFilterEmployees()" [value]="employee.id">{{ employee.firstName }} {{ employee.lastName }}</option></select></div><div class="form-group"><label class="form-label">Assignment source</label><select class="form-control" [ngModel]="assignmentFilters().source" (ngModelChange)="updateAssignmentFilter('source', $event)"><option value="ALL">All sources</option><option value="INVENTORY">Inventory items</option><option value="ASSET">Tracked devices</option></select></div></div>
-        <div class="filter-section"><span class="filter-section-label">Assigned date</span><label class="form-label">Show assignments from</label><select class="form-control" [ngModel]="assignmentFilters().dateRange" (ngModelChange)="updateAssignmentFilter('dateRange', $event)"><option value="ALL">All dates</option><option value="TODAY">Today</option><option value="THIS_WEEK">This week</option><option value="LAST_7_DAYS">Last week</option><option value="THIS_MONTH">This month</option><option value="LAST_MONTH">Last month</option><option value="THIS_YEAR">This year</option><option value="LAST_60_DAYS">Last 60 days</option><option value="LAST_90_DAYS">Last 90 days</option><option value="LAST_YEAR">Last 1 year</option><option value="CUSTOM">Custom range</option></select><div class="filter-date-row" *ngIf="assignmentFilters().dateRange === 'CUSTOM'"><input type="date" class="form-control" [ngModel]="assignmentFilters().assignedFrom" (ngModelChange)="updateAssignmentFilter('assignedFrom', $event)" aria-label="Assigned from date"><input type="date" class="form-control" [ngModel]="assignmentFilters().assignedTo" (ngModelChange)="updateAssignmentFilter('assignedTo', $event)" aria-label="Assigned to date"></div></div>
+        <div class="filter-section">
+          <span class="filter-section-label">Item &amp; recipient</span>
+          <div class="form-group"><label class="form-label">Item / Asset</label><input class="form-control" [ngModel]="assignmentFilters().item" (ngModelChange)="updateAssignmentFilter('item', $event)" placeholder="Search item or asset tag"></div>
+          <div class="form-group req-filter-searchable-cat">
+            <label class="form-label">Category</label>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="assignmentCategoryFilterOptions()"
+              [value]="assignmentFilters().category || null"
+              (valueChange)="updateAssignmentFilter('category', $event || '')"
+              placeholder="All categories">
+            </app-searchable-select>
+          </div>
+          <div class="form-group req-filter-searchable-sub">
+            <label class="form-label">Sub Category</label>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!assignmentSubcategoryFilterOptions().length"
+              [options]="assignmentSubcategoryFilterOptions()"
+              [value]="assignmentFilters().subcategory || null"
+              (valueChange)="updateAssignmentFilter('subcategory', $event || '')"
+              [placeholder]="assignmentSubcategoryFilterOptions().length ? 'All sub categories' : 'No sub categories'">
+            </app-searchable-select>
+          </div>
+          <div class="form-group"><label class="form-label">Assigned employee</label><select class="form-control" [ngModel]="assignmentFilters().employeeId" (ngModelChange)="updateAssignmentFilter('employeeId', $event)"><option value="">All employees</option><option *ngFor="let employee of assignmentFilterEmployees()" [value]="employee.id">{{ employee.firstName }} {{ employee.lastName }}</option></select></div>
+          <div class="form-group"><label class="form-label">Assignment source</label><select class="form-control" [ngModel]="assignmentFilters().source" (ngModelChange)="updateAssignmentFilter('source', $event)"><option value="ALL">All sources</option><option value="INVENTORY">Inventory items</option><option value="ASSET">Tracked devices</option></select></div>
+        </div>
+        
         <div class="filter-section"><span class="filter-section-label">Quantity &amp; condition</span><div class="form-group"><label class="form-label">Quantity</label><select class="form-control" [ngModel]="assignmentFilters().quantity" (ngModelChange)="updateAssignmentFilter('quantity', $event)"><option value="ALL">Any quantity</option><option value="ONE">1 unit / device</option><option value="MULTIPLE">More than 1 unit</option></select></div><div class="form-group"><label class="form-label">Condition</label><select class="form-control" [ngModel]="assignmentFilters().condition" (ngModelChange)="updateAssignmentFilter('condition', $event)"><option value="ALL">Any condition</option><option value="BRAND_NEW">Brand new</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="NOT_RECORDED">Not recorded</option></select></div><div class="form-group"><label class="form-label">Status</label><select class="form-control" [ngModel]="assignmentFilters().status" (ngModelChange)="updateAssignmentFilter('status', $event)"><option value="ALL">All statuses</option><option value="ACTIVE">Assigned</option><option value="RETURNED">Returned</option><option value="OVERDUE">Overdue</option></select></div></div>
         <div class="filter-section"><span class="filter-section-label">Return / expected date</span><label class="form-label">Expected return</label><select class="form-control" [ngModel]="assignmentFilters().due" (ngModelChange)="updateAssignmentFilter('due', $event)"><option value="ALL">Any due date</option><option value="OVERDUE">Overdue</option><option value="THIS_WEEK">This week</option><option value="THIS_MONTH">This month</option><option value="THIS_YEAR">This year</option><option value="DUE_7">Due in the next 7 days</option><option value="DUE_30">Due in the next 30 days</option><option value="NO_DUE">No due date recorded</option><option value="CUSTOM">Custom range</option></select><div class="filter-date-row" *ngIf="assignmentFilters().due === 'CUSTOM'"><input type="date" class="form-control" [ngModel]="assignmentFilters().expectedFrom" (ngModelChange)="updateAssignmentFilter('expectedFrom', $event)" aria-label="Expected from date"><input type="date" class="form-control" [ngModel]="assignmentFilters().expectedTo" (ngModelChange)="updateAssignmentFilter('expectedTo', $event)" aria-label="Expected to date"></div></div>
       </div>
@@ -102,10 +90,65 @@
 
   <div class="drawer-overlay inventory-filter-overlay" *ngIf="isRequestFilterOpen()" (click)="isRequestFilterOpen.set(false)">
     <aside class="drawer-panel inventory-filter-drawer" (click)="$event.stopPropagation()" aria-label="Hardware request filters">
-      <div class="drawer-header inventory-filter-header"><div><h3>Filter Hardware Requests</h3><p>Find requests by stage, need, or submitted date.</p></div><button class="btn-close" (click)="isRequestFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button></div>
+      <div class="drawer-header inventory-filter-header"><div><h3>Filter Hardware Requests</h3><p>Find requests by stage, category, subcategory, or submitted date.</p></div><button class="btn-close" (click)="isRequestFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button></div>
       <div class="drawer-body inventory-filter-body">
-        <div class="filter-section"><span class="filter-section-label">Submitted date</span><label class="form-label">Show requests from</label><select class="form-control" [ngModel]="requestFilters().dateRange" (ngModelChange)="updateRequestFilter('dateRange', $event)"><option value="ALL">All time</option><option value="TODAY">Today</option><option value="LAST_7_DAYS">Last week</option><option value="THIS_MONTH">This month</option><option value="LAST_MONTH">Last month</option><option value="LAST_60_DAYS">Last 60 days</option><option value="LAST_90_DAYS">Last 90 days</option><option value="LAST_YEAR">Last 1 year</option></select></div>
-        <div class="filter-section"><span class="filter-section-label">Request details</span><div class="form-group"><label class="form-label">Status</label><select class="form-control" [ngModel]="requestFilters().status" (ngModelChange)="updateRequestFilter('status', $event)"><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="FULFILLED">Fulfilled</option><option value="REJECTED">Rejected</option></select></div><div class="form-group"><label class="form-label">Request type</label><select class="form-control" [ngModel]="requestFilters().requestType" (ngModelChange)="updateRequestFilter('requestType', $event)"><option value="ALL">All request types</option><option value="NEW_DEVICE">New device</option><option value="REPLACEMENT">Replacement</option><option value="REPAIR">Repair</option><option value="PERIPHERAL">Peripheral</option></select></div><div class="form-group"><label class="form-label">Category</label><select class="form-control" [ngModel]="requestFilters().category" (ngModelChange)="updateRequestFilter('category', $event)"><option value="">All categories</option><option *ngFor="let category of requestCategories()" [value]="category">{{ category }}</option></select></div><div class="form-group"><label class="form-label">Urgency</label><select class="form-control" [ngModel]="requestFilters().urgency" (ngModelChange)="updateRequestFilter('urgency', $event)"><option value="ALL">All urgency levels</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select></div></div>
+        <div class="filter-section">
+          <span class="filter-section-label">Request details</span>
+          <div class="form-group">
+            <label class="form-label">Status</label>
+            <select class="form-control" [ngModel]="requestFilters().status" (ngModelChange)="updateRequestFilter('status', $event)">
+              <option value="ALL">All statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="FULFILLED">Fulfilled</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Request type</label>
+            <select class="form-control" [ngModel]="requestFilters().requestType" (ngModelChange)="updateRequestFilter('requestType', $event)">
+              <option value="ALL">All request types</option>
+              <option value="NEW_DEVICE">New device</option>
+              <option value="REPLACEMENT">Replacement</option>
+              <option value="REPAIR">Repair</option>
+              <option value="PERIPHERAL">Peripheral</option>
+            </select>
+          </div>
+          <div class="form-group req-filter-searchable-cat">
+            <label class="form-label">Category</label>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="requestCategoryFilterOptions()"
+              [value]="requestFilters().category || null"
+              (valueChange)="updateRequestFilter('category', $event || '')"
+              placeholder="All categories">
+            </app-searchable-select>
+          </div>
+          <div class="form-group req-filter-searchable-sub">
+            <label class="form-label">Sub Category</label>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!requestSubcategoryFilterOptions().length"
+              [options]="requestSubcategoryFilterOptions()"
+              [value]="requestFilters().subcategory || null"
+              (valueChange)="updateRequestFilter('subcategory', $event || '')"
+              [placeholder]="requestSubcategoryFilterOptions().length ? 'All sub categories' : 'No sub categories'">
+            </app-searchable-select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Urgency</label>
+            <select class="form-control" [ngModel]="requestFilters().urgency" (ngModelChange)="updateRequestFilter('urgency', $event)">
+              <option value="ALL">All urgency levels</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+        </div>
       </div>
       <div class="drawer-footer inventory-filter-footer"><button class="btn btn-outline" (click)="clearRequestFilters()">Clear all</button><button class="btn btn-primary" (click)="isRequestFilterOpen.set(false)">Show {{ filteredRequests().length }} requests</button></div>
     </aside>
@@ -224,7 +267,30 @@
       <button type="button" [class.active]="inventoryPage() === 'ADDITIONS'" (click)="inventoryPage.set('ADDITIONS')">
         All additions
       </button>
+      <button type="button" [class.active]="inventoryPage() === 'AMC'" (click)="openAmcPage()">
+        AMC contracts<span class="amc-switch-badge" *ngIf="amcDueCount() + amcExpiredCount()">{{ amcDueCount() + amcExpiredCount() }}</span>
+      </button>
     </div>
+  </div>
+
+  <!-- #14 monthly usage limit alert -->
+  <div class="amc-alert usage-alert" *ngIf="isAdmin() && activeTab() === 'inventory' && overLimitItems().length">
+    <span><b>Over monthly limit:</b>
+      <ng-container *ngFor="let i of overLimitItems().slice(0, 3); let last = last">
+        <a class="usage-alert-link" (click)="openItemDetail(i.id)">{{ i.name }}</a> ({{ i.monthIssued }}/{{ i.monthlyLimit }}){{ last ? '' : ', ' }}
+      </ng-container>
+      <ng-container *ngIf="overLimitItems().length > 3"> and {{ overLimitItems().length - 3 }} more</ng-container>
+    </span>
+  </div>
+
+  <!-- #7 renewal alert -->
+  <div class="amc-alert" *ngIf="isAdmin() && activeTab() === 'inventory' && inventoryPage() !== 'AMC' && (amcDueCount() || amcExpiredCount())">
+    <span><b>AMC renewal:</b>
+      <ng-container *ngIf="amcDueCount()">{{ amcDueCount() }} contract{{ amcDueCount() === 1 ? '' : 's' }} ending within 30 days</ng-container>
+      <ng-container *ngIf="amcDueCount() && amcExpiredCount()"> · </ng-container>
+      <ng-container *ngIf="amcExpiredCount()">{{ amcExpiredCount() }} expired</ng-container>
+    </span>
+    <button type="button" class="btn btn-outline btn-sm" (click)="openAmcPage(amcExpiredCount() && !amcDueCount() ? 'EXPIRED' : 'DUE')">Review</button>
   </div>
 
   <!-- Tab 1: Inventory -->
@@ -236,16 +302,86 @@
             <svg lucideSearch size="16" class="search-icon"></svg>
             <input type="text" placeholder="Search inventory..." [(ngModel)]="searchQuery">
           </div>
-          <div class="assignment-quick-filters" aria-label="Quick inventory filters">
-            <button type="button" class="quick-filter-chip" [class.active]="inventoryFilters().stock === 'AVAILABLE'" (click)="updateInventoryFilter('stock', inventoryFilters().stock === 'AVAILABLE' ? 'ALL' : 'AVAILABLE')">Available</button>
-            <button type="button" class="quick-filter-chip" [class.active]="inventoryFilters().stock === 'LOW_STOCK'" (click)="updateInventoryFilter('stock', inventoryFilters().stock === 'LOW_STOCK' ? 'ALL' : 'LOW_STOCK')">Low stock</button>
-            <button type="button" class="quick-filter-chip quick-filter-warning" [class.active]="inventoryFilters().stock === 'OUT_OF_STOCK'" (click)="updateInventoryFilter('stock', inventoryFilters().stock === 'OUT_OF_STOCK' ? 'ALL' : 'OUT_OF_STOCK')">Out of stock</button>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="inventoryCategorySelectOptions()"
+              [value]="inventoryFilters().category || null"
+              (valueChange)="updateInventoryFilter('category', $event || '')"
+              placeholder="All categories">
+            </app-searchable-select>
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!inventorySubcategoryFilterOptions().length"
+              [options]="inventorySubcategoryFilterOptions()"
+              [value]="inventoryFilters().subcategory || null"
+              (valueChange)="updateInventoryFilter('subcategory', $event || '')"
+              [placeholder]="inventorySubcategoryFilterOptions().length ? 'All sub categories' : 'No sub categories'">
+            </app-searchable-select>
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="inventoryBrandFilterOptions()"
+              [value]="inventoryFilters().brand || null"
+              (valueChange)="updateInventoryFilter('brand', $event || '')"
+              placeholder="All brands">
+            </app-searchable-select>
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="inventoryVendorFilterOptions()"
+              [value]="inventoryFilters().supplier || null"
+              (valueChange)="updateInventoryFilter('supplier', $event || '')"
+              placeholder="All suppliers">
+            </app-searchable-select>
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="inventoryItemTypeFilterOptions"
+              [value]="inventoryFilters().itemType || null"
+              (valueChange)="updateInventoryFilter('itemType', $event || '')"
+              placeholder="All item types">
+            </app-searchable-select>
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="inventoryExpiryFilterOptions"
+              [value]="inventoryFilters().expiry === 'ALL' ? null : inventoryFilters().expiry"
+              (valueChange)="updateInventoryFilter('expiry', $event || 'ALL')"
+              placeholder="All expiry statuses">
+            </app-searchable-select>
+          </div>
+          <app-date-preset-filter label="Purchased" [preset]="inventoryDatePreset()" (presetChange)="inventoryDatePreset.set($event)" (rangeChange)="inventoryDateRange.set($event)"></app-date-preset-filter>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="inventoryStockFilterOptions"
+              [value]="inventoryFilters().stock === 'ALL' ? null : inventoryFilters().stock"
+              (valueChange)="updateInventoryFilter('stock', $event || 'ALL')"
+              placeholder="All stock conditions">
+            </app-searchable-select>
           </div>
         </div>
-        <button type="button" class="clear-table-filters" (click)="clearInventoryFilters()" *ngIf="searchQuery() || activeInventoryFilterCount">Clear filters</button>
+        <div class="assignment-toolbar-end">
+          <button type="button" class="clear-table-filters" (click)="clearInventoryFilters()" *ngIf="searchQuery() || activeInventoryFilterCount">Clear filters</button>
+          <span class="assignment-table-count">{{ filteredInventoryItems().length }} shown</span>
+        </div>
       </div>
       <!-- Compact empty state (replaces oversized blank grid) -->
-      <div class="inv-empty" *ngIf="!inventoryLoading() && ((inventoryViewMode() === 'grouped' && inventoryItems().length === 0) || (inventoryViewMode() === 'tracked' && trackedAssetsInInventory().length === 0))">
+      <div class="inv-empty" *ngIf="!inventoryLoading() && inventoryPage() === 'STOCK' && ((inventoryViewMode() === 'grouped' && inventoryItems().length === 0) || (inventoryViewMode() === 'tracked' && trackedAssetsInInventory().length === 0))">
         <div class="inv-empty-icon bg-blue-tint"><svg lucidePackage size="24" class="text-blue"></svg></div>
         <h4>{{ inventoryViewMode() === 'grouped' ? 'No grouped assets in inventory yet' : 'No individually tracked assets yet' }}</h4>
         <p>{{ inventoryViewMode() === 'grouped' ? 'Click Add New Item to record your first purchase.' : 'Returned or newly registered devices will appear here.' }}</p>
@@ -305,10 +441,69 @@
           (rowClicked)="onTrackedAssetRowClicked($event)">
         </ag-grid-angular>
       </section>
+      <section class="amc-page" *ngIf="inventoryPage() === 'AMC'">
+        <div class="additions-history-header"><div><h3>AMC contracts</h3><p>Durable items under an Annual Maintenance Contract. Renewals due in 30 days are flagged.</p></div></div>
+        <div class="amc-filters">
+          <button type="button" class="quick-filter-chip" [class.active]="amcFilter() === 'ALL'" (click)="amcFilter.set('ALL')">All {{ amcRows().length }}</button>
+          <button type="button" class="quick-filter-chip" [class.active]="amcFilter() === 'DUE'" (click)="amcFilter.set('DUE')">Due in 30 days {{ amcDueCount() }}</button>
+          <button type="button" class="quick-filter-chip quick-filter-warning" [class.active]="amcFilter() === 'EXPIRED'" (click)="amcFilter.set('EXPIRED')">Expired {{ amcExpiredCount() }}</button>
+          <button type="button" class="quick-filter-chip" [class.active]="amcFilter() === 'ACTIVE'" (click)="amcFilter.set('ACTIVE')">Active</button>
+        </div>
+        <div class="additions-empty" *ngIf="!filteredAmcRows().length">{{ amcRows().length ? 'No contracts match this filter.' : 'No items are under AMC yet. Tick "Under AMC?" on a durable item to add one.' }}</div>
+        <div class="amc-table-wrap" *ngIf="filteredAmcRows().length">
+          <table class="amc-table">
+            <thead><tr><th>Item</th><th>AMC vendor</th><th>Start</th><th>End</th><th>Cost</th><th>Status</th><th>Contract</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let r of filteredAmcRows()" (click)="openItemDetail(r.item.id)">
+                <td><b>{{ r.item.name }}</b><small>{{ inventoryCode(r.item.id) }}<ng-container *ngIf="r.item.serialNumber"> · S/N {{ r.item.serialNumber }}</ng-container></small></td>
+                <td>{{ r.amc.amcVendor || '—' }}</td>
+                <td>{{ r.amc.amcStart ? fmtDate(r.amc.amcStart) : '—' }}</td>
+                <td>{{ r.amc.amcEnd ? fmtDate(r.amc.amcEnd) : '—' }}</td>
+                <td>{{ r.amc.amcCost != null ? fmtMoney(r.amc.amcCost) : '—' }}</td>
+                <td><span class="amc-pill" [ngClass]="amcStatus(r.days).cls">{{ amcStatus(r.days).label }}</span></td>
+                <td><a *ngIf="r.amc.amcContractUrl; else noFile" [href]="r.amc.amcContractUrl" target="_blank" rel="noopener" (click)="$event.stopPropagation()">View</a><ng-template #noFile>—</ng-template></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
       <section class="additions-history" *ngIf="inventoryPage() === 'ADDITIONS'">
         <div class="additions-history-header"><div><h3>All stock additions</h3><p>Every purchase and replenishment is retained here. Add more stock to the same item at any time.</p></div><button class="btn btn-primary btn-sm" (click)="openAddItemModal()"><svg lucidePlus size="15"></svg>Add new item</button></div>
         <div class="additions-empty" *ngIf="inventoryPurchases().length === 0">No stock additions recorded yet.</div>
-        <div class="additions-list" *ngIf="inventoryPurchases().length > 0"><article class="addition-row" *ngFor="let purchase of inventoryPurchases()"><div class="addition-date"><b>{{ fmtDate(purchase.date) }}</b><span>{{ purchase.purpose === 'Initial Purchase' ? 'Initial purchase' : 'Stock added' }}</span></div><div class="addition-item"><strong>{{ purchase.item?.name || 'Inventory item' }}</strong><span>{{ purchase.item?.brand || 'No brand' }} · {{ catLabel(purchase.item?.category) }}</span></div><div class="addition-qty"><b>+{{ purchase.quantity }}</b><span>{{ purchase.item?.unit || 'units' }}</span></div><div class="addition-source">{{ purchase.assigneeText || purchase.purpose || 'Stock addition' }}</div><button class="btn btn-outline btn-sm" (click)="openRestockForItem(purchase.itemId)"><svg lucidePlus size="14"></svg>Add stock</button></article></div>
+        <div class="additions-list" *ngIf="inventoryPurchases().length > 0">
+          <article class="addition-row" *ngFor="let purchase of inventoryPurchases()">
+            <div class="addition-date">
+              <b>{{ fmtDate(purchase.date) }}</b>
+              <span>{{ purchase.purpose === 'Initial Purchase' ? 'Initial purchase' : 'Stock added' }}</span>
+            </div>
+            <div class="addition-item-wrap">
+              <button
+                type="button"
+                class="inv-table-thumb has-img"
+                *ngIf="itemImagesOf(purchase.item || { itemId: purchase.itemId }).length as imgCount"
+                (click)="openImageViewer(itemImagesOf(purchase.item || { itemId: purchase.itemId }), 0)"
+                [title]="'View ' + imgCount + ' photo(s)'">
+                <img [src]="itemImagesOf(purchase.item || { itemId: purchase.itemId })[0]" [alt]="purchase.item?.name || 'Item'" loading="lazy" />
+                <span class="inv-thumb-count" *ngIf="imgCount > 1">+{{ imgCount - 1 }}</span>
+              </button>
+              <span class="inv-table-thumb is-empty" *ngIf="!itemImagesOf(purchase.item || { itemId: purchase.itemId }).length" aria-hidden="true">
+                <svg lucideImage size="16"></svg>
+              </span>
+              <div class="addition-item">
+                <strong>{{ purchase.item?.name || 'Inventory item' }}</strong>
+                <span>{{ purchase.item?.brand || 'No brand' }} · {{ catLabel(purchase.item?.category) }}</span>
+              </div>
+            </div>
+            <div class="addition-qty">
+              <b>+{{ purchase.quantity }}</b>
+              <span>{{ purchase.item?.unit || 'units' }}</span>
+            </div>
+            <div class="addition-source">{{ purchase.assigneeText || purchase.purpose || 'Stock addition' }}</div>
+            <button class="btn btn-outline btn-sm" (click)="openRestockForItem(purchase.itemId)">
+              <svg lucidePlus size="14"></svg>Add stock
+            </button>
+          </article>
+        </div>
       </section>
     </div>
   </div>
@@ -316,12 +511,34 @@
   <!-- Tab 2: Assignments -->
   <div class="tab-content" *ngIf="isAdmin() && activeTab() === 'assignments'">
     <div class="section-card">
-      <div class="assignment-table-toolbar" *ngIf="unifiedAssignments().length > 0">
+      <div class="assignment-table-toolbar">
         <div class="assignment-toolbar-main">
           <div class="search-box assignment-table-search">
             <svg lucideSearch size="16" class="search-icon"></svg>
             <input type="text" placeholder="Search item, asset, employee..." [(ngModel)]="assignmentQuery">
           </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="assignmentCategoryFilterOptions()"
+              [value]="assignmentFilters().category || null"
+              (valueChange)="updateAssignmentFilter('category', $event || '')"
+              placeholder="All categories">
+            </app-searchable-select>
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!assignmentSubcategoryFilterOptions().length"
+              [options]="assignmentSubcategoryFilterOptions()"
+              [value]="assignmentFilters().subcategory || null"
+              (valueChange)="updateAssignmentFilter('subcategory', $event || '')"
+              [placeholder]="assignmentSubcategoryFilterOptions().length ? 'All sub categories' : 'No sub categories'">
+            </app-searchable-select>
+          </div>
+          <app-date-preset-filter label="Assigned" [preset]="assignmentDatePreset()" (presetChange)="assignmentDatePreset.set($event)" (rangeChange)="assignmentDateRange.set($event)"></app-date-preset-filter>
           <div class="assignment-quick-filters" aria-label="Quick assignment filters">
             <button type="button" class="quick-filter-chip" [class.active]="assignmentQuickFilter() === 'ACTIVE'" (click)="setAssignmentQuickFilter('ACTIVE')">Active</button>
             <button type="button" class="quick-filter-chip" [class.active]="assignmentQuickFilter() === 'DUE_7'" (click)="setAssignmentQuickFilter('DUE_7')">Due in 7 days</button>
@@ -330,7 +547,7 @@
         </div>
         <div class="assignment-toolbar-end">
           <button type="button" class="clear-table-filters" (click)="clearAssignmentFilters(); assignmentQuery.set('')" *ngIf="assignmentQuery() || activeAssignmentFilterCount">Clear filters</button>
-          <span class="assignment-table-count">{{ filteredAssignments().length }} shown</span>
+          <span class="assignment-table-count">{{ filteredAssignments().length }} shown · click a row for full details</span>
         </div>
       </div>
       <!-- Compact empty state -->
@@ -423,8 +640,30 @@
       <div class="table-toolbar request-search-row">
         <div class="search-box request-search-box">
           <svg lucideSearch size="16" class="search-icon"></svg>
-          <input type="text" placeholder="Search by employee, subject or category..." [(ngModel)]="reqQuery">
+          <input type="text" placeholder="Search by employee, subject, category or sub category..." [(ngModel)]="reqQuery">
         </div>
+        <div class="request-inline-select">
+          <app-searchable-select
+            [fullWidth]="true"
+            [clearable]="true"
+            [options]="requestCategoryFilterOptions()"
+            [value]="requestFilters().category || null"
+            (valueChange)="updateRequestFilter('category', $event || '')"
+            placeholder="All categories">
+          </app-searchable-select>
+        </div>
+        <div class="request-inline-select">
+          <app-searchable-select
+            [fullWidth]="true"
+            [clearable]="true"
+            [disabled]="!requestSubcategoryFilterOptions().length"
+            [options]="requestSubcategoryFilterOptions()"
+            [value]="requestFilters().subcategory || null"
+            (valueChange)="updateRequestFilter('subcategory', $event || '')"
+            [placeholder]="requestSubcategoryFilterOptions().length ? 'All sub categories' : 'No sub categories'">
+          </app-searchable-select>
+        </div>
+        <app-date-preset-filter label="Submitted" [preset]="requestDatePreset()" (presetChange)="requestDatePreset.set($event)" (rangeChange)="requestDateRange.set($event)"></app-date-preset-filter>
         <div class="request-search-actions">
           <button type="button" class="clear-table-filters" *ngIf="reqQuery() || activeRequestFilterCount" (click)="clearRequestFilters(); reqQuery.set('')">Clear filters</button>
           <span class="request-search-hint">{{ filteredRequests().length }} shown · click a row for full details</span>
@@ -608,7 +847,8 @@
       <section class="request-detail-section">
         <span class="request-section-label">Request details</span>
         <div class="request-meta-grid">
-          <div><span>Category</span><b>{{ request.category || '—' }}</b></div>
+          <div><span>Category</span><b>{{ catLabel(request.category) || '—' }}</b></div>
+          <div><span>Sub Category</span><b>{{ request.requestDetails?.subcategory || '—' }}</b></div>
           <div><span>Request type</span><b>{{ (request.requestType || '—').replace('_', ' ') }}</b></div>
           <div><span>Submitted</span><b>{{ request.createdAt ? (request.createdAt | date:'dd MMM yyyy, h:mm a') : '—' }}</b></div>
           <div><span>Request ID</span><b>#{{ request.id }}</b></div>
@@ -651,19 +891,33 @@
 <div class="modal-overlay-blur" *ngIf="isItemDetailOpen() && selectedItem()" (click)="closeItemDetail()">
   <div class="detail-modal" (click)="$event.stopPropagation()">
     <div class="detail-modal-header">
-      <div class="dm-title-block">
-        <div class="dm-title-row">
-          <h3 class="dm-title">{{ selectedItem()!.name }}</h3>
-          <span class="cat-badge" [ngClass]="getCatBadgeClass(selectedItem()!.category)">{{ catLabel(selectedItem()!.category) }}</span>
-          <span class="type-chip">{{ selectedItem()!.itemType === 'CONSUMABLE' ? 'Consumable' : 'Asset' }}</span>
+      <div class="dm-hero-left">
+        <button
+          type="button"
+          class="dm-cover-thumb has-img"
+          *ngIf="itemImagesOf(selectedItem()).length as dmImgCount"
+          (click)="openImageViewer(itemImagesOf(selectedItem()), 0)"
+          [title]="'Click to view ' + dmImgCount + ' photo(s)'">
+          <img [src]="itemImagesOf(selectedItem())[0]" [alt]="selectedItem()!.name" />
+          <span class="dm-cover-count" *ngIf="dmImgCount > 1">+{{ dmImgCount - 1 }}</span>
+        </button>
+        <div class="dm-cover-thumb is-empty" *ngIf="!itemImagesOf(selectedItem()).length" aria-hidden="true">
+          <svg lucidePackage size="22"></svg>
         </div>
-        <div class="dm-meta-row">
-          <span *ngIf="selectedItem()!.brand"><b>Brand:</b>&nbsp;{{ selectedItem()!.brand }}</span>
-          <span *ngIf="selectedItem()!.supplier"><b>Supplier:</b>&nbsp;{{ selectedItem()!.supplier }}</span>
-          <span *ngIf="selectedItem()!.location"><b>Location:</b>&nbsp;{{ selectedItem()!.location }}</span>
-          <span *ngIf="selectedItem()!.batchNumber"><b>Serial:</b>&nbsp;{{ selectedItem()!.batchNumber }}</span>
-          <span *ngIf="selectedItem()!.expiryDate"><b>Expiry:</b>&nbsp;{{ fmtDate(selectedItem()!.expiryDate) }}</span>
-          <span *ngIf="selectedItem()!.serialNumber"><b>S/N:</b>&nbsp;{{ selectedItem()!.serialNumber }}</span>
+        <div class="dm-title-block">
+          <div class="dm-title-row">
+            <h3 class="dm-title">{{ selectedItem()!.name }}</h3>
+            <span class="cat-badge" [ngClass]="getCatBadgeClass(selectedItem()!.category)">{{ catLabel(selectedItem()!.category) }}</span>
+            <span class="type-chip">{{ selectedItem()!.itemType === 'CONSUMABLE' ? 'Consumable' : 'Asset' }}</span>
+          </div>
+          <div class="dm-meta-row">
+            <span class="dm-meta-chip"><b>ID:</b>&nbsp;{{ inventoryCode(selectedItem()!.id) }}</span>
+            <span class="dm-meta-chip" *ngIf="selectedItem()!.brand"><b>Brand:</b>&nbsp;{{ selectedItem()!.brand }}</span>
+            <span class="dm-meta-chip" *ngIf="selectedItem()!.supplier"><b>Supplier:</b>&nbsp;{{ selectedItem()!.supplier }}</span>
+            <span class="dm-meta-chip" *ngIf="selectedItem()!.location"><b>Location:</b>&nbsp;{{ selectedItem()!.location }}</span>
+            <span class="dm-meta-chip" *ngIf="selectedItem()!.expiryDate"><b>Expiry:</b>&nbsp;{{ fmtDate(selectedItem()!.expiryDate) }}</span>
+            <span class="dm-meta-chip" *ngIf="selectedItem()!.serialNumber"><b>Mfr S/N:</b>&nbsp;{{ selectedItem()!.serialNumber }}</span>
+          </div>
         </div>
       </div>
       <div class="dm-actions">
@@ -739,33 +993,70 @@
         </button>
       </div>
 
+      <!-- Item Photos Gallery (when images exist) -->
+      <section class="dm-gallery-card" *ngIf="itemImagesOf(selectedItem()) as detailImgs">
+        <ng-container *ngIf="detailImgs.length > 0">
+          <div class="dm-gallery-head">
+            <div class="dm-gallery-title-wrap">
+              <svg lucideImage size="14"></svg>
+              <span class="item-info-title">Item Photos</span>
+              <span class="dm-gallery-pill">{{ detailImgs.length }} {{ detailImgs.length === 1 ? 'photo' : 'photos' }}</span>
+            </div>
+            <button type="button" class="dm-gallery-manage" (click)="openEditItemModal(selectedItem()!)">Manage photos</button>
+          </div>
+          <div class="dm-gallery-strip">
+            <button
+              type="button"
+              class="dm-gallery-item"
+              *ngFor="let img of detailImgs; let i = index"
+              (click)="openImageViewer(detailImgs, i)"
+              [title]="'Open photo ' + (i + 1)">
+              <img [src]="img" [alt]="selectedItem()!.name + ' photo ' + (i + 1)" loading="lazy" />
+              <span class="dm-gallery-cover-tag" *ngIf="i === 0">Cover</span>
+            </button>
+          </div>
+        </ng-container>
+      </section>
+
       <section class="item-detail-information">
         <div class="item-info-card">
-          <span class="item-info-title">Purchase breakdown</span>
+          <div class="item-info-head">
+            <span class="item-info-title">Purchase breakdown</span>
+            <span class="item-info-pill">{{ fmtMoney(selectedItem()!.unitCost) }} / item</span>
+          </div>
           <div class="item-info-grid">
-            <div><span>Units bought</span><b>{{ inventoryPurchase(selectedItem()!).unitCount }} {{ selectedItem()!.unit }}</b></div>
-            <div><span>Items per unit</span><b>{{ inventoryPurchase(selectedItem()!).itemsPerUnit }}</b></div>
+            <div *ngIf="inventoryAmc(selectedItem()!).amcEnabled"><span>AMC</span><b>{{ inventoryAmc(selectedItem()!).amcVendor || 'Vendor not set' }} · till {{ fmtDate(inventoryAmc(selectedItem()!).amcEnd) }}<small class="short-delivery" *ngIf="amcDaysLeft(selectedItem()!) !== null && amcDaysLeft(selectedItem()!)! <= 30"> · {{ amcDaysLeft(selectedItem()!)! < 0 ? 'expired' : amcDaysLeft(selectedItem()!) + ' days left' }}</small><a *ngIf="inventoryAmc(selectedItem()!).amcContractUrl" [href]="inventoryAmc(selectedItem()!).amcContractUrl" target="_blank" rel="noopener"> · contract</a></b></div>
+            <div *ngIf="selectedItem()!.monthlyLimit"><span>Used this month</span><b>{{ selectedItem()!.monthIssued || 0 }} / {{ selectedItem()!.monthlyLimit }}<small class="short-delivery" *ngIf="selectedItem()!.overMonthlyLimit"> · over limit</small></b></div>
+            <div><span>Low stock alert at</span><b>{{ selectedItem()!.lowStockThreshold ?? '—' }} {{ selectedItem()!.customLowStock ? '(custom)' : '(default 20%)' }}</b></div>
+            <div><span>Ordered qty</span><b>{{ inventoryPurchase(selectedItem()!).orderedQty }}<small class="short-delivery" *ngIf="inventoryPurchase(selectedItem()!).orderedQty > inventoryPurchase(selectedItem()!).unitCount"> · short by {{ inventoryPurchase(selectedItem()!).orderedQty - inventoryPurchase(selectedItem()!).unitCount }}</small></b></div>
+            <div><span>Received qty</span><b>{{ inventoryPurchase(selectedItem()!).unitCount }} {{ inventoryPurchase(selectedItem()!).purchaseMode === 'BOX' ? 'boxes' : 'units' }}</b></div>
+            <div><span>Units per box</span><b>{{ inventoryPurchase(selectedItem()!).purchaseMode === 'BOX' ? inventoryPurchase(selectedItem()!).itemsPerUnit : '—' }}</b></div>
             <div><span>Total items</span><b>{{ selectedItem()!.quantity }}</b></div>
-            <div><span>Total paid</span><b>{{ fmtMoney(inventoryPurchase(selectedItem()!).totalAmount) }}</b></div>
+            <div><span>Total paid</span><b>{{ fmtMoney(inventoryTotalPaid(selectedItem()!)) }}</b></div>
             <div><span>Cost per unit</span><b>{{ fmtMoney(inventoryPurchase(selectedItem()!).totalAmount / (inventoryPurchase(selectedItem()!).unitCount || 1)) }}</b></div>
             <div><span>Cost per item</span><b>{{ fmtMoney(selectedItem()!.unitCost) }}</b></div>
           </div>
         </div>
         <div class="item-info-card">
-          <span class="item-info-title">Item details</span>
+          <div class="item-info-head">
+            <span class="item-info-title">Item details</span>
+          </div>
           <div class="item-info-grid">
             <div><span>Category</span><b>{{ catLabel(selectedItem()!.category) }}</b></div>
-            <div><span>Subcategory</span><b>{{ inventoryPurchase(selectedItem()!).subcategory || 'No subcategory' }}</b></div>
+            <div><span>Sub Category</span><b>{{ inventoryPurchase(selectedItem()!).subcategory || 'No sub category' }}</b></div>
             <div><span>Supplier / vendor</span><b>{{ selectedItem()!.supplier || '—' }}</b></div>
             <div><span>Purchase date</span><b>{{ selectedItem()!.purchaseDate ? fmtDate(selectedItem()!.purchaseDate) : '—' }}</b></div>
+            <div><span>Inventory ID</span><b>{{ inventoryCode(selectedItem()!.id) }}</b></div>
             <div><span>Serial number</span><b>{{ selectedItem()!.batchNumber || '—' }}</b></div>
             <div><span>Expiry date</span><b>{{ selectedItem()!.expiryDate ? fmtDate(selectedItem()!.expiryDate) : 'No expiry date' }}</b></div>
             <div *ngIf="selectedItem()!.model"><span>Model</span><b>{{ selectedItem()!.model }}</b></div>
-            <div *ngIf="selectedItem()!.serialNumber"><span>Serial number</span><b>{{ selectedItem()!.serialNumber }}</b></div>
+            <div *ngIf="selectedItem()!.serialNumber"><span>Manufacturer S/N / IMEI</span><b>{{ selectedItem()!.serialNumber }}</b></div>
           </div>
         </div>
-        <div class="item-info-card item-info-wide" *ngIf="selectedItem()!.location || selectedItem()!.notes">
-          <span class="item-info-title">Storage &amp; notes</span>
+        <div class="item-info-card item-info-wide" *ngIf="selectedItem()!.location || inventoryNotes(selectedItem()!)">
+          <div class="item-info-head">
+            <span class="item-info-title">Storage &amp; notes</span>
+          </div>
           <div class="item-location-path" *ngIf="selectedItem()!.location">{{ selectedItem()!.location }}</div>
           <p *ngIf="inventoryNotes(selectedItem()!)">{{ inventoryNotes(selectedItem()!) }}</p>
         </div>
@@ -788,9 +1079,12 @@
           <table class="txn-table" *ngIf="filteredDetailTxns().length > 0; else txnEmpty">
             <thead>
               <tr>
-                <th>Date</th>
+                <th>Date &amp; Time</th>
                 <th>Type</th>
                 <th class="ta-r">Quantity</th>
+                <th class="ta-r">Unit Price</th>
+                <th class="ta-r">Amount</th>
+                <th class="ta-r">Remaining</th>
                 <th>Assigned To / Location</th>
                 <th>Purpose / Notes</th>
                 <th>Return / Expiry Date</th>
@@ -800,13 +1094,19 @@
             </thead>
             <tbody>
               <tr *ngFor="let t of filteredDetailTxns()" class="txn-row" (click)="openTxnCheck(t)" title="Click to view transaction details">
-                <td class="nowrap">{{ fmtDate(t.date) }}</td>
+                <td class="nowrap">{{ fmtDate(t.date) }}<small class="txn-time">{{ fmtTime(t.createdAt) }}</small></td>
                 <td><span class="txn-badge" [class]="typeBadgeClass(t)">{{ typeLabel(t) }}</span></td>
                 <td class="ta-r nowrap">
                   <b *ngIf="t.type !== 'ADJUSTMENT' || t.quantity >= 0">{{ t.quantity }}</b>
                   <b class="text-danger-cell" *ngIf="t.type === 'ADJUSTMENT' && t.quantity < 0">{{ t.quantity }}</b>&nbsp;<span class="txn-unit">{{ t.type === 'ADJUSTMENT' ? '' : selectedItem()!.unit }}</span>
                 </td>
-                <td>{{ txnParty(t) }}</td>
+                <td class="ta-r nowrap">{{ fmtMoney(selectedItem()!.unitCost) }}</td>
+                <td class="ta-r nowrap"><b>{{ fmtMoney(txnAmount(t)) }}</b></td>
+                <td class="ta-r nowrap"><span class="txn-remaining">{{ txnRemaining().get(t.id) ?? '—' }}</span></td>
+                <td>
+                  {{ txnParty(t) }}
+                  <small class="txn-assign-sub" *ngIf="t.type === 'ASSIGNMENT'">{{ outstandingOf(t) > 0 ? outstandingOf(t) + ' of ' + t.quantity + ' still out' : 'all returned' }}</small>
+                </td>
                 <td class="txn-purpose">{{ t.purpose || t.reason || '-' }}</td>
                 <td class="nowrap">
                   {{ t.expectedReturnDate ? fmtDate(t.expectedReturnDate) : '-' }}
@@ -854,7 +1154,7 @@
             <span class="tc-item-name">{{ selectedItem()?.name }}</span>
             <span class="txn-badge" [class]="typeBadgeClass(checkedTxn()!)">{{ typeLabel(checkedTxn()!) }}</span>
           </div>
-          <span *ngIf="selectedItem()?.batchNumber" class="tag-mono">Serial: {{ selectedItem()!.batchNumber }}</span>
+          <span *ngIf="selectedItem()" class="tag-mono">{{ inventoryCode(selectedItem()!.id) }}</span>
         </div>
         <div class="tc-hero-quantity">
           <span>Quantity</span>
@@ -925,253 +1225,466 @@
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvItemFormOpen()" (click)="isInvItemFormOpen.set(false)">
   <div class="modal-panel inventory-item-form-panel" (click)="$event.stopPropagation()">
     <div class="modal-panel-header inventory-item-form-header">
-      <div>
-        <h3>{{ invItemForm.id != null ? 'Edit Inventory Item' : 'Add New Inventory Item' }}</h3>
-        <p>{{ invItemForm.id != null ? 'Review and update the item details below.' : 'Add purchase, stock, and storage details in one place.' }}</p>
+      <div class="inv-modal-title-wrap">
+        <div class="inv-modal-title-row">
+          <h3>{{ invItemForm.id != null ? 'Edit Inventory Item' : 'Add New Inventory Item' }}</h3>
+          <span class="inv-id-badge font-mono">{{ invItemForm.id != null ? inventoryCode(invItemForm.id) : nextInventoryCode }}</span>
+        </div>
+        <p>{{ invItemForm.id != null ? 'Review and update the item identity, purchase invoice, storage, and details below.' : 'Complete item identity, invoice purchase breakdown, storage location, and notes in one view.' }}</p>
       </div>
       <button class="btn-close" (click)="isInvItemFormOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
-    <div class="inventory-wizard-progress" aria-label="Inventory form progress">
-      <span [class.active]="inventoryFormStep() === 1" [class.complete]="inventoryFormStep() > 1"><b>1</b> Item identity</span>
-      <span [class.active]="inventoryFormStep() === 2" [class.complete]="inventoryFormStep() > 2"><b>2</b> Purchase</span>
-      <span [class.active]="inventoryFormStep() === 3" [class.complete]="inventoryFormStep() > 3"><b>3</b> Storage</span>
-      <span [class.active]="inventoryFormStep() === 4"><b>4</b> Details</span>
-    </div>
+
     <div class="modal-panel-body inventory-item-form-body">
-      <section class="inventory-form-section inventory-section-identity" *ngIf="inventoryFormStep() === 1">
-      <div class="category-subcategory-row">
-      <div class="form-group">
-        <div class="category-label-row">
-          <label class="form-label">Category <span class="text-danger">*</span></label>
-          <button type="button" class="add-category-button" (click)="startAddingInventoryCategory()" *ngIf="!isAddingInventoryCategory()">
-            <svg lucidePlus size="15"></svg> Add category
-          </button>
-        </div>
-        <app-searchable-select class="inventory-modal-select category-select" [options]="inventoryCategorySelectOptions()" [value]="invItemForm.category" (valueChange)="invItemForm.category = $event; onCategoryChange(); clearInventoryError('category')" placeholder="Select a category"></app-searchable-select>
-        <span class="field-error" *ngIf="inventoryFormErrors['category']">{{ inventoryFormErrors['category'] }}</span>
-        <div class="add-category-inline" *ngIf="isAddingInventoryCategory()">
-          <input type="text" class="form-control" [ngModel]="newInventoryCategoryName()" (ngModelChange)="newInventoryCategoryName.set($event)" (keydown.enter)="addInventoryCategory()" placeholder="Enter new category name" autofocus>
-          <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryCategory()">Add</button>
-          <button type="button" class="btn btn-outline btn-sm" (click)="cancelAddingInventoryCategory()">Cancel</button>
-        </div>
-      </div>
-      <div class="form-group subcategory-field">
-        <div class="category-label-row">
-          <div>
-            <label class="form-label">Subcategory <span class="label-hint">(optional)</span></label>
-          </div>
-          <button type="button" class="add-category-button" (click)="startAddingInventorySubcategory()" *ngIf="!isAddingInventorySubcategory()">
-            <svg lucidePlus size="15"></svg> Add subcategory
-          </button>
-        </div>
-        <app-searchable-select class="inventory-modal-select" [options]="inventorySubcategorySelectOptions()" [value]="invItemForm.subcategory" (valueChange)="invItemForm.subcategory = $event" [disabled]="!invItemForm.category" placeholder="No subcategory"></app-searchable-select>
-        <div class="add-value-inline" *ngIf="isAddingInventorySubcategory()">
-          <input type="text" class="form-control" [ngModel]="newInventorySubcategoryName()" (ngModelChange)="newInventorySubcategoryName.set($event)" (keydown.enter)="addInventorySubcategory()" placeholder="e.g. Biscuits, Laptops, Cables" autofocus>
-          <button type="button" class="btn btn-primary btn-sm" (click)="addInventorySubcategory()">Add</button>
-          <button type="button" class="btn btn-outline btn-sm" (click)="cancelAddingInventorySubcategory()">Cancel</button>
-        </div>
-      </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Item Name <span class="text-danger">*</span></label>
-        <input type="text" class="form-control" [class.input-error]="inventoryFormErrors['name']" [(ngModel)]="invItemForm.name" (ngModelChange)="clearInventoryError('name')" placeholder="e.g. Parle Monaco Biscuit / Dell Latitude 5440">
-        <span class="field-error" *ngIf="inventoryFormErrors['name']">{{ inventoryFormErrors['name'] }}</span>
-      </div>
-      <div class="form-row inventory-basic-details-row">
-        <div class="form-group inventory-basic-detail-field">
-          <div class="category-label-row">
-            <label class="form-label">Brand</label>
-            <button type="button" class="add-category-button" (click)="startAddingInventoryBrand()" *ngIf="!isAddingInventoryBrand()">
-              <svg lucidePlus size="15"></svg> Add brand
-            </button>
-          </div>
-          <app-searchable-select class="inventory-modal-select brand-select" [options]="inventoryBrandSelectOptions()" [value]="invItemForm.brand" (valueChange)="invItemForm.brand = $event" placeholder="Select a brand"></app-searchable-select>
-          <div class="add-value-inline" *ngIf="isAddingInventoryBrand()">
-            <input type="text" class="form-control" [ngModel]="newInventoryBrandName()" (ngModelChange)="newInventoryBrandName.set($event)" (keydown.enter)="addInventoryBrand()" placeholder="Enter brand name" autofocus>
-            <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryBrand()">Add</button>
-            <button type="button" class="btn btn-outline btn-sm" (click)="isAddingInventoryBrand.set(false)">Cancel</button>
+      <!-- 1. ITEM IDENTITY -->
+      <section class="inventory-form-section inventory-section-identity">
+        <div class="inv-section-head">
+          <div class="inv-section-title-group">
+            <span class="inv-section-num">1</span>
+            <div>
+              <h4 class="inv-section-heading">Item Identity</h4>
+              <span class="inv-section-sub">Classification, item name, brand, and reference photos</span>
+            </div>
           </div>
         </div>
-        <div class="form-group inventory-basic-detail-field">
-          <label class="form-label">Item Type</label>
-          <app-searchable-select class="inventory-modal-select" [options]="inventoryItemTypeSelectOptions()" [value]="invItemForm.itemType" (valueChange)="invItemForm.itemType = $event" placeholder="Select item type"></app-searchable-select>
+
+        <div class="inv-identity-grid">
+          <div class="form-group" data-inv-field="category">
+            <div class="category-label-row">
+              <label class="form-label">Category <span class="text-danger">*</span></label>
+              <button type="button" class="add-category-button" (click)="openOptionDialog('CATEGORY')" *ngIf="!isAddingInventoryCategory()">
+                <svg lucidePlus size="14"></svg> Add
+              </button>
+            </div>
+            <app-searchable-select class="inventory-modal-select category-select" [class.select-error]="!!inventoryFormErrors['category']" [fullWidth]="true" [options]="inventoryCategorySelectOptions()" [value]="invItemForm.category" (valueChange)="invItemForm.category = $event; onCategoryChange(); clearInventoryError('category')" placeholder="Select a category"></app-searchable-select>
+            <span class="field-error" *ngIf="inventoryFormErrors['category']">{{ inventoryFormErrors['category'] }}</span>
+            <div class="add-category-inline" *ngIf="isAddingInventoryCategory()">
+              <input type="text" class="form-control" [ngModel]="newInventoryCategoryName()" (ngModelChange)="newInventoryCategoryName.set($event)" (keydown.enter)="addInventoryCategory()" placeholder="Enter new category name" autofocus>
+              <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryCategory()">Add</button>
+              <button type="button" class="btn btn-outline btn-sm" (click)="cancelAddingInventoryCategory()">Cancel</button>
+            </div>
+          </div>
+
+          <div class="form-group subcategory-field" data-inv-field="subcategory">
+            <div class="category-label-row">
+              <label class="form-label">Sub Category <span class="label-hint">(optional)</span></label>
+              <button type="button" class="add-category-button" (click)="openOptionDialog('SUBCATEGORY')" *ngIf="!isAddingInventorySubcategory()">
+                <svg lucidePlus size="14"></svg> Add
+              </button>
+            </div>
+            <app-searchable-select class="inventory-modal-select" [fullWidth]="true" [clearable]="true" [options]="inventorySubcategorySelectOptions()" [value]="invItemForm.subcategory" (valueChange)="invItemForm.subcategory = $event || ''" [disabled]="!invItemForm.category" placeholder="No sub category"></app-searchable-select>
+            <div class="add-value-inline" *ngIf="isAddingInventorySubcategory()">
+              <input type="text" class="form-control" [ngModel]="newInventorySubcategoryName()" (ngModelChange)="newInventorySubcategoryName.set($event)" (keydown.enter)="addInventorySubcategory()" placeholder="e.g. Biscuits, Laptops, Cables" autofocus>
+              <button type="button" class="btn btn-primary btn-sm" (click)="addInventorySubcategory()">Add</button>
+              <button type="button" class="btn btn-outline btn-sm" (click)="cancelAddingInventorySubcategory()">Cancel</button>
+            </div>
+          </div>
+
+          <div class="form-group" data-inv-field="name">
+            <label class="form-label">Item Name <span class="text-muted" style="font-weight:400">(optional)</span></label>
+            <input type="text" class="form-control" [class.input-error]="inventoryFormErrors['name']" [(ngModel)]="invItemForm.name" (ngModelChange)="clearInventoryError('name')" [placeholder]="invNameFallback ? 'Blank = ' + invNameFallback : 'e.g. Parle Monaco Biscuit / Dell Latitude 5440'">
+            <div class="duplicate-hint" *ngIf="invDuplicateItem as dup">
+              <span>Already in stock: <b>{{ dup.name }}</b> ({{ inventoryCode(dup.id) }}, {{ dup.available }} available). Add stock instead?</span>
+              <button type="button" class="btn btn-outline btn-sm" (click)="restockDuplicate()">Add stock</button>
+            </div>
+            <span class="field-error" *ngIf="inventoryFormErrors['name']">{{ inventoryFormErrors['name'] }}</span>
+          </div>
+
+          <div class="form-group">
+            <div class="category-label-row">
+              <label class="form-label">Brand</label>
+              <button type="button" class="add-category-button" (click)="openOptionDialog('BRAND')" *ngIf="!isAddingInventoryBrand()">
+                <svg lucidePlus size="14"></svg> Add
+              </button>
+            </div>
+            <app-searchable-select class="inventory-modal-select brand-select" [fullWidth]="true" [clearable]="true" [options]="inventoryBrandSelectOptions()" [value]="invItemForm.brand" (valueChange)="invItemForm.brand = $event || ''" placeholder="Select a brand"></app-searchable-select>
+            <div class="add-value-inline" *ngIf="isAddingInventoryBrand()">
+              <input type="text" class="form-control" [ngModel]="newInventoryBrandName()" (ngModelChange)="newInventoryBrandName.set($event)" (keydown.enter)="addInventoryBrand()" placeholder="Enter brand name" autofocus>
+              <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryBrand()">Add</button>
+              <button type="button" class="btn btn-outline btn-sm" (click)="isAddingInventoryBrand.set(false)">Cancel</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Item Type</label>
+            <app-searchable-select class="inventory-modal-select" [fullWidth]="true" [options]="inventoryItemTypeSelectOptions()" [value]="invItemForm.itemType" (valueChange)="invItemForm.itemType = $event" placeholder="Select item type"></app-searchable-select>
+          </div>
+
+          <div class="inv-images" style="grid-column: span 3">
+            <div class="inv-images-head">
+              <label class="form-label">Images <span class="inv-images-opt">(optional · up to 10 · first is cover)</span></label>
+              <label class="add-category-button inv-images-add" [class.disabled]="(invItemForm.imageUrls?.length || 0) >= 10 || uploadingImages()">
+                <svg lucidePlus size="14"></svg> {{ uploadingImages() ? 'Uploading…' : 'Add' }}
+                <input type="file" accept="image/*" multiple hidden (change)="onItemImagesSelected($event)" [disabled]="(invItemForm.imageUrls?.length || 0) >= 10 || uploadingImages()">
+              </label>
+            </div>
+            <div class="inv-images-grid" *ngIf="invItemForm.imageUrls?.length; else noImgs">
+              <div class="inv-image" *ngFor="let url of invItemForm.imageUrls; let i = index" [class.cover]="i === 0">
+                <img [src]="url" alt="Item image {{ i + 1 }}" (click)="openImage(url)">
+                <span class="inv-image-cover" *ngIf="i === 0">Cover</span>
+                <button type="button" class="inv-image-btn star" *ngIf="i > 0" (click)="makeCoverImage(i)" title="Make cover">★</button>
+                <button type="button" class="inv-image-btn del" (click)="removeItemImage(i)" title="Remove">✕</button>
+              </div>
+            </div>
+            <ng-template #noImgs><div class="inv-images-empty">No images yet — add photos of the item, box, or bill.</div></ng-template>
+          </div>
         </div>
-        <div class="form-group inventory-basic-detail-field">
-          <label class="form-label">Unit</label>
-          <app-searchable-select class="inventory-modal-select" [options]="inventoryUnitSelectOptions()" [value]="invItemForm.unit" (valueChange)="invItemForm.unit = $event" placeholder="Select a unit"></app-searchable-select>
-        </div>
-      </div>
       </section>
 
-      <section class="inventory-form-section inventory-section-purchase" *ngIf="inventoryFormStep() === 2">
-      <p class="purchase-flow-intro">Enter what you bought and paid. We’ll calculate the cost for each unit and individual item.</p>
-      <div class="purchase-input-grid">
-        <div class="form-group">
-          <label class="form-label">Total Units Bought <span class="text-danger">*</span></label>
-          <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['quantity']" [(ngModel)]="invItemForm.quantity" (ngModelChange)="clearInventoryError('quantity')"
-                 [readonly]="invItemForm.id != null" placeholder="e.g. 10">
-          <span class="field-error" *ngIf="inventoryFormErrors['quantity']">{{ inventoryFormErrors['quantity'] }}</span>
-          <span class="field-helper">Packets, boxes, bottles, etc.</span>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Total Amount Paid (&#8377;) <span class="text-danger">*</span></label>
-          <input type="number" min="0" step="0.01" class="form-control" [class.input-error]="inventoryFormErrors['totalPurchaseAmount']" [(ngModel)]="invItemForm.totalPurchaseAmount" (ngModelChange)="clearInventoryError('totalPurchaseAmount')" placeholder="e.g. 50">
-          <span class="field-error" *ngIf="inventoryFormErrors['totalPurchaseAmount']">{{ inventoryFormErrors['totalPurchaseAmount'] }}</span>
-          <span class="field-helper">For the complete purchase, not one unit</span>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Items Inside Each Unit <span class="text-danger">*</span></label>
-          <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['itemsPerUnit']" [(ngModel)]="invItemForm.itemsPerUnit" (ngModelChange)="clearInventoryError('itemsPerUnit')"
-                 [readonly]="invItemForm.id != null" placeholder="e.g. 10">
-          <span class="field-error" *ngIf="inventoryFormErrors['itemsPerUnit']">{{ inventoryFormErrors['itemsPerUnit'] }}</span>
-          <span class="field-helper">How many individual items per unit</span>
-        </div>
-      </div>
-      <div class="purchase-calculation" aria-label="Purchase cost calculation">
-        <div class="purchase-step">
-          <span class="purchase-step-label">Purchase</span>
-          <strong>{{ invItemForm.quantity || 0 }} units</strong>
-          <span>{{ fmtMoney(invTotalCostPreview) }} paid in total</span>
-        </div>
-        <span class="purchase-arrow">→</span>
-        <div class="purchase-step purchase-step-accent">
-          <span class="purchase-step-label">Cost per unit</span>
-          <strong>{{ fmtMoney(invCostPerUnitPreview) }}</strong>
-          <span>per packet / box / unit</span>
-        </div>
-        <span class="purchase-arrow">→</span>
-        <div class="purchase-step">
-          <span class="purchase-step-label">Individual items</span>
-          <strong>{{ invTotalQuantityPreview }} items</strong>
-          <span>{{ invItemForm.itemsPerUnit || 0 }} in each unit</span>
-        </div>
-        <span class="purchase-arrow">→</span>
-        <div class="purchase-step purchase-step-highlight">
-          <span class="purchase-step-label">Cost per item</span>
-          <strong>{{ fmtMoney(invCostPerItemPreview) }}</strong>
-          <span>calculated automatically</span>
-        </div>
-      </div>
-      <div class="total-cost-strip">
-        <span>Total Purchase Cost</span>
-        <b>{{ fmtMoney(invTotalCostPreview) }}</b>
-      </div>
-      <div class="form-row purchase-meta-row">
-        <div class="form-group col-6">
-          <label class="form-label">Purchase Date</label>
-          <input type="date" class="form-control" [(ngModel)]="invItemForm.purchaseDate">
-        </div>
-        <div class="form-group col-6">
-          <div class="category-label-row">
-            <label class="form-label">Supplier / Vendor</label>
-            <button type="button" class="add-category-button" (click)="startAddingInventoryVendor()" *ngIf="!isAddingInventoryVendor()">
-              <svg lucidePlus size="15"></svg> Add vendor
-            </button>
+      <!-- 2. PURCHASE (INVOICE LINE-ITEM LAYOUT) -->
+      <section class="inventory-form-section inventory-section-purchase">
+        <div class="inv-section-head">
+          <div class="inv-section-title-group">
+            <span class="inv-section-num is-emerald">2</span>
+            <div>
+              <h4 class="inv-section-heading">Purchase &amp; Pricing</h4>
+              <span class="inv-section-sub">Structured like an invoice entry — quantity, rate, and per-item unit cost compute automatically</span>
+            </div>
           </div>
-          <app-searchable-select class="inventory-modal-select" [options]="inventoryVendorSelectOptions()" [value]="invItemForm.supplier" (valueChange)="invItemForm.supplier = $event" placeholder="Select a supplier or vendor"></app-searchable-select>
-          <div class="add-value-inline" *ngIf="isAddingInventoryVendor()">
-            <input type="text" class="form-control" [ngModel]="newInventoryVendorName()" (ngModelChange)="newInventoryVendorName.set($event)" (keydown.enter)="addInventoryVendor()" placeholder="Enter vendor name" autofocus>
-            <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryVendor()">Add</button>
-            <button type="button" class="btn btn-outline btn-sm" (click)="isAddingInventoryVendor.set(false)">Cancel</button>
+          <span class="inv-invoice-tag">INVOICE ENTRY · {{ invItemForm.id != null ? inventoryCode(invItemForm.id) : nextInventoryCode }}</span>
+        </div>
+
+        <div class="inv-invoice-card">
+          <!-- Invoice Bill Header Metadata -->
+          <div class="inv-invoice-meta-bar">
+            <div class="form-group">
+              <div class="category-label-row">
+                <label class="form-label">Supplier / Vendor</label>
+                <button type="button" class="add-category-button" (click)="openOptionDialog('VENDOR')" *ngIf="!isAddingInventoryVendor()">
+                  <svg lucidePlus size="14"></svg> Add
+                </button>
+              </div>
+              <app-searchable-select class="inventory-modal-select" [fullWidth]="true" [clearable]="true" [options]="inventoryVendorSelectOptions()" [value]="invItemForm.supplier || null" (valueChange)="invItemForm.supplier = $event || ''" placeholder="Select a supplier or vendor"></app-searchable-select>
+              <div class="add-value-inline" *ngIf="isAddingInventoryVendor()">
+                <input type="text" class="form-control" [ngModel]="newInventoryVendorName()" (ngModelChange)="newInventoryVendorName.set($event)" (keydown.enter)="addInventoryVendor()" placeholder="Enter vendor name" autofocus>
+                <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryVendor()">Add</button>
+                <button type="button" class="btn btn-outline btn-sm" (click)="isAddingInventoryVendor.set(false)">Cancel</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Purchase Date</label>
+              <input type="date" class="form-control" [(ngModel)]="invItemForm.purchaseDate">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Inventory ID <span class="label-hint">(auto)</span></label>
+              <input type="text" class="form-control font-mono inv-readonly-code" disabled [value]="invItemForm.id != null ? inventoryCode(invItemForm.id) : nextInventoryCode">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Serial / Batch Ref <span class="label-hint">(optional)</span></label>
+              <input type="text" class="form-control font-mono" [(ngModel)]="invItemForm.batchNumber" placeholder="e.g. SN-001">
+            </div>
+          </div>
+
+          <!-- Single-Entry Invoice Line-Item Table -->
+          <div class="inv-line-table" [class.is-box-mode]="invItemForm.purchaseMode === 'BOX'">
+            <div class="inv-line-thead">
+              <div class="inv-th">Packaging / Buy As <span class="text-danger">*</span></div>
+              <div class="inv-th" *ngIf="invItemForm.purchaseMode === 'BOX'">Units per Box <span class="text-danger">*</span></div>
+              <div class="inv-th">Ordered Qty <span class="th-opt">(optional)</span></div>
+              <div class="inv-th">Received Qty ({{ invItemForm.purchaseMode === 'BOX' ? 'boxes' : 'units' }}) <span class="text-danger">*</span></div>
+              <div class="inv-th">Rate per {{ invItemForm.purchaseMode === 'BOX' ? 'Box' : 'Unit' }} (&#8377;) <span class="text-danger">*</span></div>
+              <div class="inv-th inv-th-amount">Line Total (&#8377;)</div>
+            </div>
+
+            <div class="inv-line-tbody">
+              <div class="inv-td">
+                <select class="form-control" [(ngModel)]="invItemForm.purchaseMode" [disabled]="invItemForm.id != null">
+                  <option value="UNIT">Per Unit</option>
+                  <option value="BOX">Per Box</option>
+                </select>
+              </div>
+
+              <div class="inv-td" *ngIf="invItemForm.purchaseMode === 'BOX'" data-inv-field="itemsPerUnit">
+                <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['itemsPerUnit']" [(ngModel)]="invItemForm.itemsPerUnit" (ngModelChange)="clearInventoryError('itemsPerUnit')" [readonly]="invItemForm.id != null" placeholder="e.g. 10">
+                <span class="field-error" *ngIf="inventoryFormErrors['itemsPerUnit']">{{ inventoryFormErrors['itemsPerUnit'] }}</span>
+              </div>
+
+              <div class="inv-td" data-inv-field="orderedQty">
+                <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['orderedQty']" [(ngModel)]="invItemForm.orderedQty" (ngModelChange)="clearInventoryError('orderedQty')" [placeholder]="invItemForm.quantity ? 'Same (' + invItemForm.quantity + ')' : 'Same as received'">
+                <span class="field-error" *ngIf="inventoryFormErrors['orderedQty']">{{ inventoryFormErrors['orderedQty'] }}</span>
+                <span class="field-helper short-delivery" *ngIf="!inventoryFormErrors['orderedQty'] && invItemForm.orderedQty && invItemForm.quantity && +invItemForm.orderedQty > +invItemForm.quantity">Short: {{ +invItemForm.orderedQty - +invItemForm.quantity }} pending</span>
+              </div>
+
+              <div class="inv-td" data-inv-field="quantity">
+                <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['quantity']" [(ngModel)]="invItemForm.quantity" (ngModelChange)="clearInventoryError('quantity')" [readonly]="invItemForm.id != null" placeholder="e.g. 5">
+                <span class="field-error" *ngIf="inventoryFormErrors['quantity']">{{ inventoryFormErrors['quantity'] }}</span>
+              </div>
+
+              <div class="inv-td" data-inv-field="pricePerQty">
+                <div class="inv-rate-input-wrap">
+                  <span class="inv-currency-prefix">&#8377;</span>
+                  <input type="number" min="0" step="0.01" class="form-control has-prefix" [class.input-error]="inventoryFormErrors['pricePerQty']" [(ngModel)]="invItemForm.pricePerQty" (ngModelChange)="clearInventoryError('pricePerQty')" placeholder="0.00">
+                </div>
+                <span class="field-error" *ngIf="inventoryFormErrors['pricePerQty']">{{ inventoryFormErrors['pricePerQty'] }}</span>
+              </div>
+
+              <div class="inv-td inv-td-amount">
+                <div class="inv-line-amount-box">
+                  <span class="inv-line-amount-value">{{ fmtMoney(invTotalCostPreview) }}</span>
+                  <small>{{ invItemForm.quantity || 0 }} × {{ fmtMoney(invCostPerUnitPreview) }}</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Attached Invoice Footer Breakdown Bar -->
+          <div class="inv-invoice-footer" aria-label="Purchase cost calculation">
+            <div class="inv-footer-left">
+              <span class="inv-conversion-pill">
+                <b>{{ invItemForm.quantity || 0 }}</b> {{ invItemForm.purchaseMode === 'BOX' ? 'boxes' : 'units' }}
+                <ng-container *ngIf="invItemForm.purchaseMode === 'BOX'"> × <b>{{ invItemForm.itemsPerUnit || 1 }}</b> per box</ng-container>
+                = <b>{{ invTotalQuantityPreview }}</b> stockable items
+              </span>
+            </div>
+            <div class="inv-footer-metrics">
+              <div class="inv-footer-metric">
+                <span>Cost / {{ invItemForm.purchaseMode === 'BOX' ? 'Box' : 'Unit' }}</span>
+                <strong>{{ fmtMoney(invCostPerUnitPreview) }}</strong>
+              </div>
+              <div class="inv-footer-divider"></div>
+              <div class="inv-footer-metric">
+                <span>Total Stock Items</span>
+                <strong>{{ invTotalQuantityPreview }} items</strong>
+              </div>
+              <div class="inv-footer-divider"></div>
+              <div class="inv-footer-metric is-accent">
+                <span>Cost / Individual Item</span>
+                <strong>{{ fmtMoney(invCostPerItemPreview) }}</strong>
+              </div>
+              <div class="inv-footer-total">
+                <span>Total Purchase Amount</span>
+                <strong>{{ fmtMoney(invTotalCostPreview) }}</strong>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="form-row purchase-batch-row">
-        <div class="form-group col-6">
-          <label class="form-label">Serial Number <span class="label-hint">(optional)</span></label>
-          <input type="text" class="form-control font-mono" [(ngModel)]="invItemForm.batchNumber" placeholder="e.g. SN-001">
-        </div>
-      </div>
       </section>
-      <section class="inventory-form-section inventory-section-storage" *ngIf="inventoryFormStep() === 3">
-      <div class="storage-location-card">
-        <div class="storage-location-heading">
-          <label class="form-label">Where is this item stored?</label>
-          <span>Build the exact path to find this item.</span>
-        </div>
-        <div class="form-group">
-          <div class="category-label-row">
-            <label class="form-label">Office</label>
-            <button type="button" class="add-category-button" (click)="startAddingInventoryOffice()" *ngIf="!isAddingInventoryOffice()">
-              <svg lucidePlus size="15"></svg> Add office
-            </button>
+
+      <!-- 3. STORAGE -->
+      <section class="inventory-form-section inventory-section-storage">
+        <div class="inv-section-head">
+          <div class="inv-section-title-group">
+            <span class="inv-section-num is-purple">3</span>
+            <div>
+              <h4 class="inv-section-heading">Storage Location</h4>
+              <span class="inv-section-sub">Where is this item stored? Build the exact path to find it.</span>
+            </div>
           </div>
-          <select class="form-control" [(ngModel)]="invItemForm.office">
-            <option value="">Select an office</option>
-            <option *ngFor="let office of inventoryOffices()" [value]="office">{{ office }}</option>
-          </select>
-          <div class="add-value-inline" *ngIf="isAddingInventoryOffice()">
-            <input type="text" class="form-control" [ngModel]="newInventoryOfficeName()" (ngModelChange)="newInventoryOfficeName.set($event)" (keydown.enter)="addInventoryOffice()" placeholder="e.g. Delhi Office" autofocus>
-            <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryOffice()">Add</button>
-            <button type="button" class="btn btn-outline btn-sm" (click)="isAddingInventoryOffice.set(false)">Cancel</button>
+          <div class="storage-preview-pill" *ngIf="invItemForm.office || invItemForm.storageAddress1 || invItemForm.storageAddress2 || invItemForm.storageAddress3">
+            <span>Saved as:</span>
+            <strong>{{ formatStorageLocation() }}</strong>
           </div>
         </div>
-        <div class="storage-address-grid">
+
+        <div class="inv-storage-grid">
+          <div class="form-group" data-inv-field="office">
+            <div class="category-label-row">
+              <label class="form-label">Office</label>
+              <button type="button" class="add-category-button" *ngIf="isSuperAdmin()" (click)="storageModal.openAddModal()">
+                <svg lucidePlus size="14"></svg> Add
+              </button>
+            </div>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="inventoryOfficeSelectOptions()"
+              [value]="invItemForm.office || null"
+              (valueChange)="setStorageLevel(0, $event)"
+              placeholder="Select an office">
+            </app-searchable-select>
+            <div class="add-value-inline" *ngIf="isAddingInventoryOffice()">
+              <input type="text" class="form-control" [ngModel]="newInventoryOfficeName()" (ngModelChange)="newInventoryOfficeName.set($event)" (keydown.enter)="addInventoryOffice()" placeholder="e.g. Delhi Office" autofocus>
+              <button type="button" class="btn btn-primary btn-sm" (click)="addInventoryOffice()">Add</button>
+              <button type="button" class="btn btn-outline btn-sm" (click)="isAddingInventoryOffice.set(false)">Cancel</button>
+            </div>
+          </div>
+
           <div class="form-group">
-            <label class="form-label">Address 1 / Storage Area</label>
-            <input type="text" class="form-control" [(ngModel)]="invItemForm.storageAddress1" placeholder="e.g. Cupboard 5">
+            <div class="category-label-row">
+              <label class="form-label">Address 1 / Storage Area</label>
+              <button type="button" class="add-category-button" *ngIf="isSuperAdmin() && invItemForm.office" (click)="storageModal.openForOffice(invItemForm.office)">
+                <svg lucidePlus size="14"></svg> Add
+              </button>
+            </div>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!invItemForm.office"
+              [options]="storageChildOptions('AREA')"
+              [value]="invItemForm.storageAddress1 || null"
+              (valueChange)="setStorageLevel(1, $event)"
+              [placeholder]="!invItemForm.office ? 'Select an office first' : (storageChildOptions('AREA').length ? 'Select an area' : (isSuperAdmin() ? 'None set up — click + Add' : 'None set up — ask Super Admin'))">
+            </app-searchable-select>
           </div>
+
           <div class="form-group">
-            <label class="form-label">Address 2 / Rack or Shelf</label>
-            <input type="text" class="form-control" [(ngModel)]="invItemForm.storageAddress2" placeholder="e.g. Rack 3">
+            <div class="category-label-row">
+              <label class="form-label">Address 2 / Rack or Shelf</label>
+              <button type="button" class="add-category-button" *ngIf="isSuperAdmin() && invItemForm.office" (click)="storageModal.openForOffice(invItemForm.office)">
+                <svg lucidePlus size="14"></svg> Add
+              </button>
+            </div>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!invItemForm.storageAddress1"
+              [options]="storageChildOptions('RACK')"
+              [value]="invItemForm.storageAddress2 || null"
+              (valueChange)="setStorageLevel(2, $event)"
+              [placeholder]="!invItemForm.storageAddress1 ? 'Select an area first' : (storageChildOptions('RACK').length ? 'Select a rack / shelf' : (isSuperAdmin() ? 'None set up — click + Add' : 'None set up — ask Super Admin'))">
+            </app-searchable-select>
           </div>
+
           <div class="form-group">
-            <label class="form-label">Address 3 / Drawer or Bin</label>
-            <input type="text" class="form-control" [(ngModel)]="invItemForm.storageAddress3" placeholder="e.g. Drawer 2">
+            <div class="category-label-row">
+              <label class="form-label">Address 3 / Drawer or Bin</label>
+              <button type="button" class="add-category-button" *ngIf="isSuperAdmin() && invItemForm.office" (click)="storageModal.openForOffice(invItemForm.office)">
+                <svg lucidePlus size="14"></svg> Add
+              </button>
+            </div>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!invItemForm.storageAddress2"
+              [options]="storageChildOptions('BIN')"
+              [value]="invItemForm.storageAddress3 || null"
+              (valueChange)="setStorageLevel(3, $event)"
+              [placeholder]="!invItemForm.storageAddress2 ? 'Select a rack first' : (storageChildOptions('BIN').length ? 'Select a drawer / bin' : (isSuperAdmin() ? 'None set up — click + Add' : 'None set up — ask Super Admin'))">
+            </app-searchable-select>
           </div>
+
         </div>
-        <div class="storage-preview" *ngIf="invItemForm.office || invItemForm.storageAddress1 || invItemForm.storageAddress2 || invItemForm.storageAddress3">
-          <span>Saved as</span>
-          <strong>{{ formatStorageLocation() }}</strong>
-        </div>
-      </div>
       </section>
 
-      <!-- Consumable-only -->
-      <section class="inventory-form-section inventory-section-details" *ngIf="inventoryFormStep() === 4">
-      <div *ngIf="showConsumableFields">
-        <div class="form-group">
-          <div class="expiry-label-row">
-            <label class="form-label">Expiry Date <span class="text-danger" *ngIf="!invItemForm.noExpiry">*</span></label>
-            <label class="no-expiry-option">
-              <input type="checkbox" [(ngModel)]="invItemForm.noExpiry" (ngModelChange)="invItemForm.noExpiry && (invItemForm.expiryDate = '')">
-              <span>No expiry date</span>
-            </label>
+      <!-- 4. DETAILS -->
+      <section class="inventory-form-section inventory-section-details">
+        <div class="inv-section-head">
+          <div class="inv-section-title-group">
+            <span class="inv-section-num is-indigo">4</span>
+            <div>
+              <h4 class="inv-section-heading">Additional Details</h4>
+              <span class="inv-section-sub">Expiry tracking, hardware model/warranty, and internal notes</span>
+            </div>
           </div>
-          <input type="date" class="form-control" [class.input-error]="inventoryFormErrors['expiryDate']" [(ngModel)]="invItemForm.expiryDate" (ngModelChange)="clearInventoryError('expiryDate')" [disabled]="invItemForm.noExpiry">
-          <span class="field-error" *ngIf="inventoryFormErrors['expiryDate']">{{ inventoryFormErrors['expiryDate'] }}</span>
-          <span class="field-helper" *ngIf="invItemForm.noExpiry">This item will be recorded without an expiry date.</span>
         </div>
-      </div>
 
-      <!-- IT-asset-only -->
-      <div *ngIf="isItCategory">
-        <div class="form-row">
-          <div class="form-group col-6">
-            <label class="form-label">Model</label>
-            <input type="text" class="form-control" [(ngModel)]="invItemForm.model" placeholder="Latitude 5440">
+        <div class="inv-details-grid">
+          <div class="form-group" data-inv-field="expiryDate" *ngIf="showConsumableFields" [class.is-no-expiry]="invItemForm.noExpiry">
+            <div class="expiry-label-row">
+              <label class="form-label">Expiry Date <span class="text-danger" *ngIf="!invItemForm.noExpiry">*</span></label>
+              <label class="no-expiry-option" [class.is-checked]="invItemForm.noExpiry">
+                <input type="checkbox" [(ngModel)]="invItemForm.noExpiry" (ngModelChange)="invItemForm.noExpiry && (invItemForm.expiryDate = ''); clearInventoryError('expiryDate')">
+                <span>No expiry date</span>
+              </label>
+            </div>
+            <div class="inv-expiry-input-wrap" [class.is-disabled]="invItemForm.noExpiry">
+              <input type="date" class="form-control" [class.input-error]="inventoryFormErrors['expiryDate']" [(ngModel)]="invItemForm.expiryDate" (ngModelChange)="clearInventoryError('expiryDate')" [disabled]="invItemForm.noExpiry">
+              <div class="inv-expiry-disabled-overlay" *ngIf="invItemForm.noExpiry" aria-hidden="true">
+                <span class="inv-expiry-disabled-dot"></span>
+                <span class="inv-expiry-disabled-text">Expiry date disabled</span>
+                <span class="inv-expiry-disabled-badge">Non-expiring</span>
+              </div>
+            </div>
+            <span class="field-error" *ngIf="inventoryFormErrors['expiryDate']">{{ inventoryFormErrors['expiryDate'] }}</span>
+            <span class="field-helper" *ngIf="invItemForm.noExpiry">Uncheck "No expiry date" above to set an expiry date.</span>
           </div>
-          <div class="form-group col-6">
-            <label class="form-label">Serial Number</label>
-            <input type="text" class="form-control font-mono" [(ngModel)]="invItemForm.serialNumber" placeholder="SN123456789">
-          </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Warranty Expiry</label>
-          <input type="date" class="form-control" [(ngModel)]="invItemForm.warrantyExpiry">
-        </div>
-      </div>
 
-      <div class="form-group">
-        <textarea class="form-control" rows="2" [(ngModel)]="invItemForm.notes" placeholder="Any additional information..."></textarea>
-      </div>
+          <div class="form-group" data-inv-field="lowStockAt">
+            <div class="expiry-label-row">
+              <label class="form-label">Low Stock Alert <span class="text-danger" *ngIf="invItemForm.lowStockEnabled">*</span></label>
+              <label class="no-expiry-option" [class.is-checked]="invItemForm.lowStockEnabled">
+                <input type="checkbox" [(ngModel)]="invItemForm.lowStockEnabled" (ngModelChange)="!invItemForm.lowStockEnabled && (invItemForm.lowStockAt = null); clearInventoryError('lowStockAt')">
+                <span>Alert me when low</span>
+              </label>
+            </div>
+            <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['lowStockAt']"
+                   [(ngModel)]="invItemForm.lowStockAt" (ngModelChange)="clearInventoryError('lowStockAt')"
+                   [disabled]="!invItemForm.lowStockEnabled"
+                   [placeholder]="invItemForm.lowStockEnabled ? 'e.g. 5 units' : 'Default: 20% of stock'">
+            <span class="field-error" *ngIf="inventoryFormErrors['lowStockAt']">{{ inventoryFormErrors['lowStockAt'] }}</span>
+            <span class="field-helper" *ngIf="invItemForm.lowStockEnabled && !inventoryFormErrors['lowStockAt']">Shows Low Stock when available units drop to this number or below.</span>
+          </div>
+
+          <div class="form-group" data-inv-field="monthlyLimit">
+            <label class="form-label">Monthly Usage Limit <span class="label-hint">(optional)</span></label>
+            <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['monthlyLimit']"
+                   [(ngModel)]="invItemForm.monthlyLimit" (ngModelChange)="clearInventoryError('monthlyLimit')" placeholder="e.g. 50 units / month">
+            <span class="field-error" *ngIf="inventoryFormErrors['monthlyLimit']">{{ inventoryFormErrors['monthlyLimit'] }}</span>
+            <span class="field-helper" *ngIf="!inventoryFormErrors['monthlyLimit']">Alert when this month's issued qty (assigned + consumed) goes over it.</span>
+          </div>
+
+          <ng-container *ngIf="showDurableFields">
+            <div class="form-group">
+              <label class="form-label">Model</label>
+              <input type="text" class="form-control" [(ngModel)]="invItemForm.model" placeholder="e.g. Latitude 5440">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Manufacturer Serial No. / IMEI <span class="label-hint">(optional)</span></label>
+              <input type="text" class="form-control font-mono" [(ngModel)]="invItemForm.serialNumber" placeholder="For warranty / AMC claims">
+            </div>
+            <div class="form-group" data-inv-field="warrantyExpiry">
+              <label class="form-label">Warranty Expiry</label>
+              <input type="date" class="form-control" [class.input-error]="inventoryFormErrors['warrantyExpiry']" [(ngModel)]="invItemForm.warrantyExpiry" (ngModelChange)="clearInventoryError('warrantyExpiry')">
+              <span class="field-error" *ngIf="inventoryFormErrors['warrantyExpiry']">{{ inventoryFormErrors['warrantyExpiry'] }}</span>
+            </div>
+
+            <!-- #11 Warranty & AMC (all durable assets) -->
+            <div class="amc-block">
+              <label class="amc-toggle">
+                <input type="checkbox" [(ngModel)]="invItemForm.amcEnabled" (ngModelChange)="clearInventoryError('amcStart'); clearInventoryError('amcEnd')">
+                <span><b>Under AMC?</b> Annual Maintenance Contract for this item</span>
+              </label>
+              <div class="amc-grid" *ngIf="invItemForm.amcEnabled">
+                <div class="form-group">
+                  <label class="form-label">AMC Vendor</label>
+                  <input type="text" class="form-control" [(ngModel)]="invItemForm.amcVendor" placeholder="e.g. Blue Star Service">
+                </div>
+                <div class="form-group" data-inv-field="amcStart">
+                  <label class="form-label">AMC Start Date <span class="text-danger">*</span></label>
+                  <input type="date" class="form-control" [class.input-error]="inventoryFormErrors['amcStart']" [(ngModel)]="invItemForm.amcStart" (ngModelChange)="clearInventoryError('amcStart')">
+                  <span class="field-error" *ngIf="inventoryFormErrors['amcStart']">{{ inventoryFormErrors['amcStart'] }}</span>
+                </div>
+                <div class="form-group" data-inv-field="amcEnd">
+                  <label class="form-label">AMC End Date <span class="text-danger">*</span></label>
+                  <input type="date" class="form-control" [class.input-error]="inventoryFormErrors['amcEnd']" [(ngModel)]="invItemForm.amcEnd" [min]="invItemForm.amcStart || null" (ngModelChange)="clearInventoryError('amcEnd')">
+                  <span class="field-error" *ngIf="inventoryFormErrors['amcEnd']">{{ inventoryFormErrors['amcEnd'] }}</span>
+                </div>
+                <div class="form-group" data-inv-field="amcCost">
+                  <label class="form-label">AMC Cost (&#8377;)</label>
+                  <input type="number" min="0" step="0.01" class="form-control" [class.input-error]="inventoryFormErrors['amcCost']" [(ngModel)]="invItemForm.amcCost" (ngModelChange)="clearInventoryError('amcCost')" placeholder="e.g. 4500">
+                  <span class="field-error" *ngIf="inventoryFormErrors['amcCost']">{{ inventoryFormErrors['amcCost'] }}</span>
+                </div>
+                <div class="form-group amc-contract">
+                  <label class="form-label">Contract file <span class="label-hint">(PDF / image)</span></label>
+                  <input type="file" #amcFile accept=".pdf,image/*" class="hidden-file-input" (change)="onAmcContractSelected($event)">
+                  <div class="amc-file-row">
+                    <a *ngIf="invItemForm.amcContractUrl" [href]="invItemForm.amcContractUrl" target="_blank" rel="noopener" class="amc-file-link">{{ invItemForm.amcContractName || 'View contract' }}</a>
+                    <button type="button" class="btn btn-outline btn-sm" (click)="amcFile.click()" [disabled]="amcContractUploading()">{{ amcContractUploading() ? 'Uploading…' : (invItemForm.amcContractUrl ? 'Replace' : 'Upload contract') }}</button>
+                    <button type="button" class="btn btn-outline btn-sm" *ngIf="invItemForm.amcContractUrl" (click)="invItemForm.amcContractUrl = ''; invItemForm.amcContractName = ''">Remove</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+
+          <div class="form-group inv-notes-group" [class.inv-col-span-2]="showConsumableFields && !showDurableFields" [class.inv-col-span-3]="!showConsumableFields && !showDurableFields">
+            <label class="form-label">Notes <span class="label-hint">(optional)</span></label>
+            <textarea class="form-control" rows="2" [(ngModel)]="invItemForm.notes" placeholder="Any additional information, handling remarks, or specifications..."></textarea>
+          </div>
+        </div>
       </section>
     </div>
     <div class="modal-panel-footer">
       <button class="btn btn-outline" (click)="isInvItemFormOpen.set(false)">Cancel</button>
-      <button class="btn btn-outline" *ngIf="inventoryFormStep() > 1" (click)="previousInventoryFormStep()">Back</button>
-      <button class="btn btn-primary" *ngIf="inventoryFormStep() < 4" (click)="nextInventoryFormStep()">Next <svg lucideArrowRight size="16"></svg></button>
-      <button class="btn btn-primary" *ngIf="inventoryFormStep() === 4" (click)="saveInventoryItem()" [disabled]="savingItem()">
+      <button class="btn btn-outline save-add-another" *ngIf="invItemForm.id == null" (click)="saveInventoryItem(true)" [disabled]="savingItem()">Save &amp; Add Another</button>
+      <button class="btn btn-primary" (click)="saveInventoryItem()" [disabled]="savingItem()">
         {{ savingItem() ? 'Saving...' : (invItemForm.id != null ? 'Save Changes' : 'Add Item') }}
       </button>
     </div>
@@ -1181,128 +1694,392 @@
 <!-- ========================================== -->
 <!-- MODAL: ASSIGN INVENTORY ITEM               -->
 <!-- ========================================== -->
-<div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvRestockOpen() && selectedItem()" (click)="isInvRestockOpen.set(false)">
-  <div class="modal-panel panel-form" (click)="$event.stopPropagation()">
-    <div class="modal-panel-header restock-modal-header"><div><span class="restock-eyebrow">Stock replenishment</span><h3>Add stock to {{ selectedItem()!.name }}</h3><p>This creates a purchase entry and updates available stock.</p></div><button class="btn-close" (click)="isInvRestockOpen.set(false)"><svg lucideX size="18"></svg></button></div>
-    <div class="modal-panel-body">
-      <div class="avail-strip"><span>Current available: <b>{{ selectedItem()!.available }}</b> {{ selectedItem()!.unit }}</span><span>After adding: <b>{{ selectedItem()!.available + (invRestockForm.quantity || 0) }}</b></span></div>
-      <div class="form-row"><div class="form-group col-6"><label class="form-label">Quantity to add <span class="text-danger">*</span></label><input class="form-control" type="number" min="1" step="1" [(ngModel)]="invRestockForm.quantity" placeholder="e.g. 10"></div><div class="form-group col-6"><label class="form-label">Purchase date</label><input class="form-control" type="date" [(ngModel)]="invRestockForm.purchaseDate"></div></div>
-      <div class="form-row"><div class="form-group col-6"><label class="form-label">Supplier / vendor</label><input class="form-control" [(ngModel)]="invRestockForm.supplier" placeholder="Supplier name"><span class="field-helper">A new vendor is saved in this item’s purchase history.</span></div><div class="form-group col-6"><label class="form-label">Cost per item</label><input class="form-control" [class.input-error]="restockPriceMismatch" type="number" min="0" step="0.01" [(ngModel)]="invRestockForm.unitCost"><span class="field-helper">Must match the recorded cost: {{ fmtMoney(selectedItem()!.unitCost) }}</span></div></div>
-      <div class="restock-price-notice" *ngIf="restockPriceMismatch"><svg lucideAlertTriangle size="18"></svg><div><strong>Different price detected</strong><span>This item is saved at {{ fmtMoney(selectedItem()!.unitCost) }} per item. Create a new item to record this purchase at a different price.</span></div></div>
-      <div class="form-group"><label class="form-label">Purchase note <span class="label-hint">(optional)</span></label><input class="form-control" [(ngModel)]="invRestockForm.notes" placeholder="e.g. Monthly tissue replenishment"></div><div class="field-error" *ngIf="invRestockError()">{{ invRestockError() }}</div>
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvRestockOpen() && selectedItem()" (click)="!invRestockSubmitting() && isInvRestockOpen.set(false)">
+  <div class="modal-panel restock-item-modal" (click)="$event.stopPropagation()">
+    <div class="modal-panel-header assign-item-header restock-modal-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb has-img" *ngIf="itemImagesOf(selectedItem()).length">
+          <img [src]="itemImagesOf(selectedItem())[0]" [alt]="selectedItem()!.name" />
+        </div>
+        <div class="assign-item-thumb is-empty" *ngIf="!itemImagesOf(selectedItem()).length" aria-hidden="true">
+          <svg lucidePackage size="20"></svg>
+        </div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Stock replenishment</span>
+          <div class="assign-title-row">
+            <h3>Add stock to "{{ selectedItem()!.name }}"</h3>
+            <span class="cat-badge" [ngClass]="getCatBadgeClass(selectedItem()!.category)">{{ catLabel(selectedItem()!.category) }}</span>
+          </div>
+          <p class="restock-header-sub">Creates a purchase entry and updates available stock.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-close" (click)="isInvRestockOpen.set(false)" [disabled]="invRestockSubmitting()" aria-label="Close">
+        <svg lucideX size="18"></svg>
+      </button>
     </div>
-    <div class="modal-panel-footer"><button class="btn btn-outline" (click)="isInvRestockOpen.set(false)">Cancel</button><button class="btn btn-primary" (click)="submitInvRestock()" [disabled]="invRestockSubmitting()"><svg lucidePlus size="16"></svg>{{ invRestockSubmitting() ? 'Adding…' : 'Add to inventory' }}</button></div>
+
+    <div class="modal-panel-body assign-item-body restock-item-body">
+      <div class="assign-stock-summary restock-stock-summary">
+        <div class="assign-stock-primary">
+          <span>Current available</span>
+          <b>{{ selectedItem()!.available }} <small>{{ selectedItem()!.unit }}</small></b>
+        </div>
+        <div class="assign-stock-meta">
+          <span>After adding <b class="restock-after-val">{{ selectedItem()!.available + (invRestockForm.quantity && invRestockForm.quantity > 0 ? invRestockForm.quantity : 0) }}</b></span>
+          <ng-container *ngIf="invRestockForm.quantity && invRestockForm.quantity > 0">
+            <i></i>
+            <span class="restock-delta-chip">+{{ invRestockForm.quantity }} {{ selectedItem()!.unit }}</span>
+            <i></i>
+            <span class="assign-remaining-chip">Est. cost: {{ fmtMoney(invRestockTotalCostPreview) }}</span>
+          </ng-container>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group col-6" data-restock-field="quantity">
+          <label class="form-label">Quantity to add <span class="text-danger">*</span></label>
+          <input
+            class="form-control"
+            type="number"
+            min="1"
+            step="1"
+            [class.input-error]="!!invRestockErrors['quantity']"
+            [disabled]="invRestockSubmitting()"
+            [(ngModel)]="invRestockForm.quantity"
+            (ngModelChange)="clearRestockError('quantity')"
+            placeholder="e.g. 10">
+          <span class="field-error" *ngIf="invRestockErrors['quantity']">{{ invRestockErrors['quantity'] }}</span>
+        </div>
+        <div class="form-group col-6" data-restock-field="purchaseDate">
+          <label class="form-label">Purchase date <span class="text-danger">*</span></label>
+          <input
+            class="form-control"
+            type="date"
+            [max]="invRestockTodayYmd"
+            [class.input-error]="!!invRestockErrors['purchaseDate']"
+            [disabled]="invRestockSubmitting()"
+            [(ngModel)]="invRestockForm.purchaseDate"
+            (ngModelChange)="clearRestockError('purchaseDate')">
+          <span class="field-error" *ngIf="invRestockErrors['purchaseDate']">{{ invRestockErrors['purchaseDate'] }}</span>
+        </div>
+      </div>
+
+      <div class="form-row restock-vendor-row">
+        <div class="form-group col-6 restock-searchable-group" data-restock-field="supplier">
+          <div class="category-label-row restock-label-row">
+            <label class="form-label">Supplier / vendor <span class="label-hint">(optional)</span></label>
+            <button type="button" class="add-category-button" (click)="openOptionDialog('VENDOR')" [disabled]="invRestockSubmitting()">
+              <svg lucidePlus size="14"></svg> Add
+            </button>
+          </div>
+          <app-searchable-select
+            class="inventory-modal-select"
+            [fullWidth]="true"
+            [clearable]="true"
+            [disabled]="invRestockSubmitting()"
+            [options]="restockVendorSelectOptions"
+            [value]="invRestockForm.supplier || null"
+            (valueChange)="invRestockForm.supplier = $event || ''; clearRestockError('supplier')"
+            placeholder="Search or select a vendor…">
+          </app-searchable-select>
+          <span class="field-helper">Saved in this item’s purchase history.</span>
+        </div>
+
+        <div class="form-group col-6" data-restock-field="unitCost">
+          <div class="category-label-row restock-label-row">
+            <label class="form-label">Cost per item (&#8377;) <span class="text-danger">*</span></label>
+            <span class="restock-recorded-pill">Recorded: {{ fmtMoney(selectedItem()!.unitCost) }}</span>
+          </div>
+          <input
+            class="form-control"
+            type="number"
+            min="0"
+            step="0.01"
+            [class.input-error]="restockPriceMismatch || !!invRestockErrors['unitCost']"
+            [disabled]="invRestockSubmitting()"
+            [(ngModel)]="invRestockForm.unitCost"
+            (ngModelChange)="clearRestockError('unitCost')">
+          <span class="field-error" *ngIf="invRestockErrors['unitCost']">{{ invRestockErrors['unitCost'] }}</span>
+          <span class="field-helper" *ngIf="!invRestockErrors['unitCost']">Must match the item’s recorded unit cost.</span>
+        </div>
+      </div>
+
+      <div class="restock-price-notice" *ngIf="restockPriceMismatch">
+        <svg lucideAlertTriangle size="18"></svg>
+        <div class="restock-price-copy">
+          <strong>Different price detected</strong>
+          <span>This item is saved at {{ fmtMoney(selectedItem()!.unitCost) }} per item. Create a new item to record a different price.</span>
+        </div>
+        <button type="button" class="restock-reset-btn" [disabled]="invRestockSubmitting()" (click)="resetRestockUnitCost()">
+          Reset to {{ fmtMoney(selectedItem()!.unitCost) }}
+        </button>
+      </div>
+
+      <div class="form-group" data-restock-field="notes">
+        <label class="form-label">Purchase note <span class="label-hint">(optional)</span></label>
+        <input
+          class="form-control"
+          [disabled]="invRestockSubmitting()"
+          [(ngModel)]="invRestockForm.notes"
+          placeholder="e.g. Monthly replenishment, invoice reference, etc.">
+      </div>
+
+      <div class="assign-error-banner" *ngIf="invRestockError()">
+        <svg lucideAlertTriangle size="15"></svg>
+        <span>{{ invRestockError() }}</span>
+      </div>
+    </div>
+
+    <div class="modal-panel-footer assign-item-footer">
+      <button type="button" class="btn btn-outline" (click)="isInvRestockOpen.set(false)" [disabled]="invRestockSubmitting()">Cancel</button>
+      <button type="button" class="btn btn-primary assign-submit-btn" (click)="submitInvRestock()" [disabled]="invRestockSubmitting()">
+        <span class="assign-btn-spinner" *ngIf="invRestockSubmitting()"></span>
+        <svg *ngIf="!invRestockSubmitting()" lucidePlus size="16"></svg>
+        <span>{{ invRestockSubmitting() ? 'Adding stock…' : 'Add to inventory' }}</span>
+      </button>
+    </div>
   </div>
 </div>
 
-<div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvAssignOpen() && selectedItem()" (click)="isInvAssignOpen.set(false)">
-  <div class="modal-panel panel-form assign-item-modal" (click)="$event.stopPropagation()">
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvAssignOpen() && selectedItem()" (click)="!invAssignSubmitting() && isInvAssignOpen.set(false)">
+  <div class="modal-panel assign-item-modal" (click)="$event.stopPropagation()">
     <div class="modal-panel-header assign-item-header">
-      <div><span class="assign-modal-eyebrow">Create assignment</span><h3>Assign "{{ selectedItem()!.name }}"</h3></div>
-      <button class="btn-close" (click)="isInvAssignOpen.set(false)"><svg lucideX size="18"></svg></button>
+      <div class="assign-header-left">
+        <div class="assign-item-thumb has-img" *ngIf="itemImagesOf(selectedItem()).length">
+          <img [src]="itemImagesOf(selectedItem())[0]" [alt]="selectedItem()!.name" />
+        </div>
+        <div class="assign-item-thumb is-empty" *ngIf="!itemImagesOf(selectedItem()).length" aria-hidden="true">
+          <svg lucidePackage size="20"></svg>
+        </div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Create assignment</span>
+          <div class="assign-title-row">
+            <h3>Assign "{{ selectedItem()!.name }}"</h3>
+            <span class="cat-badge" [ngClass]="getCatBadgeClass(selectedItem()!.category)">{{ catLabel(selectedItem()!.category) }}</span>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="btn-close" (click)="isInvAssignOpen.set(false)" [disabled]="invAssignSubmitting()" aria-label="Close">
+        <svg lucideX size="18"></svg>
+      </button>
     </div>
+
     <div class="modal-panel-body assign-item-body">
       <div class="assign-stock-summary">
-        <div class="assign-stock-primary"><span>Available to assign</span><b>{{ selectedItem()!.available }} <small>{{ selectedItem()!.unit }}</small></b></div>
-        <div class="assign-stock-meta"><span>Total <b>{{ selectedItem()!.quantity }}</b></span><i></i><span>Already assigned <b>{{ selectedItem()!.netAssigned }}</b></span></div>
+        <div class="assign-stock-primary">
+          <span>Available to assign</span>
+          <b>{{ selectedItem()!.available }} <small>{{ selectedItem()!.unit }}</small></b>
+        </div>
+        <div class="assign-stock-meta">
+          <span>Total <b>{{ selectedItem()!.quantity }}</b></span>
+          <i></i>
+          <span>Already assigned <b>{{ selectedItem()!.netAssigned }}</b></span>
+          <ng-container *ngIf="invAssignRemainingPreview !== null">
+            <i></i>
+            <span class="assign-remaining-chip" [class.is-over]="invAssignRemainingPreview < 0">
+              {{ invAssignRemainingPreview < 0 ? 'Exceeds stock by ' + (-invAssignRemainingPreview) : 'Remaining: ' + invAssignRemainingPreview }}
+            </span>
+          </ng-container>
+        </div>
       </div>
 
       <div class="form-group assign-recipient-group">
         <label class="form-label">Assign To</label>
         <div class="mode-toggle">
-          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'EMPLOYEE'" (click)="invAssignForm.mode = 'EMPLOYEE'">Employee</button>
-          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'LOCATION'" (click)="invAssignForm.mode = 'LOCATION'">Person / Location</button>
-          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'CLIENT'" (click)="invAssignForm.mode = 'CLIENT'">Client</button>
+          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'EMPLOYEE'" [disabled]="invAssignSubmitting()" (click)="setAssignMode('EMPLOYEE')">Employee</button>
+          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'LOCATION'" [disabled]="invAssignSubmitting()" (click)="setAssignMode('LOCATION')">Person / Location</button>
+          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'CLIENT'" [disabled]="invAssignSubmitting()" (click)="setAssignMode('CLIENT')">Client</button>
         </div>
       </div>
 
-      <div class="form-group" *ngIf="invAssignForm.mode === 'EMPLOYEE'">
+      <div class="form-group assign-searchable-group" *ngIf="invAssignForm.mode === 'EMPLOYEE'" data-assign-field="employeeId">
         <label class="form-label">Select Employee <span class="text-danger">*</span></label>
-        <select class="form-control" [(ngModel)]="invAssignForm.employeeId">
-          <option [ngValue]="null" disabled>-- Choose Employee --</option>
-          <option *ngFor="let emp of employees()" [ngValue]="emp.id">
-            {{ emp.firstName }} {{ emp.lastName }} ({{ emp.department?.name || 'Employee' }})
-          </option>
-        </select>
+        <app-searchable-select
+          class="inventory-modal-select"
+          [class.select-error]="!!invAssignErrors['employeeId']"
+          [fullWidth]="true"
+          [clearable]="true"
+          [disabled]="invAssignSubmitting()"
+          [options]="assignEmployeeOptions()"
+          [value]="invAssignForm.employeeId"
+          (valueChange)="invAssignForm.employeeId = $event; clearAssignError('employeeId')"
+          placeholder="Search employee by name, department or code…">
+        </app-searchable-select>
+        <span class="field-error" *ngIf="invAssignErrors['employeeId']">{{ invAssignErrors['employeeId'] }}</span>
       </div>
 
-      <div class="form-group" *ngIf="invAssignForm.mode === 'LOCATION'">
+      <div class="form-group" *ngIf="invAssignForm.mode === 'LOCATION'" data-assign-field="assigneeText">
         <label class="form-label">Person / Location <span class="text-danger">*</span></label>
-        <input type="text" class="form-control" [(ngModel)]="invAssignForm.assigneeText" placeholder="Pantry - 2nd Floor / Reception desk">
+        <input
+          type="text"
+          class="form-control"
+          [class.input-error]="!!invAssignErrors['assigneeText']"
+          [disabled]="invAssignSubmitting()"
+          [(ngModel)]="invAssignForm.assigneeText"
+          (ngModelChange)="clearAssignError('assigneeText')"
+          placeholder="e.g. Pantry - 2nd Floor / Reception desk">
+        <span class="field-error" *ngIf="invAssignErrors['assigneeText']">{{ invAssignErrors['assigneeText'] }}</span>
       </div>
 
       <div class="client-assignment-fields" *ngIf="invAssignForm.mode === 'CLIENT'">
         <div class="form-row">
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-assign-field="clientName">
             <label class="form-label">Client Name <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" [(ngModel)]="invAssignForm.clientName" placeholder="Contact person name">
+            <input
+              type="text"
+              class="form-control"
+              [class.input-error]="!!invAssignErrors['clientName']"
+              [disabled]="invAssignSubmitting()"
+              [(ngModel)]="invAssignForm.clientName"
+              (ngModelChange)="clearAssignError('clientName')"
+              placeholder="Contact person name">
+            <span class="field-error" *ngIf="invAssignErrors['clientName']">{{ invAssignErrors['clientName'] }}</span>
           </div>
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-assign-field="companyName">
             <label class="form-label">Company Name <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" [(ngModel)]="invAssignForm.companyName" placeholder="Client company name">
+            <input
+              type="text"
+              class="form-control"
+              [class.input-error]="!!invAssignErrors['companyName']"
+              [disabled]="invAssignSubmitting()"
+              [(ngModel)]="invAssignForm.companyName"
+              (ngModelChange)="clearAssignError('companyName')"
+              placeholder="Client company name">
+            <span class="field-error" *ngIf="invAssignErrors['companyName']">{{ invAssignErrors['companyName'] }}</span>
           </div>
         </div>
         <div class="form-row">
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-assign-field="clientEmail">
             <label class="form-label">Email ID <span class="label-hint">(optional)</span></label>
-            <input type="email" class="form-control" [(ngModel)]="invAssignForm.clientEmail" placeholder="name@company.com">
+            <input
+              type="email"
+              class="form-control"
+              [class.input-error]="!!invAssignErrors['clientEmail']"
+              [disabled]="invAssignSubmitting()"
+              [(ngModel)]="invAssignForm.clientEmail"
+              (ngModelChange)="clearAssignError('clientEmail')"
+              placeholder="name@company.com">
+            <span class="field-error" *ngIf="invAssignErrors['clientEmail']">{{ invAssignErrors['clientEmail'] }}</span>
           </div>
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-assign-field="clientPhone">
             <label class="form-label">Phone Number <span class="label-hint">(optional)</span></label>
-            <input type="tel" class="form-control" [(ngModel)]="invAssignForm.clientPhone" placeholder="Client contact number">
+            <input
+              type="tel"
+              class="form-control"
+              [class.input-error]="!!invAssignErrors['clientPhone']"
+              [disabled]="invAssignSubmitting()"
+              [(ngModel)]="invAssignForm.clientPhone"
+              (ngModelChange)="clearAssignError('clientPhone')"
+              placeholder="Client contact number">
+            <span class="field-error" *ngIf="invAssignErrors['clientPhone']">{{ invAssignErrors['clientPhone'] }}</span>
           </div>
         </div>
       </div>
 
       <div class="form-row">
-        <div class="form-group col-6">
+        <div class="form-group col-6" data-assign-field="quantity">
           <label class="form-label">Quantity to Assign <span class="text-danger">*</span></label>
-          <input type="number" min="1" [max]="selectedItem()!.available" step="1" class="form-control"
-                 [(ngModel)]="invAssignForm.quantity" placeholder="Max {{ selectedItem()!.available }}">
+          <div class="issue-by-toggle" *ngIf="assignUnitsPerBox(selectedItem()) > 1">
+            <label><input type="radio" name="invIssueBy" value="UNIT" [(ngModel)]="invAssignForm.issueBy" (ngModelChange)="clearAssignError('quantity')"> By unit</label>
+            <label><input type="radio" name="invIssueBy" value="BOX" [(ngModel)]="invAssignForm.issueBy" (ngModelChange)="clearAssignError('quantity')"> By box ({{ assignUnitsPerBox(selectedItem()) }} units)</label>
+          </div>
+          <input
+            type="number"
+            min="1"
+            step="1"
+            class="form-control"
+            [class.input-error]="!!invAssignErrors['quantity']"
+            [disabled]="invAssignSubmitting()"
+            [(ngModel)]="invAssignForm.quantity"
+            (ngModelChange)="clearAssignError('quantity')"
+            [placeholder]="invAssignForm.issueBy === 'BOX' ? 'Max ' + floor(selectedItem()!.available / assignUnitsPerBox(selectedItem())) + ' boxes' : 'Max ' + selectedItem()!.available">
+          <span class="field-error" *ngIf="invAssignErrors['quantity']">{{ invAssignErrors['quantity'] }}</span>
+          <span class="field-helper" *ngIf="invAssignForm.issueBy === 'BOX' && invAssignForm.quantity">= {{ invAssignUnits }} units</span>
+          <span class="field-helper short-delivery" *ngIf="invAssignOverLimit">Over this month's limit: {{ (selectedItem()!.monthIssued || 0) + invAssignUnits }} / {{ selectedItem()!.monthlyLimit }} used</span>
         </div>
-        <div class="form-group col-6">
-          <label class="form-label">Assignment Date</label>
-          <input type="date" class="form-control" [(ngModel)]="invAssignForm.date">
+        <div class="form-group col-6" data-assign-field="date">
+          <label class="form-label">Assignment Date <span class="text-danger">*</span></label>
+          <input
+            type="date"
+            class="form-control"
+            [class.input-error]="!!invAssignErrors['date']"
+            [disabled]="invAssignSubmitting()"
+            [min]="selectedItem()!.purchaseDate ? (selectedItem()!.purchaseDate | date:'yyyy-MM-dd') : null"
+            [(ngModel)]="invAssignForm.date"
+            (ngModelChange)="onAssignDateChange()">
+          <span class="field-error" *ngIf="invAssignErrors['date']">{{ invAssignErrors['date'] }}</span>
         </div>
       </div>
 
       <div class="form-row">
-        <div class="form-group col-6">
+        <div class="form-group col-6" data-assign-field="assignmentLocation">
           <label class="form-label">Assignment Location <span class="label-hint">(optional)</span></label>
-          <input type="text" class="form-control" [(ngModel)]="invAssignForm.assignmentLocation" placeholder="e.g. Client site / Floor 2">
+          <input
+            type="text"
+            class="form-control"
+            [disabled]="invAssignSubmitting()"
+            [(ngModel)]="invAssignForm.assignmentLocation"
+            placeholder="e.g. Client site / Floor 2">
         </div>
-        <div class="form-group col-6">
+        <div class="form-group col-6" data-assign-field="expectedReturnDate">
           <label class="form-label">Expected Return <span class="label-hint">(optional)</span></label>
-          <input type="date" class="form-control" [(ngModel)]="invAssignForm.expectedReturnDate">
+          <input
+            type="date"
+            class="form-control"
+            [class.input-error]="!!invAssignErrors['expectedReturnDate']"
+            [disabled]="invAssignSubmitting()"
+            [min]="invAssignForm.date || null"
+            [(ngModel)]="invAssignForm.expectedReturnDate"
+            (ngModelChange)="onExpectedReturnDateChange()">
+          <span class="field-error" *ngIf="invAssignErrors['expectedReturnDate']">{{ invAssignErrors['expectedReturnDate'] }}</span>
         </div>
       </div>
 
-      <div class="form-group assign-notes-group">
-        <label class="form-label">Purpose / Notes <span class="label-hint">(optional)</span></label>
-        <textarea class="form-control" rows="2" [(ngModel)]="invAssignForm.purpose" placeholder="Daily office use, handover details, etc."></textarea>
+      <div class="form-row assign-bottom-row">
+        <div class="form-group col-6 assign-notes-group">
+          <label class="form-label">Purpose / Notes <span class="label-hint">(optional)</span></label>
+          <textarea
+            class="form-control"
+            rows="3"
+            [disabled]="invAssignSubmitting()"
+            [(ngModel)]="invAssignForm.purpose"
+            placeholder="Daily office use, handover details, etc."></textarea>
+        </div>
+
+        <div class="form-group col-6 assignment-photo-group">
+          <label class="form-label">Asset Photo <span class="label-hint">(optional)</span></label>
+          <input #assignmentImageInput type="file" accept="image/*" class="hidden-file-input" (change)="onInvAssignmentImageSelected($event)">
+          <div
+            class="assignment-photo-upload"
+            [class.is-uploading]="invAssignImageUploading()"
+            *ngIf="!invAssignForm.assignmentImageUrl"
+            (click)="!invAssignSubmitting() && !invAssignImageUploading() && assignmentImageInput.click()">
+            <span class="assign-btn-spinner is-dark" *ngIf="invAssignImageUploading()"></span>
+            <svg *ngIf="!invAssignImageUploading()" lucideImage size="18"></svg>
+            <div class="assign-upload-copy">
+              <span>{{ invAssignImageUploading() ? 'Uploading photo…' : 'Upload handover photo' }}</span>
+              <small>JPG, PNG, or WEBP · up to 20 MB</small>
+            </div>
+          </div>
+          <div class="assignment-photo-preview" *ngIf="invAssignForm.assignmentImageUrl">
+            <img [src]="invAssignForm.assignmentImageUrl" alt="Assignment asset preview" (click)="openImageViewer([invAssignForm.assignmentImageUrl], 0)">
+            <div><strong>Asset photo ready</strong><span>Saved with this assignment</span></div>
+            <button type="button" class="btn-remove-img" [disabled]="invAssignSubmitting()" (click)="removeInvAssignmentImage()" aria-label="Remove assignment photo"><svg lucideX size="14"></svg></button>
+          </div>
+        </div>
       </div>
 
-      <div class="form-group assignment-photo-group">
-        <label class="form-label">Asset Photo <span class="label-hint">(optional)</span></label>
-        <input #assignmentImageInput type="file" accept="image/*" class="hidden-file-input" (change)="onInvAssignmentImageSelected($event)">
-        <div class="assignment-photo-upload" *ngIf="!invAssignForm.assignmentImageUrl" (click)="assignmentImageInput.click()">
-          <svg lucideImage size="18"></svg>
-          <span>{{ invAssignImageUploading() ? 'Uploading photo...' : 'Upload handover / asset photo' }}</span>
-          <small>JPG, PNG, or WEBP · up to 20 MB</small>
-        </div>
-        <div class="assignment-photo-preview" *ngIf="invAssignForm.assignmentImageUrl">
-          <img [src]="invAssignForm.assignmentImageUrl" alt="Assignment asset preview">
-          <div><strong>Asset photo ready</strong><span>Saved with this assignment</span></div>
-          <button type="button" class="btn-remove-img" (click)="removeInvAssignmentImage()" aria-label="Remove assignment photo"><svg lucideX size="14"></svg></button>
-        </div>
+      <div class="assign-error-banner" *ngIf="invAssignError()">
+        <svg lucideAlertTriangle size="15"></svg>
+        <span>{{ invAssignError() }}</span>
       </div>
-
-      <div class="field-error" *ngIf="invAssignError()">{{ invAssignError() }}</div>
     </div>
-    <div class="modal-panel-footer">
-      <button class="btn btn-outline" (click)="isInvAssignOpen.set(false)">Cancel</button>
-      <button class="btn btn-primary" (click)="submitInvAssign()" [disabled]="invAssignSubmitting() || invAssignImageUploading()">
-        {{ invAssignImageUploading() ? 'Uploading photo...' : invAssignSubmitting() ? 'Saving...' : 'Submit Assignment' }}
+
+    <div class="modal-panel-footer assign-item-footer">
+      <button type="button" class="btn btn-outline" (click)="isInvAssignOpen.set(false)" [disabled]="invAssignSubmitting()">Cancel</button>
+      <button type="button" class="btn btn-primary assign-submit-btn" (click)="submitInvAssign()" [disabled]="invAssignSubmitting() || invAssignImageUploading()">
+        <span class="assign-btn-spinner" *ngIf="invAssignSubmitting() || invAssignImageUploading()"></span>
+        <span>{{ invAssignImageUploading() ? 'Uploading photo…' : invAssignSubmitting() ? 'Assigning…' : 'Submit Assignment' }}</span>
       </button>
     </div>
   </div>
@@ -1476,99 +2253,230 @@
 <!-- ========================================== -->
 <!-- DRAWER: SUBMIT / EDIT HARDWARE REQUEST     -->
 <!-- ========================================== -->
-<div class="drawer-overlay" *ngIf="isRequestDrawerOpen()" (click)="isRequestDrawerOpen.set(false)">
-  <div class="drawer-panel" (click)="$event.stopPropagation()">
-    <div class="drawer-header">
-      <h3>{{ editingRequestId() ? 'Edit Hardware Request' : 'Submit Hardware Request' }}</h3>
-      <button class="btn-close" (click)="isRequestDrawerOpen.set(false)"><svg lucideX size="18"></svg></button>
+<div class="drawer-overlay" *ngIf="isRequestDrawerOpen()" (click)="!requestSubmitting() && isRequestDrawerOpen.set(false)">
+  <div class="drawer-panel assign-drawer-panel hw-request-drawer" (click)="$event.stopPropagation()">
+    <div class="drawer-header assign-drawer-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true">
+          <svg lucidePackage size="20"></svg>
+        </div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">{{ editingRequestId() ? 'Update request' : 'IT & asset request' }}</span>
+          <div class="assign-title-row">
+            <h3>{{ editingRequestId() ? 'Edit Hardware Request' : 'Submit Hardware Request' }}</h3>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="btn-close" (click)="isRequestDrawerOpen.set(false)" [disabled]="requestSubmitting()" aria-label="Close">
+        <svg lucideX size="18"></svg>
+      </button>
     </div>
-    <div class="drawer-body">
-      <div class="form-row">
-        <div class="form-group col-6">
-          <label class="form-label">Request Type</label>
-          <select class="form-control" [(ngModel)]="requestForm.requestType">
-            <option value="NEW_DEVICE">New Device</option>
-            <option value="REPLACEMENT">Replacement</option>
-            <option value="REPAIR">Repair / Maintenance</option>
-            <option value="PERIPHERAL">Accessory / Peripheral</option>
-          </select>
+
+    <div class="drawer-body assign-drawer-body hw-request-body">
+      <!-- Row 1: Request Type & Urgency -->
+      <div class="form-row hw-select-row-1">
+        <div class="form-group col-6" data-req-field="requestType">
+          <label class="form-label">Request Type <span class="text-danger">*</span></label>
+          <app-searchable-select
+            class="inventory-modal-select"
+            [class.select-error]="!!requestFormErrors['requestType']"
+            [fullWidth]="true"
+            [disabled]="requestSubmitting()"
+            [options]="requestTypeSelectOptions"
+            [value]="requestForm.requestType || null"
+            (valueChange)="requestForm.requestType = $event || ''; clearRequestFormError('requestType')"
+            placeholder="Select request type…">
+          </app-searchable-select>
+          <span class="field-error" *ngIf="requestFormErrors['requestType']">{{ requestFormErrors['requestType'] }}</span>
         </div>
-        <div class="form-group col-6">
-          <label class="form-label">Category</label>
-          <select class="form-control" [(ngModel)]="requestForm.category">
-            <option value="LAPTOP">Laptop</option>
-            <option value="DESKTOP">Desktop</option>
-            <option value="MONITOR">Monitor</option>
-            <option value="PERIPHERAL">Keyboard / Mouse / Headset</option>
-            <option value="MOBILE">Mobile / Tablet</option>
-            <option value="OTHER">Other</option>
-          </select>
+
+        <div class="form-group col-6" data-req-field="urgency">
+          <label class="form-label">Urgency Level <span class="text-danger">*</span></label>
+          <app-searchable-select
+            class="inventory-modal-select"
+            [class.select-error]="!!requestFormErrors['urgency']"
+            [fullWidth]="true"
+            [disabled]="requestSubmitting()"
+            [options]="requestUrgencySelectOptions"
+            [value]="requestForm.urgency || null"
+            (valueChange)="requestForm.urgency = $event || ''; clearRequestFormError('urgency')"
+            placeholder="Select urgency…">
+          </app-searchable-select>
+          <span class="field-error" *ngIf="requestFormErrors['urgency']">{{ requestFormErrors['urgency'] }}</span>
         </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">Urgency Level</label>
-        <select class="form-control" [(ngModel)]="requestForm.urgency">
-          <option value="LOW">Low - Within 2 Weeks</option>
-          <option value="MEDIUM">Medium - Within 3-5 Days</option>
-          <option value="HIGH">High - Urgent / Work Stopped</option>
-        </select>
+      <!-- Row 2: Category & Subcategory (Searchable) -->
+      <div class="form-row hw-select-row-2">
+        <div class="form-group col-6" data-req-field="category">
+          <label class="form-label">Category <span class="text-danger">*</span></label>
+          <app-searchable-select
+            class="inventory-modal-select"
+            [class.select-error]="!!requestFormErrors['category']"
+            [fullWidth]="true"
+            [clearable]="true"
+            [disabled]="requestSubmitting()"
+            [options]="requestFormCategoryOptions()"
+            [value]="requestForm.category || null"
+            (valueChange)="onRequestCategoryChange($event || '')"
+            placeholder="Search or select a category…">
+          </app-searchable-select>
+          <span class="field-error" *ngIf="requestFormErrors['category']">{{ requestFormErrors['category'] }}</span>
+        </div>
+
+        <div class="form-group col-6" data-req-field="subcategory">
+          <label class="form-label">Sub Category <span class="label-hint">(optional)</span></label>
+          <app-searchable-select
+            class="inventory-modal-select"
+            [fullWidth]="true"
+            [clearable]="true"
+            [disabled]="requestSubmitting() || !requestForm.category || !requestFormSubcategoryOptions().length"
+            [options]="requestFormSubcategoryOptions()"
+            [value]="requestForm.subcategory || null"
+            (valueChange)="requestForm.subcategory = $event || ''"
+            [placeholder]="!requestForm.category ? 'Select a category first' : (requestFormSubcategoryOptions().length ? 'Search or select sub category…' : 'No sub categories')">
+          </app-searchable-select>
+        </div>
       </div>
 
-      <div class="request-form-section">
-        <div class="request-form-section-heading"><span>Planning details</span><small>Optional, but helps IT prioritise and deliver correctly.</small></div>
+      <!-- Planning Details Card -->
+      <div class="request-form-section hw-section-card">
+        <div class="request-form-section-heading">
+          <span>Planning details</span>
+          <small>Optional, helps IT prioritise &amp; deliver on time</small>
+        </div>
         <div class="form-row">
-          <div class="form-group col-6"><label class="form-label">Needed by</label><input type="date" class="form-control" [(ngModel)]="requestForm.neededBy"></div>
-          <div class="form-group col-6"><label class="form-label">Work / delivery location</label><input class="form-control" maxlength="120" [(ngModel)]="requestForm.workLocation" placeholder="e.g. Noida office, Floor 2"></div>
+          <div class="form-group col-6" data-req-field="neededBy">
+            <label class="form-label">Needed by</label>
+            <input
+              type="date"
+              class="form-control"
+              [min]="invRestockTodayYmd"
+              [class.input-error]="!!requestFormErrors['neededBy']"
+              [disabled]="requestSubmitting()"
+              [(ngModel)]="requestForm.neededBy"
+              (ngModelChange)="onRequestNeededByChange()">
+            <span class="field-error" *ngIf="requestFormErrors['neededBy']">{{ requestFormErrors['neededBy'] }}</span>
+          </div>
+          <div class="form-group col-6">
+            <label class="form-label">Work / delivery location</label>
+            <input
+              class="form-control"
+              maxlength="120"
+              [disabled]="requestSubmitting()"
+              [(ngModel)]="requestForm.workLocation"
+              placeholder="e.g. Noida office, Floor 2">
+          </div>
         </div>
       </div>
 
-      <div class="form-group">
+      <!-- Subject -->
+      <div class="form-group" data-req-field="subject">
         <label class="form-label">Subject <span class="text-danger">*</span></label>
-        <input class="form-control" maxlength="180" [(ngModel)]="requestForm.subject" placeholder="Short summary, e.g. Laptop keyboard not working">
-        <span class="form-field-hint">A concise title that helps IT quickly triage the request.</span>
+        <input
+          class="form-control"
+          maxlength="180"
+          [class.input-error]="!!requestFormErrors['subject']"
+          [disabled]="requestSubmitting()"
+          [(ngModel)]="requestForm.subject"
+          (ngModelChange)="clearRequestFormError('subject')"
+          placeholder="Short summary, e.g. Laptop keyboard not working">
+        <span class="field-error" *ngIf="requestFormErrors['subject']">{{ requestFormErrors['subject'] }}</span>
+        <span class="form-field-hint" *ngIf="!requestFormErrors['subject']">A concise title that helps IT quickly triage the request.</span>
       </div>
 
-      <div class="form-group">
+      <!-- Reason / Justification -->
+      <div class="form-group" data-req-field="reason">
         <label class="form-label">Reason / Justification <span class="text-danger">*</span></label>
-        <textarea class="form-control" rows="4" [(ngModel)]="requestForm.reason" placeholder="Explain the business need, the issue you are facing, and any relevant details..."></textarea>
-        <span class="form-field-hint">Include the work impact and any troubleshooting already attempted.</span>
+        <textarea
+          class="form-control"
+          rows="3"
+          [class.input-error]="!!requestFormErrors['reason']"
+          [disabled]="requestSubmitting()"
+          [(ngModel)]="requestForm.reason"
+          (ngModelChange)="clearRequestFormError('reason')"
+          placeholder="Explain the business need, the issue you are facing, and any relevant details…"></textarea>
+        <span class="field-error" *ngIf="requestFormErrors['reason']">{{ requestFormErrors['reason'] }}</span>
+        <span class="form-field-hint" *ngIf="!requestFormErrors['reason']">Include the work impact and any troubleshooting already attempted.</span>
       </div>
 
-      <div class="request-form-section request-preference-section">
-        <div class="request-form-section-heading"><span>Device preferences</span><small>Optional</small></div>
-        <div class="form-group"><label class="form-label">Preferred model or specifications</label><textarea class="form-control" rows="2" maxlength="500" [(ngModel)]="requestForm.preferredSpecs" placeholder="e.g. 16 GB RAM, 512 GB SSD, Windows 11; or describe the accessory needed"></textarea></div>
-        <div class="form-group form-group-last"><label class="form-label">Budget / cost centre</label><input class="form-control" maxlength="120" [(ngModel)]="requestForm.budget" placeholder="e.g. Up to ₹65,000 · Engineering cost centre"></div>
+      <!-- Device Preferences Card -->
+      <div class="request-form-section hw-section-card request-preference-section">
+        <div class="request-form-section-heading">
+          <span>Device preferences</span>
+          <small>Optional</small>
+        </div>
+        <div class="form-row">
+          <div class="form-group col-6">
+            <label class="form-label">Preferred model / specs</label>
+            <input
+              class="form-control"
+              maxlength="500"
+              [disabled]="requestSubmitting()"
+              [(ngModel)]="requestForm.preferredSpecs"
+              placeholder="e.g. 16 GB RAM, 512 GB SSD, Windows 11">
+          </div>
+          <div class="form-group col-6">
+            <label class="form-label">Budget / cost centre</label>
+            <input
+              class="form-control"
+              maxlength="120"
+              [disabled]="requestSubmitting()"
+              [(ngModel)]="requestForm.budget"
+              placeholder="e.g. Up to ₹65,000 · Engineering">
+          </div>
+        </div>
       </div>
 
       <!-- Multiple Images & Attachment Upload Section -->
       <div class="form-group">
-        <label class="form-label">Photos / Attachments</label>
+        <label class="form-label">Photos / Attachments <span class="label-hint">(optional)</span></label>
         <input type="file" #requestFileInput multiple (change)="onRequestFileSelected($event)" accept="image/*" class="hidden-file-input">
 
-        <div class="upload-dropzone" (click)="requestFileInput.click()">
+        <div
+          class="upload-dropzone hw-upload-dropzone"
+          [class.is-uploading]="requestImagesUploading()"
+          (click)="!requestSubmitting() && !requestImagesUploading() && requestFileInput.click()">
           <div class="upload-icon-circle">
-            <svg lucideUploadCloud size="22"></svg>
+            <span class="assign-btn-spinner is-dark" *ngIf="requestImagesUploading()"></span>
+            <svg *ngIf="!requestImagesUploading()" lucideUploadCloud size="20"></svg>
           </div>
           <div class="upload-text-content">
-            <span class="upload-title">Click to upload photos or quotes</span>
-            <span class="upload-subtitle">PNG, JPG, WEBP (Max 5MB each, up to 5 files)</span>
+            <span class="upload-title">{{ requestImagesUploading() ? 'Uploading attachments…' : 'Click to upload photos or quotes' }}</span>
+            <span class="upload-subtitle">PNG, JPG, WEBP · Max 5 MB each, up to 5 files</span>
           </div>
         </div>
 
         <div class="image-previews-grid" *ngIf="requestForm.images.length > 0">
           <div class="image-preview-card" *ngFor="let img of requestForm.images; let i = index">
-            <img [src]="img" alt="Request Attachment" class="preview-img">
-            <button type="button" class="btn-remove-img" (click)="removeRequestImage(i); $event.stopPropagation()">
+            <img [src]="img" alt="Request Attachment" class="preview-img" (click)="openImageViewer(requestForm.images, i)">
+            <button type="button" class="btn-remove-img" [disabled]="requestSubmitting()" (click)="removeRequestImage(i); $event.stopPropagation()" aria-label="Remove attachment">
               <svg lucideX size="14"></svg>
             </button>
           </div>
         </div>
       </div>
+
+      <div class="assign-error-banner" *ngIf="requestFormError()">
+        <svg lucideAlertTriangle size="15"></svg>
+        <span>{{ requestFormError() }}</span>
+      </div>
     </div>
-    <div class="drawer-footer">
-      <button class="btn btn-outline" (click)="isRequestDrawerOpen.set(false)">Cancel</button>
-      <button class="btn btn-primary" (click)="submitRequest()">{{ editingRequestId() ? 'Update Request' : 'Submit Request' }}</button>
+
+    <div class="drawer-footer assign-drawer-footer">
+      <button type="button" class="btn btn-outline" (click)="isRequestDrawerOpen.set(false)" [disabled]="requestSubmitting()">Cancel</button>
+      <button
+        type="button"
+        class="btn btn-primary assign-submit-btn"
+        [disabled]="requestSubmitting() || requestImagesUploading()"
+        (click)="submitRequest()">
+        <span class="assign-btn-spinner" *ngIf="requestSubmitting() || requestImagesUploading()"></span>
+        <span>
+          {{ requestImagesUploading() ? 'Uploading…'
+            : requestSubmitting() ? (editingRequestId() ? 'Updating…' : 'Submitting…')
+            : (editingRequestId() ? 'Update Request' : 'Submit Request') }}
+        </span>
+      </button>
     </div>
   </div>
 </div>
@@ -1895,127 +2803,321 @@
 <!-- ========================================== -->
 <!-- DRAWER 2: ASSIGN ASSET -->
 <!-- ========================================== -->
-<div class="drawer-overlay" *ngIf="isAssignDrawerOpen()" (click)="closeAssignmentDrawer()">
-  <div class="drawer-panel" (click)="$event.stopPropagation()">
-    <div class="drawer-header">
-      <div>
-        <span class="drawer-eyebrow" *ngIf="!editingAssignmentId()">CREATE ASSIGNMENT</span>
-        <h3>{{ editingAssignmentId() ? 'Edit Assignment' : 'Assign Asset' }}</h3>
-      </div>
-      <button class="btn-close" (click)="closeAssignmentDrawer()"><svg lucideX size="18"></svg></button>
-    </div>
-    <div class="drawer-body">
-      <div class="assign-stock-summary" *ngIf="!editingAssignmentId()">
-        <div>
-          <span>AVAILABLE TO ASSIGN</span>
-          <strong *ngIf="assignForm.assignmentSource === 'ASSET'">1 <small>device</small></strong>
-          <strong *ngIf="assignForm.assignmentSource === 'INVENTORY'">{{ assignmentInventoryAvailable() }} <small>units</small></strong>
+<div class="drawer-overlay" *ngIf="isAssignDrawerOpen()" (click)="!drawerAssignSubmitting() && closeAssignmentDrawer()">
+  <div class="drawer-panel assign-drawer-panel" (click)="$event.stopPropagation()">
+    <div class="drawer-header assign-drawer-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb has-img" *ngIf="drawerHeaderImages().length">
+          <img [src]="drawerHeaderImages()[0]" alt="Selected item" />
         </div>
-        <div class="assign-stock-meta">
-          <span *ngIf="assignForm.assignmentSource === 'ASSET' && assignForm.assetId">Ready for handover</span>
-          <span *ngIf="assignForm.assignmentSource === 'INVENTORY'">Stock availability shown below</span>
+        <div class="assign-item-thumb is-empty" *ngIf="!drawerHeaderImages().length" aria-hidden="true">
+          <svg lucidePackage size="20"></svg>
         </div>
-      </div>
-      <div class="form-group" *ngIf="!editingAssignmentId()">
-        <label class="form-label">Select inventory item or device <span class="text-danger">*</span></label>
-        <div class="assignment-item-picker">
-          <button type="button" class="assignment-picker-trigger" (click)="isAssignmentItemPickerOpen.set(!isAssignmentItemPickerOpen())" [attr.aria-expanded]="isAssignmentItemPickerOpen()">
-            <span>{{ assignmentPickerLabel() }}</span><svg lucideChevronDown size="17"></svg>
-          </button>
-          <div class="assignment-picker-menu" *ngIf="isAssignmentItemPickerOpen()">
-            <span class="assignment-picker-heading">INVENTORY ITEMS</span>
-            <button type="button" class="assignment-picker-option" *ngFor="let item of inventoryItems()" [class.is-out-of-stock]="item.available <= 0" [disabled]="item.available <= 0" (click)="selectAssignmentInventoryItem(item)">
-              <span><b>{{ item.name }}</b><small>{{ item.brand || item.category }} · {{ item.unit }}</small></span>
-              <strong>{{ item.available }}/{{ item.quantity }} left</strong>
-            </button>
-            <span class="assignment-picker-heading">TRACKED DEVICES</span>
-            <button type="button" class="assignment-picker-option" *ngFor="let asset of availableAssets()" (click)="selectAssignmentTrackedAsset(asset)">
-              <span><b>{{ asset.name }}</b><small>{{ asset.assetTag }} · {{ asset.brand || asset.category }}</small></span>
-              <strong>1/1 left</strong>
-            </button>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">{{ editingAssignmentId() ? 'Update assignment' : 'Create assignment' }}</span>
+          <div class="assign-title-row">
+            <h3>{{ editingAssignmentId() ? 'Edit Assignment' : 'Assign Asset' }}</h3>
+            <span class="type-chip" *ngIf="!editingAssignmentId()">
+              {{ assignForm.assignmentSource === 'INVENTORY' ? 'Inventory Stock' : 'Tracked Device' }}
+            </span>
           </div>
         </div>
       </div>
+      <button type="button" class="btn-close" (click)="closeAssignmentDrawer()" [disabled]="drawerAssignSubmitting()" aria-label="Close">
+        <svg lucideX size="18"></svg>
+      </button>
+    </div>
+
+    <div class="drawer-body assign-drawer-body">
+      <!-- Live Stock Summary Strip -->
+      <div class="assign-stock-summary" *ngIf="!editingAssignmentId()">
+        <div class="assign-stock-primary">
+          <span>Available to assign</span>
+          <b *ngIf="assignForm.assignmentSource === 'ASSET'">
+            {{ selectedDrawerAsset() ? '1' : '0' }} <small>device</small>
+          </b>
+          <b *ngIf="assignForm.assignmentSource === 'INVENTORY'">
+            {{ selectedDrawerInventoryItem()?.available ?? 0 }}
+            <small>{{ selectedDrawerInventoryItem()?.unit || 'units' }}</small>
+          </b>
+        </div>
+        <div class="assign-stock-meta">
+          <ng-container *ngIf="assignForm.assignmentSource === 'ASSET'">
+            <span *ngIf="selectedDrawerAsset() as a">
+              Tag <b>{{ a.assetTag }}</b> · Ready for handover
+            </span>
+            <span *ngIf="!selectedDrawerAsset()">Select an available device below</span>
+          </ng-container>
+          <ng-container *ngIf="assignForm.assignmentSource === 'INVENTORY'">
+            <ng-container *ngIf="selectedDrawerInventoryItem() as inv; else noInvPick">
+              <span>Total <b>{{ inv.quantity }}</b></span>
+              <i></i>
+              <span>Assigned <b>{{ inv.netAssigned }}</b></span>
+              <ng-container *ngIf="drawerRemainingPreview !== null">
+                <i></i>
+                <span class="assign-remaining-chip" [class.is-over]="drawerRemainingPreview < 0">
+                  {{ drawerRemainingPreview < 0 ? 'Exceeds by ' + (-drawerRemainingPreview) : 'Remaining: ' + drawerRemainingPreview }}
+                </span>
+              </ng-container>
+            </ng-container>
+            <ng-template #noInvPick><span>Select an inventory item below</span></ng-template>
+          </ng-container>
+        </div>
+      </div>
+
+      <!-- Searchable Inventory Item / Tracked Device Picker -->
+      <div class="form-group assign-picker-group" *ngIf="!editingAssignmentId()" data-drawer-assign-field="item">
+        <label class="form-label">Select inventory item or device <span class="text-danger">*</span></label>
+        <div class="assignment-item-picker">
+          <button
+            type="button"
+            class="assignment-picker-trigger"
+            [class.is-open]="isAssignmentItemPickerOpen()"
+            [class.input-error]="!!drawerAssignErrors['item']"
+            [disabled]="drawerAssignSubmitting()"
+            (click)="isAssignmentItemPickerOpen.set(!isAssignmentItemPickerOpen())"
+            [attr.aria-expanded]="isAssignmentItemPickerOpen()">
+            <div class="picker-trigger-main">
+              <img *ngIf="drawerHeaderImages().length" [src]="drawerHeaderImages()[0]" alt="" class="picker-mini-thumb" />
+              <span>{{ assignmentPickerLabel() }}</span>
+            </div>
+            <svg lucideChevronDown size="17" class="picker-chevron"></svg>
+          </button>
+
+          <div class="assignment-picker-menu" *ngIf="isAssignmentItemPickerOpen()">
+            <div class="assignment-picker-search">
+              <svg lucideSearch size="14"></svg>
+              <input
+                type="text"
+                [ngModel]="assignItemSearch()"
+                (ngModelChange)="assignItemSearch.set($event)"
+                placeholder="Search item, brand, tag or category…"
+                autofocus />
+              <button type="button" class="picker-search-clear" *ngIf="assignItemSearch()" (click)="assignItemSearch.set('')" aria-label="Clear search">
+                <svg lucideX size="13"></svg>
+              </button>
+            </div>
+
+            <div class="assignment-picker-scroll">
+              <ng-container *ngIf="filteredDrawerInventoryItems().length">
+                <span class="assignment-picker-heading">Inventory Items ({{ filteredDrawerInventoryItems().length }})</span>
+                <button
+                  type="button"
+                  class="assignment-picker-option"
+                  *ngFor="let item of filteredDrawerInventoryItems()"
+                  [class.is-selected]="assignForm.assignmentSource === 'INVENTORY' && assignForm.inventoryItemId === item.id"
+                  [class.is-out-of-stock]="item.available <= 0"
+                  [disabled]="item.available <= 0"
+                  (click)="selectAssignmentInventoryItem(item)">
+                  <div class="picker-option-left">
+                    <img *ngIf="itemImagesOf(item).length" [src]="itemImagesOf(item)[0]" alt="" class="picker-opt-thumb" loading="lazy" />
+                    <span *ngIf="!itemImagesOf(item).length" class="picker-opt-thumb is-empty"><svg lucidePackage size="14"></svg></span>
+                    <span class="picker-opt-copy">
+                      <b>{{ item.name }}</b>
+                      <small>{{ item.brand || catLabel(item.category) }} · {{ item.unit }}</small>
+                    </span>
+                  </div>
+                  <strong class="picker-stock-pill" [class.is-zero]="item.available <= 0">
+                    {{ item.available > 0 ? item.available + '/' + item.quantity + ' left' : 'Out of stock' }}
+                  </strong>
+                </button>
+              </ng-container>
+
+              <ng-container *ngIf="filteredDrawerAvailableAssets().length">
+                <span class="assignment-picker-heading">Tracked Devices ({{ filteredDrawerAvailableAssets().length }})</span>
+                <button
+                  type="button"
+                  class="assignment-picker-option"
+                  *ngFor="let asset of filteredDrawerAvailableAssets()"
+                  [class.is-selected]="assignForm.assignmentSource === 'ASSET' && assignForm.assetId === asset.id"
+                  (click)="selectAssignmentTrackedAsset(asset)">
+                  <div class="picker-option-left">
+                    <img *ngIf="itemImagesOf(asset).length" [src]="itemImagesOf(asset)[0]" alt="" class="picker-opt-thumb" loading="lazy" />
+                    <span *ngIf="!itemImagesOf(asset).length" class="picker-opt-thumb is-empty"><svg lucidePackage size="14"></svg></span>
+                    <span class="picker-opt-copy">
+                      <b>{{ asset.name }}</b>
+                      <small>{{ asset.assetTag }} · {{ asset.brand || catLabel(asset.category) }}</small>
+                    </span>
+                  </div>
+                  <strong class="picker-stock-pill">1/1 left</strong>
+                </button>
+              </ng-container>
+
+              <div class="picker-empty-state" *ngIf="!filteredDrawerInventoryItems().length && !filteredDrawerAvailableAssets().length">
+                No matching inventory items or devices found.
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="field-error" *ngIf="drawerAssignErrors['item']">{{ drawerAssignErrors['item'] }}</span>
+      </div>
+
       <div class="form-group" *ngIf="editingAssignmentId()">
         <label class="form-label">Assigned Asset</label>
         <input class="form-control" [value]="'[' + (editingAssignmentAsset()?.assetTag || '') + '] ' + (editingAssignmentAsset()?.name || '')" disabled>
       </div>
 
+      <!-- Assign To Toggle -->
       <div class="form-group" *ngIf="!editingAssignmentId()">
         <label class="form-label">Assign To</label>
         <div class="mode-toggle">
-          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'EMPLOYEE'" (click)="assignForm.recipientType = 'EMPLOYEE'">Employee</button>
-          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'LOCATION'" (click)="assignForm.recipientType = 'LOCATION'">Person / Location</button>
-          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'CLIENT'" (click)="assignForm.recipientType = 'CLIENT'">Client</button>
+          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'EMPLOYEE'" [disabled]="drawerAssignSubmitting()" (click)="setDrawerRecipientType('EMPLOYEE')">Employee</button>
+          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'LOCATION'" [disabled]="drawerAssignSubmitting()" (click)="setDrawerRecipientType('LOCATION')">Person / Location</button>
+          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'CLIENT'" [disabled]="drawerAssignSubmitting()" (click)="setDrawerRecipientType('CLIENT')">Client</button>
         </div>
       </div>
 
-      <div class="form-group" *ngIf="assignForm.recipientType === 'EMPLOYEE' || editingAssignmentId()">
+      <!-- Employee Mode (Searchable) -->
+      <div class="form-group assign-searchable-group" *ngIf="assignForm.recipientType === 'EMPLOYEE' || editingAssignmentId()" data-drawer-assign-field="employeeId">
         <label class="form-label">Select Employee <span class="text-danger">*</span></label>
-        <select class="form-control" [(ngModel)]="assignForm.employeeId">
-          <option [ngValue]="0" disabled>-- Choose Employee --</option>
-          <option *ngFor="let emp of employees()" [ngValue]="emp.id">
-            {{ emp.firstName }} {{ emp.lastName }} ({{ emp.department?.name || 'Employee' }})
-          </option>
-        </select>
+        <app-searchable-select
+          class="inventory-modal-select"
+          [class.select-error]="!!drawerAssignErrors['employeeId']"
+          [fullWidth]="true"
+          [clearable]="true"
+          [disabled]="drawerAssignSubmitting()"
+          [options]="assignEmployeeOptions()"
+          [value]="assignForm.employeeId || null"
+          (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
+          placeholder="Search employee by name, department or code…">
+        </app-searchable-select>
+        <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
       </div>
 
-      <div *ngIf="assignForm.recipientType === 'LOCATION' && !editingAssignmentId()">
-        <div class="form-group">
+      <!-- Person / Location Mode -->
+      <div class="drawer-recipient-box" *ngIf="assignForm.recipientType === 'LOCATION' && !editingAssignmentId()">
+        <div class="form-group" data-drawer-assign-field="personOrLocation">
           <label class="form-label">Person / Location <span class="text-danger">*</span></label>
-          <input type="text" class="form-control" [(ngModel)]="assignForm.personOrLocation" placeholder="e.g. Client site / Floor 2">
+          <input
+            type="text"
+            class="form-control"
+            [class.input-error]="!!drawerAssignErrors['personOrLocation']"
+            [disabled]="drawerAssignSubmitting()"
+            [(ngModel)]="assignForm.personOrLocation"
+            (ngModelChange)="clearDrawerAssignError('personOrLocation')"
+            placeholder="e.g. Client site / Floor 2 / Reception desk">
+          <span class="field-error" *ngIf="drawerAssignErrors['personOrLocation']">{{ drawerAssignErrors['personOrLocation'] }}</span>
         </div>
-        <div class="form-group" *ngIf="assignForm.assignmentSource === 'ASSET'">
+        <div class="form-group assign-searchable-group" *ngIf="assignForm.assignmentSource === 'ASSET'" data-drawer-assign-field="employeeId">
           <label class="form-label">Responsible Employee <span class="text-danger">*</span></label>
-          <select class="form-control" [(ngModel)]="assignForm.employeeId">
-            <option [ngValue]="0" disabled>-- Choose Employee --</option>
-            <option *ngFor="let emp of employees()" [ngValue]="emp.id">{{ emp.firstName }} {{ emp.lastName }} ({{ emp.department?.name || 'Employee' }})</option>
-          </select>
+          <app-searchable-select
+            class="inventory-modal-select"
+            [class.select-error]="!!drawerAssignErrors['employeeId']"
+            [fullWidth]="true"
+            [clearable]="true"
+            [disabled]="drawerAssignSubmitting()"
+            [options]="assignEmployeeOptions()"
+            [value]="assignForm.employeeId || null"
+            (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
+            placeholder="Search responsible employee…">
+          </app-searchable-select>
+          <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
         </div>
       </div>
 
-      <div *ngIf="assignForm.recipientType === 'CLIENT' && !editingAssignmentId()">
+      <!-- Client Mode -->
+      <div class="client-assignment-fields" *ngIf="assignForm.recipientType === 'CLIENT' && !editingAssignmentId()">
         <div class="form-row">
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-drawer-assign-field="clientName">
             <label class="form-label">Client Name <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" [(ngModel)]="assignForm.clientName" placeholder="Client name">
+            <input
+              type="text"
+              class="form-control"
+              [class.input-error]="!!drawerAssignErrors['clientName']"
+              [disabled]="drawerAssignSubmitting()"
+              [(ngModel)]="assignForm.clientName"
+              (ngModelChange)="clearDrawerAssignError('clientName')"
+              placeholder="Contact person name">
+            <span class="field-error" *ngIf="drawerAssignErrors['clientName']">{{ drawerAssignErrors['clientName'] }}</span>
           </div>
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-drawer-assign-field="clientCompany">
             <label class="form-label">Company Name <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" [(ngModel)]="assignForm.clientCompany" placeholder="Company name">
+            <input
+              type="text"
+              class="form-control"
+              [class.input-error]="!!drawerAssignErrors['clientCompany']"
+              [disabled]="drawerAssignSubmitting()"
+              [(ngModel)]="assignForm.clientCompany"
+              (ngModelChange)="clearDrawerAssignError('clientCompany')"
+              placeholder="Client company name">
+            <span class="field-error" *ngIf="drawerAssignErrors['clientCompany']">{{ drawerAssignErrors['clientCompany'] }}</span>
           </div>
         </div>
         <div class="form-row">
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-drawer-assign-field="clientEmail">
             <label class="form-label">Email ID <span class="label-hint">(optional)</span></label>
-            <input type="email" class="form-control" [(ngModel)]="assignForm.clientEmail" placeholder="name@company.com">
+            <input
+              type="email"
+              class="form-control"
+              [class.input-error]="!!drawerAssignErrors['clientEmail']"
+              [disabled]="drawerAssignSubmitting()"
+              [(ngModel)]="assignForm.clientEmail"
+              (ngModelChange)="clearDrawerAssignError('clientEmail')"
+              placeholder="name@company.com">
+            <span class="field-error" *ngIf="drawerAssignErrors['clientEmail']">{{ drawerAssignErrors['clientEmail'] }}</span>
           </div>
-          <div class="form-group col-6">
+          <div class="form-group col-6" data-drawer-assign-field="clientPhone">
             <label class="form-label">Phone Number <span class="label-hint">(optional)</span></label>
-            <input type="tel" class="form-control" [(ngModel)]="assignForm.clientPhone" placeholder="Client contact number">
+            <input
+              type="tel"
+              class="form-control"
+              [class.input-error]="!!drawerAssignErrors['clientPhone']"
+              [disabled]="drawerAssignSubmitting()"
+              [(ngModel)]="assignForm.clientPhone"
+              (ngModelChange)="clearDrawerAssignError('clientPhone')"
+              placeholder="Client contact number">
+            <span class="field-error" *ngIf="drawerAssignErrors['clientPhone']">{{ drawerAssignErrors['clientPhone'] }}</span>
           </div>
         </div>
-        <div class="form-group" *ngIf="assignForm.assignmentSource === 'ASSET'">
+        <div class="form-group assign-searchable-group" *ngIf="assignForm.assignmentSource === 'ASSET'" data-drawer-assign-field="employeeId">
           <label class="form-label">Responsible Employee <span class="text-danger">*</span></label>
-          <select class="form-control" [(ngModel)]="assignForm.employeeId">
-            <option [ngValue]="0" disabled>-- Choose Employee --</option>
-            <option *ngFor="let emp of employees()" [ngValue]="emp.id">{{ emp.firstName }} {{ emp.lastName }} ({{ emp.department?.name || 'Employee' }})</option>
-          </select>
+          <app-searchable-select
+            class="inventory-modal-select"
+            [class.select-error]="!!drawerAssignErrors['employeeId']"
+            [fullWidth]="true"
+            [clearable]="true"
+            [disabled]="drawerAssignSubmitting()"
+            [options]="assignEmployeeOptions()"
+            [value]="assignForm.employeeId || null"
+            (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
+            placeholder="Search responsible employee…">
+          </app-searchable-select>
+          <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
         </div>
       </div>
 
+      <!-- Date & Quantity / Condition Row -->
       <div class="form-row">
-        <div class="form-group col-6">
-          <label class="form-label">Assignment Date</label>
-          <input type="date" class="form-control" [(ngModel)]="assignForm.assignedDate">
+        <div class="form-group col-6" data-drawer-assign-field="assignedDate">
+          <label class="form-label">Assignment Date <span class="text-danger">*</span></label>
+          <input
+            type="date"
+            class="form-control"
+            [class.input-error]="!!drawerAssignErrors['assignedDate']"
+            [disabled]="drawerAssignSubmitting()"
+            [min]="selectedDrawerInventoryItem()?.purchaseDate ? (selectedDrawerInventoryItem()!.purchaseDate | date:'yyyy-MM-dd') : null"
+            [(ngModel)]="assignForm.assignedDate"
+            (ngModelChange)="onDrawerAssignedDateChange()">
+          <span class="field-error" *ngIf="drawerAssignErrors['assignedDate']">{{ drawerAssignErrors['assignedDate'] }}</span>
         </div>
-        <div class="form-group col-6" *ngIf="assignForm.assignmentSource === 'INVENTORY' && !editingAssignmentId()">
+        <div class="form-group col-6" *ngIf="assignForm.assignmentSource === 'INVENTORY' && !editingAssignmentId()" data-drawer-assign-field="quantity">
           <label class="form-label">Quantity to Assign <span class="text-danger">*</span></label>
-          <input type="number" min="1" class="form-control" [(ngModel)]="assignForm.quantity">
+          <input
+            type="number"
+            min="1"
+            step="1"
+            [max]="selectedDrawerInventoryItem()?.available || null"
+            class="form-control"
+            [class.input-error]="!!drawerAssignErrors['quantity']"
+            [disabled]="drawerAssignSubmitting()"
+            [(ngModel)]="assignForm.quantity"
+            (ngModelChange)="clearDrawerAssignError('quantity')"
+            [placeholder]="'Max ' + (selectedDrawerInventoryItem()?.available ?? 0)">
+          <span class="field-error" *ngIf="drawerAssignErrors['quantity']">{{ drawerAssignErrors['quantity'] }}</span>
         </div>
         <div class="form-group col-6" *ngIf="assignForm.assignmentSource === 'ASSET' || editingAssignmentId()">
           <label class="form-label">Condition on Issue</label>
-          <select class="form-control" [(ngModel)]="assignForm.conditionOnAssign">
+          <select class="form-control" [disabled]="drawerAssignSubmitting()" [(ngModel)]="assignForm.conditionOnAssign">
             <option value="BRAND_NEW">Brand New</option>
             <option value="GOOD">Good</option>
             <option value="FAIR">Fair</option>
@@ -2023,40 +3125,83 @@
         </div>
       </div>
 
+      <!-- Location & Expected Return Row -->
       <div class="form-row" *ngIf="!editingAssignmentId()">
         <div class="form-group col-6">
           <label class="form-label">Assignment Location <span class="label-hint">(optional)</span></label>
-          <input type="text" class="form-control" [(ngModel)]="assignForm.assignmentLocation" placeholder="Office / site">
+          <input
+            type="text"
+            class="form-control"
+            [disabled]="drawerAssignSubmitting()"
+            [(ngModel)]="assignForm.assignmentLocation"
+            placeholder="e.g. Office / Client site / Floor 2">
         </div>
-        <div class="form-group col-6">
+        <div class="form-group col-6" data-drawer-assign-field="expectedReturnDate">
           <label class="form-label">Expected Return <span class="label-hint">(optional)</span></label>
-          <input type="date" class="form-control" [(ngModel)]="assignForm.expectedReturnDate">
+          <input
+            type="date"
+            class="form-control"
+            [class.input-error]="!!drawerAssignErrors['expectedReturnDate']"
+            [disabled]="drawerAssignSubmitting()"
+            [min]="assignForm.assignedDate || null"
+            [(ngModel)]="assignForm.expectedReturnDate"
+            (ngModelChange)="onDrawerExpectedReturnChange()">
+          <span class="field-error" *ngIf="drawerAssignErrors['expectedReturnDate']">{{ drawerAssignErrors['expectedReturnDate'] }}</span>
         </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">Notes / Accessories Provided</label>
-        <textarea class="form-control" rows="3" [(ngModel)]="assignForm.notes" placeholder="Charger, bag, HDMI adapter included..."></textarea>
+      <!-- Notes & Photo -->
+      <div class="form-group assign-notes-group">
+        <label class="form-label">Notes / Accessories Provided <span class="label-hint">(optional)</span></label>
+        <textarea
+          class="form-control"
+          rows="2"
+          [disabled]="drawerAssignSubmitting()"
+          [(ngModel)]="assignForm.notes"
+          placeholder="Charger, bag, HDMI adapter, or handover notes…"></textarea>
       </div>
+
       <div class="form-group assignment-photo-group">
         <label class="form-label">Asset Photo <span class="label-hint">(optional)</span></label>
         <input #assetAssignmentImageInput type="file" accept="image/*" class="hidden-file-input" (change)="onAssetAssignmentImageSelected($event)">
-        <div class="assignment-photo-upload" *ngIf="!assignForm.assetImageUrl" (click)="assetAssignmentImageInput.click()">
-          <svg lucideImage size="18"></svg>
-          <span>Upload asset photo</span>
-          <small>It will appear in Asset Information</small>
+        <div
+          class="assignment-photo-upload"
+          [class.is-uploading]="drawerAssignImageUploading()"
+          *ngIf="!assignForm.assetImageUrl"
+          (click)="!drawerAssignSubmitting() && !drawerAssignImageUploading() && assetAssignmentImageInput.click()">
+          <span class="assign-btn-spinner is-dark" *ngIf="drawerAssignImageUploading()"></span>
+          <svg *ngIf="!drawerAssignImageUploading()" lucideImage size="18"></svg>
+          <div class="assign-upload-copy">
+            <span>{{ drawerAssignImageUploading() ? 'Uploading photo…' : 'Upload handover / asset photo' }}</span>
+            <small>JPG, PNG, or WEBP · saved with this assignment</small>
+          </div>
         </div>
         <div class="assignment-photo-preview" *ngIf="assignForm.assetImageUrl">
-          <img [src]="assignForm.assetImageUrl" alt="Asset photo preview">
-          <div><strong>Asset photo ready</strong><span>Saved in the asset gallery</span></div>
-          <button type="button" class="btn-remove-img" (click)="removeAssetAssignmentImage()" aria-label="Remove asset photo"><svg lucideX size="14"></svg></button>
+          <img [src]="assignForm.assetImageUrl" alt="Asset photo preview" (click)="openImageViewer([assignForm.assetImageUrl], 0)">
+          <div><strong>Asset photo ready</strong><span>Saved with this assignment</span></div>
+          <button type="button" class="btn-remove-img" [disabled]="drawerAssignSubmitting()" (click)="removeAssetAssignmentImage()" aria-label="Remove asset photo"><svg lucideX size="14"></svg></button>
         </div>
       </div>
+
+      <div class="assign-error-banner" *ngIf="drawerAssignError()">
+        <svg lucideAlertTriangle size="15"></svg>
+        <span>{{ drawerAssignError() }}</span>
+      </div>
     </div>
-    <div class="drawer-footer">
-      <button class="btn btn-outline" (click)="closeAssignmentDrawer()">Cancel</button>
-      <button class="btn btn-primary" (click)="editingAssignmentId() ? submitAssignmentChanges() : submitAssign()">
-        {{ editingAssignmentId() ? 'Save Changes' : 'Assign Device' }}
+
+    <div class="drawer-footer assign-drawer-footer">
+      <button type="button" class="btn btn-outline" (click)="closeAssignmentDrawer()" [disabled]="drawerAssignSubmitting()">Cancel</button>
+      <button
+        type="button"
+        class="btn btn-primary assign-submit-btn"
+        [disabled]="drawerAssignSubmitting() || drawerAssignImageUploading()"
+        (click)="editingAssignmentId() ? submitAssignmentChanges() : submitAssign()">
+        <span class="assign-btn-spinner" *ngIf="drawerAssignSubmitting() || drawerAssignImageUploading()"></span>
+        <span>
+          {{ drawerAssignImageUploading() ? 'Uploading photo…'
+            : drawerAssignSubmitting() ? (editingAssignmentId() ? 'Saving…' : 'Assigning…')
+            : (editingAssignmentId() ? 'Save Changes' : (assignForm.assignmentSource === 'INVENTORY' ? 'Assign Item' : 'Assign Device')) }}
+        </span>
       </button>
     </div>
   </div>
@@ -2225,3 +3370,9 @@
     </div>
   </div>
 </div>
+
+<!-- Same "Add …" window as Inventory Setup (21 Nov 2026) -->
+<app-inventory-option-dialog #optionDialog (saved)="onOptionSaved($event)"></app-inventory-option-dialog>
+
+<!-- Same "Add Storage Location" window as Inventory Setup (23 Nov 2026) -->
+<app-storage-locations #storageModal [modalOnly]="true" [options]="allInventoryOptions()" (savedOffice)="onStorageModalSaved($event)"></app-storage-locations>

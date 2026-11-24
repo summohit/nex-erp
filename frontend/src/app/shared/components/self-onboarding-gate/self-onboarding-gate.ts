@@ -11,7 +11,6 @@ import { onboardingPreviewStep } from './onboarding-preview';
 import {
   LucideAlertCircle,
   LucideArrowRight,
-  LucideBuilding2,
   LucideCheck,
   LucideCheckCircle2,
   LucideClock,
@@ -19,13 +18,11 @@ import {
   LucideEyeOff,
   LucideKeyRound,
   LucideLock,
-  LucideLogOut,
   LucideRefreshCw,
   LucideSend,
   LucideShieldCheck,
   LucideSparkles,
   LucideUser,
-  LucideUserCheck,
 } from '@lucide/angular';
 
 /**
@@ -54,7 +51,6 @@ interface RequiredItem {
     EmployeeProfileComponent,
     LucideAlertCircle,
     LucideArrowRight,
-    LucideBuilding2,
     LucideCheck,
     LucideCheckCircle2,
     LucideClock,
@@ -62,13 +58,11 @@ interface RequiredItem {
     LucideEyeOff,
     LucideKeyRound,
     LucideLock,
-    LucideLogOut,
     LucideRefreshCw,
     LucideSend,
     LucideShieldCheck,
     LucideSparkles,
     LucideUser,
-    LucideUserCheck,
   ],
   templateUrl: './self-onboarding-gate.html',
   styleUrls: ['./self-onboarding-gate.css'],

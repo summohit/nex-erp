@@ -3,10 +3,20 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucidePlus, LucideX, LucideSearch, LucideGlobe, LucideBuilding, LucideBuilding2,
-  LucideMapPin, LucideChevronDown, LucideChevronRight, LucidePencil, LucideTrash2,
-  LucideLayers, LucideRotateCcw, LucideCheck, LucideUpload, LucideSliders,
-  LucideChevronsUpDown, LucideFolderPlus, LucideAlertCircle, LucideInfo
+  LucidePlus,
+  LucideX,
+  LucideSearch,
+  LucideGlobe,
+  LucideBuilding2,
+  LucideMapPin,
+  LucideChevronDown,
+  LucideChevronRight,
+  LucidePencil,
+  LucideTrash2,
+  LucideLayers,
+  LucideRotateCcw,
+  LucideCheck,
+  LucideAlertCircle
 } from '@lucide/angular';
 import { DialogService } from '../../services/dialog.service';
 import { TaskLocationsService, TaskLocation } from '../../../services/task-locations.service';
@@ -33,10 +43,10 @@ interface TreeRow {
   imports: [
     CommonModule,
     FormsModule,
-    LucidePlus, LucideX, LucideSearch, LucideGlobe, LucideBuilding, LucideBuilding2,
+    LucidePlus, LucideX, LucideSearch, LucideGlobe, LucideBuilding2,
     LucideMapPin, LucideChevronDown, LucideChevronRight, LucidePencil, LucideTrash2,
-    LucideLayers, LucideRotateCcw, LucideCheck, LucideUpload, LucideSliders,
-    LucideChevronsUpDown, LucideFolderPlus, LucideAlertCircle, LucideInfo
+    LucideLayers, LucideRotateCcw, LucideCheck,
+    LucideAlertCircle
   ],
   template: `
     <div class="tla-wrapper">

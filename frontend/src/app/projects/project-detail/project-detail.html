@@ -3099,17 +3099,17 @@
                   <ng-container *ngIf="getIssueTimeSummary(issue) as ts">
                     <div class="card-time-badge" 
                          [class.is-running]="ts.isRunning" 
-                         [class.is-over]="ts.isOver || (taskBudget(issue)?.state === 'over')"
-                         [class.is-raised]="taskBudget(issue)?.state === 'raised'"
-                         [title]="ts.isRunning ? 'Timer active' : ('Time logged: ' + ts.display + (taskBudget(issue)?.percent !== null ? ' (' + taskBudget(issue)?.percent + '% used)' : ''))">
+                         [class.is-over]="ts.isOver || (taskBudget(issue).state === 'over')"
+                         [class.is-raised]="taskBudget(issue).state === 'raised'"
+                         [title]="ts.isRunning ? 'Timer active' : ('Time logged: ' + ts.display + (taskBudget(issue).percent !== null ? ' (' + taskBudget(issue).percent + '% used)' : ''))">
                       
                       <!-- Mini Circular Progress Ring -->
-                      <div class="card-time-circular-ring" *ngIf="issue.estimatedHours > 0 || taskBudget(issue)?.percent !== null; else noEstClock" [title]="(taskBudget(issue)?.percent ?? ts.percent ?? 0) + '% completed'">
+                      <div class="card-time-circular-ring" *ngIf="issue.estimatedHours > 0 || taskBudget(issue).percent !== null; else noEstClock" [title]="(taskBudget(issue).percent ?? ts.percent) + '% completed'">
                         <svg viewBox="0 0 20 20" class="progress-ring-svg">
                           <circle class="ring-track" cx="10" cy="10" r="7"></circle>
                           <circle class="ring-progress" cx="10" cy="10" r="7"
                                   stroke-dasharray="43.98"
-                                  [style.stroke-dashoffset]="43.98 - (43.98 * Math.min(100, (taskBudget(issue)?.percent ?? ts.percent ?? 0)) / 100)"></circle>
+                                  [style.stroke-dashoffset]="43.98 - (43.98 * Math.min(100, (taskBudget(issue).percent ?? ts.percent)) / 100)"></circle>
                         </svg>
                         <span class="pulse-dot" *ngIf="ts.isRunning"></span>
                       </div>
@@ -5158,7 +5158,7 @@
       <!-- File List -->
       <div class="proof-file-list" *ngIf="proofFiles().length > 0">
         <div class="proof-file-item" *ngFor="let entry of proofFiles(); let i = index">
-          <div class="proof-file-icon-box" [class.img]="entry.file.type?.startsWith('image/')" [class.pdf]="entry.file.type === 'application/pdf'" [class.doc]="entry.file.name?.match('\\.(doc|docx|xls|xlsx|txt)$')">
+          <div class="proof-file-icon-box" [class.img]="entry.file.type.startsWith('image/')" [class.pdf]="entry.file.type === 'application/pdf'" [class.doc]="entry.file.name.match('\\.(doc|docx|xls|xlsx|txt)$')">
             <svg lucideFile size="16"></svg>
           </div>
 
@@ -5477,7 +5477,7 @@
         </label>
 
         <!-- Attached Files List -->
-        <div class="scope-attachments-list" *ngIf="scopeForm.attachments?.length">
+        <div class="scope-attachments-list" *ngIf="scopeForm.attachments.length">
           <div class="scope-attached-item" *ngFor="let a of scopeForm.attachments">
             <div class="attached-file-info">
               <svg lucidePaperclip size="14" class="attached-icon"></svg>

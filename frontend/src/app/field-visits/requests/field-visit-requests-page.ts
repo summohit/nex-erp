@@ -4,11 +4,25 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideMapPin, LucideRoute, LucidePlus, LucideSearch,
-  LucideX, LucideCalendarDays, LucideUsers, LucideBuilding,
-  LucideClock, LucideArrowRight, LucideCheckCircle2,
-  LucideRotateCcw, LucideRefreshCw, LucideFilter, LucideCheck,
-  LucideChevronDown, LucideAlertTriangle, LucideMoreHorizontal, LucideEdit2, LucideHistory,
+  LucideMapPin,
+  LucideRoute,
+  LucidePlus,
+  LucideSearch,
+  LucideX,
+  LucideCalendarDays,
+  LucideUsers,
+  LucideBuilding,
+  LucideArrowRight,
+  LucideCheckCircle2,
+  LucideRotateCcw,
+  LucideRefreshCw,
+  LucideFilter,
+  LucideCheck,
+  LucideChevronDown,
+  LucideAlertTriangle,
+  LucideMoreHorizontal,
+  LucideEdit2,
+  LucideHistory,
 } from '@lucide/angular';
 import { FieldVisitChangeRequestsComponent } from '../change-requests/change-requests';
 import { FieldVisitRequestsService, FieldVisitRequest, FieldVisitRequestTask, FieldVisitHistoryEntry } from '../../services/field-visit-requests';
@@ -40,7 +54,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     FieldVisitRequestFormComponent, VisitLocationFormModalComponent,
     LucideMapPin, LucideRoute, LucidePlus, LucideSearch,
     LucideX, LucideCalendarDays, LucideUsers, LucideBuilding,
-    LucideClock, LucideArrowRight, LucideCheckCircle2,
+    LucideArrowRight, LucideCheckCircle2,
     LucideRotateCcw, LucideRefreshCw, LucideFilter, LucideCheck,
     LucideChevronDown, LucideAlertTriangle, LucideMoreHorizontal, LucideEdit2, LucideHistory,
   ],

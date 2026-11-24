@@ -1,7 +1,7 @@
 import { Component, signal, computed, OnInit, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
 import { ColDef, AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
 import { CandidatesComponent } from '../candidates/candidates';
@@ -27,8 +27,6 @@ import {
   LucideLayoutGrid,
   LucideTable,
   LucideX,
-  LucideArrowLeft,
-  LucideChevronRight,
 } from '@lucide/angular';
 
 export type InterviewTab = 'all' | 'upcoming' | 'needs-review' | 'completed' | 'cancelled';
@@ -43,7 +41,6 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     CommonModule,
     FormsModule,
     DatePipe,
-    RouterLink,
     LucideCalendar,
     LucideClock,
     LucideVideo,
@@ -59,8 +56,6 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideLayoutGrid,
     LucideTable,
     LucideX,
-    LucideArrowLeft,
-    LucideChevronRight,
   ],
   templateUrl: './interviews.html',
   styleUrls: ['./interviews.css'],

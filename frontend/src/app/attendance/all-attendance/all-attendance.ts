@@ -4,16 +4,42 @@ import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import { Router } from '@angular/router';
 import {
-  LucideCalendarClock, LucideRotateCcw, LucideSearch, LucideX,
-  LucideChevronDown, LucideChevronLeft, LucideChevronRight, LucideCheck, LucideFilter, LucideDownload,
-  LucideRefreshCw, LucideUserCheck, LucideUserX, LucideClock,
-  LucideAlertTriangle, LucideDoorOpen, LucideCalendarDays,
-  LucideBuilding, LucideUser, LucideTimer, LucideTimerOff, LucideCheckCircle2,
-  LucideLayers, LucideEye, LucideMapPin, LucideInbox,
-  LucideArrowUpDown, LucideSparkles, LucideStarHalf, LucideAlertCircle,
-  LucidePlane, LucideStar, LucideCalendar, LucideLayoutGrid, LucideList,
-  LucideZap, LucideExternalLink, LucideTrophy, LucideAward,
-  LucideRoute, LucideCar, LucideHouse, LucideRepeat, LucideUsers
+  LucideCalendarClock,
+  LucideRotateCcw,
+  LucideSearch,
+  LucideX,
+  LucideChevronDown,
+  LucideCheck,
+  LucideFilter,
+  LucideDownload,
+  LucideUserCheck,
+  LucideUserX,
+  LucideClock,
+  LucideAlertTriangle,
+  LucideDoorOpen,
+  LucideCalendarDays,
+  LucideBuilding,
+  LucideUser,
+  LucideTimer,
+  LucideTimerOff,
+  LucideCheckCircle2,
+  LucideEye,
+  LucideMapPin,
+  LucideInbox,
+  LucideStarHalf,
+  LucideAlertCircle,
+  LucidePlane,
+  LucideStar,
+  LucideCalendar,
+  LucideLayoutGrid,
+  LucideList,
+  LucideZap,
+  LucideTrophy,
+  LucideAward,
+  LucideRoute,
+  LucideCar,
+  LucideHouse,
+  LucideUsers
 } from '@lucide/angular';
 import { forkJoin, firstValueFrom, switchMap, of } from 'rxjs';
 import { ProfileModalService } from '../../shared/profile-modal/profile-modal.service';
@@ -71,15 +97,15 @@ interface WorkLocationBreakdown {
     AttendanceFilterDrawerComponent,
     CommonModule, FormsModule,
     LucideCalendarClock, LucideRotateCcw, LucideSearch, LucideX,
-    LucideChevronDown, LucideChevronLeft, LucideChevronRight, LucideCheck, LucideFilter, LucideDownload,
-    LucideRefreshCw, LucideUserCheck, LucideUserX, LucideClock,
+    LucideChevronDown, LucideCheck, LucideFilter, LucideDownload,
+    LucideUserCheck, LucideUserX, LucideClock,
     LucideAlertTriangle, LucideDoorOpen, LucideCalendarDays,
     LucideBuilding, LucideUser, LucideTimer, LucideTimerOff, LucideCheckCircle2,
-    LucideLayers, LucideEye, LucideMapPin, LucideInbox,
-    LucideArrowUpDown, LucideSparkles, LucideStarHalf, LucideAlertCircle,
+    LucideEye, LucideMapPin, LucideInbox,
+    LucideStarHalf, LucideAlertCircle,
     LucidePlane, LucideStar, LucideCalendar, LucideLayoutGrid, LucideList,
-    LucideZap, LucideExternalLink, LucideTrophy, LucideAward,
-    LucideRoute, LucideCar, LucideHouse, LucideRepeat, LucideUsers
+    LucideZap, LucideTrophy, LucideAward,
+    LucideRoute, LucideCar, LucideHouse, LucideUsers
   ],
   templateUrl: './all-attendance.html',
   styleUrls: ['./all-attendance.css']
@@ -93,6 +119,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
   private toast = inject(HotToastService);
   profileModal = inject(ProfileModalService);
   private router = inject(Router);
+  openBiometric() { this.router.navigate(['/attendance/biometric']); }
   private leavesService = inject(LeavesService);
   private auth = inject(AuthService);
 
@@ -911,7 +938,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
         // branch, otherwise the matrix shows an empty cell until after the day.
         if (record && record.status === 'ON_LEAVE') {
           status = 'On Leave';
-          tooltip = (record as any).leaveType ? `On Leave · ${(record as any).leaveType}` : 'On Leave';
+          tooltip = 'On Leave';
         } else if (rosteredDayOff) {
           status = 'Day Off';
           tooltip = 'Rostered Day Off';
@@ -1957,7 +1984,12 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       return `Worked on a company holiday — ${holiday.name || 'Holiday'}. Recorded only; no late mark.`;
     }
     if (status === 'Day Off') return 'Non-working day on this roster';
-    if (status === 'On Leave') return 'Approved leave for this day';
+    if (status === 'On Leave') {
+      const type = (r as any)?.leaveType;
+      const by = (r as any)?.leaveApprovedBy;
+      const half = (r as any)?.isHalfDay ? ' (half day)' : '';
+      return `${type ? type + half : 'Approved leave' + half}${by ? ' · Approved by ' + by : ''}`;
+    }
     if (status === 'On Meeting') {
       const why = (r as any)?.clockInOutsideReason || (r as any)?.clockOutOutsideReason;
       return `Out-of-office visit awaiting Super Admin approval${why ? ' — ' + why : ''}. Present once approved.`;
@@ -2354,6 +2386,22 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     this.isChangeDayOpen.set(true);
   }
 
+  /**
+   * #1 (23 Nov 2026): correcting a day off to Present / Half Day / Absent must
+   * also make it a working day in the roster — for this date only. Upserts a
+   * roster entry with the employee's standing shift; other dates are untouched.
+   */
+  private workingDayRoster(employeeId: number, date: string, note: string) {
+    return this.shiftsService.getRoster({ start: date, end: date, employeeId }).pipe(
+      switchMap(grid => {
+        const row = grid.rows[0];
+        const cell = row?.cells[0];
+        const shiftId = row?.defaultShift?.id ?? null;
+        if (cell?.type !== 'DAY_OFF' || !shiftId) return of(null);
+        return this.shiftsService.assignRoster({ employeeId, date, shiftId, isDayOff: false, note: `Corrected day: ${note}`.slice(0, 500) });
+      }));
+  }
+
   saveDayChange(): void {
     const details = this.selectedDayDetails();
     const note = this.changeDayReason().trim();
@@ -2369,7 +2417,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     const request = this.changeDayStatus() === 'DAY_OFF'
       ? this.shiftsService.assignRoster({ employeeId, date, shiftId: null, isDayOff: true } as any).pipe(
           switchMap(() => this.attendanceService.overrideAttendance(employeeId, date, 'WEEKLY_OFF', note)))
-      : this.attendanceService.overrideAttendance(employeeId, date, this.changeDayStatus(), note);
+      : this.workingDayRoster(employeeId, date, note).pipe(
+          switchMap(() => this.attendanceService.overrideAttendance(employeeId, date, this.changeDayStatus(), note)));
     request.subscribe({
       next: () => {
         this.isSavingDayChange.set(false);

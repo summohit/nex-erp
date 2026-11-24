@@ -3,17 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
-  LucideShieldCheck,
   LucideKeyRound,
-  LucideArrowRight,
-  LucideArrowLeft,
   LucideCopy,
   LucideDownload,
-  LucideSmartphone,
   LucideCheck,
   LucideLock,
-  LucideQrCode,
-  LucideSparkles,
   LucideInfo,
 } from '@lucide/angular';
 import { HotToastService } from '@ngneat/hot-toast';
@@ -30,17 +24,11 @@ export const CHALLENGE_MODE_KEY = 'twoFactorMode';
     CommonModule,
     FormsModule,
     RouterLink,
-    LucideShieldCheck,
     LucideKeyRound,
-    LucideArrowRight,
-    LucideArrowLeft,
     LucideCopy,
     LucideDownload,
-    LucideSmartphone,
     LucideCheck,
     LucideLock,
-    LucideQrCode,
-    LucideSparkles,
     LucideInfo,
   ],
   templateUrl: './two-factor-v2.html',

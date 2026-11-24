@@ -365,7 +365,10 @@ export class OffboardingService {
   }
 
   private canSeeHandover(r: any, actor: { role: string; employeeId?: number | null }) {
-    return ['SUPERADMIN', 'ADMIN', 'HR'].includes(actor.role) || actor.employeeId === r.employeeId || actor.employeeId === r.employee.managerId;
+    if (['SUPERADMIN', 'ADMIN', 'HR'].includes(actor.role) || actor.employeeId === r.employeeId || actor.employeeId === r.employee.managerId) return true;
+    // A colleague the work is handed over to may read it (20 Nov 2026).
+    const h: any = r.handover || {};
+    return !!actor.employeeId && (h.handoverToId === actor.employeeId || (h.projects || []).some((p: any) => p.handoverToId === actor.employeeId));
   }
 
   /** The form: saved answers, or a first draft built from MIRA (tasks, projects, assets). */
@@ -429,6 +432,9 @@ export class OffboardingService {
       assets: arr(f?.assets).map((a: any) => ({ assignmentId: a.assignmentId ?? null, name: String(a.name || '').slice(0, 200), assetId: String(a.assetId || '').slice(0, 100), serialNo: String(a.serialNo || '').slice(0, 100), returned: a.returned === true ? true : a.returned === false ? false : null, condition: String(a.condition || '').slice(0, 200) })),
       documents: { clientDocuments: !!f?.documents?.clientDocuments, projectFiles: !!f?.documents?.projectFiles, passwordTransfer: !!f?.documents?.passwordTransfer, knowledgeTransfer: !!f?.documents?.knowledgeTransfer },
       remarks: String(f?.remarks || '').slice(0, 2000),
+      // 20 Nov 2026: the main person everything is handed over to.
+      handoverToId: f?.handoverToId ? Number(f.handoverToId) : null,
+      handoverToName: String(f?.handoverToName || '').trim().slice(0, 120) || null,
     };
   }
 
@@ -439,7 +445,12 @@ export class OffboardingService {
     if (r.status !== 'APPROVED') throw new BadRequestException('The handover opens once the exit is approved.');
     if (r.handoverSubmittedAt) throw new BadRequestException('The handover was already submitted.');
     const clean = this.cleanHandover(form);
+    // Rows with no owner go to the main handover person.
+    if (clean.handoverToId || clean.handoverToName) {
+      for (const p of clean.projects) if (!p.handoverToId && !p.handoverToName) { p.handoverToId = clean.handoverToId; p.handoverToName = clean.handoverToName; }
+    }
     if (submit) {
+      if (!clean.handoverToId && !clean.handoverToName) throw new BadRequestException('Choose who you are handing over to.');
       const handoverMissing = [...clean.work, ...clean.projects].some((x: any) => !x.handoverToId && !x.handoverToName);
       if (handoverMissing) throw new BadRequestException('Fill in who takes over every project before submitting.');
       if (clean.assets.some((a: any) => a.returned === null && (a.assignmentId || a.assetId))) throw new BadRequestException('Mark every assigned asset as returned or not.');
@@ -451,6 +462,7 @@ export class OffboardingService {
       await this.prisma.auditLog.create({ data: { companyId, actorId: actor.userId, action: 'EXIT_HANDOVER_SUBMITTED', entityType: 'Resignation', entityId: String(id), newValue: { items: clean.work.length + clean.projects.length, assets: clean.assets.length } as any } }).catch(() => undefined);
       const to = r.employee.manager?.userId;
       if (to) await this.notificationsService.createNotification(to, 'Handover submitted', `${r.employee.firstName} ${r.employee.lastName ?? ''} submitted their exit handover. Please check and mark it received.`, 'ACTION_REQUIRED', '/offboarding', companyId).catch(() => undefined);
+      await this.notifyHandoverReceivers(companyId, id, r, clean, actor.userId);
     }
     return u;
   }
@@ -1035,5 +1047,27 @@ export class OffboardingService {
       employeeName: `${r.employee.firstName} ${r.employee.lastName ?? ''}`.trim(),
       lastWorkingDay: r.approvedLastWorkingDay ?? r.intendedLastWorkingDay,
     }));
+  }
+
+  /** Tell each colleague what they are taking over (20 Nov 2026). */
+  private async notifyHandoverReceivers(companyId: number, id: number, r: any, clean: any, actorUserId: number) {
+    const byPerson = new Map<number, string[]>();
+    const add = (pid: number | null, what: string) => { if (!pid) return; if (!byPerson.has(pid)) byPerson.set(pid, []); if (what) byPerson.get(pid)!.push(what); };
+    add(clean.handoverToId, '');
+    for (const p of clean.projects) add(p.handoverToId, p.name);
+    if (!byPerson.size) return;
+    const people = await this.prisma.employee.findMany({ where: { id: { in: [...byPerson.keys()] }, companyId }, select: { id: true, userId: true, firstName: true } });
+    const who = `${r.employee.firstName} ${r.employee.lastName ?? ''}`.trim();
+    const lwd = new Date(r.approvedLastWorkingDay || r.intendedLastWorkingDay).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    for (const p of people) {
+      if (!p.userId) continue;
+      const items = byPerson.get(p.id) || [];
+      const list = items.length ? ` Projects: ${items.slice(0, 8).join(', ')}${items.length > 8 ? ` and ${items.length - 8} more` : ''}.` : '';
+      const main = clean.handoverToId === p.id ? ' You are the main handover person for their work.' : '';
+      await this.notificationsService.createNotification(p.userId, 'Work handed over to you',
+        `${who} is leaving (last working day ${lwd}) and is handing over to you.${main}${list} Please connect with them before their last day.`,
+        'ACTION_REQUIRED', `/offboarding?handover=${id}`, companyId).catch(() => undefined);
+    }
+    await this.prisma.auditLog.create({ data: { companyId, actorId: actorUserId, action: 'EXIT_HANDOVER_RECEIVERS_NOTIFIED', entityType: 'Resignation', entityId: String(id), newValue: { receivers: people.map((p) => p.id) } as any } }).catch(() => undefined);
   }
 }

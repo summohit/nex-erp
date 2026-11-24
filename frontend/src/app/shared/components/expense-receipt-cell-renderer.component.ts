@@ -12,7 +12,7 @@ export interface ExpenseReceiptCellParams extends ICellRendererParams {
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="receipt-cell-root" *ngIf="!params?.data?.isSummaryRow">
+    <div class="receipt-cell-root" *ngIf="!params.data?.isSummaryRow">
       <!-- Empty state when no receipt attached -->
       <div *ngIf="urls.length === 0" class="receipt-empty" title="No receipt attached">
         <span class="empty-dash">—</span>

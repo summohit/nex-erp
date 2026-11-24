@@ -384,7 +384,7 @@
                 <span class="rank-badge" [class.rank-1]="i === 0" [class.rank-2]="i === 1" [class.rank-3]="i === 2">
                   {{ i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : (i + 1))) }}
                 </span>
-                <div class="rep-avatar" *ngIf="!r.rep.avatarUrl">{{ r.rep.firstName?.[0] }}{{ r.rep.lastName?.[0] }}</div>
+                <div class="rep-avatar" *ngIf="!r.rep.avatarUrl">{{ r.rep.firstName[0] }}{{ r.rep.lastName[0] }}</div>
                 <img *ngIf="r.rep.avatarUrl" [src]="r.rep.avatarUrl" class="rep-avatar-img" alt="Avatar" />
                 <div class="rep-info-col">
                   <span class="rep-name">{{ r.rep.firstName }} {{ r.rep.lastName }}</span>

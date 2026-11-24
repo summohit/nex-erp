@@ -1980,6 +1980,11 @@ export class AttendanceService {
    * the shift ends. The shift is the one in force that day — a roster entry
    * (an approved onsite stint) first, the standing shift otherwise.
    */
+  /** Biometric sync (24 Nov 2026): the same scoring a regularized day gets. */
+  scoreDay(employeeId: number, companyId: number, date: Date, clockIn: Date | null, clockOut: Date | null, designationName?: string | null) {
+    return this.scoreRegularizedDay(employeeId, companyId, date, clockIn, clockOut, designationName);
+  }
+
   private async scoreRegularizedDay(
     employeeId: number, companyId: number, date: Date, clockIn: Date | null, clockOut: Date | null,
     designationName?: string | null,
@@ -2365,7 +2370,10 @@ export class AttendanceService {
             status: 'APPROVED', deletedAt: null, employee: employeeWhere,
             startDate: { lte: rangeEnd }, endDate: { gte: rangeStart },
           },
-          include: { employee: { select: employeeSelect }, leaveType: { select: { name: true } } },
+          include: {
+            employee: { select: employeeSelect }, leaveType: { select: { name: true } },
+            approvedBy: { select: { email: true, employee: { select: { firstName: true, lastName: true } } } },
+          },
         }),
         this.prisma.shiftRosterEntry.findMany({
           where: { companyId, isDayOff: true, date: dateFilter, employee: employeeWhere },
@@ -2388,6 +2396,27 @@ export class AttendanceService {
       // Leave is more informative than a coincident planned day off, so it
       // intentionally overwrites the roster marker. A real attendance row
       // above still wins over both.
+      // #18 (23 Nov 2026): leave type + approver for every ON_LEAVE day,
+      // including days that already have a real attendance row.
+      const approverName = (l: any) => {
+        const e = l.approvedBy?.employee;
+        return e ? `${e.firstName} ${e.lastName || ''}`.trim() : (l.approvedBy?.email || null);
+      };
+      const leaveInfo = new Map<string, { leaveType: string | null; leaveApprovedBy: string | null; isHalfDay: boolean }>();
+      for (const leave of approvedLeaves) {
+        const start = new Date(Math.max(leave.startDate.getTime(), rangeStart.getTime()));
+        const end = new Date(Math.min(leave.endDate.getTime(), rangeEnd.getTime()));
+        for (let day = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())); day <= end; day.setUTCDate(day.getUTCDate() + 1)) {
+          leaveInfo.set(`${leave.employeeId}_${day.toISOString().slice(0, 10)}`, {
+            leaveType: leave.leaveType?.name ?? null, leaveApprovedBy: approverName(leave), isHalfDay: !!leave.isHalfDay,
+          });
+        }
+      }
+      for (const row of records as any[]) {
+        if (row.status !== 'ON_LEAVE') continue;
+        const info = leaveInfo.get(`${row.employeeId}_${row.date.toISOString().slice(0, 10)}`);
+        if (info) { row.leaveType = row.leaveType ?? info.leaveType; row.leaveApprovedBy = info.leaveApprovedBy; }
+      }
       for (const leave of approvedLeaves) {
         const start = new Date(Math.max(leave.startDate.getTime(), rangeStart.getTime()));
         const end = new Date(Math.min(leave.endDate.getTime(), rangeEnd.getTime()));
@@ -2396,7 +2425,7 @@ export class AttendanceService {
           if (!actualDays.has(key)) markerDays.set(key, {
             id: -(100000000 + leave.id), employeeId: leave.employeeId, date: new Date(day), status: 'ON_LEAVE',
             clockIn: null, clockOut: null, isLate: false, isEarlyLeave: false, employee: leave.employee,
-            leaveType: leave.leaveType?.name, isHalfDay: leave.isHalfDay,
+            leaveType: leave.leaveType?.name, isHalfDay: leave.isHalfDay, leaveApprovedBy: approverName(leave),
           });
         }
       }

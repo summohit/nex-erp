@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { ICellRendererAngularComp } from 'ag-grid-angular';
 import { ICellRendererParams } from 'ag-grid-community';
-import { LucideMoreHorizontal, LucideCopy } from '@lucide/angular';
+import { LucideMoreHorizontal } from '@lucide/angular';
 import { CommonModule } from '@angular/common';
 import { MatMenuModule } from '@angular/material/menu';
 
@@ -16,7 +16,7 @@ export interface ProjectActionCellParams extends ICellRendererParams {
 @Component({
   selector: 'app-project-action-cell-renderer',
   standalone: true,
-  imports: [CommonModule, LucideMoreHorizontal, LucideCopy, MatMenuModule],
+  imports: [CommonModule, LucideMoreHorizontal, MatMenuModule],
   template: `
     <div class="action-container" (click)="$event.stopPropagation()" *ngIf="params.showActions()">
       <button class="btn-icon" [matMenuTriggerFor]="menu" title="Actions">

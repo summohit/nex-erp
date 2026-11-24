@@ -7,13 +7,22 @@ import { FormsModule } from '@angular/forms';
 import { EmployeeService } from '../../services/employee.service';
 import { HotToastService } from '@ngneat/hot-toast';
 import JSZip from 'jszip';
-import { SearchableSelectComponent } from '../../shared/components/searchable-select/searchable-select.component';
 import { DatePresetFilterComponent, DatePreset, DateRange, inDateRange } from '../../shared/components/date-preset-filter/date-preset-filter';
 import {
-  LucideFileText, LucideSearch, LucideUploadCloud,
-  LucideTrash2, LucideFilter, LucideFileCheck, LucideFolder,
-  LucideX, LucideExternalLink, LucidePaperclip, LucideDownload, LucideArchive,
-  LucideUserCheck, LucideClock, LucideBuilding, LucideEye, LucideUpload, LucidePencil
+  LucideFileText,
+  LucideSearch,
+  LucideUploadCloud,
+  LucideTrash2,
+  LucideFilter,
+  LucideFileCheck,
+  LucideX,
+  LucidePaperclip,
+  LucideDownload,
+  LucideClock,
+  LucideBuilding,
+  LucideEye,
+  LucideUpload,
+  LucidePencil
 } from '@lucide/angular';
 
 @Component({
@@ -23,12 +32,11 @@ import {
     CommonModule,
     PageHeaderComponent,
     FormsModule,
-    SearchableSelectComponent,
     DatePresetFilterComponent,
     LucideFileText, LucideSearch, LucidePencil, LucideUploadCloud,
-    LucideTrash2, LucideFilter, LucideFileCheck, LucideFolder,
-    LucideX, LucideExternalLink, LucidePaperclip, LucideDownload, LucideArchive,
-    LucideUserCheck, LucideClock, LucideBuilding, LucideEye, LucideUpload
+    LucideTrash2, LucideFilter, LucideFileCheck,
+    LucideX, LucidePaperclip, LucideDownload,
+    LucideClock, LucideBuilding, LucideEye, LucideUpload
   ],
   templateUrl: './documents.html',
   styleUrls: ['./documents.css']

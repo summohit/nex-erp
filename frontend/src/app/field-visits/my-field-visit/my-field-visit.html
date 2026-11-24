@@ -16,22 +16,12 @@
     }
   } @else {
     <!-- Header Card -->
-    <div class="page-header-card">
-      <div class="header-left">
-        <div class="header-icon-box">
-          <svg lucideRoute [size]="22"></svg>
-        </div>
-        <div>
-          <div class="title-with-pill">
-            <h1>My Field Visit</h1>
-            <span class="date-chip">
+    <app-page-header icon="route" section="Field Visits" heading="My Field Visit" subtitle="Clock in and out from the site. You must be within the approved radius.">
+      
+    <span class="date-chip">
               <svg lucideCalendar [size]="13"></svg>
               {{ today | date:'EEE, dd-MM-yyyy' }}
             </span>
-          </div>
-          <p>Clock in and out from the site. You must be within the approved radius.</p>
-        </div>
-      </div>
   
       <div class="header-actions">
         <!-- GPS Status Pill -->
@@ -45,7 +35,7 @@
           <span>Refresh</span>
         </button>
       </div>
-    </div>
+    </app-page-header>
   }
 
   @if (isLoading() && !embedded) {

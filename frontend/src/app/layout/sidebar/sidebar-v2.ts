@@ -1,3 +1,4 @@
+import { isSuperAdminRole } from '../../guards/super-admin.guard';
 import { Component, HostListener, inject, signal, computed, effect, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, NavigationEnd } from '@angular/router';
@@ -10,13 +11,29 @@ import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideLayoutDashboard, LucideUsers, LucideBriefcase, LucideCalendarClock,
-  LucideBanknote, LucideLaptop, LucideSettings, LucideChevronDown,
-  LucideChevronRight, LucideChevronLeft, LucideUser, LucideTrophy,
-  LucideKanban, LucideLogOut, LucideX, LucideBuilding, LucideTarget,
-  LucideDoorOpen, LucideFunnel, LucideShoppingCart, LucideBug,
-  LucideMapPin, LucideMegaphone, LucideCheckCircle2, LucideMessageCircle,
-  LucideList, LucideSearch
+  LucideLayoutDashboard,
+  LucideUsers,
+  LucideBriefcase,
+  LucideCalendarClock,
+  LucideBanknote,
+  LucideLaptop,
+  LucideSettings,
+  LucideChevronLeft,
+  LucideTrophy,
+  LucideKanban,
+  LucideX,
+  LucideBuilding,
+  LucideTarget,
+  LucideDoorOpen,
+  LucideFunnel,
+  LucideShoppingCart,
+  LucideBug,
+  LucideMapPin,
+  LucideMegaphone,
+  LucideCheckCircle2,
+  LucideMessageCircle,
+  LucideList,
+  LucideSearch
 } from '@lucide/angular';
 
 /** Leave pages the server lists separately; the sidebar shows them as one "Leaves" entry. */
@@ -64,9 +81,9 @@ const ATTENDANCE_SELF_ROUTES = new Set(['/attendance/attendance', '/attendance/m
     CommonModule,
     DragDropModule,
     LucideLayoutDashboard, LucideUsers, LucideBriefcase, LucideCalendarClock,
-    LucideBanknote, LucideLaptop, LucideSettings, LucideChevronDown,
-    LucideChevronRight, LucideChevronLeft, LucideUser, LucideTrophy,
-    LucideKanban, LucideLogOut, LucideX, LucideBuilding, LucideTarget,
+    LucideBanknote, LucideLaptop, LucideSettings,
+    LucideChevronLeft, LucideTrophy,
+    LucideKanban, LucideX, LucideBuilding, LucideTarget,
     LucideDoorOpen, LucideFunnel, LucideShoppingCart, LucideBug,
     LucideMapPin, LucideMegaphone, LucideCheckCircle2, LucideMessageCircle,
     LucideList, LucideSearch
@@ -294,7 +311,9 @@ export class SidebarComponentV2 implements OnInit {
     // These are Inventory setup shortcuts, not separate permission surfaces.
     // Keep them in the drawer even for workspaces whose database menu was
     // created before the shortcuts existed.
-    if (item.id === 'assets' || item.route === '/assets') {
+    // Inventory Setup is Super Admin only (23 Nov 2026).
+    if (!isSuperAdminRole(this.user()?.role)) subs = subs.filter(sub => sub.route !== '/assets/setup');
+    if ((item.id === 'assets' || item.route === '/assets') && isSuperAdminRole(this.user()?.role)) {
       const inventorySetup: SidebarSubItem[] = [
         { id: 'assets/setup', title: 'Inventory Setup', route: '/assets/setup' },
       ];

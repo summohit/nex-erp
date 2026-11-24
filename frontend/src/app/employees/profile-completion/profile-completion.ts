@@ -11,7 +11,6 @@ import { UploadService } from '../../services/upload.service';
 import { HotToastService } from '@ngneat/hot-toast';
 import { EmployeeService, ExemptEmployee, ProfileCompletenessReport, ProfileLock } from '../../services/employee.service';
 import {
-  LucideArrowLeft,
   LucideRefreshCw,
   LucideDownload,
   LucideUsers,
@@ -19,12 +18,9 @@ import {
   LucideAlertCircle,
   LucideSparkles,
   LucideSearch,
-  LucideX,
   LucideChevronDown,
   LucideChevronUp,
   LucideFileQuestion,
-  LucideBuilding,
-  LucideUserCheck,
   LucideLock,
   LucideFileText,
   LucideClock
@@ -46,7 +42,6 @@ import {
     FormsModule,
     RouterModule,
     DatePresetFilterComponent,
-    LucideArrowLeft,
     LucideRefreshCw,
     LucideDownload,
     LucideUsers,
@@ -54,12 +49,9 @@ import {
     LucideAlertCircle,
     LucideSparkles,
     LucideSearch,
-    LucideX,
     LucideChevronDown,
     LucideChevronUp,
     LucideFileQuestion,
-    LucideBuilding,
-    LucideUserCheck,
     LucideLock,
     LucideFileText,
     LucideClock

@@ -385,9 +385,9 @@
         <tbody>
           <ng-container *ngFor="let r of filteredRequests()">
           <tr [class.thr-row-selected]="selectedHours().has(r.id)">
-            <td class="thr-check-col"><input type="checkbox" [attr.aria-label]="'Select ' + r.issue?.key" [disabled]="!canReview(r)" [title]="canReview(r) ? '' : 'Already decided or not yours to decide'" [checked]="selectedHours().has(r.id)" (change)="toggleHours(r.id)"></td>
-            <td><a class="prq-key clickable" [routerLink]="['/projects', r.issue?.project?.id]" [queryParams]="{ task: r.issue?.id }">{{ r.issue?.key }}</a></td>
-            <td class="ta-task"><a class="ta-title clickable" [routerLink]="['/projects', r.issue?.project?.id]" [queryParams]="{ task: r.issue?.id }">{{ r.issue?.title }}</a><a class="ta-project-under clickable" [routerLink]="['/projects', r.issue?.project?.id]">{{ r.issue?.project?.name }}</a></td>
+            <td class="thr-check-col"><input type="checkbox" [attr.aria-label]="'Select ' + r.issue.key" [disabled]="!canReview(r)" [title]="canReview(r) ? '' : 'Already decided or not yours to decide'" [checked]="selectedHours().has(r.id)" (change)="toggleHours(r.id)"></td>
+            <td><a class="prq-key clickable" [routerLink]="['/projects', r.issue.project.id]" [queryParams]="{ task: r.issue.id }">{{ r.issue.key }}</a></td>
+            <td class="ta-task"><a class="ta-title clickable" [routerLink]="['/projects', r.issue.project.id]" [queryParams]="{ task: r.issue.id }">{{ r.issue.title }}</a><a class="ta-project-under clickable" [routerLink]="['/projects', r.issue.project.id]">{{ r.issue.project.name }}</a></td>
             <td class="ta-raised-by">
               <div class="ta-user-cell" *ngIf="r.requestedBy as raiser; else unkRaiser">
                 <div class="ta-person-avatar" [style.background-color]="getAvatarBg(fullName(raiser))">
@@ -403,7 +403,7 @@
             <td class="ta-muted ta-wide-cell">{{ r.reason }}</td>
             <td><span class="ta-stage">{{ r.status === 'REQUESTED' ? 'Awaiting decision' : (r.status | titlecase) }}</span></td>
             <td class="ta-actions-col">
-              <div class="ta-action-menu"><button type="button" class="ta-icon-btn" title="Actions" (click)="toggleHoursActionMenu(r.id)"><svg lucideEllipsis size="18"></svg></button><div class="ta-action-popover" *ngIf="hoursActionMenuId() === r.id"><a *ngIf="canEditApprovalRequest(r.status)" [routerLink]="['/projects', r.issue?.project?.id]" [queryParams]="{ task: r.issue?.id, hoursRequest: r.id, edit: 1 }">Edit</a><button (click)="toggleTimeline(r); toggleHoursActionMenu(r.id)">Audit</button><button *ngIf="canReview(r)" class="approve" (click)="approve(r); toggleHoursActionMenu(r.id)">Approve</button><button *ngIf="canReview(r)" (click)="startApproveWithEdit(r); toggleHoursActionMenu(r.id)">Approve less</button><button *ngIf="canReview(r)" class="reject" (click)="startReject(r); toggleHoursActionMenu(r.id)">Reject</button></div></div>
+              <div class="ta-action-menu"><button type="button" class="ta-icon-btn" title="Actions" (click)="toggleHoursActionMenu(r.id)"><svg lucideEllipsis size="18"></svg></button><div class="ta-action-popover" *ngIf="hoursActionMenuId() === r.id"><a *ngIf="canEditApprovalRequest(r.status)" [routerLink]="['/projects', r.issue.project.id]" [queryParams]="{ task: r.issue.id, hoursRequest: r.id, edit: 1 }">Edit</a><button (click)="toggleTimeline(r); toggleHoursActionMenu(r.id)">Audit</button><button *ngIf="canReview(r)" class="approve" (click)="approve(r); toggleHoursActionMenu(r.id)">Approve</button><button *ngIf="canReview(r)" (click)="startApproveWithEdit(r); toggleHoursActionMenu(r.id)">Approve less</button><button *ngIf="canReview(r)" class="reject" (click)="startReject(r); toggleHoursActionMenu(r.id)">Reject</button></div></div>
             </td>
           </tr>
           <!-- Audit trail under the row (21 Oct 2026): it only had a place in Cards view -->
@@ -411,7 +411,7 @@
             <td colspan="8">
               <div class="ta-audit">
                 <div class="ta-audit-head">
-                  <b>Audit trail · {{ r.issue?.key }}</b>
+                  <b>Audit trail · {{ r.issue.key }}</b>
                   <button type="button" class="ta-audit-close" (click)="toggleTimeline(r)">Hide</button>
                 </div>
                 <div class="ta-audit-empty" *ngIf="timelineFor(r.id) === null">Loading…</div>
@@ -605,7 +605,7 @@
               *ngIf="canEditApprovalRequest(r.status)"
               class="thr-btn-history"
               [routerLink]="['/projects', r.issue?.project?.id]"
-              [queryParams]="{ task: r.issue?.id, hoursRequest: r.id, edit: 1 }"
+              [queryParams]="{ task: r.issue.id, hoursRequest: r.id, edit: 1 }"
             >Edit Request</a>
             <!-- Toggle History / Timeline -->
             <button
@@ -1099,7 +1099,7 @@
       <button type="button" class="thr-bulk-btn danger" [disabled]="bulkBusy()" (click)="bulkDecide('FIELD_VISITS', 'REJECTED')">Reject</button>
       <button type="button" class="thr-bulk-btn ghost" (click)="bulkClear('FIELD_VISITS')">Clear</button>
     </div>
-    <div class="ta-table-wrap" *ngIf="filteredFieldVisitRequests().length"><table class="ta-table field-visit-table"><thead><tr><th class="thr-check-col"><input type="checkbox" aria-label="Select all" [checked]="bulkAllOn('FIELD_VISITS', filteredFieldVisitRequests())" (change)="bulkToggleAll('FIELD_VISITS', filteredFieldVisitRequests(), $any($event.target).checked)"></th><th>Visit Code</th><th>Project</th><th>Raised by</th><th>Site</th><th>Dates</th><th>Team</th><th>Tasks</th><th class="ta-actions-col">Actions</th></tr></thead><tbody><tr *ngFor="let r of filteredFieldVisitRequests()"><td class="thr-check-col"><input type="checkbox" [disabled]="!bulkCan(r)" [title]="bulkCan(r) ? '' : 'Already decided'" [checked]="bulkHas('FIELD_VISITS', r.id)" (change)="bulkToggle('FIELD_VISITS', r.id)"></td><td><a class="prq-key clickable" [routerLink]="['/field-visits/requests', r.id]">{{ r.requestNumber }}</a></td><td><a class="clickable" [routerLink]="['/projects', r.project?.id]">{{ r.project?.name }}</a></td><td class="ta-raised-by"><div class="ta-user-cell" *ngIf="r.raisedBy as raiser; else unkRaiser"><div class="ta-person-avatar" [style.background-color]="getAvatarBg(fullName(raiser))"><img *ngIf="raiser.avatarUrl" [src]="raiser.avatarUrl" [alt]="fullName(raiser)"><span *ngIf="!raiser.avatarUrl">{{ (raiser.firstName || '?').slice(0,1) + (raiser.lastName || '').slice(0,1) }}</span><span class="ta-person-tooltip">{{ fullName(raiser) }}</span></div><span class="ta-user-name">{{ fullName(raiser) }}</span></div><ng-template #unkRaiser><span class="ta-muted">—</span></ng-template></td><td class="ta-wide-cell">{{ r.location }}</td><td class="ta-nowrap">{{ r.startDate | date:'d MMM y' }}<ng-container *ngIf="(r.startDate | date:'dd-MM-yyyy') !== (r.endDate | date:'dd-MM-yyyy')"><span class="date-to">to</span>{{ r.endDate | date:'d MMM y' }}</ng-container></td><td><div class="fv-team-avatars"><div class="fv-team-avatar" *ngFor="let member of r.members.slice(0, 4)" [title]="member.employee.firstName + ' ' + member.employee.lastName"><img *ngIf="member.employee.avatarUrl" [src]="member.employee.avatarUrl" alt=""><span *ngIf="!member.employee.avatarUrl">{{ member.employee.firstName.slice(0,1) }}{{ member.employee.lastName.slice(0,1) }}</span><span class="fv-team-tooltip">{{ member.employee.firstName }} {{ member.employee.lastName }}</span></div><span class="fv-team-more" *ngIf="r.members.length > 4">+{{ r.members.length - 4 }}</span></div></td><td>{{ r.tasks.length }}</td><td class="ta-actions-col"><div class="ta-action-menu"><button class="ta-icon-btn" type="button" (click)="toggleHoursActionMenu(r.id)"><svg lucideEllipsis size="18"></svg></button><div class="ta-action-popover" *ngIf="hoursActionMenuId() === r.id"><button (click)="openVisitDetails(r); toggleHoursActionMenu(r.id)">View</button><a *ngIf="canEditApprovalRequest(r.status)" [routerLink]="['/field-visits/requests', r.id]" [queryParams]="{ edit: 1 }">Edit</a><button class="approve" (click)="decideFieldVisit(r, 'APPROVED'); toggleHoursActionMenu(r.id)">Approve</button><button class="reject" (click)="decideFieldVisit(r, 'REJECTED'); toggleHoursActionMenu(r.id)">Reject</button></div></div></td></tr></tbody></table></div>
+    <div class="ta-table-wrap" *ngIf="filteredFieldVisitRequests().length"><table class="ta-table field-visit-table"><thead><tr><th class="thr-check-col"><input type="checkbox" aria-label="Select all" [checked]="bulkAllOn('FIELD_VISITS', filteredFieldVisitRequests())" (change)="bulkToggleAll('FIELD_VISITS', filteredFieldVisitRequests(), $any($event.target).checked)"></th><th>Visit Code</th><th>Project</th><th>Raised by</th><th>Site</th><th>Dates</th><th>Team</th><th>Tasks</th><th class="ta-actions-col">Actions</th></tr></thead><tbody><tr *ngFor="let r of filteredFieldVisitRequests()"><td class="thr-check-col"><input type="checkbox" [disabled]="!bulkCan(r)" [title]="bulkCan(r) ? '' : 'Already decided'" [checked]="bulkHas('FIELD_VISITS', r.id)" (change)="bulkToggle('FIELD_VISITS', r.id)"></td><td><a class="prq-key clickable" [routerLink]="['/field-visits/requests', r.id]">{{ r.requestNumber }}</a></td><td><a class="clickable" [routerLink]="['/projects', r.project.id]">{{ r.project.name }}</a></td><td class="ta-raised-by"><div class="ta-user-cell" *ngIf="r.raisedBy as raiser; else unkRaiser"><div class="ta-person-avatar" [style.background-color]="getAvatarBg(fullName(raiser))"><img *ngIf="raiser.avatarUrl" [src]="raiser.avatarUrl" [alt]="fullName(raiser)"><span *ngIf="!raiser.avatarUrl">{{ (raiser.firstName || '?').slice(0,1) + (raiser.lastName || '').slice(0,1) }}</span><span class="ta-person-tooltip">{{ fullName(raiser) }}</span></div><span class="ta-user-name">{{ fullName(raiser) }}</span></div><ng-template #unkRaiser><span class="ta-muted">—</span></ng-template></td><td class="ta-wide-cell">{{ r.location }}</td><td class="ta-nowrap">{{ r.startDate | date:'d MMM y' }}<ng-container *ngIf="(r.startDate | date:'dd-MM-yyyy') !== (r.endDate | date:'dd-MM-yyyy')"><span class="date-to">to</span>{{ r.endDate | date:'d MMM y' }}</ng-container></td><td><div class="fv-team-avatars"><div class="fv-team-avatar" *ngFor="let member of r.members.slice(0, 4)" [title]="member.employee.firstName + ' ' + member.employee.lastName"><img *ngIf="member.employee.avatarUrl" [src]="member.employee.avatarUrl" alt=""><span *ngIf="!member.employee.avatarUrl">{{ member.employee.firstName.slice(0,1) }}{{ member.employee.lastName.slice(0,1) }}</span><span class="fv-team-tooltip">{{ member.employee.firstName }} {{ member.employee.lastName }}</span></div><span class="fv-team-more" *ngIf="r.members.length > 4">+{{ r.members.length - 4 }}</span></div></td><td>{{ r.tasks.length }}</td><td class="ta-actions-col"><div class="ta-action-menu"><button class="ta-icon-btn" type="button" (click)="toggleHoursActionMenu(r.id)"><svg lucideEllipsis size="18"></svg></button><div class="ta-action-popover" *ngIf="hoursActionMenuId() === r.id"><button (click)="openVisitDetails(r); toggleHoursActionMenu(r.id)">View</button><a *ngIf="canEditApprovalRequest(r.status)" [routerLink]="['/field-visits/requests', r.id]" [queryParams]="{ edit: 1 }">Edit</a><button class="approve" (click)="decideFieldVisit(r, 'APPROVED'); toggleHoursActionMenu(r.id)">Approve</button><button class="reject" (click)="decideFieldVisit(r, 'REJECTED'); toggleHoursActionMenu(r.id)">Reject</button></div></div></td></tr></tbody></table></div>
 
     <article class="prq-card" [hidden]="true" *ngFor="let r of filteredFieldVisitRequests()">
       <div class="prq-card-head">
@@ -1552,7 +1552,7 @@
 
       <div class="prq-modal-body">
         <div class="prq-title-section">
-          <h2 class="prq-modal-title">{{ isGeneralVisit(v) ? 'General field visit' : (v.project?.key ? v.project.key + ' · ' : '') + v.project?.name }}</h2>
+          <h2 class="prq-modal-title">{{ isGeneralVisit(v) ? 'General field visit' : (v.project.key ? v.project.key + ' · ' : '') + v.project.name }}</h2>
         </div>
 
         <div class="prq-modal-profile-banner">
@@ -1639,7 +1639,7 @@
           <p class="fv-remarks">{{ v.remarks }}</p>
         </div>
 
-        <div class="fv-detail-section" *ngIf="v.attachments?.length">
+        <div class="fv-detail-section" *ngIf="v.attachments.length">
           <h3 class="fv-detail-heading">Attachments <span class="fv-count">{{ v.attachments.length }}</span></h3>
           <div class="fv-files">
             <a class="fv-file" *ngFor="let a of v.attachments" [href]="a.fileUrl" target="_blank" rel="noopener">

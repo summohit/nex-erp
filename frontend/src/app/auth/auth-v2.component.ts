@@ -2,14 +2,13 @@ import { Component, inject, ChangeDetectorRef, signal, OnInit } from '@angular/c
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { AuthService } from '../services/auth.service';
-import { 
-  LucideEye, 
-  LucideEyeOff, 
-  LucideMail, 
-  LucideLock, 
-  LucideArrowRight, 
-  LucideShieldCheck, 
-  LucideSparkles,
+import {
+  LucideEye,
+  LucideEyeOff,
+  LucideMail,
+  LucideLock,
+  LucideArrowRight,
+  LucideShieldCheck,
   LucideUser,
   LucidePhone,
   LucideBriefcase,
@@ -34,7 +33,6 @@ import { getAccessToken, getRefreshToken } from '../core/token-storage';
     LucideLock,
     LucideArrowRight,
     LucideShieldCheck,
-    LucideSparkles,
     LucideUser,
     LucidePhone,
     LucideBriefcase,

@@ -1,4 +1,10 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { StorageLocationsComponent } from './inventory-setup/storage-locations';
+import { environment } from '../../environments/environment';
+import { HttpClient } from '@angular/common/http';
+import { InventoryOptionDialogComponent } from './inventory-option-dialog/inventory-option-dialog';
+import { DatePresetFilterComponent, DatePreset, DateRange, inDateRange } from '../shared/components/date-preset-filter/date-preset-filter';
+import { PageHeaderComponent } from '../shared/components/page-header/page-header';
+import { Component, OnInit, inject, signal, computed , ViewChild} from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -18,12 +24,10 @@ import {
   LucideFilter,
   LucideUserCheck,
   LucideCheckCircle,
-  LucideWrench,
   LucideMoreHorizontal,
   LucideX,
   LucideClock,
   LucideUploadCloud,
-  LucideTrash2,
   LucideImage,
   LucidePackage,
   LucideLayers,
@@ -84,6 +88,10 @@ const IT_CATEGORIES = ['LAPTOP', 'DESKTOP', 'MONITOR', 'PRINTER', 'PERIPHERAL', 
   selector: 'app-assets',
   standalone: true,
   imports: [
+    StorageLocationsComponent,
+    PageHeaderComponent,
+    InventoryOptionDialogComponent,
+    DatePresetFilterComponent,
     CommonModule,
     FormsModule,
     AgGridModule,
@@ -94,11 +102,9 @@ const IT_CATEGORIES = ['LAPTOP', 'DESKTOP', 'MONITOR', 'PRINTER', 'PERIPHERAL', 
     LucideFilter,
     LucideUserCheck,
     LucideCheckCircle,
-    LucideWrench,
     LucideX,
     LucideClock,
     LucideUploadCloud,
-    LucideTrash2,
     LucideImage,
     LucidePackage,
     LucideLayers,
@@ -120,6 +126,7 @@ const IT_CATEGORIES = ['LAPTOP', 'DESKTOP', 'MONITOR', 'PRINTER', 'PERIPHERAL', 
 })
 export class AssetsComponent implements OnInit {
   private assetService = inject(AssetService);
+  private http = inject(HttpClient);
   private roles = inject(RoleService);
   private employeeService = inject(EmployeeService);
   private uploadService = inject(UploadService);
@@ -145,7 +152,45 @@ export class AssetsComponent implements OnInit {
   // Product/Batch Inventory state
   inventoryItems = signal<InventoryItem[]>([]);
   inventoryPurchases = signal<InventoryTransaction[]>([]);
-  inventoryPage = signal<'STOCK' | 'ADDITIONS'>('STOCK');
+  inventoryPage = signal<'STOCK' | 'ADDITIONS' | 'AMC'>('STOCK');
+
+  /** #14: items whose issued qty this month is over their monthly limit. */
+  overLimitItems = computed(() => this.inventoryItems().filter(i => i.overMonthlyLimit));
+
+  /** Assign form: true when this assignment pushes the month over the limit. */
+  get invAssignOverLimit(): boolean {
+    const item = this.selectedItem();
+    if (!item?.monthlyLimit) return false;
+    return (item.monthIssued || 0) + this.invAssignUnits > item.monthlyLimit;
+  }
+
+  /** #7 (23 Nov 2026): every item under AMC, soonest renewal first. */
+  amcFilter = signal<'ALL' | 'DUE' | 'EXPIRED' | 'ACTIVE'>('ALL');
+  amcRows = computed(() => this.inventoryItems()
+    .map(item => ({ item, amc: this.inventoryAmc(item), days: this.amcDaysLeft(item) }))
+    .filter(r => r.amc.amcEnabled)
+    .sort((a, b) => (a.days ?? 99999) - (b.days ?? 99999)));
+  amcDueCount = computed(() => this.amcRows().filter(r => r.days !== null && r.days >= 0 && r.days <= 30).length);
+  amcExpiredCount = computed(() => this.amcRows().filter(r => r.days !== null && r.days < 0).length);
+  filteredAmcRows = computed(() => {
+    const f = this.amcFilter();
+    return this.amcRows().filter(r =>
+      f === 'ALL' ? true :
+      f === 'DUE' ? r.days !== null && r.days >= 0 && r.days <= 30 :
+      f === 'EXPIRED' ? r.days !== null && r.days < 0 :
+      r.days === null || r.days > 30);
+  });
+  amcStatus(days: number | null): { label: string; cls: string } {
+    if (days === null) return { label: 'No end date', cls: 'amc-ok' };
+    if (days < 0) return { label: `Expired ${-days}d ago`, cls: 'amc-expired' };
+    if (days === 0) return { label: 'Ends today', cls: 'amc-due' };
+    if (days <= 30) return { label: `Renew in ${days}d`, cls: 'amc-due' };
+    return { label: 'Active', cls: 'amc-ok' };
+  }
+  openAmcPage(filter: 'ALL' | 'DUE' | 'EXPIRED' | 'ACTIVE' = 'ALL') {
+    this.inventoryPage.set('AMC');
+    this.amcFilter.set(filter);
+  }
   inventoryAssignments = signal<any[]>([]);
   inventoryLoading = signal<boolean>(false);
   requestsLoading = signal<boolean>(false);
@@ -190,6 +235,12 @@ export class AssetsComponent implements OnInit {
     ...this.inventoryItems().map(item => item.brand || ''),
     ...this.customInventoryBrands()
   ]));
+  /** #6 inline filter bar options. */
+  inventoryBrandFilterOptions = computed(() => this.inventoryBrands().map(name => ({ id: name, name })));
+  inventoryVendorFilterOptions = computed(() => this.inventoryVendors().map(name => ({ id: name, name })));
+  readonly inventoryItemTypeFilterOptions = [{ id: 'CONSUMABLE', name: 'Consumable / Perishable' }, { id: 'ASSET', name: 'Durable Asset' }];
+  readonly inventoryStockFilterOptions = [{ id: 'AVAILABLE', name: 'Available' }, { id: 'ASSIGNED', name: 'Assigned out' }, { id: 'LOW_STOCK', name: 'Low stock' }, { id: 'OUT_OF_STOCK', name: 'Out of stock' }];
+  readonly inventoryExpiryFilterOptions = [{ id: 'NO_EXPIRY', name: 'No expiry' }, { id: 'EXPIRING', name: 'Expiring soon' }, { id: 'EXPIRED', name: 'Expired' }];
   inventoryVendors = computed(() => this.uniqueInventoryValues([
     ...this.inventoryItems().map(item => item.supplier || ''),
     ...this.customInventoryVendors()
@@ -201,10 +252,48 @@ export class AssetsComponent implements OnInit {
   newInventoryVendorName = signal('');
   newInventoryOfficeName = signal('');
   customInventoryOffices = signal<string[]>([]);
-  inventoryOffices = computed(() => this.uniqueInventoryValues([
-    ...this.inventoryItems().map(item => this.parseStorageLocation(item.location).office),
-    ...this.customInventoryOffices()
-  ]));
+  /** Every option incl. inactive — the storage modal needs the full tree. */
+  allInventoryOptions = signal<any[]>([]);
+
+  /** Storage modal saved an office tree: refresh lists and pick that office. */
+  onStorageModalSaved(office: string) {
+    this.loadInventoryOptions();
+    if (office && this.invItemForm.office !== office) this.setStorageLevel(0, office);
+  }
+
+  /** Offices switched off in Inventory Setup → Storage Locations. */
+  inactiveStorageOffices = signal<string[]>([]);
+  inventoryOffices = computed(() => {
+    const off = new Set(this.inactiveStorageOffices().map(n => n.toLowerCase()));
+    // Only offices set up in Inventory Setup → Storage Locations; the office
+    // already saved on the item being edited stays visible so it isn't lost.
+    return this.uniqueInventoryValues([
+      ...this.inventoryOptionsRaw().filter(o => o.type === 'OFFICE').map(o => o.name),
+      ...this.customInventoryOffices(),
+    ]).filter(n => !off.has(n.toLowerCase()));
+  });
+
+  /** #9: children of a storage path from Inventory Setup, plus the value already on the item. */
+  storageChildOptions(level: 'AREA' | 'RACK' | 'BIN'): SearchableSelectOption[] {
+    const f = this.invItemForm;
+    const path = level === 'AREA' ? [f.office] : level === 'RACK' ? [f.office, f.storageAddress1] : [f.office, f.storageAddress1, f.storageAddress2];
+    if (path.some(p => !String(p || '').trim())) return [];
+    const parent = path.map(p => String(p).trim()).join(' › ');
+    const names = this.inventoryOptionsRaw().filter(o => o.type === level && o.parent === parent).map(o => o.name);
+    const current = level === 'AREA' ? f.storageAddress1 : level === 'RACK' ? f.storageAddress2 : f.storageAddress3;
+    if (current && !names.includes(current)) names.push(current);
+    return names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(n => ({ id: n, name: n }));
+  }
+
+  /** Changing a level clears the levels below it. */
+  setStorageLevel(level: 0 | 1 | 2 | 3, value: string | null) {
+    const f = this.invItemForm;
+    const v = value || '';
+    if (level === 0) { if (f.office !== v) { f.storageAddress1 = ''; f.storageAddress2 = ''; f.storageAddress3 = ''; } f.office = v; }
+    if (level === 1) { if (f.storageAddress1 !== v) { f.storageAddress2 = ''; f.storageAddress3 = ''; } f.storageAddress1 = v; }
+    if (level === 2) { if (f.storageAddress2 !== v) f.storageAddress3 = ''; f.storageAddress2 = v; }
+    if (level === 3) f.storageAddress3 = v;
+  }
   readonly unitOptions = ['units', 'pcs', 'packets', 'boxes', 'bottles', 'pairs', 'sets', 'kg', 'litres'];
 
   // User Auth Role
@@ -232,7 +321,11 @@ export class AssetsComponent implements OnInit {
   inventoryKpiFilter = signal<'ALL' | 'AVAILABLE' | 'ASSIGNED' | 'LOW_STOCK' | 'EXPIRING' | 'EXPIRED' | 'VALUE'>('ALL');
   isInventoryFilterOpen = signal(false);
   inventoryFilters = signal({
-    dateRange: 'ALL', category: '', brand: '', supplier: '', itemType: '', stock: 'ALL', expiry: 'ALL'
+    dateRange: 'ALL', category: '', subcategory: '', brand: '', supplier: '', itemType: '', stock: 'ALL', expiry: 'ALL'
+  });
+  inventorySubcategoryFilterOptions = computed<SearchableSelectOption[]>(() => {
+    const selectedCategory = this.inventoryFilters().category || '';
+    return this.subcategoriesForCategory(selectedCategory).map(name => ({ id: name, name }));
   });
   filteredInventoryItems = computed(() => {
     let items = this.inventoryItems();
@@ -253,11 +346,21 @@ export class AssetsComponent implements OnInit {
   }
 
   updateInventoryFilter(field: string, value: string) {
-    this.inventoryFilters.update(filters => ({ ...filters, [field]: value }));
+    this.inventoryFilters.update(filters => {
+      const next = { ...filters, [field]: value || '' };
+      if (field === 'category') {
+        const validSubs = this.subcategoriesForCategory(next.category);
+        if (next.subcategory && !validSubs.includes(next.subcategory)) {
+          next.subcategory = '';
+        }
+      }
+      return next;
+    });
   }
 
   clearInventoryFilters() {
-    this.inventoryFilters.set({ dateRange: 'ALL', category: '', brand: '', supplier: '', itemType: '', stock: 'ALL', expiry: 'ALL' });
+    this.inventoryDatePreset.set('ALL'); this.inventoryDateRange.set(null);
+    this.inventoryFilters.set({ dateRange: 'ALL', category: '', subcategory: '', brand: '', supplier: '', itemType: '', stock: 'ALL', expiry: 'ALL' });
     this.inventoryKpiFilter.set('ALL');
     this.searchQuery.set('');
   }
@@ -267,8 +370,9 @@ export class AssetsComponent implements OnInit {
     return Object.values(filters).filter(value => value && value !== 'ALL').length + (this.inventoryKpiFilter() === 'ALL' ? 0 : 1);
   }
 
-  private matchesInventoryFilters(item: InventoryItem, filters: { dateRange: string; category: string; brand: string; supplier: string; itemType: string; stock: string; expiry: string }): boolean {
+  private matchesInventoryFilters(item: InventoryItem, filters: { dateRange: string; category: string; subcategory: string; brand: string; supplier: string; itemType: string; stock: string; expiry: string }): boolean {
     if (filters.category && item.category !== filters.category) return false;
+    if (filters.subcategory && (this.inventoryPurchase(item).subcategory || '') !== filters.subcategory) return false;
     if (filters.brand && item.brand !== filters.brand) return false;
     if (filters.supplier && item.supplier !== filters.supplier) return false;
     if (filters.itemType && item.itemType !== filters.itemType) return false;
@@ -280,6 +384,7 @@ export class AssetsComponent implements OnInit {
     if (filters.expiry === 'EXPIRING' && (!item.expiringSoon || item.statusLabel === 'Expired')) return false;
     if (filters.expiry === 'EXPIRED' && item.statusLabel !== 'Expired') return false;
     if (!this.matchesInventoryDateRange(item.purchaseDate, filters.dateRange)) return false;
+    if (this.inventoryDateRange() && !inDateRange(item.purchaseDate, this.inventoryDateRange())) return false;
     return true;
   }
 
@@ -297,6 +402,11 @@ export class AssetsComponent implements OnInit {
     const start = new Date(now); start.setDate(now.getDate() - days);
     return date >= start && date <= now;
   }
+
+  // Standard date filter (21 Nov 2026): same button as other list pages.
+  inventoryDatePreset = signal<DatePreset>('ALL'); inventoryDateRange = signal<DateRange>(null);
+  assignmentDatePreset = signal<DatePreset>('ALL'); assignmentDateRange = signal<DateRange>(null);
+  requestDatePreset = signal<DatePreset>('ALL'); requestDateRange = signal<DateRange>(null);
 
   // Filter Query
   searchQuery = signal<string>('');
@@ -316,6 +426,34 @@ export class AssetsComponent implements OnInit {
   detailTab = signal<'ALL' | 'AVAILABLE' | 'PURCHASE' | 'ASSIGNMENT' | 'RETURN' | 'CONSUMPTION' | 'EXPIRED' | 'ADJUSTMENT'>('ALL');
 
   selectedItem = computed(() => this.inventoryItems().find(i => i.id === this.detailItemId()) || null);
+
+  /** #16: stock left after each transaction, replayed oldest → newest. */
+  txnRemaining = computed(() => {
+    const order = [...this.detailTxns()].sort((a, b) =>
+      new Date(a.date).getTime() - new Date(b.date).getTime() ||
+      new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id);
+    const map = new Map<number, number>();
+    let stock = 0;
+    for (const t of order) {
+      const q = Number(t.quantity) || 0;
+      if (t.type === 'PURCHASE' || t.type === 'RETURN' || t.type === 'ADJUSTMENT') stock += q;
+      else stock -= q; // ASSIGNMENT, CONSUMPTION, EXPIRED
+      map.set(t.id, Math.max(0, stock));
+    }
+    return map;
+  });
+
+  /** Unit price × quantity (restocks are locked to the item's per-unit cost). */
+  txnAmount(t: InventoryTransaction): number {
+    return Math.abs(Number(t.quantity) || 0) * (Number(this.selectedItem()?.unitCost) || 0);
+  }
+
+  /** Time the entry was recorded, e.g. "3:42 PM". */
+  fmtTime(d?: string | Date | null): string {
+    if (!d) return '';
+    const x = new Date(d);
+    return Number.isNaN(x.getTime()) ? '' : x.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  }
 
   filteredDetailTxns = computed(() => {
     const tab = this.detailTab();
@@ -346,14 +484,29 @@ export class AssetsComponent implements OnInit {
   get isItCategory(): boolean {
     return IT_CATEGORIES.includes(this.invItemForm.category);
   }
+  /** #10: durable assets (and IT items) carry a manufacturer serial / IMEI, model and warranty. */
+  get showDurableFields(): boolean {
+    return this.isItCategory || this.invItemForm.itemType === 'ASSET';
+  }
+  /** Preview of the next Inventory ID (highest loaded id + 1); the saved id is final. */
+  get nextInventoryCode(): string {
+    const max = this.inventoryItems().reduce((m, i) => Math.max(m, Number(i.id) || 0), 0);
+    return this.inventoryCode(max + 1);
+  }
+  /** #2/#10: read-only tracking code, generated from the item id (no manual entry). */
+  inventoryCode(id: number | null | undefined): string {
+    return id != null ? `INV-${String(id).padStart(4, '0')}` : '';
+  }
   get showConsumableFields(): boolean {
     return this.invItemForm.itemType === 'CONSUMABLE';
   }
+  /** #8: total = Received Qty × price per box/unit (no manual total). */
   get invTotalCostPreview(): number {
-    return Number(this.invItemForm.totalPurchaseAmount) || 0;
+    return Math.round((Number(this.invItemForm.quantity) || 0) * (Number(this.invItemForm.pricePerQty) || 0) * 100) / 100;
   }
   get invTotalQuantityPreview(): number {
-    return (Number(this.invItemForm.quantity) || 0) * (Number(this.invItemForm.itemsPerUnit) || 0);
+    const perBox = this.invItemForm.purchaseMode === 'BOX' ? (Number(this.invItemForm.itemsPerUnit) || 0) : 1;
+    return (Number(this.invItemForm.quantity) || 0) * perBox;
   }
   get invCostPerUnitPreview(): number {
     const units = Number(this.invItemForm.quantity) || 0;
@@ -534,7 +687,8 @@ export class AssetsComponent implements OnInit {
 
   requestForm = {
     requestType: 'NEW_DEVICE',
-    category: 'LAPTOP',
+    category: '',
+    subcategory: '',
     urgency: 'MEDIUM',
     subject: '',
     reason: '',
@@ -670,6 +824,7 @@ export class AssetsComponent implements OnInit {
 
   private emptyItemForm() {
     return {
+      imageUrls: [] as string[],
       id: null as number | null,
       name: '',
       category: 'PANTRY',
@@ -679,6 +834,19 @@ export class AssetsComponent implements OnInit {
       unit: 'packets',
       quantity: null as number | null,
       itemsPerUnit: 1,
+      purchaseMode: 'UNIT' as 'UNIT' | 'BOX',
+      pricePerQty: null as number | null,
+      orderedQty: null as number | null,
+      lowStockEnabled: false,
+      lowStockAt: null as number | null,
+      monthlyLimit: null as number | null,
+      amcEnabled: false,
+      amcVendor: '',
+      amcStart: '',
+      amcEnd: '',
+      amcCost: null as number | null,
+      amcContractUrl: '',
+      amcContractName: '',
       totalPurchaseAmount: null as number | null,
       unitCost: null as number | null,
       purchaseDate: new Date().toISOString().split('T')[0],
@@ -738,6 +906,7 @@ export class AssetsComponent implements OnInit {
     if (!this.inventoryCategories().some(category => category.value === value)) {
       this.customInventoryCategories.update(categories => [...categories, { value, label }]);
     }
+    this.saveInventoryOption('CATEGORY', label);
     this.invItemForm.category = value;
     this.onCategoryChange();
     this.cancelAddingInventoryCategory();
@@ -753,32 +922,30 @@ export class AssetsComponent implements OnInit {
     return [...new Set([...saved, ...custom])].sort((a, b) => a.localeCompare(b));
   }
 
-  inventoryCategorySelectOptions(): SearchableSelectOption[] {
-    return this.inventoryCategories().map(category => ({ id: category.value, name: category.label }));
-  }
+  inventoryCategorySelectOptions = computed<SearchableSelectOption[]>(() =>
+    this.inventoryCategories().map(category => ({ id: category.value, name: category.label })),
+  );
 
   inventorySubcategorySelectOptions(): SearchableSelectOption[] {
-    return [{ id: '', name: 'No subcategory' }, ...this.inventorySubcategories().map(name => ({ id: name, name }))];
+    return this.inventorySubcategories().map(name => ({ id: name, name }));
   }
 
-  inventoryBrandSelectOptions(): SearchableSelectOption[] {
-    return [{ id: '', name: 'Select a brand' }, ...this.inventoryBrands().map(name => ({ id: name, name }))];
-  }
+  inventoryBrandSelectOptions = computed<SearchableSelectOption[]>(() =>
+    this.inventoryBrands().map(name => ({ id: name, name })),
+  );
 
-  inventoryVendorSelectOptions(): SearchableSelectOption[] {
-    return [{ id: '', name: 'Select a supplier or vendor' }, ...this.inventoryVendors().map(name => ({ id: name, name }))];
-  }
+  inventoryVendorSelectOptions = computed<SearchableSelectOption[]>(() =>
+    this.inventoryVendors().map(name => ({ id: name, name })),
+  );
 
-  inventoryItemTypeSelectOptions(): SearchableSelectOption[] {
-    return [
-      { id: 'CONSUMABLE', name: 'Consumable / Perishable' },
-      { id: 'ASSET', name: 'Durable Asset' },
-    ];
-  }
+  inventoryItemTypeSelectOptions = computed<SearchableSelectOption[]>(() => [
+    { id: 'CONSUMABLE', name: 'Consumable / Perishable' },
+    { id: 'ASSET', name: 'Durable Asset' },
+  ]);
 
-  inventoryUnitSelectOptions(): SearchableSelectOption[] {
-    return this.unitOptions.map(name => ({ id: name, name }));
-  }
+  inventoryUnitSelectOptions = computed<SearchableSelectOption[]>(() =>
+    this.unitOptions.map(name => ({ id: name, name })),
+  );
 
   startAddingInventorySubcategory() {
     if (!this.invItemForm.category) {
@@ -798,13 +965,16 @@ export class AssetsComponent implements OnInit {
     const subcategory = this.newInventorySubcategoryName().trim();
     const category = this.invItemForm.category;
     if (!subcategory) {
-      this.toast.error('Please enter a subcategory name');
+      this.toast.error('Please enter a sub category name');
       return;
     }
     this.customInventorySubcategories.update(values => ({
       ...values,
       [category]: [...new Set([...(values[category] || []), subcategory])]
     }));
+    // Saved under its category for everyone (category name, not the code).
+    const catLabel = this.inventoryCategories().find(c => c.value === category)?.label || category;
+    this.saveInventoryOption('SUBCATEGORY', subcategory, catLabel);
     this.invItemForm.subcategory = subcategory;
     this.cancelAddingInventorySubcategory();
   }
@@ -822,6 +992,7 @@ export class AssetsComponent implements OnInit {
     }
     if (!this.inventoryBrands().some(value => value.toLowerCase() === brand.toLowerCase())) {
       this.customInventoryBrands.update(values => [...values, brand]);
+      this.saveInventoryOption('BRAND', brand);
     }
     this.invItemForm.brand = brand;
     this.isAddingInventoryBrand.set(false);
@@ -840,6 +1011,7 @@ export class AssetsComponent implements OnInit {
     }
     if (!this.inventoryVendors().some(value => value.toLowerCase() === vendor.toLowerCase())) {
       this.customInventoryVendors.update(values => [...values, vendor]);
+      this.saveInventoryOption('VENDOR', vendor);
     }
     this.invItemForm.supplier = vendor;
     this.isAddingInventoryVendor.set(false);
@@ -858,8 +1030,9 @@ export class AssetsComponent implements OnInit {
     }
     if (!this.inventoryOffices().some(value => value.toLowerCase() === office.toLowerCase())) {
       this.customInventoryOffices.update(values => [...values, office]);
+      this.saveInventoryOption('OFFICE', office);
     }
-    this.invItemForm.office = office;
+    this.setStorageLevel(0, office);
     this.isAddingInventoryOffice.set(false);
   }
 
@@ -910,9 +1083,61 @@ export class AssetsComponent implements OnInit {
     return found ? found.label : c;
   }
 
+  private escapeHtml(v: any): string {
+    return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
+  }
+
+  itemImagesOf(item: any): string[] {
+    if (!item) return [];
+    const direct = item.imageUrls ?? item.images;
+    if (Array.isArray(direct) && direct.length) {
+      return direct.filter((u: any) => typeof u === 'string' && u.trim());
+    }
+    if (typeof direct === 'string' && direct.trim()) {
+      try {
+        const parsed = JSON.parse(direct);
+        if (Array.isArray(parsed)) return parsed.filter((u: any) => typeof u === 'string' && u.trim());
+      } catch {
+        if (/^https?:\/\//i.test(direct.trim())) return [direct.trim()];
+      }
+    }
+    const id = item.id ?? item.itemId;
+    if (id != null) {
+      const match = this.inventoryItems().find((x: any) => x.id === id) as any;
+      if (Array.isArray(match?.imageUrls) && match.imageUrls.length) {
+        return match.imageUrls.filter((u: any) => typeof u === 'string' && u.trim());
+      }
+    }
+    return [];
+  }
+
+  private renderTableThumb(images: string[], label: string): string {
+    if (images.length > 0) {
+      const cover = this.escapeHtml(images[0]);
+      const extra = images.length > 1
+        ? `<span class="inv-thumb-count">+${images.length - 1}</span>`
+        : '';
+      return `
+        <button type="button" class="inv-table-thumb has-img" data-open-images="1" title="View ${images.length} photo(s) of ${this.escapeHtml(label)}">
+          <img src="${cover}" alt="${this.escapeHtml(label)}" loading="lazy" />
+          ${extra}
+        </button>
+      `;
+    }
+    return `
+      <span class="inv-table-thumb is-empty" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <polyline points="21 15 16 10 5 21"></polyline>
+        </svg>
+      </span>
+    `;
+  }
+
   invRowHeight = (params: any): number => {
     const nameLen = String(params?.data?.name || '').length;
-    return nameLen > 34 ? 72 : 56;
+    return nameLen > 34 ? 76 : 66;
   };
 
   private inventoryExpiryCell(item: InventoryItem): string {
@@ -928,110 +1153,115 @@ export class AssetsComponent implements OnInit {
 
   inventoryColDefs: ColDef[] = [
     {
-      headerName: 'Inventory No.',
-      field: 'batchNumber',
-      minWidth: 155,
-      width: 155,
-      cellRenderer: (params: any) => `<span class="tag-mono inventory-serial">${params.value || '-'}</span>`
-    },
-    {
-      headerName: 'Item Name',
+      headerName: 'Item & Inventory No.',
       field: 'name',
-      flex: 2.4,
-      minWidth: 200,
+      flex: 2.45,
+      minWidth: 230,
+      valueGetter: (p: any) => `${p.data?.name || ''} ${this.inventoryCode(p.data?.id)} ${p.data?.serialNumber || ''} ${p.data?.location || ''}`.trim(),
       cellRenderer: (params: any) => {
         if (!params.data) return '';
-        const sub: string[] = [];
-        if (params.data.batchNumber) sub.push(`Serial: ${params.data.batchNumber}`);
-        if (params.data.location) sub.push(params.data.location);
+        const name = this.escapeHtml(params.data.name || '-');
+        const imgs = this.itemImagesOf(params.data);
+        const thumb = this.renderTableThumb(imgs, params.data.name || 'Item');
+        const code = params.data.id != null
+          ? `<span class="inv-code-badge">${this.inventoryCode(params.data.id)}</span>`
+          : '';
+        const loc = params.data.location
+          ? `<div class="cell-subtitle-row"><span class="inv-loc-text">${this.escapeHtml(params.data.location)}</span></div>`
+          : '';
         return `
-          <div class="cell-stacked" title="${params.data.name}">
-            <div class="cell-title-bold cell-wrap">${params.data.name}</div>
-            ${sub.length ? `<div class="cell-subtitle-row"><span>${sub.join(' • ')}</span></div>` : ''}
+          <div class="inv-item-cell" title="${name}">
+            ${thumb}
+            <div class="cell-stacked inv-item-copy">
+              <div class="inv-item-head">
+                <span class="cell-title-bold inv-item-name">${name}</span>
+                ${code}
+              </div>
+              ${loc}
+            </div>
           </div>
         `;
       },
       onCellClicked: (params: any) => {
         const target = params.event?.target as HTMLElement;
+        if (target?.closest('[data-open-images]')) {
+          params.event?.stopPropagation?.();
+          const imgs = this.itemImagesOf(params.data);
+          if (imgs.length) this.openImageViewer(imgs, 0);
+          return;
+        }
         if (target?.closest('[data-view-detail]')) {
           this.openDetailModal(params.data);
         }
       }
     },
     {
-      headerName: 'Brand',
-      field: 'brand',
-      flex: 1,
-      minWidth: 105,
-      valueGetter: (p: any) => p.data?.brand || '-'
-    },
-    {
-      headerName: 'Category',
+      headerName: 'Category & Brand',
       field: 'category',
       flex: 1.15,
-      minWidth: 130,
-      valueGetter: (p: any) => this.catLabel(p.data?.category),
+      minWidth: 120,
+      valueGetter: (p: any) => `${this.catLabel(p.data?.category)} ${p.data?.brand || ''}`.trim(),
       cellRenderer: (params: any) => {
-        if (!params.value || params.value === '-') return '-';
         const raw = String(params.data?.category || '');
-        return `<span class="cat-badge ${getCategoryClass(raw)}">${this.catLabel(raw)}</span>`;
+        const catHtml = raw
+          ? `<span class="cat-badge ${getCategoryClass(raw)}">${this.escapeHtml(this.catLabel(raw))}</span>`
+          : '<span class="inv-muted">-</span>';
+        const brand = params.data?.brand
+          ? `<span class="inv-brand-sub">${this.escapeHtml(params.data.brand)}</span>`
+          : '';
+        return `<div class="cell-stacked inv-cat-stack">${catHtml}${brand}</div>`;
       }
     },
     {
-      headerName: 'Qty',
+      headerName: 'Stock',
       field: 'quantity',
-      width: 78,
-      type: 'alignedCenter',
+      flex: 1.25,
+      minWidth: 135,
       filter: 'agNumberColumnFilter',
-      cellRenderer: (params: any) => params.value != null ? `<span class="cell-num">${params.value}</span>` : '-'
+      cellRenderer: (params: any) => {
+        if (!params.data) return '-';
+        const qty = params.data.quantity ?? 0;
+        const avail = params.data.available ?? 0;
+        const out = params.data.netAssigned ?? 0;
+        const availCls = avail <= 0 ? 'is-zero' : 'is-in';
+        const outCls = out > 0 ? 'is-out' : 'is-muted';
+        return `
+          <div class="inv-stock-cell">
+            <span class="inv-stock-total">${qty} <small>total</small></span>
+            <div class="inv-stock-pills">
+              <span class="inv-stock-pill ${availCls}">${avail} in</span>
+              <span class="inv-stock-pill ${outCls}">${out} out</span>
+            </div>
+          </div>
+        `;
+      }
     },
     {
       headerName: 'Purchased',
       field: 'purchaseDate',
-      width: 116,
-      type: 'alignedCenter',
+      flex: 0.85,
+      minWidth: 96,
       valueFormatter: () => '',
       valueGetter: (p: any) => p.data?.purchaseDate || '',
-      cellRenderer: (params: any) => this.fmtDate(params.value)
+      cellRenderer: (params: any) => `<span class="inv-date-text">${this.fmtDate(params.value)}</span>`
     },
     {
       headerName: 'Expiry',
       field: 'expiryDate',
-      width: 138,
-      type: 'alignedCenter',
+      flex: 0.9,
+      minWidth: 102,
       valueGetter: (p: any) => p.data?.expiryDate || '',
       cellRenderer: (params: any) => this.inventoryExpiryCell(params.data as InventoryItem)
     },
     {
-      headerName: 'In Stock',
-      field: 'available',
-      width: 88,
-      type: 'alignedCenter',
-      filter: 'agNumberColumnFilter',
-      cellRenderer: (params: any) => {
-        const v = params.value ?? 0;
-        if (v <= 0) return `<span class="cell-num text-danger-cell">0</span>`;
-        return `<span class="cell-num-strong" style="color:#059669;">${v}</span>`;
-      }
-    },
-    {
-      headerName: 'Out',
-      field: 'netAssigned',
-      width: 72,
-      type: 'alignedCenter',
-      filter: 'agNumberColumnFilter',
-      cellRenderer: (params: any) => {
-        const v = params.value ?? 0;
-        return v > 0 ? `<span class="cell-num-strong" style="color:#2563EB;">${v}</span>` : `<span class="cell-num">0</span>`;
-      }
-    },
-    {
       headerName: 'Actions',
       field: 'actions',
-      width: 96,
+      width: 84,
+      minWidth: 80,
+      maxWidth: 92,
+      flex: 0,
       sortable: false,
       filter: false,
-      pinned: 'right',
       cellRenderer: AssetActionCellRendererComponent,
       cellRendererParams: {
         onViewDetails: (data: InventoryItem) => this.openItemDetail(data.id),
@@ -1048,10 +1278,21 @@ export class AssetsComponent implements OnInit {
 
   assetInventoryColDefs: ColDef[] = [
     {
-      headerName: 'Asset', field: 'name', flex: 1.7, minWidth: 210,
+      headerName: 'Asset', field: 'name', flex: 1.85, minWidth: 230,
       cellRenderer: (params: any) => {
         const asset = params.data as Asset;
-        return `<div class="cell-stacked"><div class="cell-title-bold">${asset.name}</div><div class="cell-subtitle-row"><span class="tag-mono">${asset.assetTag}</span>${asset.model ? `<span>${asset.model}</span>` : ''}</div></div>`;
+        if (!asset) return '';
+        const imgs = this.itemImagesOf(asset);
+        const thumb = this.renderTableThumb(imgs, asset.name || 'Asset');
+        return `<div class="inv-item-cell">${thumb}<div class="cell-stacked inv-item-copy"><div class="cell-title-bold">${this.escapeHtml(asset.name)}</div><div class="cell-subtitle-row"><span class="tag-mono">${this.escapeHtml(asset.assetTag)}</span>${asset.model ? `<span>${this.escapeHtml(asset.model)}</span>` : ''}</div></div></div>`;
+      },
+      onCellClicked: (params: any) => {
+        const target = params.event?.target as HTMLElement;
+        if (target?.closest('[data-open-images]')) {
+          params.event?.stopPropagation?.();
+          const imgs = this.itemImagesOf(params.data);
+          if (imgs.length) this.openImageViewer(imgs, 0);
+        }
       }
     },
     { headerName: 'Category', field: 'category', flex: 1, minWidth: 125, cellRenderer: (params: any) => `<span class="cat-badge ${getCategoryClass(params.value || '')}">${this.catLabel(params.value)}</span>` },
@@ -1083,11 +1324,13 @@ export class AssetsComponent implements OnInit {
   onInventoryRowClicked(event: any) {
     if (!event?.data) return;
     if (event.column?.getColId() === 'actions') return;
+    if ((event.event?.target as HTMLElement | null)?.closest('[data-open-images]')) return;
     this.openItemDetail(event.data.id);
   }
 
   onTrackedAssetRowClicked(event: any) {
     if (!event?.data || event.column?.getColId() === 'actions') return;
+    if ((event.event?.target as HTMLElement | null)?.closest('[data-open-images]')) return;
     this.openDetailModal(event.data);
   }
 
@@ -1095,33 +1338,43 @@ export class AssetsComponent implements OnInit {
   // ASSIGNMENTS GRID (merged legacy + inventory)
   // ==========================================
   unifiedAssignments = computed(() => {
-    const invRows = this.inventoryAssignments().map((t: any) => ({
-      source: 'INVENTORY',
-      key: `I${t.id}`,
-      id: t.id,
-      itemName: t.item?.name || '-',
-      category: t.item?.category || '',
-      unit: t.item?.unit || 'units',
-      quantity: Number(t.quantity ?? 0),
-      returnedQty: (t.linkedReturns || []).reduce((s: number, r: any) => s + (r.quantity || 0), 0),
-      outstanding: this.outstandingOf(t),
-      lastCondition: (t.linkedReturns || []).map((r: any) => r.conditionOnReturn).filter((c: any) => !!c).slice(-1)[0] || null,
-      employee: t.employee || null,
-      assigneeText: t.assigneeText || null,
-      inventorySerial: t.item?.batchNumber || '-',
-      assignedDate: t.date,
-      expectedReturnDate: t.expectedReturnDate || null,
-      assignmentImageUrl: t.reason || null,
-      purpose: t.purpose || t.assigneeText || '',
-      createdBy: t.createdBy || null,
-      status: this.outstandingOf(t) > 0 ? 'ACTIVE' : 'RETURNED'
-    }));
+    const itemById = new Map<number, InventoryItem>();
+    this.inventoryItems().forEach(i => itemById.set(i.id, i));
+    const invRows = this.inventoryAssignments().map((t: any) => {
+      const linkedItem = itemById.get(Number(t.itemId || t.item?.id));
+      const subcatSource = t.item?.notes ? t.item : linkedItem;
+      const subcategory = subcatSource ? (this.inventoryPurchase(subcatSource).subcategory || '') : '';
+      return {
+        source: 'INVENTORY',
+        key: `I${t.id}`,
+        id: t.id,
+        itemName: t.item?.name || '-',
+        category: t.item?.category || linkedItem?.category || '',
+        subcategory,
+        unit: t.item?.unit || 'units',
+        quantity: Number(t.quantity ?? 0),
+        returnedQty: (t.linkedReturns || []).reduce((s: number, r: any) => s + (r.quantity || 0), 0),
+        outstanding: this.outstandingOf(t),
+        lastCondition: (t.linkedReturns || []).map((r: any) => r.conditionOnReturn).filter((c: any) => !!c).slice(-1)[0] || null,
+        employee: t.employee || null,
+        assigneeText: t.assigneeText || null,
+        inventorySerial: this.inventoryCode(t.itemId) || '-',
+        assignedDate: t.date,
+        expectedReturnDate: t.expectedReturnDate || null,
+        assignmentImageUrl: t.reason || null,
+        purpose: t.purpose || t.assigneeText || '',
+        createdBy: t.createdBy || null,
+        status: this.outstandingOf(t) > 0 ? 'ACTIVE' : 'RETURNED'
+      };
+    });
     const legacyRows = this.assignments().map(a => ({
       source: 'ASSET',
       key: `A${a.id}`,
       id: a.id,
       assetId: a.assetId,
       itemAsset: a.asset,
+      category: a.asset?.category || '',
+      subcategory: (a.asset as any)?.subcategory || '',
       employeeId: a.employeeId,
       employee: a.employee || null,
       assignedDate: a.assignedDate,
@@ -1163,8 +1416,28 @@ export class AssetsComponent implements OnInit {
   reqQuery = signal('');
   isAssignmentFilterOpen = signal(false);
   isRequestFilterOpen = signal(false);
-  assignmentFilters = signal({ dateRange: 'ALL', assignedFrom: '', assignedTo: '', source: 'ALL', status: 'ALL', employeeId: '', item: '', quantity: 'ALL', condition: 'ALL', due: 'ALL', expectedFrom: '', expectedTo: '' });
-  requestFilters = signal({ dateRange: 'ALL', status: 'ALL', requestType: 'ALL', category: '', urgency: 'ALL' });
+  assignmentFilters = signal({ dateRange: 'ALL', assignedFrom: '', assignedTo: '', source: 'ALL', status: 'ALL', employeeId: '', item: '', category: '', subcategory: '', quantity: 'ALL', condition: 'ALL', due: 'ALL', expectedFrom: '', expectedTo: '' });
+  requestFilters = signal({ dateRange: 'ALL', status: 'ALL', requestType: 'ALL', category: '', subcategory: '', urgency: 'ALL' });
+
+  assignmentCategories = computed(() => {
+    const invCats = this.inventoryCategories().map(c => c.value);
+    const asgCats = this.unifiedAssignments().map(r => (r as any).category || '').filter(Boolean);
+    return [...new Set([...invCats, ...asgCats])].sort((a, b) => this.catLabel(a).localeCompare(this.catLabel(b)));
+  });
+
+  assignmentCategoryFilterOptions = computed<SearchableSelectOption[]>(() =>
+    this.assignmentCategories().map(value => ({ id: value, name: this.catLabel(value) }))
+  );
+
+  assignmentSubcategoryFilterOptions = computed<SearchableSelectOption[]>(() => {
+    const selectedCategory = this.assignmentFilters().category || '';
+    const fromAsg = this.unifiedAssignments()
+      .filter(r => !selectedCategory || (r as any).category === selectedCategory)
+      .map(r => (r as any).subcategory || '')
+      .filter(Boolean);
+    const combined = [...new Set([...this.subcategoriesForCategory(selectedCategory), ...fromAsg])].sort((a, b) => a.localeCompare(b));
+    return combined.map(name => ({ id: name, name }));
+  });
 
   assignmentFilterEmployees = computed(() => {
     const seen = new Map<number, any>();
@@ -1174,7 +1447,49 @@ export class AssetsComponent implements OnInit {
     return [...seen.values()];
   });
 
-  requestCategories = computed(() => [...new Set(this.requests().map(request => request.category).filter(Boolean))].sort());
+  requestCategories = computed(() => {
+    const invCats = this.inventoryCategories().map(c => c.value);
+    const reqCats = this.requests().map(r => r.category).filter(Boolean);
+    return [...new Set([...invCats, ...reqCats])].sort((a, b) => this.catLabel(a).localeCompare(this.catLabel(b)));
+  });
+
+  requestCategoryFilterOptions = computed<SearchableSelectOption[]>(() =>
+    this.requestCategories().map(value => ({ id: value, name: this.catLabel(value) }))
+  );
+
+  private subcategoriesForCategory(category: string): string[] {
+    const fromItems = this.inventoryItems()
+      .filter(item => !category || item.category === category)
+      .map(item => this.inventoryPurchase(item).subcategory || '')
+      .filter(Boolean);
+    const customMap = this.customInventorySubcategories();
+    const fromCustom = category
+      ? (customMap[category] || [])
+      : Object.values(customMap).flat();
+    const fromRequests = this.requests()
+      .filter(r => !category || r.category === category)
+      .map(r => r.requestDetails?.subcategory || '')
+      .filter(Boolean);
+    return [...new Set([...fromItems, ...fromCustom, ...fromRequests])].sort((a, b) => a.localeCompare(b));
+  }
+
+  requestSubcategoryFilterOptions = computed<SearchableSelectOption[]>(() => {
+    const selectedCategory = this.requestFilters().category || '';
+    return this.subcategoriesForCategory(selectedCategory).map(name => ({ id: name, name }));
+  });
+
+  readonly requestTypeSelectOptions: SearchableSelectOption[] = [
+    { id: 'NEW_DEVICE', name: 'New Device', subtitle: 'Request a brand-new item or device' },
+    { id: 'REPLACEMENT', name: 'Replacement', subtitle: 'Replace faulty or outdated equipment' },
+    { id: 'REPAIR', name: 'Repair / Maintenance', subtitle: 'Fix an issue with current hardware' },
+    { id: 'PERIPHERAL', name: 'Accessory / Peripheral', subtitle: 'Charger, keyboard, mouse, headset, etc.' }
+  ];
+
+  readonly requestUrgencySelectOptions: SearchableSelectOption[] = [
+    { id: 'LOW', name: 'Low — Within 2 Weeks', badge: 'Low', badgeType: 'neutral' },
+    { id: 'MEDIUM', name: 'Medium — Within 3-5 Days', badge: 'Medium', badgeType: 'warning' },
+    { id: 'HIGH', name: 'High — Urgent / Work Stopped', badge: 'High', badgeType: 'danger' }
+  ];
 
   filteredAssignments = computed(() => {
     const filters = this.assignmentFilters();
@@ -1199,6 +1514,8 @@ export class AssetsComponent implements OnInit {
       const returnDate = (row as { expectedReturnDate?: string; returnDate?: string }).expectedReturnDate
         || (row as { returnDate?: string }).returnDate;
       if (filters.source !== 'ALL' && row.source !== filters.source) return false;
+      if (filters.category && ((row as any).category || '') !== filters.category) return false;
+      if (filters.subcategory && ((row as any).subcategory || '') !== filters.subcategory) return false;
       const itemText = `${this.assignmentItemName(row)} ${(row as any).itemAsset?.assetTag || ''}`.toLowerCase();
       if (filters.item && !itemText.includes(filters.item.toLowerCase().trim())) return false;
       if (filters.employeeId && String(row.employee?.id || '') !== filters.employeeId) return false;
@@ -1218,6 +1535,7 @@ export class AssetsComponent implements OnInit {
       if (filters.due === 'NO_DUE' && returnDate) return false;
       if (filters.dateRange === 'CUSTOM' && !this.matchesCustomDateRange(row.assignedDate, filters.assignedFrom, filters.assignedTo)) return false;
       if (filters.due === 'CUSTOM' && !this.matchesCustomDateRange(returnDate, filters.expectedFrom, filters.expectedTo)) return false;
+      if (this.assignmentDateRange() && !inDateRange(row.assignedDate, this.assignmentDateRange())) return false;
       return this.matchesInventoryDateRange(row.assignedDate, filters.dateRange);
     });
   });
@@ -1228,7 +1546,9 @@ export class AssetsComponent implements OnInit {
       if (filters.status !== 'ALL' && request.status !== filters.status) return false;
       if (filters.requestType !== 'ALL' && request.requestType !== filters.requestType) return false;
       if (filters.category && request.category !== filters.category) return false;
+      if (filters.subcategory && (request.requestDetails?.subcategory || '') !== filters.subcategory) return false;
       if (filters.urgency !== 'ALL' && request.urgency !== filters.urgency) return false;
+      if (this.requestDateRange() && !inDateRange(request.createdAt, this.requestDateRange())) return false;
       return this.matchesInventoryDateRange(request.createdAt, filters.dateRange);
     });
   });
@@ -1244,7 +1564,16 @@ export class AssetsComponent implements OnInit {
   }
 
   updateAssignmentFilter(field: string, value: string) {
-    this.assignmentFilters.update(filters => ({ ...filters, [field]: value }));
+    this.assignmentFilters.update(filters => {
+      const next = { ...filters, [field]: value || '' };
+      if (field === 'category') {
+        const validSubs = this.subcategoriesForCategory(next.category);
+        if (next.subcategory && !validSubs.includes(next.subcategory)) {
+          next.subcategory = '';
+        }
+      }
+      return next;
+    });
   }
 
   setAssignmentKpiFilter(filter: 'ALL' | 'ACTIVE' | 'INVENTORY_UNITS' | 'ASSET_DEVICES' | 'OVERDUE') {
@@ -1256,7 +1585,16 @@ export class AssetsComponent implements OnInit {
   }
 
   updateRequestFilter(field: string, value: string) {
-    this.requestFilters.update(filters => ({ ...filters, [field]: value }));
+    this.requestFilters.update(filters => {
+      const next = { ...filters, [field]: value || '' };
+      if (field === 'category') {
+        const validSubs = this.subcategoriesForCategory(next.category);
+        if (next.subcategory && !validSubs.includes(next.subcategory)) {
+          next.subcategory = '';
+        }
+      }
+      return next;
+    });
   }
 
   setRequestQuickFilter(field: 'status' | 'urgency', value: string) {
@@ -1264,13 +1602,15 @@ export class AssetsComponent implements OnInit {
   }
 
   clearAssignmentFilters() {
-    this.assignmentFilters.set({ dateRange: 'ALL', assignedFrom: '', assignedTo: '', source: 'ALL', status: 'ALL', employeeId: '', item: '', quantity: 'ALL', condition: 'ALL', due: 'ALL', expectedFrom: '', expectedTo: '' });
+    this.assignmentDatePreset.set('ALL'); this.assignmentDateRange.set(null);
+    this.assignmentFilters.set({ dateRange: 'ALL', assignedFrom: '', assignedTo: '', source: 'ALL', status: 'ALL', employeeId: '', item: '', category: '', subcategory: '', quantity: 'ALL', condition: 'ALL', due: 'ALL', expectedFrom: '', expectedTo: '' });
     this.assignmentKpiFilter.set('ALL');
     this.assignmentQuickFilter.set('ALL');
   }
 
   clearRequestFilters() {
-    this.requestFilters.set({ dateRange: 'ALL', status: 'ALL', requestType: 'ALL', category: '', urgency: 'ALL' });
+    this.requestDatePreset.set('ALL'); this.requestDateRange.set(null);
+    this.requestFilters.set({ dateRange: 'ALL', status: 'ALL', requestType: 'ALL', category: '', subcategory: '', urgency: 'ALL' });
   }
 
   private isDueWithinDays(dateValue: string, days: number): boolean {
@@ -1576,17 +1916,24 @@ export class AssetsComponent implements OnInit {
     {
       headerName: 'Request Details & Category',
       field: 'reason',
-      flex: 1.6,
+      flex: 1.75,
+      valueGetter: (p: any) => `${p.data?.subject || ''} ${p.data?.reason || ''} ${this.catLabel(p.data?.category)} ${p.data?.requestDetails?.subcategory || ''}`.trim(),
       cellStyle: { display: 'flex', alignItems: 'center', lineHeight: 'normal' },
       cellRenderer: (params: any) => {
         if (!params.data) return '-';
         const catClass = getCategoryClass(params.data.category);
+        const catText = this.escapeHtml(this.catLabel(params.data.category) || params.data.category || 'Other');
+        const sub = params.data.requestDetails?.subcategory
+          ? `<span class="req-subcat-pill">${this.escapeHtml(params.data.requestDetails.subcategory)}</span>`
+          : '';
+        const title = this.escapeHtml(params.data.subject || params.data.reason || 'Hardware Request');
         return `
           <div class="request-summary" style="height:100%;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px;line-height:1.15;">
-            <div class="request-summary-title" title="${params.data.subject || params.data.reason || 'Hardware Request'}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172033;font-size:13px;font-weight:700;">${params.data.subject || params.data.reason || 'Hardware Request'}</div>
-            <div class="request-summary-meta" style="display:flex;align-items:center;gap:7px;min-width:0;line-height:1;">
-              <span class="cat-badge ${catClass}">${params.data.category}</span>
-              <span class="request-type-label">${(params.data.requestType || 'NEW_DEVICE').replace('_', ' ')}</span>
+            <div class="request-summary-title" title="${title}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172033;font-size:13px;font-weight:700;">${title}</div>
+            <div class="request-summary-meta" style="display:flex;align-items:center;gap:6px;min-width:0;line-height:1;flex-wrap:nowrap;overflow:hidden;">
+              <span class="cat-badge ${catClass}">${catText}</span>
+              ${sub}
+              <span class="request-type-label">${this.escapeHtml((params.data.requestType || 'NEW_DEVICE').replace('_', ' '))}</span>
             </div>
           </div>
         `;
@@ -1699,7 +2046,77 @@ export class AssetsComponent implements OnInit {
     }
   ];
 
+  /** Same code the Add Item form gives a category ("Pantry Items" -> PANTRY_ITEMS). */
+  private catCode(label: string): string { return String(label || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); }
+
+  inventoryOptionsRaw = signal<any[]>([]);
+  @ViewChild('optionDialog') optionDialog?: InventoryOptionDialogComponent;
+  /** Which form field the add-window is filling. */
+  private optionTarget: 'CATEGORY' | 'SUBCATEGORY' | 'BRAND' | 'VENDOR' = 'CATEGORY';
+
+  /** "+ Add …" in the item form opens the Inventory Setup window on top (21 Nov 2026). */
+  openOptionDialog(type: 'CATEGORY' | 'SUBCATEGORY' | 'BRAND' | 'VENDOR') {
+    this.optionTarget = type;
+    const currentLabel = this.inventoryCategories().find(c => c.value === this.invItemForm.category)?.label || '';
+    this.optionDialog?.open(type, {
+      categories: this.inventoryCategories().map(c => c.label),
+      parent: type === 'SUBCATEGORY' ? currentLabel : '',
+      existing: this.inventoryOptionsRaw(),
+    });
+  }
+
+  onOptionSaved(o: { type: string; name: string; parent: string }) {
+    this.loadInventoryOptions();
+    if (o.type === 'CATEGORY') {
+      const value = this.catCode(o.name);
+      this.customInventoryCategories.update(list => list.some(c => c.value === value) ? list : [...list, { value, label: o.name }]);
+      this.invItemForm.category = value; this.onCategoryChange();
+    } else if (o.type === 'SUBCATEGORY') {
+      const value = this.catCode(o.parent);
+      this.customInventorySubcategories.update(m => ({ ...m, [value]: [...new Set([...(m[value] || []), o.name])] }));
+      if (this.invItemForm.category !== value) {
+        this.customInventoryCategories.update(list => list.some(c => c.value === value) ? list : [...list, { value, label: o.parent }]);
+        this.invItemForm.category = value; this.onCategoryChange();
+      }
+      this.invItemForm.subcategory = o.name;
+    } else if (o.type === 'BRAND') {
+      this.customInventoryBrands.update(v => v.includes(o.name) ? v : [...v, o.name]);
+      (this.invItemForm as any).brand = o.name;
+    } else {
+      this.customInventoryVendors.update(v => v.includes(o.name) ? v : [...v, o.name]);
+      (this.invItemForm as any).supplier = o.name;
+    }
+    this.toast.success(`${o.name} added`);
+  }
+
+  /** Shared Inventory Setup lists (21 Nov 2026): feed the Add Item dropdowns. */
+  loadInventoryOptions() {
+    this.assetService.getInventoryOptions().subscribe({
+      next: (opts) => {
+        const active = (opts || []).filter(o => o.isActive !== false);
+        this.allInventoryOptions.set(opts || []);
+        this.inactiveStorageOffices.set((opts || []).filter(o => o.type === 'OFFICE' && o.isActive === false).map(o => o.name));
+        this.inventoryOptionsRaw.set(active);
+        const cats = active.filter(o => o.type === 'CATEGORY').map(o => ({ value: this.catCode(o.name), label: o.name }));
+        this.customInventoryCategories.set(cats.filter((c, i) => c.value && cats.findIndex(x => x.value === c.value) === i));
+        const subs: Record<string, string[]> = {};
+        for (const o of active.filter(o => o.type === 'SUBCATEGORY')) {
+          const k = this.catCode(o.parent); (subs[k] = subs[k] || []).push(o.name);
+        }
+        this.customInventorySubcategories.set(subs);
+        this.customInventoryBrands.set(active.filter(o => o.type === 'BRAND').map(o => o.name));
+        this.customInventoryVendors.set(active.filter(o => o.type === 'VENDOR').map(o => o.name));
+      },
+      error: () => undefined,
+    });
+  }
+
+  private saveInventoryOption(type: 'CATEGORY' | 'SUBCATEGORY' | 'BRAND' | 'VENDOR' | 'OFFICE', name: string, parent = '') {
+    this.assetService.createInventoryOption({ type, name, parent }).subscribe({ next: () => this.loadInventoryOptions(), error: () => undefined });
+  }
+
   ngOnInit() {
+    this.loadInventoryOptions();
     const setUserAndLoadPerms = (user: any) => {
       this.currentUser.set(user);
       if (!this.isAdmin()) {
@@ -2044,17 +2461,83 @@ export class AssetsComponent implements OnInit {
     setTimeout(() => this.openInvAssignModal(), 50);
   }
 
+  invRestockErrors: Record<string, string> = {};
+  private readonly restockFieldOrder = ['quantity', 'purchaseDate', 'supplier', 'unitCost'];
+
+  get invRestockTotalCostPreview(): number {
+    const qty = Number(this.invRestockForm?.quantity);
+    const cost = Number(this.invRestockForm?.unitCost);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(cost) || cost < 0) return 0;
+    return qty * cost;
+  }
+
+  get invRestockTodayYmd(): string {
+    return this.toYmdDate(new Date());
+  }
+
+  get restockVendorSelectOptions(): SearchableSelectOption[] {
+    const base = this.inventoryVendorSelectOptions();
+    const cur = (this.invRestockForm?.supplier || '').trim();
+    if (cur && !base.some(o => String(o.id).toLowerCase() === cur.toLowerCase())) {
+      return [{ id: cur, name: cur }, ...base];
+    }
+    return base;
+  }
+
+  clearRestockError(field: string) {
+    if (this.invRestockErrors[field]) delete this.invRestockErrors[field];
+    this.invRestockError.set('');
+  }
+
+  resetRestockUnitCost() {
+    const item = this.selectedItem();
+    if (!item) return;
+    this.invRestockForm.unitCost = item.unitCost || 0;
+    this.clearRestockError('unitCost');
+  }
+
   openInvRestockModal() {
     const item = this.selectedItem();
     if (!item) return;
-    this.invRestockForm = { quantity: null, purchaseDate: new Date().toISOString().slice(0, 10), supplier: item.supplier || '', unitCost: item.unitCost || 0, notes: '' };
+    this.invRestockForm = {
+      quantity: null,
+      purchaseDate: this.toYmdDate(new Date()),
+      supplier: item.supplier || '',
+      unitCost: item.unitCost || 0,
+      notes: ''
+    };
+    this.invRestockErrors = {};
     this.invRestockError.set('');
     this.isInvRestockOpen.set(true);
   }
 
   get restockPriceMismatch(): boolean {
     const item = this.selectedItem();
-    return !!item && this.invRestockForm?.unitCost != null && Number(this.invRestockForm.unitCost) !== Number(item.unitCost);
+    if (!item) return false;
+    const raw = this.invRestockForm?.unitCost;
+    if (raw === null || raw === undefined || String(raw).trim() === '') return false;
+    return Math.abs(Number(raw) - Number(item.unitCost)) > 0.0001;
+  }
+
+  /** #13: existing item with the same name + category (+ brand when both have one). */
+  get invDuplicateItem(): InventoryItem | null {
+    const f = this.invItemForm;
+    if (f.id != null) return null;
+    const name = String(f.name || '').trim().toLowerCase();
+    if (name.length < 2) return null;
+    const brand = String(f.brand || '').trim().toLowerCase();
+    return this.inventoryItems().find(i =>
+      String(i.name || '').trim().toLowerCase() === name &&
+      i.category === f.category &&
+      (!brand || !i.brand || String(i.brand).trim().toLowerCase() === brand)) || null;
+  }
+
+  /** "Add stock instead": close the new-item form and open restock for the match. */
+  restockDuplicate() {
+    const dup = this.invDuplicateItem;
+    if (!dup) return;
+    this.isInvItemFormOpen.set(false);
+    this.openRestockForItem(dup.id);
   }
 
   openRestockForItem(itemId: number) {
@@ -2062,12 +2545,89 @@ export class AssetsComponent implements OnInit {
     this.openInvRestockModal();
   }
 
+  private validateInvRestockForm(): boolean {
+    const item = this.selectedItem();
+    if (!item) return false;
+    const f = this.invRestockForm;
+    const errors: Record<string, string> = {};
+
+    const rawQty = f.quantity;
+    const qty = Number(rawQty);
+    if (rawQty === null || rawQty === undefined || String(rawQty).trim() === '') {
+      errors['quantity'] = 'Please enter the quantity to add.';
+    } else if (!Number.isFinite(qty) || qty < 1 || !Number.isInteger(qty)) {
+      errors['quantity'] = 'Enter a valid whole number (at least 1).';
+    }
+
+    const dateStr = (f.purchaseDate || '').trim();
+    const todayYmd = this.toYmdDate(new Date());
+    if (!dateStr) {
+      errors['purchaseDate'] = 'Please select the purchase date.';
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || Number.isNaN(new Date(`${dateStr}T00:00:00`).getTime())) {
+      errors['purchaseDate'] = 'Enter a valid purchase date.';
+    } else if (dateStr > todayYmd) {
+      errors['purchaseDate'] = 'Purchase date cannot be in the future.';
+    }
+
+    const rawCost = f.unitCost;
+    if (rawCost === null || rawCost === undefined || String(rawCost).trim() === '' || Number.isNaN(Number(rawCost)) || Number(rawCost) < 0) {
+      errors['unitCost'] = 'Enter a valid cost per item.';
+    } else if (this.restockPriceMismatch) {
+      errors['unitCost'] = `Must match the recorded cost (${this.fmtMoney(item.unitCost)}). Create a new item for a different price.`;
+    }
+
+    this.invRestockErrors = errors;
+    return Object.keys(errors).length === 0;
+  }
+
+  private focusFirstRestockError() {
+    const firstField = this.restockFieldOrder.find((field) => !!this.invRestockErrors[field]);
+    if (!firstField) return;
+    setTimeout(() => {
+      const container = document.querySelector(`[data-restock-field="${firstField}"]`) as HTMLElement | null;
+      if (!container) return;
+      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = container.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), .select-trigger, button') as HTMLElement | null;
+      focusable?.focus();
+    }, 40);
+  }
+
   submitInvRestock() {
-    const item = this.selectedItem(); const quantity = Number(this.invRestockForm.quantity);
-    if (!item || !Number.isInteger(quantity) || quantity < 1) { this.invRestockError.set('Enter a whole quantity of at least 1.'); return; }
-    if (this.restockPriceMismatch) { this.invRestockError.set(`This item uses ₹${item.unitCost} per item. Create a new item to record a different price.`); return; }
+    const item = this.selectedItem();
+    if (!item || this.invRestockSubmitting()) return;
+    this.invRestockError.set('');
+
+    if (!this.validateInvRestockForm()) {
+      this.focusFirstRestockError();
+      return;
+    }
+
+    const quantity = Number(this.invRestockForm.quantity);
     this.invRestockSubmitting.set(true);
-    this.assetService.addInventoryPurchase(item.id, { ...this.invRestockForm, quantity }).subscribe({ next: () => { this.toast.success(`${quantity} ${item.unit} added to ${item.name}`); this.invRestockSubmitting.set(false); this.isInvRestockOpen.set(false); this.refreshInventoryData(); }, error: err => { this.invRestockError.set(err.error?.message || 'Could not add stock'); this.invRestockSubmitting.set(false); } });
+    this.assetService.addInventoryPurchase(item.id, { ...this.invRestockForm, quantity }).subscribe({
+      next: () => {
+        this.toast.success(`${quantity} ${item.unit} added to ${item.name}`);
+        this.invRestockSubmitting.set(false);
+        this.invRestockErrors = {};
+        this.isInvRestockOpen.set(false);
+        this.refreshInventoryData();
+      },
+      error: (err) => {
+        const msg = err.error?.message || 'Could not add stock. Please review and try again.';
+        this.invRestockError.set(msg);
+        if (/price|cost/i.test(msg)) {
+          this.invRestockErrors = { ...this.invRestockErrors, unitCost: msg };
+          this.focusFirstRestockError();
+        } else if (/quantity|unit/i.test(msg)) {
+          this.invRestockErrors = { ...this.invRestockErrors, quantity: msg };
+          this.focusFirstRestockError();
+        } else if (/date/i.test(msg)) {
+          this.invRestockErrors = { ...this.invRestockErrors, purchaseDate: msg };
+          this.focusFirstRestockError();
+        }
+        this.invRestockSubmitting.set(false);
+      }
+    });
   }
 
   // ==========================================
@@ -2083,6 +2643,7 @@ export class AssetsComponent implements OnInit {
   openEditItemModal(item: InventoryItem) {
     const storage = this.parseStorageLocation(item.location);
     this.invItemForm = {
+      imageUrls: [...((item as any).imageUrls || [])],
       id: item.id,
       name: item.name,
       category: item.category,
@@ -2092,6 +2653,13 @@ export class AssetsComponent implements OnInit {
       unit: item.unit || 'units',
       quantity: this.inventoryPurchase(item).unitCount,
       itemsPerUnit: this.inventoryPurchase(item).itemsPerUnit,
+      purchaseMode: this.inventoryPurchase(item).purchaseMode,
+      pricePerQty: this.inventoryPurchase(item).pricePerQty,
+      orderedQty: this.inventoryPurchase(item).orderedQty,
+      lowStockEnabled: this.inventoryPurchase(item).lowStockAt != null,
+      lowStockAt: this.inventoryPurchase(item).lowStockAt,
+      monthlyLimit: item.monthlyLimit ?? null,
+      ...this.inventoryAmc(item),
       totalPurchaseAmount: this.inventoryPurchase(item).totalAmount,
       unitCost: item.unitCost,
       purchaseDate: item.purchaseDate ? new Date(item.purchaseDate).toISOString().split('T')[0] : '',
@@ -2113,18 +2681,165 @@ export class AssetsComponent implements OnInit {
     this.isInvItemFormOpen.set(true);
   }
 
-  nextInventoryFormStep() {
-    const step = this.inventoryFormStep();
+  private officeOptionsCache: { key: string; list: SearchableSelectOption[] } = { key: '', list: [] };
+  /** Setup offices + the office already saved on the item being edited. */
+  inventoryOfficeSelectOptions(): SearchableSelectOption[] {
+    const names = [...this.inventoryOffices()];
+    const current = String(this.invItemForm?.office || '').trim();
+    if (current && !names.some(n => n.toLowerCase() === current.toLowerCase())) names.push(current);
+    const key = names.join('|');
+    if (key !== this.officeOptionsCache.key) this.officeOptionsCache = { key, list: names.map(o => ({ id: o, name: o })) };
+    return this.officeOptionsCache.list;
+  }
+
+  private readonly inventoryFieldStepMap: Record<string, 1 | 2 | 3 | 4> = {
+    category: 1,
+    name: 1,
+    quantity: 2,
+    totalPurchaseAmount: 2,
+    pricePerQty: 2,
+    orderedQty: 2,
+    lowStockAt: 4,
+    monthlyLimit: 4,
+    amcStart: 4,
+    amcEnd: 4,
+    amcCost: 4,
+    itemsPerUnit: 2,
+    purchaseDate: 2,
+    office: 3,
+    expiryDate: 4,
+    warrantyExpiry: 4,
+  };
+
+  private readonly inventoryFieldOrder = [
+    'category',
+    'name',
+    'quantity',
+    'orderedQty',
+    'lowStockAt',
+    'monthlyLimit',
+    'amcStart',
+    'amcEnd',
+    'amcCost',
+    'pricePerQty',
+    'totalPurchaseAmount',
+    'itemsPerUnit',
+    'purchaseDate',
+    'office',
+    'expiryDate',
+    'warrantyExpiry',
+  ];
+
+  stepHasError(step: 1 | 2 | 3 | 4): boolean {
+    return Object.keys(this.inventoryFormErrors).some(
+      (field) => !!this.inventoryFormErrors[field] && this.inventoryFieldStepMap[field] === step,
+    );
+  }
+
+  goToInventoryFormStep(target: 1 | 2 | 3 | 4) {
+    const current = this.inventoryFormStep();
+    if (target === current) return;
+    if (target > current) {
+      if (!this.validateInventoryStep(current)) {
+        this.focusFirstInventoryError(current);
+        return;
+      }
+    }
+    this.inventoryFormStep.set(target);
+  }
+
+  private validateInventoryStep(step: 1 | 2 | 3 | 4): boolean {
+    const f = this.invItemForm;
     if (step === 1) {
-      if (!this.invItemForm.category) this.inventoryFormErrors['category'] = 'Select a category.';
-      if (!String(this.invItemForm.name || '').trim()) this.inventoryFormErrors['name'] = 'Item name is required.';
-      if (Object.keys(this.inventoryFormErrors).length) return;
+      delete this.inventoryFormErrors['category'];
+      delete this.inventoryFormErrors['name'];
+      if (!f.category) this.inventoryFormErrors['category'] = 'Please select a category.';
+      const trimmedName = String(f.name || '').trim();
+      // Item Name is optional (24 Nov 2026): blank uses Sub Category, else Category.
+      if (trimmedName && trimmedName.length < 2) this.inventoryFormErrors['name'] = 'Item name must be at least 2 characters.';
+      return !this.inventoryFormErrors['category'] && !this.inventoryFormErrors['name'];
     }
     if (step === 2) {
-      if (this.invItemForm.quantity == null || Number(this.invItemForm.quantity) < 1 || !Number.isInteger(Number(this.invItemForm.quantity))) this.inventoryFormErrors['quantity'] = 'Enter a whole number of units (at least 1).';
-      if (this.invItemForm.totalPurchaseAmount == null || Number(this.invItemForm.totalPurchaseAmount) < 0) this.inventoryFormErrors['totalPurchaseAmount'] = 'Enter a valid total amount.';
-      if (!Number.isInteger(Number(this.invItemForm.itemsPerUnit)) || Number(this.invItemForm.itemsPerUnit) < 1) this.inventoryFormErrors['itemsPerUnit'] = 'Enter at least 1 item per unit.';
-      if (this.inventoryFormErrors['quantity'] || this.inventoryFormErrors['totalPurchaseAmount'] || this.inventoryFormErrors['itemsPerUnit']) return;
+      delete this.inventoryFormErrors['quantity'];
+      delete this.inventoryFormErrors['totalPurchaseAmount'];
+      delete this.inventoryFormErrors['pricePerQty'];
+      delete this.inventoryFormErrors['itemsPerUnit'];
+      if (f.id == null && (f.quantity == null || Number(f.quantity) < 1 || !Number.isInteger(Number(f.quantity)))) {
+        this.inventoryFormErrors['quantity'] = 'Enter a whole number of units (at least 1).';
+      }
+      if (f.pricePerQty == null || String(f.pricePerQty).trim() === '' || Number.isNaN(Number(f.pricePerQty)) || Number(f.pricePerQty) < 0) {
+        this.inventoryFormErrors['pricePerQty'] = 'Enter a valid price (0 or more).';
+      }
+      if (f.purchaseMode !== 'BOX') f.itemsPerUnit = 1;
+      delete this.inventoryFormErrors['orderedQty'];
+      if (f.orderedQty != null && String(f.orderedQty).trim() !== '' && (!Number.isInteger(Number(f.orderedQty)) || Number(f.orderedQty) < 1)) {
+        this.inventoryFormErrors['orderedQty'] = 'Enter a whole number (at least 1) or leave blank.';
+      }
+      if (f.id == null && f.purchaseMode === 'BOX' && (f.itemsPerUnit == null || !Number.isInteger(Number(f.itemsPerUnit)) || Number(f.itemsPerUnit) < 1)) {
+        this.inventoryFormErrors['itemsPerUnit'] = 'Enter at least 1 item per unit.';
+      }
+      return !this.inventoryFormErrors['quantity'] && !this.inventoryFormErrors['orderedQty'] && !this.inventoryFormErrors['pricePerQty'] && !this.inventoryFormErrors['itemsPerUnit'];
+    }
+    if (step === 4) {
+      delete this.inventoryFormErrors['lowStockAt'];
+      delete this.inventoryFormErrors['monthlyLimit'];
+      if (f.monthlyLimit != null && String(f.monthlyLimit).trim() !== '' && (!Number.isInteger(Number(f.monthlyLimit)) || Number(f.monthlyLimit) < 1)) {
+        this.inventoryFormErrors['monthlyLimit'] = 'Enter a whole number (at least 1) or leave blank.';
+      }
+      for (const k of ['amcStart', 'amcEnd', 'amcCost']) delete this.inventoryFormErrors[k];
+      if (this.showDurableFields && f.amcEnabled) {
+        if (!f.amcStart) this.inventoryFormErrors['amcStart'] = 'Enter the AMC start date.';
+        if (!f.amcEnd) this.inventoryFormErrors['amcEnd'] = 'Enter the AMC end date.';
+        else if (f.amcStart && f.amcEnd < f.amcStart) this.inventoryFormErrors['amcEnd'] = 'AMC end date cannot be before the start date.';
+        if (f.amcCost != null && String(f.amcCost).trim() !== '' && Number(f.amcCost) < 0) this.inventoryFormErrors['amcCost'] = 'Cost cannot be negative.';
+      }
+      if (f.lowStockEnabled && (!Number.isInteger(Number(f.lowStockAt)) || Number(f.lowStockAt) < 1)) {
+        this.inventoryFormErrors['lowStockAt'] = 'Enter the alert level (a whole number, at least 1).';
+      }
+      delete this.inventoryFormErrors['expiryDate'];
+      delete this.inventoryFormErrors['warrantyExpiry'];
+      if (f.itemType === 'CONSUMABLE' && !f.noExpiry && !f.expiryDate) {
+        this.inventoryFormErrors['expiryDate'] = 'Enter an expiry date or check "No expiry date".';
+      } else if (!f.noExpiry && f.expiryDate && f.purchaseDate && f.expiryDate < f.purchaseDate) {
+        this.inventoryFormErrors['expiryDate'] = 'Expiry date cannot be earlier than the purchase date.';
+      }
+      if (this.showDurableFields && f.warrantyExpiry && f.purchaseDate && f.warrantyExpiry < f.purchaseDate) {
+        this.inventoryFormErrors['warrantyExpiry'] = 'Warranty expiry cannot be earlier than the purchase date.';
+      }
+      return !this.inventoryFormErrors['expiryDate'] && !this.inventoryFormErrors['warrantyExpiry'] && !this.inventoryFormErrors['lowStockAt'] && !this.inventoryFormErrors['monthlyLimit'] && !this.inventoryFormErrors['amcStart'] && !this.inventoryFormErrors['amcEnd'] && !this.inventoryFormErrors['amcCost'];
+    }
+    return true;
+  }
+
+  private focusFirstInventoryError(preferredStep?: 1 | 2 | 3 | 4) {
+    const firstField =
+      (preferredStep
+        ? this.inventoryFieldOrder.find(
+            (field) => this.inventoryFieldStepMap[field] === preferredStep && !!this.inventoryFormErrors[field],
+          )
+        : undefined) ||
+      this.inventoryFieldOrder.find((field) => !!this.inventoryFormErrors[field]);
+
+    if (!firstField) return;
+    const targetStep = this.inventoryFieldStepMap[firstField] || 1;
+    if (this.inventoryFormStep() !== targetStep) {
+      this.inventoryFormStep.set(targetStep);
+    }
+
+    setTimeout(() => {
+      const container = document.querySelector(`[data-inv-field="${firstField}"]`) as HTMLElement | null;
+      if (!container) return;
+      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = container.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), .select-trigger, button') as HTMLElement | null;
+      focusable?.focus();
+    }, 50);
+  }
+
+  nextInventoryFormStep() {
+    const step = this.inventoryFormStep();
+    if (!this.validateInventoryStep(step)) {
+      this.focusFirstInventoryError(step);
+      return;
     }
     if (step < 4) this.inventoryFormStep.set((step + 1) as 1 | 2 | 3 | 4);
   }
@@ -2139,31 +2854,56 @@ export class AssetsComponent implements OnInit {
   }
 
   private validateInventoryForm(): boolean {
-    const f = this.invItemForm;
     this.inventoryFormErrors = {};
-    if (!f.category) this.inventoryFormErrors['category'] = 'Select a category.';
-    if (!String(f.name || '').trim()) this.inventoryFormErrors['name'] = 'Item name is required.';
-    if (f.id == null && (f.quantity == null || Number(f.quantity) < 1 || !Number.isInteger(Number(f.quantity)))) {
-      this.inventoryFormErrors['quantity'] = 'Enter a whole number of units (at least 1).';
+    const ok1 = this.validateInventoryStep(1);
+    const ok2 = this.validateInventoryStep(2);
+    const ok4 = this.validateInventoryStep(4);
+    if (!ok1 || !ok2 || !ok4) {
+      this.focusFirstInventoryError();
+      return false;
     }
-    if (f.id == null && (!Number.isInteger(Number(f.itemsPerUnit)) || Number(f.itemsPerUnit) < 1)) {
-      this.inventoryFormErrors['itemsPerUnit'] = 'Enter at least 1 item per unit.';
-    }
-    if (f.totalPurchaseAmount == null || Number(f.totalPurchaseAmount) < 0) {
-      this.inventoryFormErrors['totalPurchaseAmount'] = 'Enter a valid total amount.';
-    }
-    if (f.itemType === 'CONSUMABLE' && !f.noExpiry && !f.expiryDate) {
-      this.inventoryFormErrors['expiryDate'] = 'Enter an expiry date or select No expiry date.';
-    }
-    return Object.keys(this.inventoryFormErrors).length === 0;
+    return true;
   }
 
-  saveInventoryItem() {
+  // ── Item images (21 Nov 2026) ──
+  uploadingImages = signal(false);
+  onItemImagesSelected(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const files = Array.from(input.files || []); input.value = '';
+    const room = 10 - (this.invItemForm.imageUrls?.length || 0);
+    const pick = files.filter(f => f.type.startsWith('image/')).slice(0, room);
+    const tooBig = pick.filter(f => f.size > 5 * 1024 * 1024);
+    if (tooBig.length) this.toast.error(`${tooBig.length} image(s) over 5 MB were skipped`);
+    const ok = pick.filter(f => f.size <= 5 * 1024 * 1024);
+    if (files.length > room) this.toast.error('Up to 10 images per item');
+    if (!ok.length) return;
+    this.uploadingImages.set(true);
+    let left = ok.length;
+    for (const f of ok) {
+      const fd = new FormData(); fd.append('file', f);
+      this.http.post<{ url: string }>(`${environment.apiUrl}/upload`, fd).subscribe({
+        next: (r) => { if (r?.url) this.invItemForm.imageUrls = [...(this.invItemForm.imageUrls || []), r.url]; },
+        error: () => this.toast.error(`Could not upload ${f.name}`),
+      }).add(() => { if (--left <= 0) this.uploadingImages.set(false); });
+    }
+  }
+  removeItemImage(i: number) { this.invItemForm.imageUrls = (this.invItemForm.imageUrls || []).filter((_: any, j: number) => j !== i); }
+  makeCoverImage(i: number) { const a = [...(this.invItemForm.imageUrls || [])]; const [x] = a.splice(i, 1); this.invItemForm.imageUrls = [x, ...a]; }
+  openImage(url: string) { window.open(url, '_blank', 'noopener'); }
+
+  /** Name used when Item Name is left blank: Sub Category, else Category. */
+  get invNameFallback(): string {
+    const f = this.invItemForm;
+    const cat = this.inventoryCategories().find(c => c.value === f.category)?.label || f.category;
+    return String(f.subcategory || '').trim() || String(cat || '').trim();
+  }
+
+  saveInventoryItem(addAnother = false) {
     const f = this.invItemForm;
     if (!this.validateInventoryForm()) return;
 
     const payload: any = {
-      name: f.name.trim(),
+      name: f.name.trim() || this.invNameFallback,
       category: f.category,
       itemType: f.itemType,
       brand: f.brand,
@@ -2174,10 +2914,11 @@ export class AssetsComponent implements OnInit {
       batchNumber: f.batchNumber,
       expiryDate: f.noExpiry ? null : (f.expiryDate || null),
       location: this.formatStorageLocation(),
-      model: this.isItCategory ? f.model : null,
-      serialNumber: this.isItCategory ? f.serialNumber : null,
-      warrantyExpiry: this.isItCategory ? (f.warrantyExpiry || null) : null,
-      notes: this.notesWithPurchaseBreakdown(f.notes)
+      model: this.showDurableFields ? f.model : null,
+      serialNumber: this.showDurableFields ? f.serialNumber : null,
+      warrantyExpiry: this.showDurableFields ? (f.warrantyExpiry || null) : null,
+      notes: this.notesWithPurchaseBreakdown(f.notes),
+      imageUrls: f.imageUrls || []
     };
 
     this.savingItem.set(true);
@@ -2201,8 +2942,16 @@ export class AssetsComponent implements OnInit {
         next: () => {
           this.toast.success('Item added to inventory');
           this.savingItem.set(false);
-          this.isInvItemFormOpen.set(false);
           this.refreshInventoryData();
+          if (addAnother) {
+            // #13: keep the bill context (vendor, date, office) for the next line item.
+            const keep = { supplier: f.supplier, purchaseDate: f.purchaseDate, office: f.office };
+            this.invItemForm = { ...this.emptyItemForm(), ...keep };
+            this.inventoryFormErrors = {};
+            setTimeout(() => document.querySelector('.inventory-item-form-body')?.scrollTo({ top: 0, behavior: 'smooth' }), 0);
+          } else {
+            this.isInvItemFormOpen.set(false);
+          }
         },
         error: (err) => {
           this.toast.error(err.error?.message || 'Failed to create item');
@@ -2212,7 +2961,7 @@ export class AssetsComponent implements OnInit {
     }
   }
 
-  inventoryPurchase(item: InventoryItem): { unitCount: number; itemsPerUnit: number; totalAmount: number; subcategory?: string } {
+  inventoryPurchase(item: InventoryItem): { unitCount: number; itemsPerUnit: number; purchaseMode: 'UNIT' | 'BOX'; pricePerQty: number; orderedQty: number; lowStockAt: number | null; totalAmount: number; subcategory?: string } {
     const match = String(item.notes || '').match(/\[\[inventory-purchase:(.*?)\]\]\s*$/s);
     if (match) {
       try {
@@ -2220,12 +2969,69 @@ export class AssetsComponent implements OnInit {
         return {
           unitCount: Number(data.unitCount) || item.quantity || 0,
           itemsPerUnit: Number(data.itemsPerUnit) || 1,
+          purchaseMode: data.purchaseMode === 'BOX' || (!data.purchaseMode && Number(data.itemsPerUnit) > 1) ? 'BOX' : 'UNIT',
+          lowStockAt: Number(data.lowStockAt) > 0 ? Math.floor(Number(data.lowStockAt)) : null,
+          orderedQty: Number(data.orderedQty) || Number(data.unitCount) || item.quantity || 0,
+          pricePerQty: data.pricePerQty != null ? Number(data.pricePerQty) : ((Number(data.totalAmount) || 0) / ((Number(data.unitCount) || item.quantity) || 1)),
           totalAmount: Number(data.totalAmount) || item.totalValue || 0,
           subcategory: typeof data.subcategory === 'string' ? data.subcategory : ''
         };
       } catch { /* fall through to legacy values */ }
     }
-    return { unitCount: item.quantity || 0, itemsPerUnit: 1, totalAmount: item.totalValue || 0, subcategory: '' };
+    return { unitCount: item.quantity || 0, itemsPerUnit: 1, purchaseMode: 'UNIT', pricePerQty: item.unitCost || 0, orderedQty: item.quantity || 0, lowStockAt: null, totalAmount: item.totalValue || 0, subcategory: '' };
+  }
+
+  /** Initial purchase amount plus every restock (restocks are locked to the item's unit cost). */
+  inventoryTotalPaid(item: InventoryItem): number {
+    const restocked = this.inventoryPurchases()
+      .filter(tx => tx.itemId === item.id && tx.purpose !== 'Initial Purchase')
+      .reduce((sum, tx) => sum + (Number(tx.quantity) || 0), 0);
+    return this.inventoryPurchase(item).totalAmount + restocked * (Number(item.unitCost) || 0);
+  }
+
+  /** #11: AMC details saved in the item's purchase note. */
+  inventoryAmc(item: InventoryItem) {
+    const empty = { amcEnabled: false, amcVendor: '', amcStart: '', amcEnd: '', amcCost: null as number | null, amcContractUrl: '', amcContractName: '' };
+    const match = String(item.notes || '').match(/\[\[inventory-purchase:(.*?)\]\]\s*$/s);
+    if (!match) return empty;
+    try {
+      const a = JSON.parse(match[1])?.amc;
+      if (!a) return empty;
+      return { amcEnabled: true, amcVendor: a.vendor || '', amcStart: a.start || '', amcEnd: a.end || '', amcCost: a.cost ?? null, amcContractUrl: a.contractUrl || '', amcContractName: a.contractName || '' };
+    } catch { return empty; }
+  }
+
+  /** Days until AMC ends (negative = expired), or null when no AMC. */
+  amcDaysLeft(item: InventoryItem): number | null {
+    const a = this.inventoryAmc(item);
+    if (!a.amcEnabled || !a.amcEnd) return null;
+    const end = new Date(`${a.amcEnd}T00:00:00`); const today = new Date(); today.setHours(0, 0, 0, 0);
+    return Math.round((end.getTime() - today.getTime()) / 86400000);
+  }
+
+  amcContractUploading = signal(false);
+  onAmcContractSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > this.maxUploadFileSizeBytes) {
+      this.toast.error(`"${file.name}" is too large. Maximum allowed size is ${this.maxUploadFileSizeMb}MB.`);
+      input.value = '';
+      return;
+    }
+    this.amcContractUploading.set(true);
+    this.uploadService.uploadFile(file).subscribe({
+      next: (res) => {
+        if (res?.url) {
+          this.invItemForm.amcContractUrl = res.url;
+          this.invItemForm.amcContractName = file.name;
+          this.toast.success('AMC contract uploaded');
+        }
+        this.amcContractUploading.set(false);
+      },
+      error: (err) => { this.toast.error(this.getUploadErrorMessage(err, file.name)); this.amcContractUploading.set(false); },
+    });
+    input.value = '';
   }
 
   inventoryNotes(item: InventoryItem): string {
@@ -2237,7 +3043,20 @@ export class AssetsComponent implements OnInit {
     const data = JSON.stringify({
       unitCount: Number(this.invItemForm.quantity) || 0,
       itemsPerUnit: Number(this.invItemForm.itemsPerUnit) || 1,
-      totalAmount: Number(this.invItemForm.totalPurchaseAmount) || 0,
+      purchaseMode: this.invItemForm.purchaseMode === 'BOX' ? 'BOX' : 'UNIT',
+      pricePerQty: Number(this.invItemForm.pricePerQty) || 0,
+      orderedQty: Number(this.invItemForm.orderedQty) || Number(this.invItemForm.quantity) || 0,
+      amc: this.showDurableFields && this.invItemForm.amcEnabled ? {
+        vendor: String(this.invItemForm.amcVendor || '').trim(),
+        start: this.invItemForm.amcStart || '',
+        end: this.invItemForm.amcEnd || '',
+        cost: Number(this.invItemForm.amcCost) || 0,
+        contractUrl: this.invItemForm.amcContractUrl || '',
+        contractName: this.invItemForm.amcContractName || '',
+      } : null,
+      monthlyLimit: Number(this.invItemForm.monthlyLimit) > 0 ? Math.floor(Number(this.invItemForm.monthlyLimit)) : null,
+      lowStockAt: this.invItemForm.lowStockEnabled && Number(this.invItemForm.lowStockAt) > 0 ? Math.floor(Number(this.invItemForm.lowStockAt)) : null,
+      totalAmount: this.invTotalCostPreview,
       subcategory: String(this.invItemForm.subcategory || '').trim()
     });
     return `${userNotes}${userNotes ? '\n' : ''}[[inventory-purchase:${data}]]`;
@@ -2326,6 +3145,170 @@ export class AssetsComponent implements OnInit {
   // ==========================================
   // ASSIGN UNITS (+ button)
   // ==========================================
+  invAssignErrors: Record<string, string> = {};
+  private readonly assignFieldOrder = [
+    'employeeId',
+    'assigneeText',
+    'clientName',
+    'companyName',
+    'clientEmail',
+    'clientPhone',
+    'quantity',
+    'date',
+    'expectedReturnDate'
+  ];
+
+  assignEmployeeOptions = computed<SearchableSelectOption[]>(() =>
+    (this.employees() || []).map((emp: any) => {
+      const fullName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.email || `Employee #${emp.id}`;
+      const initials = fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((p: string) => p[0]).join('').toUpperCase() || 'EM';
+      const dept = emp.department?.name || emp.designation?.name || 'Employee';
+      const code = emp.employeeCode ? `#${emp.employeeCode}` : '';
+      return {
+        id: emp.id,
+        name: fullName,
+        subtitle: code ? `${dept} · ${code}` : dept,
+        avatarUrl: emp.avatarUrl || undefined,
+        avatarText: emp.avatarUrl ? undefined : initials
+      };
+    })
+  );
+
+  floor(n: number): number { return Math.floor(n); }
+
+  /** #8: units in one box for this item (1 when bought per unit). */
+  assignUnitsPerBox(item: InventoryItem | null | undefined): number {
+    if (!item) return 1;
+    const p = this.inventoryPurchase(item);
+    return p.purchaseMode === 'BOX' ? Math.max(1, p.itemsPerUnit) : 1;
+  }
+  /** Units actually issued: boxes × units per box when issuing by box. */
+  get invAssignUnits(): number {
+    const qty = Number(this.invAssignForm.quantity) || 0;
+    return this.invAssignForm.issueBy === 'BOX' ? qty * this.assignUnitsPerBox(this.selectedItem()) : qty;
+  }
+
+  get invAssignRemainingPreview(): number | null {
+    const item = this.selectedItem();
+    const qty = this.invAssignUnits;
+    if (!item || !qty || !Number.isFinite(qty) || qty < 1) return null;
+    return item.available - qty;
+  }
+
+  private toYmdDate(val: any): string {
+    if (!val) return '';
+    if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  setAssignMode(mode: 'EMPLOYEE' | 'LOCATION' | 'CLIENT') {
+    this.invAssignForm.mode = mode;
+    ['employeeId', 'assigneeText', 'clientName', 'companyName', 'clientEmail', 'clientPhone'].forEach(k => delete this.invAssignErrors[k]);
+    this.invAssignError.set('');
+  }
+
+  clearAssignError(field: string) {
+    if (this.invAssignErrors[field]) delete this.invAssignErrors[field];
+    this.invAssignError.set('');
+  }
+
+  onAssignDateChange() {
+    this.clearAssignError('date');
+    const f = this.invAssignForm;
+    if (f.date && f.expectedReturnDate && f.expectedReturnDate < f.date) {
+      this.invAssignErrors['expectedReturnDate'] = 'Expected return date cannot be before the assignment date.';
+    } else if (this.invAssignErrors['expectedReturnDate']) {
+      delete this.invAssignErrors['expectedReturnDate'];
+    }
+  }
+
+  onExpectedReturnDateChange() {
+    this.clearAssignError('expectedReturnDate');
+    const f = this.invAssignForm;
+    if (f.expectedReturnDate && f.date && f.expectedReturnDate < f.date) {
+      this.invAssignErrors['expectedReturnDate'] = 'Expected return date cannot be before the assignment date.';
+    }
+  }
+
+  private validateInvAssignForm(): boolean {
+    const item = this.selectedItem();
+    if (!item) return false;
+    const f = this.invAssignForm;
+    const errors: Record<string, string> = {};
+
+    // 1. Recipient validation
+    if (f.mode === 'EMPLOYEE') {
+      if (!f.employeeId) errors['employeeId'] = 'Please select an employee to assign this item to.';
+    } else if (f.mode === 'LOCATION') {
+      if (!f.assigneeText?.trim()) errors['assigneeText'] = 'Please enter a person name or location.';
+    } else if (f.mode === 'CLIENT') {
+      if (!f.clientName?.trim()) errors['clientName'] = 'Please enter the client contact name.';
+      if (!f.companyName?.trim()) errors['companyName'] = 'Please enter the client company name.';
+      if (f.clientEmail?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.clientEmail.trim())) {
+        errors['clientEmail'] = 'Enter a valid email address (e.g. name@company.com).';
+      }
+      if (f.clientPhone?.trim() && f.clientPhone.replace(/\D/g, '').length < 7) {
+        errors['clientPhone'] = 'Enter a valid phone number (at least 7 digits).';
+      }
+    }
+
+    // 2. Quantity validation
+    const rawQty = f.quantity;
+    const qty = Number(rawQty);
+    if (rawQty === null || rawQty === undefined || String(rawQty).trim() === '') {
+      errors['quantity'] = 'Please enter the quantity to assign.';
+    } else if (!Number.isFinite(qty) || qty < 1 || !Number.isInteger(qty)) {
+      errors['quantity'] = 'Enter a valid whole number (at least 1).';
+    } else if (this.invAssignUnits > item.available) {
+      errors['quantity'] = f.issueBy === 'BOX'
+        ? `Cannot assign ${qty} box(es) = ${this.invAssignUnits} units: only ${item.available} available.`
+        : `Cannot assign ${qty}: only ${item.available} ${item.unit || 'unit(s)'} available.`;
+    }
+
+    // 3. Assignment Date validation
+    const dateStr = (f.date || '').trim();
+    if (!dateStr) {
+      errors['date'] = 'Please select an assignment date.';
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || Number.isNaN(new Date(`${dateStr}T00:00:00`).getTime())) {
+      errors['date'] = 'Enter a valid assignment date.';
+    } else if (item.purchaseDate) {
+      const purchaseYmd = this.toYmdDate(item.purchaseDate);
+      if (purchaseYmd && dateStr < purchaseYmd) {
+        errors['date'] = `Assignment date cannot be earlier than the purchase date (${this.fmtDate(item.purchaseDate)}).`;
+      }
+    }
+
+    // 4. Expected Return Date validation (optional, validated when entered)
+    const retStr = (f.expectedReturnDate || '').trim();
+    if (retStr) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(retStr) || Number.isNaN(new Date(`${retStr}T00:00:00`).getTime())) {
+        errors['expectedReturnDate'] = 'Enter a valid expected return date.';
+      } else if (dateStr && !errors['date'] && retStr < dateStr) {
+        errors['expectedReturnDate'] = 'Expected return date cannot be before the assignment date.';
+      }
+    }
+
+    this.invAssignErrors = errors;
+    return Object.keys(errors).length === 0;
+  }
+
+  private focusFirstAssignError() {
+    const firstField = this.assignFieldOrder.find((field) => !!this.invAssignErrors[field]);
+    if (!firstField) return;
+    setTimeout(() => {
+      const container = document.querySelector(`[data-assign-field="${firstField}"]`) as HTMLElement | null;
+      if (!container) return;
+      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = container.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), .select-trigger, button') as HTMLElement | null;
+      focusable?.focus();
+    }, 40);
+  }
+
   openInvAssignModal() {
     const item = this.selectedItem();
     if (!item) return;
@@ -2342,46 +3325,34 @@ export class AssetsComponent implements OnInit {
       clientEmail: '',
       clientPhone: '',
       quantity: null,
-      date: new Date().toISOString().split('T')[0],
+      issueBy: 'UNIT',
+      date: this.toYmdDate(new Date()),
       assignmentLocation: '',
       expectedReturnDate: '',
       purpose: '',
       assignmentImageUrl: ''
     };
+    this.invAssignErrors = {};
     this.invAssignError.set('');
     this.isInvAssignOpen.set(true);
   }
 
   submitInvAssign() {
     const item = this.selectedItem();
-    if (!item) return;
-    const f = this.invAssignForm;
-    const qty = Number(f.quantity);
+    if (!item || this.invAssignSubmitting() || this.invAssignImageUploading()) return;
+    this.invAssignError.set('');
 
-    if (!qty || qty < 1 || !Number.isInteger(qty)) {
-      this.invAssignError.set('Enter a valid whole-number quantity');
+    if (!this.validateInvAssignForm()) {
+      this.focusFirstAssignError();
       return;
     }
-    if (qty > item.available) {
-      this.invAssignError.set(`Cannot assign ${qty}: only ${item.available} of ${item.quantity} unit(s) available`);
-      return;
-    }
-    if (f.mode === 'EMPLOYEE' && !f.employeeId) {
-      this.invAssignError.set('Please select an employee');
-      return;
-    }
-    if (f.mode === 'LOCATION' && !f.assigneeText?.trim()) {
-      this.invAssignError.set('Please enter a person or location');
-      return;
-    }
-    if (f.mode === 'CLIENT' && (!f.clientName?.trim() || !f.companyName?.trim())) {
-      this.invAssignError.set('Please enter both the client name and company name');
-      return;
-    }
+
+    const f = this.invAssignForm;
+    const qty = this.invAssignUnits;
 
     const payload: any = {
       quantity: qty,
-      date: f.date || new Date().toISOString().split('T')[0],
+      date: f.date || this.toYmdDate(new Date()),
       purpose: f.purpose,
       assignmentLocation: f.assignmentLocation?.trim() || undefined,
       assignmentImageUrl: f.assignmentImageUrl || undefined,
@@ -2399,19 +3370,33 @@ export class AssetsComponent implements OnInit {
       ? `Client: ${f.clientName.trim()} · ${f.companyName.trim()}`
       : f.assigneeText.trim();
 
-    if (item.itemType === 'CONSUMABLE') payload.expectedReturnDate = f.expectedReturnDate || null;
-    else payload.expectedReturnDate = f.expectedReturnDate || null;
+    payload.expectedReturnDate = f.expectedReturnDate || null;
 
     this.invAssignSubmitting.set(true);
     this.assetService.assignInventoryItem(item.id, payload).subscribe({
       next: () => {
-        this.toast.success(`${qty} unit(s) of "${item.name}" assigned`);
+        this.toast.success(`${qty} ${item.unit || 'unit(s)'} of "${item.name}" assigned`);
         this.invAssignSubmitting.set(false);
+        this.invAssignErrors = {};
         this.isInvAssignOpen.set(false);
         this.refreshInventoryData();
       },
       error: (err) => {
-        this.invAssignError.set(err.error?.message || 'Failed to assign');
+        const msg = err.error?.message || 'Failed to assign item. Please review the form and try again.';
+        this.invAssignError.set(msg);
+        if (/quantity|available|stock/i.test(msg)) {
+          this.invAssignErrors = { ...this.invAssignErrors, quantity: msg };
+          this.focusFirstAssignError();
+        } else if (/return/i.test(msg)) {
+          this.invAssignErrors = { ...this.invAssignErrors, expectedReturnDate: msg };
+          this.focusFirstAssignError();
+        } else if (/date/i.test(msg)) {
+          this.invAssignErrors = { ...this.invAssignErrors, date: msg };
+          this.focusFirstAssignError();
+        } else if (/employee/i.test(msg)) {
+          this.invAssignErrors = { ...this.invAssignErrors, employeeId: msg };
+          this.focusFirstAssignError();
+        }
         this.invAssignSubmitting.set(false);
       }
     });
@@ -2808,17 +3793,202 @@ export class AssetsComponent implements OnInit {
   }
 
   // ==========================================
-  // LEGACY: Assignment Drawer Actions (serial assets via hardware fulfillment)
+  // Assignment Drawer Actions (Inventory items + Tracked devices)
   // ==========================================
+  assignItemSearch = signal('');
+  drawerAssignErrors: Record<string, string> = {};
+  drawerAssignError = signal('');
+  drawerAssignSubmitting = signal(false);
+  drawerAssignImageUploading = signal(false);
+  private readonly drawerAssignFieldOrder = [
+    'item',
+    'employeeId',
+    'personOrLocation',
+    'clientName',
+    'clientCompany',
+    'clientEmail',
+    'clientPhone',
+    'assignedDate',
+    'quantity',
+    'expectedReturnDate'
+  ];
+
+  filteredDrawerInventoryItems = computed(() => {
+    const q = this.assignItemSearch().trim().toLowerCase();
+    const list = this.inventoryItems();
+    if (!q) return list;
+    return list.filter(i =>
+      [i.name, i.brand, i.category, this.inventoryCode(i.id), i.serialNumber, i.unit].some(v => String(v || '').toLowerCase().includes(q))
+    );
+  });
+
+  filteredDrawerAvailableAssets = computed(() => {
+    const q = this.assignItemSearch().trim().toLowerCase();
+    const list = this.availableAssets();
+    if (!q) return list;
+    return list.filter(a =>
+      [a.name, a.assetTag, a.brand, a.category, a.serialNumber, a.model].some(v => String(v || '').toLowerCase().includes(q))
+    );
+  });
+
+  selectedDrawerInventoryItem(): InventoryItem | undefined {
+    if (this.assignForm.assignmentSource !== 'INVENTORY') return undefined;
+    return this.inventoryItems().find(i => i.id === Number(this.assignForm.inventoryItemId));
+  }
+
+  selectedDrawerAsset(): Asset | undefined {
+    if (this.assignForm.assignmentSource !== 'ASSET') return undefined;
+    return this.assets().find(a => a.id === Number(this.assignForm.assetId));
+  }
+
+  drawerHeaderImages(): string[] {
+    if (this.editingAssignmentId()) return this.itemImagesOf(this.editingAssignmentAsset());
+    return this.assignForm.assignmentSource === 'INVENTORY'
+      ? this.itemImagesOf(this.selectedDrawerInventoryItem())
+      : this.itemImagesOf(this.selectedDrawerAsset());
+  }
+
+  get drawerRemainingPreview(): number | null {
+    const item = this.selectedDrawerInventoryItem();
+    const qty = Number(this.assignForm.quantity);
+    if (!item || !qty || !Number.isFinite(qty) || qty < 1) return null;
+    return item.available - qty;
+  }
+
+  setDrawerRecipientType(type: 'EMPLOYEE' | 'LOCATION' | 'CLIENT') {
+    this.assignForm.recipientType = type;
+    ['employeeId', 'personOrLocation', 'clientName', 'clientCompany', 'clientEmail', 'clientPhone'].forEach(k => delete this.drawerAssignErrors[k]);
+    this.drawerAssignError.set('');
+  }
+
+  clearDrawerAssignError(field: string) {
+    if (this.drawerAssignErrors[field]) delete this.drawerAssignErrors[field];
+    this.drawerAssignError.set('');
+  }
+
+  onDrawerAssignedDateChange() {
+    this.clearDrawerAssignError('assignedDate');
+    const f = this.assignForm;
+    if (f.assignedDate && f.expectedReturnDate && f.expectedReturnDate < f.assignedDate) {
+      this.drawerAssignErrors['expectedReturnDate'] = 'Expected return date cannot be before the assignment date.';
+    } else if (this.drawerAssignErrors['expectedReturnDate']) {
+      delete this.drawerAssignErrors['expectedReturnDate'];
+    }
+  }
+
+  onDrawerExpectedReturnChange() {
+    this.clearDrawerAssignError('expectedReturnDate');
+    const f = this.assignForm;
+    if (f.expectedReturnDate && f.assignedDate && f.expectedReturnDate < f.assignedDate) {
+      this.drawerAssignErrors['expectedReturnDate'] = 'Expected return date cannot be before the assignment date.';
+    }
+  }
+
+  private focusFirstDrawerAssignError() {
+    const firstField = this.drawerAssignFieldOrder.find(f => !!this.drawerAssignErrors[f]);
+    if (!firstField) return;
+    setTimeout(() => {
+      const container = document.querySelector(`[data-drawer-assign-field="${firstField}"]`) as HTMLElement | null;
+      if (!container) return;
+      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = container.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), .select-trigger, .assignment-picker-trigger, button') as HTMLElement | null;
+      focusable?.focus();
+    }, 40);
+  }
+
+  private validateDrawerAssignForm(isEdit = false): boolean {
+    const f = this.assignForm;
+    const errors: Record<string, string> = {};
+
+    if (!isEdit) {
+      if (f.assignmentSource === 'INVENTORY') {
+        const item = this.selectedDrawerInventoryItem();
+        if (!item) {
+          errors['item'] = 'Please select an inventory item or device.';
+        } else if (item.available <= 0) {
+          errors['item'] = `"${item.name}" is currently out of stock.`;
+        }
+      } else {
+        if (!f.assetId || !this.selectedDrawerAsset()) {
+          errors['item'] = 'Please select an available device to assign.';
+        }
+      }
+    }
+
+    if (isEdit || f.recipientType === 'EMPLOYEE') {
+      if (!f.employeeId) errors['employeeId'] = 'Please select an employee.';
+    } else if (f.recipientType === 'LOCATION') {
+      if (!f.personOrLocation?.trim()) errors['personOrLocation'] = 'Please enter a person name or location.';
+      if (f.assignmentSource === 'ASSET' && !f.employeeId) {
+        errors['employeeId'] = 'Please select a responsible employee for this device.';
+      }
+    } else if (f.recipientType === 'CLIENT') {
+      if (!f.clientName?.trim()) errors['clientName'] = 'Please enter the client contact name.';
+      if (!f.clientCompany?.trim()) errors['clientCompany'] = 'Please enter the client company name.';
+      if (f.clientEmail?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.clientEmail.trim())) {
+        errors['clientEmail'] = 'Enter a valid email address (e.g. name@company.com).';
+      }
+      if (f.clientPhone?.trim() && f.clientPhone.replace(/\D/g, '').length < 7) {
+        errors['clientPhone'] = 'Enter a valid phone number (at least 7 digits).';
+      }
+      if (f.assignmentSource === 'ASSET' && !f.employeeId) {
+        errors['employeeId'] = 'Please select a responsible employee for this device.';
+      }
+    }
+
+    if (!isEdit && f.assignmentSource === 'INVENTORY') {
+      const item = this.selectedDrawerInventoryItem();
+      const rawQty = f.quantity;
+      const qty = Number(rawQty);
+      if (rawQty === null || rawQty === undefined || String(rawQty).trim() === '') {
+        errors['quantity'] = 'Please enter the quantity to assign.';
+      } else if (!Number.isFinite(qty) || qty < 1 || !Number.isInteger(qty)) {
+        errors['quantity'] = 'Enter a valid whole number (at least 1).';
+      } else if (item && qty > item.available) {
+        errors['quantity'] = `Cannot assign ${qty}: only ${item.available} ${item.unit || 'unit(s)'} available.`;
+      }
+    }
+
+    const dateStr = (f.assignedDate || '').trim();
+    if (!dateStr) {
+      errors['assignedDate'] = 'Please select an assignment date.';
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || Number.isNaN(new Date(`${dateStr}T00:00:00`).getTime())) {
+      errors['assignedDate'] = 'Enter a valid assignment date.';
+    } else if (!isEdit && f.assignmentSource === 'INVENTORY') {
+      const item = this.selectedDrawerInventoryItem();
+      if (item?.purchaseDate) {
+        const purchaseYmd = this.toYmdDate(item.purchaseDate);
+        if (purchaseYmd && dateStr < purchaseYmd) {
+          errors['assignedDate'] = `Assignment date cannot be earlier than the purchase date (${this.fmtDate(item.purchaseDate)}).`;
+        }
+      }
+    }
+
+    if (!isEdit) {
+      const retStr = (f.expectedReturnDate || '').trim();
+      if (retStr) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(retStr) || Number.isNaN(new Date(`${retStr}T00:00:00`).getTime())) {
+          errors['expectedReturnDate'] = 'Enter a valid expected return date.';
+        } else if (dateStr && !errors['assignedDate'] && retStr < dateStr) {
+          errors['expectedReturnDate'] = 'Expected return date cannot be before the assignment date.';
+        }
+      }
+    }
+
+    this.drawerAssignErrors = errors;
+    return Object.keys(errors).length === 0;
+  }
+
   openAssignDrawer(assetId?: number) {
     this.editingAssignmentId.set(null);
     this.editingAssignmentAsset.set(null);
+    const firstInStockInv = this.inventoryItems().find(i => i.available > 0) || this.inventoryItems()[0];
     this.assignForm = {
-      assignmentSource: assetId ? 'ASSET' : 'INVENTORY',
+      assignmentSource: assetId ? 'ASSET' : (firstInStockInv ? 'INVENTORY' : 'ASSET'),
       assetId: assetId || (this.availableAssets()[0]?.id || 0),
-      inventoryItemId: assetId ? 0 : (this.inventoryItems()[0]?.id || 0),
+      inventoryItemId: assetId ? 0 : (firstInStockInv?.id || 0),
       quantity: 1,
-      employeeId: this.employees()[0]?.id || 0,
+      employeeId: 0,
       recipientType: 'EMPLOYEE',
       personOrLocation: '',
       clientName: '',
@@ -2827,11 +3997,16 @@ export class AssetsComponent implements OnInit {
       clientPhone: '',
       assignmentLocation: '',
       expectedReturnDate: '',
-      assignedDate: new Date().toISOString().split('T')[0],
+      assignedDate: this.toYmdDate(new Date()),
       conditionOnAssign: 'GOOD',
       notes: '',
       assetImageUrl: ''
     };
+    this.assignItemSearch.set('');
+    this.drawerAssignErrors = {};
+    this.drawerAssignError.set('');
+    this.drawerAssignSubmitting.set(false);
+    this.drawerAssignImageUploading.set(false);
     this.isAssignmentItemPickerOpen.set(false);
     this.isAssignDrawerOpen.set(true);
   }
@@ -2853,29 +4028,40 @@ export class AssetsComponent implements OnInit {
     this.assignForm.assignmentSource = 'INVENTORY';
     this.assignForm.inventoryItemId = item.id;
     this.assignForm.quantity = Math.min(Math.max(1, Number(this.assignForm.quantity) || 1), item.available);
+    this.assignItemSearch.set('');
+    this.clearDrawerAssignError('item');
+    this.clearDrawerAssignError('quantity');
+    this.clearDrawerAssignError('assignedDate');
     this.isAssignmentItemPickerOpen.set(false);
   }
 
   selectAssignmentTrackedAsset(asset: Asset) {
     this.assignForm.assignmentSource = 'ASSET';
     this.assignForm.assetId = asset.id;
+    this.assignItemSearch.set('');
+    this.clearDrawerAssignError('item');
     this.isAssignmentItemPickerOpen.set(false);
   }
 
   submitAssign() {
+    if (this.drawerAssignSubmitting() || this.drawerAssignImageUploading()) return;
+    this.drawerAssignError.set('');
+
+    if (!this.validateDrawerAssignForm(false)) {
+      this.focusFirstDrawerAssignError();
+      return;
+    }
+
     const form = this.assignForm;
     if (form.assignmentSource === 'INVENTORY') {
-      const item = this.inventoryItems().find(i => i.id === Number(form.inventoryItemId));
+      const item = this.selectedDrawerInventoryItem()!;
       const quantity = Number(form.quantity);
-      if (!item) { this.toast.error('Please select an inventory item'); return; }
-      if (!item.available) { this.toast.error('This inventory item is out of stock'); return; }
-      if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.available) { this.toast.error(`Enter a quantity from 1 to ${item.available}`); return; }
-      if (form.recipientType === 'EMPLOYEE' && !form.employeeId) { this.toast.error('Please select an employee'); return; }
-      if (form.recipientType === 'LOCATION' && !form.personOrLocation.trim()) { this.toast.error('Please enter the person or location'); return; }
-      if (form.recipientType === 'CLIENT' && (!form.clientName.trim() || !form.clientCompany.trim())) { this.toast.error('Please enter both the client name and company name'); return; }
       const payload: any = {
-        quantity, date: form.assignedDate, expectedReturnDate: form.expectedReturnDate || undefined,
-        assignmentLocation: form.assignmentLocation.trim() || undefined, purpose: form.notes.trim() || undefined,
+        quantity,
+        date: form.assignedDate,
+        expectedReturnDate: form.expectedReturnDate || undefined,
+        assignmentLocation: form.assignmentLocation.trim() || undefined,
+        purpose: form.notes.trim() || undefined,
         assignmentImageUrl: form.assetImageUrl || undefined,
         clientDetails: form.recipientType === 'CLIENT' ? [
           `Client contact: ${form.clientName.trim()}`,
@@ -2886,22 +4072,27 @@ export class AssetsComponent implements OnInit {
       };
       if (form.recipientType === 'EMPLOYEE') payload.employeeId = Number(form.employeeId);
       else payload.assigneeText = form.recipientType === 'CLIENT' ? `Client: ${form.clientName.trim()}${form.clientCompany.trim() ? ` · ${form.clientCompany.trim()}` : ''}` : form.personOrLocation.trim();
+
+      this.drawerAssignSubmitting.set(true);
       this.assetService.assignInventoryItem(item.id, payload).subscribe({
-        next: () => { this.toast.success('Inventory item assigned successfully'); this.isAssignDrawerOpen.set(false); this.refreshInventoryData(); this.loadAllData(); },
-        error: err => this.toast.error(err.error?.message || 'Failed to assign inventory item')
+        next: () => {
+          this.toast.success(`${quantity} ${item.unit || 'unit(s)'} of "${item.name}" assigned`);
+          this.drawerAssignSubmitting.set(false);
+          this.isAssignDrawerOpen.set(false);
+          this.refreshInventoryData();
+          this.loadAllData();
+        },
+        error: err => {
+          const msg = err.error?.message || 'Failed to assign inventory item';
+          this.drawerAssignError.set(msg);
+          if (/quantity|available|stock/i.test(msg)) this.drawerAssignErrors = { ...this.drawerAssignErrors, quantity: msg };
+          else if (/return/i.test(msg)) this.drawerAssignErrors = { ...this.drawerAssignErrors, expectedReturnDate: msg };
+          else if (/date/i.test(msg)) this.drawerAssignErrors = { ...this.drawerAssignErrors, assignedDate: msg };
+          else if (/employee/i.test(msg)) this.drawerAssignErrors = { ...this.drawerAssignErrors, employeeId: msg };
+          this.focusFirstDrawerAssignError();
+          this.drawerAssignSubmitting.set(false);
+        }
       });
-      return;
-    }
-    if (!form.assetId || !form.employeeId) {
-      this.toast.error('Please select both an asset and a responsible employee');
-      return;
-    }
-    if (form.recipientType === 'LOCATION' && !form.personOrLocation.trim()) {
-      this.toast.error('Please enter the person or location');
-      return;
-    }
-    if (form.recipientType === 'CLIENT' && (!form.clientName.trim() || !form.clientCompany.trim())) {
-      this.toast.error('Please enter both the client name and company name');
       return;
     }
 
@@ -2913,6 +4104,7 @@ export class AssetsComponent implements OnInit {
     ].filter(Boolean);
     const notes = [form.notes.trim(), ...assignmentDetails].filter(Boolean).join('\n');
 
+    this.drawerAssignSubmitting.set(true);
     this.assetService.assignAsset({
       assetId: form.assetId,
       employeeId: form.employeeId,
@@ -2923,10 +4115,14 @@ export class AssetsComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.toast.success('Asset assigned successfully');
+        this.drawerAssignSubmitting.set(false);
         this.isAssignDrawerOpen.set(false);
         this.loadAllData();
       },
-      error: (err) => this.toast.error(err.error?.message || 'Failed to assign asset')
+      error: (err) => {
+        this.drawerAssignError.set(err.error?.message || 'Failed to assign asset');
+        this.drawerAssignSubmitting.set(false);
+      }
     });
   }
 
@@ -2944,14 +4140,19 @@ export class AssetsComponent implements OnInit {
       input.value = '';
       return;
     }
+    this.drawerAssignImageUploading.set(true);
     this.uploadService.uploadFile(file).subscribe({
       next: (res) => {
         if (res?.url) {
           this.assignForm.assetImageUrl = res.url;
           this.toast.success('Asset photo uploaded');
         }
+        this.drawerAssignImageUploading.set(false);
       },
-      error: (err) => this.toast.error(this.getUploadErrorMessage(err, file.name))
+      error: (err) => {
+        this.toast.error(this.getUploadErrorMessage(err, file.name));
+        this.drawerAssignImageUploading.set(false);
+      }
     });
     input.value = '';
   }
@@ -2983,23 +4184,33 @@ export class AssetsComponent implements OnInit {
       notes: assignment.notes || '',
       assetImageUrl: ''
     };
+    this.drawerAssignErrors = {};
+    this.drawerAssignError.set('');
+    this.drawerAssignSubmitting.set(false);
     this.isAssignDrawerOpen.set(true);
   }
 
   submitAssignmentChanges() {
     const assignmentId = this.editingAssignmentId();
-    if (!assignmentId || !this.assignForm.employeeId) {
-      this.toast.error('Please select an employee');
+    if (!assignmentId || this.drawerAssignSubmitting()) return;
+    this.drawerAssignError.set('');
+    if (!this.validateDrawerAssignForm(true)) {
+      this.focusFirstDrawerAssignError();
       return;
     }
     const { employeeId, assignedDate, conditionOnAssign, notes } = this.assignForm;
+    this.drawerAssignSubmitting.set(true);
     this.assetService.updateAssignment(assignmentId, { employeeId, assignedDate, conditionOnAssign, notes }).subscribe({
       next: () => {
         this.toast.success('Assignment updated successfully');
+        this.drawerAssignSubmitting.set(false);
         this.closeAssignmentDrawer();
         this.loadAllData();
       },
-      error: (err) => this.toast.error(err.error?.message || 'Failed to update assignment')
+      error: (err) => {
+        this.drawerAssignError.set(err.error?.message || 'Failed to update assignment');
+        this.drawerAssignSubmitting.set(false);
+      }
     });
   }
 
@@ -3086,11 +4297,107 @@ export class AssetsComponent implements OnInit {
   // ==========================================
   // Hardware Request Actions
   // ==========================================
+  requestFormErrors: Record<string, string> = {};
+  requestFormError = signal('');
+  requestSubmitting = signal(false);
+  requestImagesUploading = signal(false);
+  private readonly requestFieldOrder = ['requestType', 'category', 'subcategory', 'urgency', 'neededBy', 'subject', 'reason'];
+
+  requestFormCategoryOptions(): SearchableSelectOption[] {
+    const base = this.inventoryCategorySelectOptions();
+    const cur = (this.requestForm?.category || '').trim();
+    if (cur && !base.some(o => o.id === cur)) {
+      return [{ id: cur, name: this.catLabel(cur) }, ...base];
+    }
+    return base;
+  }
+
+  requestFormSubcategoryOptions(): SearchableSelectOption[] {
+    const cat = (this.requestForm?.category || '').trim();
+    if (!cat) return [];
+    const list = this.subcategoriesForCategory(cat);
+    const cur = (this.requestForm?.subcategory || '').trim();
+    const merged = cur && !list.includes(cur) ? [cur, ...list] : list;
+    return merged.map(name => ({ id: name, name }));
+  }
+
+  onRequestCategoryChange(value: string) {
+    this.requestForm.category = value || '';
+    const validSubs = this.subcategoriesForCategory(this.requestForm.category);
+    if (this.requestForm.subcategory && !validSubs.includes(this.requestForm.subcategory)) {
+      this.requestForm.subcategory = '';
+    }
+    this.clearRequestFormError('category');
+  }
+
+  clearRequestFormError(field: string) {
+    if (this.requestFormErrors[field]) delete this.requestFormErrors[field];
+    this.requestFormError.set('');
+  }
+
+  onRequestNeededByChange() {
+    this.clearRequestFormError('neededBy');
+    const val = (this.requestForm.neededBy || '').trim();
+    const todayYmd = this.toYmdDate(new Date());
+    if (val && val < todayYmd) {
+      this.requestFormErrors['neededBy'] = 'Needed-by date cannot be in the past.';
+    }
+  }
+
+  private validateRequestForm(): boolean {
+    const f = this.requestForm;
+    const errors: Record<string, string> = {};
+
+    if (!f.requestType) errors['requestType'] = 'Please select a request type.';
+    if (!f.category?.trim()) errors['category'] = 'Please select a category.';
+    if (!f.urgency) errors['urgency'] = 'Please select an urgency level.';
+
+    const neededStr = (f.neededBy || '').trim();
+    if (neededStr) {
+      const todayYmd = this.toYmdDate(new Date());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(neededStr) || Number.isNaN(new Date(`${neededStr}T00:00:00`).getTime())) {
+        errors['neededBy'] = 'Enter a valid needed-by date.';
+      } else if (neededStr < todayYmd) {
+        errors['neededBy'] = 'Needed-by date cannot be in the past.';
+      }
+    }
+
+    const subj = (f.subject || '').trim();
+    if (!subj) {
+      errors['subject'] = 'Please enter a short subject for your request.';
+    } else if (subj.length < 3) {
+      errors['subject'] = 'Subject must be at least 3 characters.';
+    }
+
+    const reason = (f.reason || '').trim();
+    if (!reason) {
+      errors['reason'] = 'Please provide a reason or justification.';
+    } else if (reason.length < 5) {
+      errors['reason'] = 'Justification must be at least 5 characters.';
+    }
+
+    this.requestFormErrors = errors;
+    return Object.keys(errors).length === 0;
+  }
+
+  private focusFirstRequestError() {
+    const firstField = this.requestFieldOrder.find(f => !!this.requestFormErrors[f]);
+    if (!firstField) return;
+    setTimeout(() => {
+      const container = document.querySelector(`[data-req-field="${firstField}"]`) as HTMLElement | null;
+      if (!container) return;
+      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = container.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled]), .select-trigger, button') as HTMLElement | null;
+      focusable?.focus();
+    }, 40);
+  }
+
   openRequestDrawer() {
     this.editingRequestId.set(null);
     this.requestForm = {
       requestType: 'NEW_DEVICE',
-      category: 'LAPTOP',
+      category: '',
+      subcategory: '',
       urgency: 'MEDIUM',
       subject: '',
       reason: '',
@@ -3100,6 +4407,10 @@ export class AssetsComponent implements OnInit {
       budget: '',
       images: []
     };
+    this.requestFormErrors = {};
+    this.requestFormError.set('');
+    this.requestSubmitting.set(false);
+    this.requestImagesUploading.set(false);
     this.isRequestDrawerOpen.set(true);
   }
 
@@ -3114,7 +4425,8 @@ export class AssetsComponent implements OnInit {
     }
     this.requestForm = {
       requestType: data.requestType || 'NEW_DEVICE',
-      category: data.category || 'LAPTOP',
+      category: data.category || '',
+      subcategory: data.requestDetails?.subcategory || '',
       urgency: data.urgency || 'MEDIUM',
       subject: data.subject || '',
       reason: data.reason || '',
@@ -3124,6 +4436,10 @@ export class AssetsComponent implements OnInit {
       budget: data.requestDetails?.budget || '',
       images: [...imgs]
     };
+    this.requestFormErrors = {};
+    this.requestFormError.set('');
+    this.requestSubmitting.set(false);
+    this.requestImagesUploading.set(false);
     this.isRequestDrawerOpen.set(true);
   }
 
@@ -3163,18 +4479,33 @@ export class AssetsComponent implements OnInit {
     const files: FileList = event.target.files;
     if (!files || files.length === 0) return;
 
-    if (files.length > this.maxUploadFiles) {
-      this.toast.error(`You can upload a maximum of ${this.maxUploadFiles} attachments at a time. Please remove ${files.length - this.maxUploadFiles} file(s) and try again.`);
+    const room = this.maxUploadFiles - this.requestForm.images.length;
+    if (room <= 0) {
+      this.toast.error(`Maximum of ${this.maxUploadFiles} attachments reached.`);
       event.target.value = '';
       return;
     }
 
-    Array.from(files).forEach(file => {
+    const picked = Array.from(files).slice(0, room);
+    if (files.length > room) {
+      this.toast.error(`You can attach up to ${this.maxUploadFiles} files total.`);
+    }
+
+    const valid = picked.filter(file => {
       if (file.size > this.maxUploadFileSizeBytes) {
         this.toast.error(`"${file.name}" is too large (${this.formatFileSize(file.size)}). Maximum allowed size is ${this.maxUploadFileSizeMb}MB.`);
-        return;
+        return false;
       }
+      return true;
+    });
+    if (!valid.length) {
+      event.target.value = '';
+      return;
+    }
 
+    let left = valid.length;
+    this.requestImagesUploading.set(true);
+    valid.forEach(file => {
       this.uploadService.uploadFile(file).subscribe({
         next: (res) => {
           if (res?.url) {
@@ -3183,6 +4514,8 @@ export class AssetsComponent implements OnInit {
           }
         },
         error: (err) => this.toast.error(this.getUploadErrorMessage(err, file.name))
+      }).add(() => {
+        if (--left <= 0) this.requestImagesUploading.set(false);
       });
     });
     event.target.value = '';
@@ -3193,32 +4526,34 @@ export class AssetsComponent implements OnInit {
   }
 
   submitRequest() {
-    if (!this.requestForm.subject.trim() || !this.requestForm.reason.trim()) {
-      this.toast.error('Please add both a subject and justification for the hardware request');
+    if (this.requestSubmitting() || this.requestImagesUploading()) return;
+    this.requestFormError.set('');
+
+    if (!this.validateRequestForm()) {
+      this.focusFirstRequestError();
       return;
     }
 
     const editId = this.editingRequestId();
-    if (editId) {
-      this.assetService.updateHardwareRequest(editId, this.requestForm).subscribe({
-        next: () => {
-          this.toast.success('Hardware request updated successfully');
-          this.isRequestDrawerOpen.set(false);
-          this.editingRequestId.set(null);
-          this.loadAllData();
-        },
-        error: (err) => this.toast.error(err.error?.message || 'Failed to update request')
-      });
-    } else {
-      this.assetService.createHardwareRequest(this.requestForm).subscribe({
-        next: () => {
-          this.toast.success('Hardware request submitted successfully');
-          this.isRequestDrawerOpen.set(false);
-          this.loadAllData();
-        },
-        error: (err) => this.toast.error(err.error?.message || 'Failed to submit request')
-      });
-    }
+    this.requestSubmitting.set(true);
+    const req$ = editId
+      ? this.assetService.updateHardwareRequest(editId, this.requestForm)
+      : this.assetService.createHardwareRequest(this.requestForm);
+
+    req$.subscribe({
+      next: () => {
+        this.toast.success(editId ? 'Hardware request updated successfully' : 'Hardware request submitted successfully');
+        this.requestSubmitting.set(false);
+        this.isRequestDrawerOpen.set(false);
+        this.editingRequestId.set(null);
+        this.loadAllData();
+      },
+      error: (err) => {
+        const msg = err.error?.message || (editId ? 'Failed to update request' : 'Failed to submit request');
+        this.requestFormError.set(msg);
+        this.requestSubmitting.set(false);
+      }
+    });
   }
 
   openFulfillModal(requestId: number) {

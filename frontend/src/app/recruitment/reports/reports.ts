@@ -3,11 +3,21 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
-  LucideBarChart3, LucideClock, LucideUsers, LucideArrowLeft,
-  LucideSearch, LucideFilter, LucideDownload, LucideExternalLink,
-  LucideBriefcase, LucideBuilding, LucideMapPin, LucideCheckCircle,
-  LucideXCircle, LucideSparkles, LucideAward, LucideTrendingUp,
-  LucideChevronRight, LucideX, LucideFileText
+  LucideClock,
+  LucideUsers,
+  LucideSearch,
+  LucideFilter,
+  LucideDownload,
+  LucideExternalLink,
+  LucideBriefcase,
+  LucideBuilding,
+  LucideMapPin,
+  LucideCheckCircle,
+  LucideXCircle,
+  LucideSparkles,
+  LucideAward,
+  LucideTrendingUp,
+  LucideFileText
 } from '@lucide/angular';
 import { CandidatesService } from '../../services/candidates.service';
 import { HotToastService } from '@ngneat/hot-toast';
@@ -43,10 +53,9 @@ export interface RecruiterReportItem {
   imports: [
     PageHeaderComponent, SearchableSelectComponent,
     CommonModule, FormsModule, RouterLink,
-    LucideBarChart3, LucideClock, LucideUsers, LucideArrowLeft,
+    LucideClock, LucideUsers,
     LucideSearch, LucideDownload,
     LucideBriefcase, LucideCheckCircle,
-    LucideChevronRight, LucideX
   ],
   templateUrl: './reports.html',
   styleUrls: ['./reports.css']

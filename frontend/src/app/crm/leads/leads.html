@@ -1910,7 +1910,7 @@
           </div>
         </div>
 
-        <div *ngIf="newLeadData.contactName?.trim() && isContactEmailNew && !isEditing" style="display:flex;align-items:center;gap:8px;margin-top:4px;padding:10px 12px;background:var(--bg-subtle,#f8f9fc);border:1px solid var(--border-color,#e5e7eb);border-radius:8px;">
+        <div *ngIf="newLeadData.contactName.trim() && isContactEmailNew && !isEditing" style="display:flex;align-items:center;gap:8px;margin-top:4px;padding:10px 12px;background:var(--bg-subtle,#f8f9fc);border:1px solid var(--border-color,#e5e7eb);border-radius:8px;">
           <input type="checkbox" id="saveContactFromLead" [checked]="contactCheckboxChecked" (change)="onContactCheckboxChange($any($event.target).checked)" [disabled]="isSaving" style="width:15px;height:15px;accent-color:var(--primary-color,#1373e5);cursor:pointer;flex-shrink:0;" />
           <label for="saveContactFromLead" style="font-size:13px;color:var(--text-secondary,#374151);cursor:pointer;margin:0;line-height:1.4;">
             Also save <strong style="color:var(--text-primary,#111827)">{{newLeadData.contactName}}</strong> as a Lead Contact
@@ -2105,19 +2105,19 @@
       <!-- Step 2: Deal & Pipeline Tracking -->
       <div *ngIf="activeTab === 2" class="step-content-anim">
         <div class="form-row">
-          <div class="form-group" [class.has-error]="isSubmitted && !newLeadData.status?.trim()">
+          <div class="form-group" [class.has-error]="isSubmitted && !newLeadData.status.trim()">
             <label>Initial Pipeline Stage <span class="required-asterisk">*</span></label>
             <select [(ngModel)]="newLeadData.status" [disabled]="isSaving" class="enhanced-select">
               <option *ngFor="let status of activeStatuses" [value]="status">{{status}}</option>
             </select>
-            <span class="error-msg" *ngIf="isSubmitted && !newLeadData.status?.trim()">Pipeline Stage is required.</span>
+            <span class="error-msg" *ngIf="isSubmitted && !newLeadData.status.trim()">Pipeline Stage is required.</span>
           </div>
-          <div class="form-group" [class.has-error]="isSubmitted && !newLeadData.dealCategory?.trim()">
+          <div class="form-group" [class.has-error]="isSubmitted && !newLeadData.dealCategory.trim()">
             <label>Lead Category <span class="required-asterisk">*</span></label>
             <select [(ngModel)]="newLeadData.dealCategory" [disabled]="isSaving" class="enhanced-select">
               <option *ngFor="let cat of DEAL_CATEGORIES" [value]="cat.id">{{cat.name}}</option>
             </select>
-            <span class="error-msg" *ngIf="isSubmitted && !newLeadData.dealCategory?.trim()">Lead Category is required.</span>
+            <span class="error-msg" *ngIf="isSubmitted && !newLeadData.dealCategory.trim()">Lead Category is required.</span>
           </div>
         </div>
         <div class="form-group" *ngIf="newLeadData.dealCategory === 'Other'" style="margin-bottom: 16px;">

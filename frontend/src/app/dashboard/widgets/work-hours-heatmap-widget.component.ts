@@ -55,13 +55,13 @@ import {
       <div class="hm-skeleton" *ngIf="loading"></div>
 
       <!-- Empty -->
-      <div class="hm-empty" *ngIf="!loading && !weeks?.length">
+      <div class="hm-empty" *ngIf="!loading && !weeks.length">
         <svg lucideFlame size="16"></svg>
         <span>No data yet — work-hour activity will appear here.</span>
       </div>
 
       <!-- Heatmap Grid -->
-      <div class="hm-body" *ngIf="!loading && weeks?.length">
+      <div class="hm-body" *ngIf="!loading && weeks.length">
         <div class="hm-grid-scroll">
           <div class="hm-layout">
             <!-- Day-of-week labels -->
