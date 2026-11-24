@@ -363,7 +363,8 @@
               placeholder="All expiry statuses">
             </app-searchable-select>
           </div>
-          <app-date-preset-filter label="Purchased" [preset]="inventoryDatePreset()" (presetChange)="inventoryDatePreset.set($event)" (rangeChange)="inventoryDateRange.set($event)"></app-date-preset-filter>
+          <app-date-preset-filter label="Assets" [preset]="inventoryDatePreset()" (presetChange)="inventoryDatePreset.set($event)" (rangeChange)="inventoryDateRange.set($event)"></app-date-preset-filter>
+          <app-date-preset-filter label="Newly stocked" [preset]="restockDatePreset()" (presetChange)="restockDatePreset.set($event)" (rangeChange)="restockDateRange.set($event)"></app-date-preset-filter>
           <div class="request-inline-select">
             <app-searchable-select
               [fullWidth]="true"
@@ -1100,7 +1101,7 @@
                   <b *ngIf="t.type !== 'ADJUSTMENT' || t.quantity >= 0">{{ t.quantity }}</b>
                   <b class="text-danger-cell" *ngIf="t.type === 'ADJUSTMENT' && t.quantity < 0">{{ t.quantity }}</b>&nbsp;<span class="txn-unit">{{ t.type === 'ADJUSTMENT' ? '' : selectedItem()!.unit }}</span>
                 </td>
-                <td class="ta-r nowrap">{{ fmtMoney(selectedItem()!.unitCost) }}</td>
+                <td class="ta-r nowrap">{{ fmtMoney(txnUnitPrice($any(t), selectedItem())) }}</td>
                 <td class="ta-r nowrap"><b>{{ fmtMoney(txnAmount(t)) }}</b></td>
                 <td class="ta-r nowrap"><span class="txn-remaining">{{ txnRemaining().get(t.id) ?? '—' }}</span></td>
                 <td>
@@ -1272,7 +1273,7 @@
                 <svg lucidePlus size="14"></svg> Add
               </button>
             </div>
-            <app-searchable-select class="inventory-modal-select" [fullWidth]="true" [clearable]="true" [options]="inventorySubcategorySelectOptions()" [value]="invItemForm.subcategory" (valueChange)="invItemForm.subcategory = $event || ''" [disabled]="!invItemForm.category" placeholder="No sub category"></app-searchable-select>
+            <app-searchable-select class="inventory-modal-select" [fullWidth]="true" [clearable]="true" [options]="inventorySubcategorySelectOptions()" [value]="invItemForm.subcategory" (valueChange)="invItemForm.subcategory = $event || ''; applyRememberedStorage()" [disabled]="!invItemForm.category" placeholder="No sub category"></app-searchable-select>
             <div class="add-value-inline" *ngIf="isAddingInventorySubcategory()">
               <input type="text" class="form-control" [ngModel]="newInventorySubcategoryName()" (ngModelChange)="newInventorySubcategoryName.set($event)" (keydown.enter)="addInventorySubcategory()" placeholder="e.g. Biscuits, Laptops, Cables" autofocus>
               <button type="button" class="btn btn-primary btn-sm" (click)="addInventorySubcategory()">Add</button>
@@ -1282,7 +1283,7 @@
 
           <div class="form-group" data-inv-field="name">
             <label class="form-label">Item Name <span class="text-muted" style="font-weight:400">(optional)</span></label>
-            <input type="text" class="form-control" [class.input-error]="inventoryFormErrors['name']" [(ngModel)]="invItemForm.name" (ngModelChange)="clearInventoryError('name')" [placeholder]="invNameFallback ? 'Blank = ' + invNameFallback : 'e.g. Parle Monaco Biscuit / Dell Latitude 5440'">
+            <input type="text" class="form-control" [class.input-error]="inventoryFormErrors['name']" [(ngModel)]="invItemForm.name" (ngModelChange)="clearInventoryError('name')" (blur)="applyRememberedStorage()" [placeholder]="invNameFallback ? 'Blank = ' + invNameFallback : 'e.g. Parle Monaco Biscuit / Dell Latitude 5440'">
             <div class="duplicate-hint" *ngIf="invDuplicateItem as dup">
               <span>Already in stock: <b>{{ dup.name }}</b> ({{ inventoryCode(dup.id) }}, {{ dup.available }} available). Add stock instead?</span>
               <button type="button" class="btn btn-outline btn-sm" (click)="restockDuplicate()">Add stock</button>
@@ -1493,7 +1494,7 @@
               [clearable]="true"
               [options]="inventoryOfficeSelectOptions()"
               [value]="invItemForm.office || null"
-              (valueChange)="setStorageLevel(0, $event)"
+              (valueChange)="onStorageEdited(0, $event)"
               placeholder="Select an office">
             </app-searchable-select>
             <div class="add-value-inline" *ngIf="isAddingInventoryOffice()">
@@ -1517,7 +1518,7 @@
               [disabled]="!invItemForm.office"
               [options]="storageChildOptions('AREA')"
               [value]="invItemForm.storageAddress1 || null"
-              (valueChange)="setStorageLevel(1, $event)"
+              (valueChange)="onStorageEdited(1, $event)"
               [placeholder]="!invItemForm.office ? 'Select an office first' : (storageChildOptions('AREA').length ? 'Select an area' : (isSuperAdmin() ? 'None set up — click + Add' : 'None set up — ask Super Admin'))">
             </app-searchable-select>
           </div>
@@ -1536,7 +1537,7 @@
               [disabled]="!invItemForm.storageAddress1"
               [options]="storageChildOptions('RACK')"
               [value]="invItemForm.storageAddress2 || null"
-              (valueChange)="setStorageLevel(2, $event)"
+              (valueChange)="onStorageEdited(2, $event)"
               [placeholder]="!invItemForm.storageAddress1 ? 'Select an area first' : (storageChildOptions('RACK').length ? 'Select a rack / shelf' : (isSuperAdmin() ? 'None set up — click + Add' : 'None set up — ask Super Admin'))">
             </app-searchable-select>
           </div>
@@ -1555,11 +1556,20 @@
               [disabled]="!invItemForm.storageAddress2"
               [options]="storageChildOptions('BIN')"
               [value]="invItemForm.storageAddress3 || null"
-              (valueChange)="setStorageLevel(3, $event)"
+              (valueChange)="onStorageEdited(3, $event)"
               [placeholder]="!invItemForm.storageAddress2 ? 'Select a rack first' : (storageChildOptions('BIN').length ? 'Select a drawer / bin' : (isSuperAdmin() ? 'None set up — click + Add' : 'None set up — ask Super Admin'))">
             </app-searchable-select>
           </div>
 
+        </div>
+        <!-- Remembered storage (24 Nov 2026) -->
+        <div class="inv-keep-location" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px">
+          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:#334155">
+            <input type="checkbox" [(ngModel)]="invItemForm.keepLocation" [disabled]="!invItemForm.office">
+            Always keep this item here
+          </label>
+          <span style="color:#64748B">Next time this item (or this sub category) is added, the location fills in automatically.</span>
+          <span *ngIf="storageFilledFrom as src" style="color:#047857;font-weight:600">Filled from {{ src.name }} ({{ inventoryCode(src.id) }}) — change if needed.</span>
         </div>
       </section>
 
@@ -1788,27 +1798,27 @@
         <div class="form-group col-6" data-restock-field="unitCost">
           <div class="category-label-row restock-label-row">
             <label class="form-label">Cost per item (&#8377;) <span class="text-danger">*</span></label>
-            <span class="restock-recorded-pill">Recorded: {{ fmtMoney(selectedItem()!.unitCost) }}</span>
+            <span class="restock-recorded-pill">Last price: {{ fmtMoney(selectedItem()!.unitCost) }}</span>
           </div>
           <input
             class="form-control"
             type="number"
             min="0"
             step="0.01"
-            [class.input-error]="restockPriceMismatch || !!invRestockErrors['unitCost']"
+            [class.input-error]="!!invRestockErrors['unitCost']"
             [disabled]="invRestockSubmitting()"
             [(ngModel)]="invRestockForm.unitCost"
             (ngModelChange)="clearRestockError('unitCost')">
           <span class="field-error" *ngIf="invRestockErrors['unitCost']">{{ invRestockErrors['unitCost'] }}</span>
-          <span class="field-helper" *ngIf="!invRestockErrors['unitCost']">Must match the item’s recorded unit cost.</span>
+          <span class="field-helper" *ngIf="!invRestockErrors['unitCost']">Price for this purchase. Can differ from earlier ones.</span>
         </div>
       </div>
 
       <div class="restock-price-notice" *ngIf="restockPriceMismatch">
         <svg lucideAlertTriangle size="18"></svg>
         <div class="restock-price-copy">
-          <strong>Different price detected</strong>
-          <span>This item is saved at {{ fmtMoney(selectedItem()!.unitCost) }} per item. Create a new item to record a different price.</span>
+          <strong>Price changed</strong>
+          <span>Last price was {{ fmtMoney(selectedItem()!.unitCost) }} per item. This purchase is saved at {{ fmtMoney(invRestockForm.unitCost) }}, and the item's rate becomes {{ fmtMoney(invRestockForm.unitCost) }}.</span>
         </div>
         <button type="button" class="restock-reset-btn" [disabled]="invRestockSubmitting()" (click)="resetRestockUnitCost()">
           Reset to {{ fmtMoney(selectedItem()!.unitCost) }}

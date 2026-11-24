@@ -621,19 +621,22 @@ export class OfferLettersService {
 
     const letter = await this.prisma.offerLetter.upsert({
       where: { applicationId },
+      // Generating is not sending (24 Nov 2026): a new letter stays DRAFT
+      // ("Generated – not sent yet") until sendToCandidate emails it. A letter
+      // already sent stays SENT on rebuild — the candidate's link shows the new copy.
       create: {
         applicationId,
         companyId,
-        status: 'SENT',
+        status: 'DRAFT',
         pdfUrl,
         accessToken,
-        issuedAt: new Date(),
+        issuedAt: null,
       },
       update: {
-        status: 'SENT',
+        status: existing?.issuedAt ? 'SENT' : 'DRAFT',
         pdfUrl,
         accessToken,
-        issuedAt: new Date(),
+        issuedAt: existing?.issuedAt ?? null,
         respondedAt: null,
         // The document changed, so any signature or view against the previous
         // version no longer applies to it.

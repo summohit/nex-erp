@@ -42,27 +42,23 @@ import { environment } from '../../../environments/environment';
     </section>
 
     <section class="card" *ngIf="result()?.unmatched?.length">
-      <h3>Device codes not linked to anyone ({{ result()!.unmatched.length }})</h3>
+      <h3>Device codes with no matching employee code ({{ result()!.unmatched.length }})</h3>
+      <p class="sub">Check the code enrolled on the device, or the employee code in the profile.</p>
       <table class="tbl">
-        <thead><tr><th>Device code</th><th>Punches</th><th>Last seen</th><th>Link to employee</th></tr></thead>
+        <thead><tr><th>Device code</th><th>Punches</th><th>Last seen</th></tr></thead>
         <tbody><tr *ngFor="let u of result()!.unmatched">
           <td><b>{{ u.code }}</b></td><td>{{ u.punches }}</td><td>{{ u.lastSeen | date:'d MMM, h:mm a' }}</td>
-          <td><select class="form-control" (change)="link($any($event.target).value, u.code)">
-            <option value="">Choose…</option>
-            <option *ngFor="let e of people()" [value]="e.id">{{ e.firstName }} {{ e.lastName }} ({{ e.employeeCode }})</option>
-          </select></td>
         </tr></tbody>
       </table>
     </section>
 
     <section class="card">
-      <h3>Device codes</h3>
-      <p class="sub">Leave blank to match on the employee code.</p>
+      <h3>Active employees ({{ people().length }})</h3>
+      <p class="sub">Device code = employee code. Punches are matched on it.</p>
       <table class="tbl">
-        <thead><tr><th>Employee</th><th>Employee code</th><th>Device code</th></tr></thead>
+        <thead><tr><th>Employee</th><th>Employee / device code</th></tr></thead>
         <tbody><tr *ngFor="let e of people()">
-          <td>{{ e.firstName }} {{ e.lastName }}</td><td>{{ e.employeeCode }}</td>
-          <td><input class="form-control code" [value]="e.biometricCode || ''" (change)="link(e.id, $any($event.target).value)"></td>
+          <td>{{ e.firstName }} {{ e.lastName }}</td><td>{{ e.employeeCode || '—' }}</td>
         </tr></tbody>
       </table>
     </section>

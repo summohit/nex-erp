@@ -222,7 +222,11 @@ export class BiometricService implements OnModuleInit, OnModuleDestroy {
   /** Employees with their device code, for the mapping screen. */
   async mappings(companyId: number) {
     const people = await this.prisma.employee.findMany({
-      where: { companyId, offboardingStatus: { not: 'SEPARATED' } },
+      // Active staff only (24 Nov 2026): not separated, login not suspended/inactive.
+      where: {
+        companyId, offboardingStatus: { not: 'SEPARATED' },
+        user: { status: { notIn: ['SUSPENDED', 'INACTIVE', 'BLOCKED'] } },
+      },
       select: { id: true, firstName: true, lastName: true, employeeCode: true },
       orderBy: { firstName: 'asc' },
     });

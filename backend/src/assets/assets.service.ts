@@ -733,11 +733,12 @@ export class AssetsService {
     return this.prisma.$transaction(async tx => {
       const item = await tx.inventoryItem.findFirst({ where: { id, companyId } });
       if (!item) throw new NotFoundException('Inventory item not found');
-      if (data.unitCost != null && Math.abs(this.toFloat(data.unitCost, item.unitCost) - item.unitCost) > 0.0001) {
-        throw new BadRequestException(`This item is recorded at ₹${item.unitCost} per item. Add it as a new inventory item to save a different price.`);
-      }
-      await tx.inventoryItem.update({ where: { id }, data: { quantity: { increment: quantity } } });
-      return tx.inventoryTransaction.create({ data: { companyId, itemId: id, type: 'PURCHASE', quantity, date: this.parseDate(data.purchaseDate) || new Date(), assigneeText: data.supplier ? `Vendor: ${data.supplier}` : null, purpose: data.notes || 'Stock replenishment', createdById: userId } });
+      // A restock may be at a different price (24 Nov 2026). Each purchase keeps
+      // its own rate (reason "unitCost:<rate>"); the item shows the latest rate.
+      const price = this.toFloat(data.unitCost, item.unitCost);
+      if (price < 0) throw new BadRequestException('Cost per item cannot be negative');
+      await tx.inventoryItem.update({ where: { id }, data: { quantity: { increment: quantity }, unitCost: price } });
+      return tx.inventoryTransaction.create({ data: { companyId, itemId: id, type: 'PURCHASE', quantity, date: this.parseDate(data.purchaseDate) || new Date(), assigneeText: data.supplier ? `Vendor: ${data.supplier}` : null, purpose: data.notes || 'Stock replenishment', reason: `unitCost:${price}`, createdById: userId } });
     });
   }
 

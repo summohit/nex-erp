@@ -285,6 +285,67 @@ export class AssetsComponent implements OnInit {
     return names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(n => ({ id: n, name: n }));
   }
 
+  /** Raw purchase JSON stored in an item's notes. */
+  private purchaseRaw(item: InventoryItem): any {
+    const m = String(item.notes || '').match(/\[\[inventory-purchase:(.*?)\]\]\s*$/s);
+    if (!m) return null;
+    try { return JSON.parse(m[1]); } catch { return null; }
+  }
+
+  /**
+   * Remembered storage (24 Nov 2026): the newest item marked "Always keep this
+   * item here" with the same name, else the same category + sub category.
+   */
+  get rememberedStorageSource(): InventoryItem | null {
+    const f = this.invItemForm;
+    if (f.id != null) return null;
+    const kept = this.inventoryItems()
+      .filter(i => i.location && this.purchaseRaw(i)?.keepLocation === true)
+      .sort((a, b) => b.id - a.id);
+    const name = String(f.name || '').trim().toLowerCase();
+    if (name) {
+      const byName = kept.find(i => String(i.name || '').trim().toLowerCase() === name);
+      if (byName) return byName;
+    }
+    const sub = String(f.subcategory || '').trim().toLowerCase();
+    if (f.category && sub) {
+      return kept.find(i => i.category === f.category && String(this.purchaseRaw(i)?.subcategory || '').trim().toLowerCase() === sub) || null;
+    }
+    return null;
+  }
+
+  /** Where the auto-filled location came from, for the hint under Storage. */
+  storageFilledFrom: InventoryItem | null = null;
+
+  /** Fill Office → Bin from the remembered item, unless the user already chose a place. */
+  applyRememberedStorage() {
+    const f = this.invItemForm;
+    if (f.id != null) return;
+    const manual = (f.office || f.storageAddress1) && !this.storageFilledFrom;
+    if (manual) return;
+    const src = this.rememberedStorageSource;
+    if (!src) {
+      if (this.storageFilledFrom) { this.setStorageLevel(0, null); this.storageFilledFrom = null; }
+      return;
+    }
+    if (this.storageFilledFrom?.id === src.id) return;
+    const loc = this.parseStorageLocation(src.location);
+    // Same place as the saved item, level by level (each dropdown keeps a saved
+    // value visible even when it is not in Storage Locations).
+    this.setStorageLevel(0, loc.office || null);
+    if (loc.address1) this.setStorageLevel(1, loc.address1);
+    if (loc.address1 && loc.address2) this.setStorageLevel(2, loc.address2);
+    if (loc.address1 && loc.address2 && loc.address3) this.setStorageLevel(3, loc.address3);
+    f.keepLocation = true;
+    this.storageFilledFrom = src;
+  }
+
+  /** The user picked a place by hand: stop auto-filling over it. */
+  onStorageEdited(level: 0 | 1 | 2 | 3, value: string | null) {
+    this.setStorageLevel(level, value);
+    this.storageFilledFrom = null;
+  }
+
   /** Changing a level clears the levels below it. */
   setStorageLevel(level: 0 | 1 | 2 | 3, value: string | null) {
     const f = this.invItemForm;
@@ -360,6 +421,7 @@ export class AssetsComponent implements OnInit {
 
   clearInventoryFilters() {
     this.inventoryDatePreset.set('ALL'); this.inventoryDateRange.set(null);
+    this.restockDatePreset.set('ALL'); this.restockDateRange.set(null);
     this.inventoryFilters.set({ dateRange: 'ALL', category: '', subcategory: '', brand: '', supplier: '', itemType: '', stock: 'ALL', expiry: 'ALL' });
     this.inventoryKpiFilter.set('ALL');
     this.searchQuery.set('');
@@ -385,6 +447,11 @@ export class AssetsComponent implements OnInit {
     if (filters.expiry === 'EXPIRED' && item.statusLabel !== 'Expired') return false;
     if (!this.matchesInventoryDateRange(item.purchaseDate, filters.dateRange)) return false;
     if (this.inventoryDateRange() && !inDateRange(item.purchaseDate, this.inventoryDateRange())) return false;
+    // Newly stocked (24 Nov 2026): the item's latest restock falls in the range.
+    if (this.restockDateRange()) {
+      const last = this.lastRestockDate().get(item.id);
+      if (!last || !inDateRange(last, this.restockDateRange())) return false;
+    }
     return true;
   }
 
@@ -405,6 +472,18 @@ export class AssetsComponent implements OnInit {
 
   // Standard date filter (21 Nov 2026): same button as other list pages.
   inventoryDatePreset = signal<DatePreset>('ALL'); inventoryDateRange = signal<DateRange>(null);
+  restockDatePreset = signal<DatePreset>('ALL'); restockDateRange = signal<DateRange>(null);
+  /** Latest restock (not the first purchase) per item. */
+  lastRestockDate = computed(() => {
+    const map = new Map<number, string>();
+    for (const tx of this.inventoryPurchases()) {
+      if (tx.purpose === 'Initial Purchase' || !tx.date) continue;
+      const d = String(tx.date);
+      const prev = map.get(tx.itemId);
+      if (!prev || d > prev) map.set(tx.itemId, d);
+    }
+    return map;
+  });
   assignmentDatePreset = signal<DatePreset>('ALL'); assignmentDateRange = signal<DateRange>(null);
   requestDatePreset = signal<DatePreset>('ALL'); requestDateRange = signal<DateRange>(null);
 
@@ -443,9 +522,22 @@ export class AssetsComponent implements OnInit {
     return map;
   });
 
-  /** Unit price × quantity (restocks are locked to the item's per-unit cost). */
+  /**
+   * Per-item price of a purchase (24 Nov 2026): restocks save their own rate
+   * ("unitCost:<rate>"); older entries were at the item's original price.
+   */
+  txnUnitPrice(t: { reason?: string | null; type?: string }, item: InventoryItem | null | undefined): number {
+    const m = String(t?.reason || '').match(/^unitCost:([\d.]+)$/);
+    if (m) return Number(m[1]);
+    if (!item) return 0;
+    const p = this.inventoryPurchase(item);
+    const items = (Number(p.unitCount) || 0) * (Number(p.itemsPerUnit) || 1);
+    return items > 0 && p.totalAmount > 0 ? p.totalAmount / items : (Number(item.unitCost) || 0);
+  }
+
+  /** Unit price × quantity, at that purchase's own rate. */
   txnAmount(t: InventoryTransaction): number {
-    return Math.abs(Number(t.quantity) || 0) * (Number(this.selectedItem()?.unitCost) || 0);
+    return Math.abs(Number(t.quantity) || 0) * this.txnUnitPrice(t as any, this.selectedItem());
   }
 
   /** Time the entry was recorded, e.g. "3:42 PM". */
@@ -858,6 +950,7 @@ export class AssetsComponent implements OnInit {
       storageAddress1: '',
       storageAddress2: '',
       storageAddress3: '',
+      keepLocation: false,
       model: '',
       serialNumber: '',
       warrantyExpiry: '',
@@ -2572,8 +2665,6 @@ export class AssetsComponent implements OnInit {
     const rawCost = f.unitCost;
     if (rawCost === null || rawCost === undefined || String(rawCost).trim() === '' || Number.isNaN(Number(rawCost)) || Number(rawCost) < 0) {
       errors['unitCost'] = 'Enter a valid cost per item.';
-    } else if (this.restockPriceMismatch) {
-      errors['unitCost'] = `Must match the recorded cost (${this.fmtMoney(item.unitCost)}). Create a new item for a different price.`;
     }
 
     this.invRestockErrors = errors;
@@ -2635,6 +2726,7 @@ export class AssetsComponent implements OnInit {
   // ==========================================
   openAddItemModal() {
     this.invItemForm = this.emptyItemForm();
+    this.storageFilledFrom = null;
     this.inventoryFormErrors = {};
     this.inventoryFormStep.set(1);
     this.isInvItemFormOpen.set(true);
@@ -2642,6 +2734,7 @@ export class AssetsComponent implements OnInit {
 
   openEditItemModal(item: InventoryItem) {
     const storage = this.parseStorageLocation(item.location);
+    this.storageFilledFrom = null;
     this.invItemForm = {
       imageUrls: [...((item as any).imageUrls || [])],
       id: item.id,
@@ -2671,6 +2764,7 @@ export class AssetsComponent implements OnInit {
       storageAddress1: storage.address1,
       storageAddress2: storage.address2,
       storageAddress3: storage.address3,
+      keepLocation: this.purchaseRaw(item)?.keepLocation === true,
       model: item.model || '',
       serialNumber: item.serialNumber || '',
       warrantyExpiry: item.warrantyExpiry ? new Date(item.warrantyExpiry).toISOString().split('T')[0] : '',
@@ -2946,7 +3040,8 @@ export class AssetsComponent implements OnInit {
           if (addAnother) {
             // #13: keep the bill context (vendor, date, office) for the next line item.
             const keep = { supplier: f.supplier, purchaseDate: f.purchaseDate, office: f.office };
-            this.invItemForm = { ...this.emptyItemForm(), ...keep };
+            this.storageFilledFrom = null;
+    this.invItemForm = { ...this.emptyItemForm(), ...keep };
             this.inventoryFormErrors = {};
             setTimeout(() => document.querySelector('.inventory-item-form-body')?.scrollTo({ top: 0, behavior: 'smooth' }), 0);
           } else {
@@ -2985,8 +3080,8 @@ export class AssetsComponent implements OnInit {
   inventoryTotalPaid(item: InventoryItem): number {
     const restocked = this.inventoryPurchases()
       .filter(tx => tx.itemId === item.id && tx.purpose !== 'Initial Purchase')
-      .reduce((sum, tx) => sum + (Number(tx.quantity) || 0), 0);
-    return this.inventoryPurchase(item).totalAmount + restocked * (Number(item.unitCost) || 0);
+      .reduce((sum, tx) => sum + (Number(tx.quantity) || 0) * this.txnUnitPrice(tx as any, item), 0);
+    return this.inventoryPurchase(item).totalAmount + restocked;
   }
 
   /** #11: AMC details saved in the item's purchase note. */
@@ -3057,7 +3152,8 @@ export class AssetsComponent implements OnInit {
       monthlyLimit: Number(this.invItemForm.monthlyLimit) > 0 ? Math.floor(Number(this.invItemForm.monthlyLimit)) : null,
       lowStockAt: this.invItemForm.lowStockEnabled && Number(this.invItemForm.lowStockAt) > 0 ? Math.floor(Number(this.invItemForm.lowStockAt)) : null,
       totalAmount: this.invTotalCostPreview,
-      subcategory: String(this.invItemForm.subcategory || '').trim()
+      subcategory: String(this.invItemForm.subcategory || '').trim(),
+      keepLocation: !!this.invItemForm.keepLocation && !!this.formatStorageLocation()
     });
     return `${userNotes}${userNotes ? '\n' : ''}[[inventory-purchase:${data}]]`;
   }

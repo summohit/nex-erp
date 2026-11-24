@@ -77,7 +77,7 @@ export class OfferLettersComponent {
   private router = inject(Router);
   readonly statusOptions = [
     { id: 'SENT', name: 'Sent' }, { id: 'ACCEPTED', name: 'Accepted' },
-    { id: 'DECLINED', name: 'Declined' }, { id: 'DRAFT', name: 'Draft' },
+    { id: 'DECLINED', name: 'Declined' }, { id: 'DRAFT', name: 'Generated (not sent)' },
   ];
   readonly budgetOptions = [
     { id: 'OVER', name: 'Over-budget approval recorded' }, { id: 'OTHER', name: 'No approval recorded' },

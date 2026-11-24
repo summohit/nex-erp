@@ -776,7 +776,7 @@
               [class.signed]="!!ol.countersignedPdfUrl"
             >
               <svg lucideDownload size="15"></svg>
-              <span>{{ ol.countersignedPdfUrl ? 'Download Letter (SIGNED)' : 'Download Letter (' + ol.status + ')' }}</span>
+              <span>{{ ol.countersignedPdfUrl ? 'Download Letter (SIGNED)' : ol.status === 'DRAFT' ? 'Download Letter (Generated – not sent yet)' : 'Download Letter (' + ol.status + ')' }}</span>
             </a>
             <button
               type="button"
@@ -842,7 +842,7 @@
                 <span>Candidate E-Signature</span>
               </div>
               <span class="esign-status" [ngClass]="ol.status?.toLowerCase()">
-                {{ ol.status === 'ACCEPTED' ? 'Signed' : ol.status === 'DECLINED' ? 'Declined' : ol.viewedAt ? 'Viewed' : 'Awaiting signature' }}
+                {{ ol.status === 'ACCEPTED' ? 'Signed' : ol.status === 'DECLINED' ? 'Declined' : ol.status === 'DRAFT' ? 'Not sent yet' : ol.viewedAt ? 'Viewed' : 'Awaiting signature' }}
               </span>
             </div>
 
