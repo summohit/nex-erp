@@ -221,7 +221,8 @@ export class AssetsComponent implements OnInit {
       .map(item => String(item.category || '').trim().toUpperCase())
       .filter(Boolean)
       .map(value => ({ value, label: this.categoryLabel(value) }));
-    const all = [...this.categories, ...usedCategories, ...this.customInventoryCategories()];
+    // Names from Inventory Setup win over names guessed from the code ("ID_ACCESS" → "ID & Access").
+    const all = [...this.customInventoryCategories(), ...this.categories, ...usedCategories];
     return all.filter((category, index) => all.findIndex(item => item.value === category.value) === index);
   });
   isAddingInventoryCategory = signal(false);
@@ -489,6 +490,14 @@ export class AssetsComponent implements OnInit {
 
   // Filter Query
   searchQuery = signal<string>('');
+  /** Search (25 Nov 2026): items whose name matches come first, then other matches (category, brand…). */
+  rankedInventoryItems = computed(() => {
+    const list = this.filteredInventoryItems();
+    const q = this.searchQuery().trim().toLowerCase();
+    if (!q) return list;
+    const rank = (n: string) => { const x = String(n || '').toLowerCase(); return x.startsWith(q) ? 0 : x.includes(q) ? 1 : 2; };
+    return list.map((item, i) => ({ item, i, r: rank(item.name) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.item);
+  });
   inventoryViewMode = signal<'grouped' | 'tracked'>('grouped');
 
   // Available Assets for assignment dropdown (legacy hardware request fulfillment)
@@ -505,6 +514,53 @@ export class AssetsComponent implements OnInit {
   detailTab = signal<'ALL' | 'AVAILABLE' | 'PURCHASE' | 'ASSIGNMENT' | 'RETURN' | 'CONSUMPTION' | 'EXPIRED' | 'ADJUSTMENT'>('ALL');
 
   selectedItem = computed(() => this.inventoryItems().find(i => i.id === this.detailItemId()) || null);
+  /** Numbered units of the open item / the item being assigned (25 Nov 2026). */
+  itemUnits = signal<{ no: string; serial: string | null; out: any }[]>([]);
+  drawerUnits = signal<{ no: string; serial: string | null; out: any }[]>([]);
+  /** Item form: "Track each unit by version" (25 Nov 2026). */
+  get itemHadVersions(): boolean {
+    const it = this.invItemForm.id != null ? this.inventoryItems().find(i => i.id === this.invItemForm.id) : null;
+    return !!it && (this.purchaseRaw(it)?.units?.length || 0) > 0;
+  }
+  get filledItemUnits(): number { return (this.invItemForm.unitRows || []).filter((r: any) => String(r.no || '').trim()).length; }
+  onTrackVersionsChange(on: boolean) {
+    this.invItemForm.trackVersions = on;
+    if (on) { this.invItemForm.purchaseMode = 'UNIT'; this.invItemForm.itemsPerUnit = 1; if (!this.invItemForm.unitRows?.length) this.invItemForm.unitRows = [{ no: '', serial: '' }]; this.onItemUnitsChanged(); }
+    delete this.inventoryFormErrors['unitRows'];
+  }
+  onItemUnitsChanged() {
+    delete this.inventoryFormErrors['unitRows'];
+    if (this.invItemForm.id == null && this.invItemForm.trackVersions) this.invItemForm.quantity = this.filledItemUnits || null;
+  }
+  addItemUnitRow() { (this.invItemForm.unitRows ||= []).push({ no: '', serial: '' }); }
+  removeItemUnitRow(i: number) { this.invItemForm.unitRows.splice(i, 1); if (!this.invItemForm.unitRows.length) this.addItemUnitRow(); this.onItemUnitsChanged(); }
+  /** Versions saved with the item: existing list kept; new rows when switching it on. */
+  private unitsForSave(): any[] | undefined {
+    const f = this.invItemForm;
+    const it = f.id != null ? this.inventoryItems().find(i => i.id === f.id) : null;
+    const existing = it ? this.purchaseRaw(it)?.units : undefined;
+    if (existing?.length) return existing;
+    if (!f.trackVersions) return undefined;
+    return (f.unitRows || []).map((r: any) => ({ no: String(r.no || '').trim(), ...(String(r.serial || '').trim() ? { serial: String(r.serial).trim() } : {}) })).filter((u: any) => u.no);
+  }
+
+  /** Restock of a numbered item: quantity follows the numbers typed. */
+  onRestockUnitsChanged() {
+    const rows = this.invRestockForm.unitRows || [];
+    this.invRestockForm.quantity = rows.filter((r: any) => String(r.no || '').trim()).length || null;
+  }
+  addRestockUnitRow() { (this.invRestockForm.unitRows ||= []).push({ no: '', serial: '' }); }
+  removeRestockUnitRow(i: number) { this.invRestockForm.unitRows.splice(i, 1); if (!this.invRestockForm.unitRows.length) this.addRestockUnitRow(); this.onRestockUnitsChanged(); }
+  freeUnits(list: { no: string; out: any }[]) { return list.filter(u => !u.out).map(u => ({ id: u.no, name: u.no })); }
+  hasUnits(item: InventoryItem | null | undefined): boolean { return !!item && (this.purchaseRaw(item)?.units?.length || 0) > 0; }
+  loadItemUnits(itemId: number | null | undefined, target: 'item' | 'drawer' = 'item') {
+    const set = (v: any[]) => (target === 'item' ? this.itemUnits : this.drawerUnits).set(v);
+    set([]);
+    if (!itemId) return;
+    const item = this.inventoryItems().find(i => i.id === itemId);
+    if (!this.hasUnits(item)) return;
+    this.assetService.getInventoryUnits(itemId).subscribe({ next: set, error: () => set([]) });
+  }
 
   /** #16: stock left after each transaction, replayed oldest → newest. */
   txnRemaining = computed(() => {
@@ -766,7 +822,8 @@ export class AssetsComponent implements OnInit {
     assignedDate: new Date().toISOString().split('T')[0],
     conditionOnAssign: 'GOOD',
     notes: '',
-    assetImageUrl: ''
+    assetImageUrl: '',
+    unitNo: '',
   };
 
   returnForm = {
@@ -951,6 +1008,8 @@ export class AssetsComponent implements OnInit {
       storageAddress2: '',
       storageAddress3: '',
       keepLocation: false,
+      trackVersions: false,
+      unitRows: [{ no: '', serial: '' }],
       model: '',
       serialNumber: '',
       warrantyExpiry: '',
@@ -1169,6 +1228,11 @@ export class AssetsComponent implements OnInit {
   // ==========================================
   // INVENTORY GRID
   // ==========================================
+  /** "20223 · Software Engineer · Software Development" for person cards. */
+  personLine(e: any): string {
+    return [e?.employeeCode, e?.designation?.name, e?.department?.name].filter(v => !!v).join(' · ') || 'Employee';
+  }
+
   catLabel(cat?: string): string {
     const c = String(cat || '').toUpperCase();
     if (!c) return '-';
@@ -1182,14 +1246,26 @@ export class AssetsComponent implements OnInit {
 
   itemImagesOf(item: any): string[] {
     if (!item) return [];
+    const dedupe = (arr: any[]): string[] => {
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const u of arr) {
+        if (typeof u !== 'string') continue;
+        const trimmed = u.trim();
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+      return out;
+    };
     const direct = item.imageUrls ?? item.images;
     if (Array.isArray(direct) && direct.length) {
-      return direct.filter((u: any) => typeof u === 'string' && u.trim());
+      return dedupe(direct);
     }
     if (typeof direct === 'string' && direct.trim()) {
       try {
         const parsed = JSON.parse(direct);
-        if (Array.isArray(parsed)) return parsed.filter((u: any) => typeof u === 'string' && u.trim());
+        if (Array.isArray(parsed)) return dedupe(parsed);
       } catch {
         if (/^https?:\/\//i.test(direct.trim())) return [direct.trim()];
       }
@@ -1198,7 +1274,7 @@ export class AssetsComponent implements OnInit {
     if (id != null) {
       const match = this.inventoryItems().find((x: any) => x.id === id) as any;
       if (Array.isArray(match?.imageUrls) && match.imageUrls.length) {
-        return match.imageUrls.filter((u: any) => typeof u === 'string' && u.trim());
+        return dedupe(match.imageUrls);
       }
     }
     return [];
@@ -1450,6 +1526,7 @@ export class AssetsComponent implements OnInit {
         outstanding: this.outstandingOf(t),
         lastCondition: (t.linkedReturns || []).map((r: any) => r.conditionOnReturn).filter((c: any) => !!c).slice(-1)[0] || null,
         employee: t.employee || null,
+        versionNo: (String(t.purpose || '').match(/^Card no: (.+)$/m) || [])[1] || null,
         assigneeText: t.assigneeText || null,
         inventorySerial: this.inventoryCode(t.itemId) || '-',
         assignedDate: t.date,
@@ -1816,7 +1893,7 @@ export class AssetsComponent implements OnInit {
               <div class="cell-title-bold">${d.itemName}</div>
               <div class="cell-subtitle-row">
                 <span class="tag-mono">${d.outstanding ?? 0} of ${d.quantity ?? 0} ${unitWord} out</span>
-                ${d.category ? `<span class="cat-badge ${catClass}">${d.category}</span>` : ''}
+                ${d.category ? `<span class="cat-badge ${catClass}">${this.catLabel(d.category)}</span>` : ''}${d.versionNo ? `<span class="cat-badge" style="background:#EFF6FF;color:#1D4ED8">Version ${d.versionNo}</span>` : ''}
               </div>
             </div>
           `;
@@ -1845,7 +1922,7 @@ export class AssetsComponent implements OnInit {
         if (!emp) return '-';
         const initial = emp.firstName ? emp.firstName.charAt(0).toUpperCase() : 'U';
         const fullName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim();
-        const dept = emp.department?.name || 'Employee';
+        const dept = [emp.employeeCode, emp.designation?.name || emp.department?.name].filter(Boolean).join(' · ') || 'Employee';
         const avatarUrl = emp.avatarUrl || emp.user?.avatarUrl;
 
         const avatarHtml = avatarUrl
@@ -1853,13 +1930,13 @@ export class AssetsComponent implements OnInit {
           : `<div class="avatar-circle-sm">${initial}</div>`;
 
         return `
-          <a class="cell-user-avatar-row employee-profile-link" href="/employees/${emp.id}/profile" onclick="event.stopPropagation()" title="View ${fullName}'s profile" style="color:#111111 !important;text-decoration:none !important;">
+          <div class="cell-user-avatar-row" style="color:#111111;">
             ${avatarHtml}
             <div class="user-text-stack">
-              <div class="cell-title-bold" style="color:#111111 !important;text-decoration:none !important;">${fullName}</div>
-              <div class="user-dept" style="color:#111111 !important;text-decoration:none !important;">${dept}</div>
+              <a class="cell-title-bold profile-name-link" href="/employees/${emp.id}/profile" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open ${fullName}'s profile">${fullName}</a>
+              <div class="user-dept" style="color:#111111;">${dept}</div>
             </div>
-          </a>
+          </div>
         `;
       }
     },
@@ -1996,13 +2073,13 @@ export class AssetsComponent implements OnInit {
         const profileUrl = emp.id ? `/employees/${emp.id}/profile` : '';
 
         return `
-          <a class="cell-user-avatar-row employee-profile-link" href="${profileUrl}" onclick="event.stopPropagation()" title="View ${emp.firstName} ${emp.lastName}'s profile" style="display:flex;align-items:center;gap:9px;min-width:0;line-height:1.2;color:#111111 !important;text-decoration:none !important;">
+          <div class="cell-user-avatar-row" style="display:flex;align-items:center;gap:9px;min-width:0;line-height:1.2;color:#111111;">
             ${avatarHtml}
             <div class="user-text-stack" style="min-width:0;display:flex;flex-direction:column;gap:2px;">
-              <div class="cell-title-bold" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#111111 !important;text-decoration:none !important;">${emp.firstName} ${emp.lastName}</div>
+              ${profileUrl ? `<a class="cell-title-bold profile-name-link" href="${profileUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open profile" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${emp.firstName} ${emp.lastName}</a>` : `<div class="cell-title-bold" style="font-size:13px;font-weight:700;">${emp.firstName} ${emp.lastName}</div>`}
               <div class="user-dept" style="font-size:10.5px;color:#111111 !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none !important;">${emp.department?.name || 'Employee'}</div>
             </div>
-          </a>
+          </div>
         `;
       }
     },
@@ -2524,6 +2601,7 @@ export class AssetsComponent implements OnInit {
   // ==========================================
   openItemDetail(itemId: number) {
     this.detailItemId.set(itemId);
+    this.loadItemUnits(itemId);
     this.detailTab.set('ALL');
     this.isItemDetailOpen.set(true);
     this.loadItemTransactions(itemId);
@@ -2597,7 +2675,9 @@ export class AssetsComponent implements OnInit {
       purchaseDate: this.toYmdDate(new Date()),
       supplier: item.supplier || '',
       unitCost: item.unitCost || 0,
-      notes: ''
+      notes: '',
+      unitNumbersText: '',
+      unitRows: [{ no: '', serial: '' }]
     };
     this.invRestockErrors = {};
     this.invRestockError.set('');
@@ -2635,6 +2715,7 @@ export class AssetsComponent implements OnInit {
 
   openRestockForItem(itemId: number) {
     this.detailItemId.set(itemId);
+    this.loadItemUnits(itemId);
     this.openInvRestockModal();
   }
 
@@ -2695,9 +2776,14 @@ export class AssetsComponent implements OnInit {
 
     const quantity = Number(this.invRestockForm.quantity);
     this.invRestockSubmitting.set(true);
-    this.assetService.addInventoryPurchase(item.id, { ...this.invRestockForm, quantity }).subscribe({
+    const unitNumbers = this.hasUnits(item)
+      ? (this.invRestockForm.unitRows || []).map((r: any) => ({ no: String(r.no || '').trim(), serial: String(r.serial || '').trim() || undefined })).filter((r: any) => r.no)
+      : undefined;
+    const { unitNumbersText, unitRows, ...restockData } = this.invRestockForm;
+    this.assetService.addInventoryPurchase(item.id, { ...restockData, quantity, unitNumbers }).subscribe({
       next: () => {
         this.toast.success(`${quantity} ${item.unit} added to ${item.name}`);
+        this.loadItemUnits(item.id);
         this.invRestockSubmitting.set(false);
         this.invRestockErrors = {};
         this.isInvRestockOpen.set(false);
@@ -2765,6 +2851,8 @@ export class AssetsComponent implements OnInit {
       storageAddress2: storage.address2,
       storageAddress3: storage.address3,
       keepLocation: this.purchaseRaw(item)?.keepLocation === true,
+      trackVersions: (this.purchaseRaw(item)?.units?.length || 0) > 0,
+      unitRows: [{ no: '', serial: '' }],
       model: item.model || '',
       serialNumber: item.serialNumber || '',
       warrantyExpiry: item.warrantyExpiry ? new Date(item.warrantyExpiry).toISOString().split('T')[0] : '',
@@ -2872,7 +2960,15 @@ export class AssetsComponent implements OnInit {
       if (f.id == null && f.purchaseMode === 'BOX' && (f.itemsPerUnit == null || !Number.isInteger(Number(f.itemsPerUnit)) || Number(f.itemsPerUnit) < 1)) {
         this.inventoryFormErrors['itemsPerUnit'] = 'Enter at least 1 item per unit.';
       }
-      return !this.inventoryFormErrors['quantity'] && !this.inventoryFormErrors['orderedQty'] && !this.inventoryFormErrors['pricePerQty'] && !this.inventoryFormErrors['itemsPerUnit'];
+      delete this.inventoryFormErrors['unitRows'];
+      if (f.trackVersions && !this.itemHadVersions) {
+        const nos = (f.unitRows || []).map((r: any) => String(r.no || '').trim()).filter(Boolean);
+        const dup = nos.find((n: string, i: number) => nos.indexOf(n) !== i);
+        if (!nos.length) this.inventoryFormErrors['unitRows'] = 'Enter at least one version.';
+        else if (dup) this.inventoryFormErrors['unitRows'] = `Version ${dup} is entered twice.`;
+        else if (f.id != null && nos.length !== Number(f.quantity)) this.inventoryFormErrors['unitRows'] = `Enter exactly ${f.quantity} version(s) — one for each unit in stock.`;
+      }
+      return !this.inventoryFormErrors['quantity'] && !this.inventoryFormErrors['orderedQty'] && !this.inventoryFormErrors['pricePerQty'] && !this.inventoryFormErrors['itemsPerUnit'] && !this.inventoryFormErrors['unitRows'];
     }
     if (step === 4) {
       delete this.inventoryFormErrors['lowStockAt'];
@@ -3153,6 +3249,7 @@ export class AssetsComponent implements OnInit {
       lowStockAt: this.invItemForm.lowStockEnabled && Number(this.invItemForm.lowStockAt) > 0 ? Math.floor(Number(this.invItemForm.lowStockAt)) : null,
       totalAmount: this.invTotalCostPreview,
       subcategory: String(this.invItemForm.subcategory || '').trim(),
+      units: this.unitsForSave(),
       keepLocation: !!this.invItemForm.keepLocation && !!this.formatStorageLocation()
     });
     return `${userNotes}${userNotes ? '\n' : ''}[[inventory-purchase:${data}]]`;
@@ -3426,8 +3523,11 @@ export class AssetsComponent implements OnInit {
       assignmentLocation: '',
       expectedReturnDate: '',
       purpose: '',
-      assignmentImageUrl: ''
+      assignmentImageUrl: '',
+      unitNo: ''
     };
+    this.loadItemUnits(item.id);
+    if (this.hasUnits(item)) this.invAssignForm.quantity = 1;
     this.invAssignErrors = {};
     this.invAssignError.set('');
     this.isInvAssignOpen.set(true);
@@ -3452,6 +3552,7 @@ export class AssetsComponent implements OnInit {
       purpose: f.purpose,
       assignmentLocation: f.assignmentLocation?.trim() || undefined,
       assignmentImageUrl: f.assignmentImageUrl || undefined,
+      unitNo: f.unitNo || undefined,
       clientDetails: f.mode === 'CLIENT'
         ? [
             `Client contact: ${f.clientName.trim()}`,
@@ -3472,6 +3573,7 @@ export class AssetsComponent implements OnInit {
     this.assetService.assignInventoryItem(item.id, payload).subscribe({
       next: () => {
         this.toast.success(`${qty} ${item.unit || 'unit(s)'} of "${item.name}" assigned`);
+        this.loadItemUnits(item.id);
         this.invAssignSubmitting.set(false);
         this.invAssignErrors = {};
         this.isInvAssignOpen.set(false);
@@ -4096,7 +4198,8 @@ export class AssetsComponent implements OnInit {
       assignedDate: this.toYmdDate(new Date()),
       conditionOnAssign: 'GOOD',
       notes: '',
-      assetImageUrl: ''
+      assetImageUrl: '',
+      unitNo: ''
     };
     this.assignItemSearch.set('');
     this.drawerAssignErrors = {};
@@ -4123,6 +4226,9 @@ export class AssetsComponent implements OnInit {
     if (item.available < 1) return;
     this.assignForm.assignmentSource = 'INVENTORY';
     this.assignForm.inventoryItemId = item.id;
+    this.assignForm.unitNo = '';
+    this.loadItemUnits(item.id, 'drawer');
+    if (this.hasUnits(item)) this.assignForm.quantity = 1;
     this.assignForm.quantity = Math.min(Math.max(1, Number(this.assignForm.quantity) || 1), item.available);
     this.assignItemSearch.set('');
     this.clearDrawerAssignError('item');
@@ -4159,6 +4265,7 @@ export class AssetsComponent implements OnInit {
         assignmentLocation: form.assignmentLocation.trim() || undefined,
         purpose: form.notes.trim() || undefined,
         assignmentImageUrl: form.assetImageUrl || undefined,
+        unitNo: form.unitNo || undefined,
         clientDetails: form.recipientType === 'CLIENT' ? [
           `Client contact: ${form.clientName.trim()}`,
           form.clientCompany.trim() ? `Company: ${form.clientCompany.trim()}` : '',
@@ -4278,7 +4385,8 @@ export class AssetsComponent implements OnInit {
       assignedDate: this.toDateInput(assignment.assignedDate),
       conditionOnAssign: assignment.conditionOnAssign || 'GOOD',
       notes: assignment.notes || '',
-      assetImageUrl: ''
+      assetImageUrl: '',
+      unitNo: ''
     };
     this.drawerAssignErrors = {};
     this.drawerAssignError.set('');

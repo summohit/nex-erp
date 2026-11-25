@@ -401,7 +401,7 @@
         *ngIf="!inventoryLoading() && inventoryPage() === 'STOCK' && inventoryViewMode() === 'grouped' && inventoryItems().length > 0"
         class="ag-theme-quartz assets-grid inventory-grid"
         [theme]="'legacy'"
-        [rowData]="filteredInventoryItems()"
+        [rowData]="rankedInventoryItems()"
         [columnDefs]="inventoryColDefs"
         [defaultColDef]="defaultColDef"
         [domLayout]="'autoHeight'"
@@ -753,11 +753,12 @@
         <span class="badge-condition" [ngClass]="'cond-' + (assignment.source === 'INVENTORY' ? (assignment.lastCondition || 'GOOD') : (assignment.conditionOnAssign || 'GOOD')).toLowerCase().replace('_', '-')">{{ (assignment.source === 'INVENTORY' ? assignment.lastCondition : assignment.conditionOnAssign) || 'GOOD' }}</span>
       </div>
 
-      <a class="assignment-person-card" *ngIf="assignment.employee as employee" [href]="'/employees/' + employee.id + '/profile'">
-        <div class="request-person-avatar">{{ (employee.firstName || 'U').charAt(0) }}</div>
-        <div><span class="request-section-label">Assigned to</span><strong>{{ employee.firstName }} {{ employee.lastName }}</strong><span>{{ employee.department?.name || 'Employee' }}</span></div>
-        <span class="assignment-profile-link">View profile →</span>
-      </a>
+      <div class="assignment-person-card" *ngIf="assignment.employee as employee">
+        <img *ngIf="employee.avatarUrl; else personInitial" [src]="employee.avatarUrl" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px;background:#E2E8F0;border:2px solid #CBD5E1">
+        <ng-template #personInitial><div class="request-person-avatar">{{ (employee.firstName || 'U').charAt(0) }}</div></ng-template>
+        <div><span class="request-section-label">Assigned to</span><strong>{{ employee.firstName }} {{ employee.lastName }}</strong><span>{{ personLine(employee) }}</span></div>
+        <a class="btn btn-outline btn-sm assignment-profile-link" [href]="'/employees/' + employee.id + '/profile'" target="_blank" rel="noopener">View profile →</a>
+      </div>
       <div class="assignment-person-card" *ngIf="!assignment.employee">
         <div class="request-person-avatar">L</div>
         <div><span class="request-section-label">Assigned to</span><strong>{{ assignment.purpose || 'Location assignment' }}</strong><span>Unlinked recipient</span></div>
@@ -767,7 +768,8 @@
         <span class="request-section-label">Assignment details</span>
         <div class="request-meta-grid">
           <div><span>Inventory number</span><b>{{ assignment.source === 'INVENTORY' ? (assignment.inventorySerial || 'Not recorded') : (assignment.itemAsset?.assetTag || 'Not recorded') }}</b></div>
-          <div><span>{{ assignment.source === 'INVENTORY' ? 'Item category' : 'Asset tag' }}</span><b>{{ assignment.source === 'INVENTORY' ? (assignment.category || '—') : (assignment.itemAsset?.assetTag || '—') }}</b></div>
+          <div><span>{{ assignment.source === 'INVENTORY' ? 'Item category' : 'Asset tag' }}</span><b>{{ assignment.source === 'INVENTORY' ? (catLabel(assignment.category) || '—') : (assignment.itemAsset?.assetTag || '—') }}</b></div>
+          <div *ngIf="assignment.versionNo"><span>Version</span><b>{{ assignment.versionNo }}</b></div>
           <div><span>Quantity</span><b>{{ assignment.source === 'INVENTORY' ? ((assignment.outstanding || 0) + ' of ' + (assignment.quantity || 0)) : '1 device' }}</b></div>
           <div><span>Assigned on</span><b>{{ fmtDate(assignment.assignedDate) }}</b></div>
           <div><span>Condition on issue</span><b>{{ (assignment.source === 'INVENTORY' ? assignment.lastCondition : assignment.conditionOnAssign) || 'Not recorded' }}</b></div>
@@ -944,7 +946,7 @@
           <button mat-menu-item *ngIf="selectedItem()!.status === 'ACTIVE'" (click)="setItemStatus(selectedItem()!, 'IN_REPAIR')">
             <span class="menu-text">Mark Under Repair</span>
           </button>
-          <button mat-menu-item *ngIf="selectedItem()!.status === 'IN_REPAIR'" (click)="setItemStatus(selectedItem()!, 'ACTIVE')">
+          <button mat-menu-item *ngIf="selectedItem()!.status === 'IN_REPAIR' || selectedItem()!.status === 'RETIRED'" (click)="setItemStatus(selectedItem()!, 'ACTIVE')">
             <span class="menu-text">Mark Active</span>
           </button>
           <button mat-menu-item *ngIf="selectedItem()!.status !== 'RETIRED'" (click)="setItemStatus(selectedItem()!, 'RETIRED')">
@@ -1054,14 +1056,46 @@
             <div *ngIf="selectedItem()!.serialNumber"><span>Manufacturer S/N / IMEI</span><b>{{ selectedItem()!.serialNumber }}</b></div>
           </div>
         </div>
-        <div class="item-info-card item-info-wide" *ngIf="selectedItem()!.location || inventoryNotes(selectedItem()!)">
-          <div class="item-info-head">
+        <div class="item-info-card item-info-wide dm-storage-notes-card" *ngIf="selectedItem()!.location || inventoryNotes(selectedItem()!)">
+          <div class="dm-storage-notes-row">
             <span class="item-info-title">Storage &amp; notes</span>
+            <div class="item-location-path" *ngIf="selectedItem()!.location">{{ selectedItem()!.location }}</div>
+            <p class="dm-notes-inline" *ngIf="inventoryNotes(selectedItem()!)">{{ inventoryNotes(selectedItem()!) }}</p>
           </div>
-          <div class="item-location-path" *ngIf="selectedItem()!.location">{{ selectedItem()!.location }}</div>
-          <p *ngIf="inventoryNotes(selectedItem()!)">{{ inventoryNotes(selectedItem()!) }}</p>
         </div>
       </section>
+
+      <!-- Numbered units, e.g. access cards (25 Nov 2026) -->
+      <div class="txn-section dm-versions-card" *ngIf="itemUnits().length">
+        <div class="dm-versions-head">
+          <div class="dm-versions-title">
+            <span class="item-info-title">Tracked Versions / Units</span>
+            <span class="dm-gallery-pill">{{ itemUnits().length }} total</span>
+          </div>
+          <div class="dm-versions-badges">
+            <span class="dm-ver-stat is-free">{{ freeUnits(itemUnits()).length }} Free</span>
+            <span class="dm-ver-stat is-given">{{ itemUnits().length - freeUnits(itemUnits()).length }} Assigned</span>
+          </div>
+        </div>
+        <div class="txn-table-wrap dm-versions-table-wrap">
+          <table class="txn-table">
+            <thead><tr><th>Version / Unit No.</th><th>Serial Number</th><th>Status</th><th>Assigned To</th><th>Since</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let u of itemUnits()">
+                <td><b class="font-mono">{{ u.no }}</b></td>
+                <td class="font-mono">{{ u.serial || '—' }}</td>
+                <td>
+                  <span class="dm-ver-status-pill" [class.is-given]="!!u.out" [class.is-free]="!u.out">
+                    {{ u.out ? 'Assigned' : 'Available' }}
+                  </span>
+                </td>
+                <td>{{ u.out?.to || '—' }}</td>
+                <td>{{ u.out ? (u.out.since | date:'d MMM y') : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <!-- Transactions Section -->
       <div class="txn-section">
@@ -1105,7 +1139,13 @@
                 <td class="ta-r nowrap"><b>{{ fmtMoney(txnAmount(t)) }}</b></td>
                 <td class="ta-r nowrap"><span class="txn-remaining">{{ txnRemaining().get(t.id) ?? '—' }}</span></td>
                 <td>
-                  {{ txnParty(t) }}
+                  <!-- Employee profile (25 Nov 2026): photo, code, role; click opens the profile -->
+                  <div *ngIf="$any(t).employee as emp; else partyText" class="txn-person">
+                    <img *ngIf="emp.avatarUrl; else initials" [src]="emp.avatarUrl" alt="">
+                    <ng-template #initials><span class="txn-person-initials">{{ (emp.firstName || '?')[0] }}{{ (emp.lastName || '')[0] || '' }}</span></ng-template>
+                    <span class="txn-person-text"><a class="profile-name-link" [href]="'/employees/' + emp.id + '/profile'" target="_blank" rel="noopener" title="Open profile">{{ emp.firstName }} {{ emp.lastName }}</a><small>{{ emp.employeeCode }}{{ emp.designation?.name ? ' · ' + emp.designation.name : '' }}</small></span>
+                  </div>
+                  <ng-template #partyText>{{ txnParty(t) }}</ng-template>
                   <small class="txn-assign-sub" *ngIf="t.type === 'ASSIGNMENT'">{{ outstandingOf(t) > 0 ? outstandingOf(t) + ' of ' + t.quantity + ' still out' : 'all returned' }}</small>
                 </td>
                 <td class="txn-purpose">{{ t.purpose || t.reason || '-' }}</td>
@@ -1126,7 +1166,14 @@
           <ng-template #txnEmpty>
             <div class="empty-txns">
               <svg lucidePackage size="28"></svg>
-              <p>No transactions yet for this view</p>
+              <p>{{ detailTab() === 'ASSIGNMENT' ? 'Not assigned to anyone yet' : detailTab() === 'PURCHASE' ? 'No stock added yet' : 'No transactions yet for this view' }}</p>
+              <!-- Empty tab shortcut (25 Nov 2026) -->
+              <button *ngIf="detailTab() === 'ASSIGNMENT'" type="button" class="btn btn-primary btn-sm" style="margin-top:10px" (click)="openInvAssignModal()" [disabled]="selectedItem()!.available <= 0">
+                <svg lucidePlus size="15"></svg> Assign
+              </button>
+              <button *ngIf="detailTab() === 'PURCHASE'" type="button" class="btn btn-outline btn-sm" style="margin-top:10px" (click)="openInvRestockModal()">
+                <svg lucidePlus size="15"></svg> Add stock
+              </button>
             </div>
           </ng-template>
         </div>
@@ -1462,6 +1509,34 @@
             </div>
           </div>
         </div>
+        <!-- Track each unit by version (25 Nov 2026) -->
+        <div class="inv-versions-box" style="margin-top:14px;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;background:#FFF">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;color:#334155;cursor:pointer">
+            <input type="checkbox" [ngModel]="invItemForm.trackVersions" (ngModelChange)="onTrackVersionsChange($event)" [disabled]="invItemForm.id != null && itemHadVersions">
+            Track each unit by version
+          </label>
+          <span style="color:#64748B;font-size:12.5px;margin-left:8px">e.g. laptops, access cards — each unit gets its own version / serial and is assigned by version.</span>
+          <div *ngIf="invItemForm.trackVersions && !(invItemForm.id != null && itemHadVersions)" style="margin-top:10px">
+            <div style="font-size:12.5px;color:#64748B;margin-bottom:6px">
+              {{ invItemForm.id == null ? 'Quantity follows the version rows filled.' : 'Enter one row for each of the ' + (invItemForm.quantity || 0) + ' unit(s) in stock.' }}
+              <b>{{ filledItemUnits }} filled</b>
+            </div>
+            <table class="txn-table">
+              <thead><tr><th style="width:40px">#</th><th style="width:40%">Version / unit no. <span class="text-danger">*</span></th><th>Serial number <span class="label-hint">(optional)</span></th><th style="width:44px"></th></tr></thead>
+              <tbody>
+                <tr *ngFor="let r of invItemForm.unitRows; let i = index">
+                  <td>{{ i + 1 }}</td>
+                  <td><input class="form-control" [(ngModel)]="r.no" (ngModelChange)="onItemUnitsChanged()" placeholder="e.g. 55901"></td>
+                  <td><input class="form-control" [(ngModel)]="r.serial" placeholder="e.g. 000812182812355901"></td>
+                  <td><button type="button" class="btn btn-outline btn-sm" (click)="removeItemUnitRow(i)" title="Remove">✕</button></td>
+                </tr>
+              </tbody>
+            </table>
+            <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px" (click)="addItemUnitRow()">+ Add row</button>
+            <span class="field-error" *ngIf="inventoryFormErrors['unitRows']">{{ inventoryFormErrors['unitRows'] }}</span>
+          </div>
+          <div *ngIf="invItemForm.id != null && itemHadVersions" style="margin-top:6px;font-size:12.5px;color:#64748B">This item already tracks versions. Add new ones with <b>Add stock</b>; see them under <b>Versions</b> on the item page.</div>
+        </div>
       </section>
 
       <!-- 3. STORAGE -->
@@ -1745,9 +1820,66 @@
         </div>
       </div>
 
+      <!-- Numbered Versions / Serials Card (when item tracks individual unit numbers) -->
+      <div class="restock-versions-card" *ngIf="hasUnits(selectedItem())" data-restock-field="quantity">
+        <div class="restock-versions-head">
+          <div class="restock-versions-title">
+            <label class="form-label">New versions <span class="text-danger">*</span></label>
+            <span class="restock-versions-sub">Quantity to add follows the version rows filled below</span>
+          </div>
+          <div class="restock-versions-actions">
+            <span class="restock-filled-pill">{{ invRestockForm.quantity || 0 }} filled</span>
+            <button type="button" class="add-category-button restock-add-row-btn" (click)="addRestockUnitRow()" [disabled]="invRestockSubmitting()">
+              <svg lucidePlus size="14"></svg> Add row
+            </button>
+          </div>
+        </div>
+
+        <div class="restock-versions-table">
+          <div class="restock-versions-thead">
+            <span class="rv-col-idx">#</span>
+            <span class="rv-col-ver">Version / Unit No. <span class="text-danger">*</span></span>
+            <span class="rv-col-ser">Serial Number <span class="th-opt">(optional)</span></span>
+            <span class="rv-col-act"></span>
+          </div>
+
+          <div class="restock-versions-tbody">
+            <div class="restock-version-row" *ngFor="let r of invRestockForm.unitRows; let i = index">
+              <span class="rv-idx-badge">{{ i + 1 }}</span>
+              <input
+                type="text"
+                class="form-control"
+                [disabled]="invRestockSubmitting()"
+                [(ngModel)]="r.no"
+                (ngModelChange)="onRestockUnitsChanged(); clearRestockError('quantity')"
+                placeholder="e.g. 55901" />
+              <input
+                type="text"
+                class="form-control font-mono"
+                [disabled]="invRestockSubmitting()"
+                [(ngModel)]="r.serial"
+                placeholder="e.g. 000812182812355901" />
+              <button
+                type="button"
+                class="rv-remove-btn"
+                (click)="removeRestockUnitRow(i)"
+                [disabled]="invRestockSubmitting()"
+                title="Remove row"
+                aria-label="Remove row">
+                <svg lucideX size="14"></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <span class="field-error" *ngIf="invRestockErrors['quantity']">{{ invRestockErrors['quantity'] }}</span>
+      </div>
+
       <div class="form-row">
         <div class="form-group col-6" data-restock-field="quantity">
-          <label class="form-label">Quantity to add <span class="text-danger">*</span></label>
+          <div class="category-label-row restock-label-row">
+            <label class="form-label">Quantity to add <span class="text-danger">*</span></label>
+            <span class="restock-recorded-pill" *ngIf="hasUnits(selectedItem())">Auto from rows</span>
+          </div>
           <input
             class="form-control"
             type="number"
@@ -1755,13 +1887,16 @@
             step="1"
             [class.input-error]="!!invRestockErrors['quantity']"
             [disabled]="invRestockSubmitting()"
+            [readonly]="hasUnits(selectedItem())"
             [(ngModel)]="invRestockForm.quantity"
             (ngModelChange)="clearRestockError('quantity')"
-            placeholder="e.g. 10">
-          <span class="field-error" *ngIf="invRestockErrors['quantity']">{{ invRestockErrors['quantity'] }}</span>
+            [placeholder]="hasUnits(selectedItem()) ? '0 (fill version rows above)' : 'e.g. 10'">
+          <span class="field-error" *ngIf="invRestockErrors['quantity'] && !hasUnits(selectedItem())">{{ invRestockErrors['quantity'] }}</span>
         </div>
         <div class="form-group col-6" data-restock-field="purchaseDate">
-          <label class="form-label">Purchase date <span class="text-danger">*</span></label>
+          <div class="category-label-row restock-label-row">
+            <label class="form-label">Purchase date <span class="text-danger">*</span></label>
+          </div>
           <input
             class="form-control"
             type="date"
@@ -1893,15 +2028,17 @@
         </div>
       </div>
 
-      <div class="form-group assign-recipient-group">
-        <label class="form-label">Assign To</label>
-        <div class="mode-toggle">
-          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'EMPLOYEE'" [disabled]="invAssignSubmitting()" (click)="setAssignMode('EMPLOYEE')">Employee</button>
-          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'LOCATION'" [disabled]="invAssignSubmitting()" (click)="setAssignMode('LOCATION')">Person / Location</button>
-          <button type="button" class="mode-btn" [class.active]="invAssignForm.mode === 'CLIENT'" [disabled]="invAssignSubmitting()" (click)="setAssignMode('CLIENT')">Client</button>
+      <!-- Assign to: dropdown + its field side by side (25 Nov 2026) -->
+      <div class="form-row">
+        <div class="form-group col-4">
+          <label class="form-label">Assign To <span class="text-danger">*</span></label>
+          <select class="form-control" [disabled]="invAssignSubmitting()" [ngModel]="invAssignForm.mode" (ngModelChange)="setAssignMode($event)">
+            <option value="EMPLOYEE">Employee</option>
+            <option value="LOCATION">Person / Location</option>
+            <option value="CLIENT">Client</option>
+          </select>
         </div>
-      </div>
-
+        <div class="col-8" *ngIf="invAssignForm.mode !== 'CLIENT'">
       <div class="form-group assign-searchable-group" *ngIf="invAssignForm.mode === 'EMPLOYEE'" data-assign-field="employeeId">
         <label class="form-label">Select Employee <span class="text-danger">*</span></label>
         <app-searchable-select
@@ -1929,6 +2066,9 @@
           (ngModelChange)="clearAssignError('assigneeText')"
           placeholder="e.g. Pantry - 2nd Floor / Reception desk">
         <span class="field-error" *ngIf="invAssignErrors['assigneeText']">{{ invAssignErrors['assigneeText'] }}</span>
+      </div>
+
+        </div>
       </div>
 
       <div class="client-assignment-fields" *ngIf="invAssignForm.mode === 'CLIENT'">
@@ -1987,6 +2127,10 @@
       </div>
 
       <div class="form-row">
+        <div class="form-group col-6" *ngIf="hasUnits(selectedItem())" data-assign-field="unitNo">
+          <label class="form-label">Version <span class="text-danger">*</span></label>
+          <app-searchable-select class="inventory-modal-select" [fullWidth]="true" [options]="freeUnits(itemUnits())" [value]="invAssignForm.unitNo || null" (valueChange)="invAssignForm.unitNo = $event || ''; invAssignForm.quantity = 1" [placeholder]="freeUnits(itemUnits()).length ? 'Pick a free version' : 'No free versions'"></app-searchable-select>
+        </div>
         <div class="form-group col-6" data-assign-field="quantity">
           <label class="form-label">Quantity to Assign <span class="text-danger">*</span></label>
           <div class="issue-by-toggle" *ngIf="assignUnitsPerBox(selectedItem()) > 1">
@@ -2969,12 +3113,12 @@
 
       <!-- Assign To Toggle -->
       <div class="form-group" *ngIf="!editingAssignmentId()">
-        <label class="form-label">Assign To</label>
-        <div class="mode-toggle">
-          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'EMPLOYEE'" [disabled]="drawerAssignSubmitting()" (click)="setDrawerRecipientType('EMPLOYEE')">Employee</button>
-          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'LOCATION'" [disabled]="drawerAssignSubmitting()" (click)="setDrawerRecipientType('LOCATION')">Person / Location</button>
-          <button type="button" class="mode-btn" [class.active]="assignForm.recipientType === 'CLIENT'" [disabled]="drawerAssignSubmitting()" (click)="setDrawerRecipientType('CLIENT')">Client</button>
-        </div>
+        <label class="form-label">Assign To <span class="text-danger">*</span></label>
+        <select class="form-control" [disabled]="drawerAssignSubmitting()" [ngModel]="assignForm.recipientType" (ngModelChange)="setDrawerRecipientType($event)">
+          <option value="EMPLOYEE">Employee</option>
+          <option value="LOCATION">Person / Location</option>
+          <option value="CLIENT">Client</option>
+        </select>
       </div>
 
       <!-- Employee Mode (Searchable) -->
@@ -3124,6 +3268,10 @@
             (ngModelChange)="clearDrawerAssignError('quantity')"
             [placeholder]="'Max ' + (selectedDrawerInventoryItem()?.available ?? 0)">
           <span class="field-error" *ngIf="drawerAssignErrors['quantity']">{{ drawerAssignErrors['quantity'] }}</span>
+        </div>
+        <div class="form-group col-6" *ngIf="assignForm.assignmentSource === 'INVENTORY' && !editingAssignmentId() && hasUnits(selectedDrawerInventoryItem())">
+          <label class="form-label">Version <span class="text-danger">*</span></label>
+          <app-searchable-select [fullWidth]="true" [options]="freeUnits(drawerUnits())" [value]="assignForm.unitNo || null" (valueChange)="assignForm.unitNo = $event || ''; assignForm.quantity = 1" [placeholder]="freeUnits(drawerUnits()).length ? 'Pick a free version' : 'No free versions'"></app-searchable-select>
         </div>
         <div class="form-group col-6" *ngIf="assignForm.assignmentSource === 'ASSET' || editingAssignmentId()">
           <label class="form-label">Condition on Issue</label>

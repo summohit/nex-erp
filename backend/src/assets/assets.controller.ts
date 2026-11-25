@@ -156,6 +156,13 @@ export class AssetsController {
     return this.assetsService.getInventoryAssignments(req.user.companyId);
   }
 
+  /** Numbered units (e.g. access cards) and who has each one. */
+  @Get('inventory/:id/units')
+  @Permissions('assets/inventory', 'assets/assignments')
+  getInventoryUnits(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    return this.assetsService.getInventoryUnits(req.user.companyId, id);
+  }
+
   @Get('inventory/:id/transactions')
   @Permissions('assets/inventory', 'assets/assignments')
   getInventoryTransactions(@Request() req, @Param('id', ParseIntPipe) id: number) {

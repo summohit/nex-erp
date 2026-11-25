@@ -737,7 +737,22 @@ export class AssetsService {
       // its own rate (reason "unitCost:<rate>"); the item shows the latest rate.
       const price = this.toFloat(data.unitCost, item.unitCost);
       if (price < 0) throw new BadRequestException('Cost per item cannot be negative');
-      await tx.inventoryItem.update({ where: { id }, data: { quantity: { increment: quantity }, unitCost: price } });
+      // Numbered items: the new numbers come with the stock, one per unit.
+      const pj = this.purchaseJson(item.notes);
+      // Each new unit: "55901" or { no: "55901", serial: "0008…" } (25 Nov 2026).
+      const newUnits: { no: string; serial?: string }[] = Array.isArray(data.unitNumbers)
+        ? data.unitNumbers.map((x: any) => (typeof x === 'object' && x ? { no: String(x.no ?? '').trim(), serial: String(x.serial ?? '').trim() || undefined } : { no: String(x).trim() })).filter((u: any) => u.no)
+        : [];
+      const newNos = newUnits.map((u) => u.no);
+      let notes: string | undefined;
+      if (pj?.units?.length || newNos.length) {
+        if (newNos.length !== quantity) throw new BadRequestException(`Enter ${quantity} version(s), one per unit`);
+        const have = new Set((pj?.units || []).map((u: any) => u.no));
+        const dup = newNos.find((n, i) => have.has(n) || newNos.indexOf(n) !== i);
+        if (dup) throw new BadRequestException(`${dup} is already on this item`);
+        notes = this.withPurchaseJson(item.notes, { ...(pj || {}), units: [...(pj?.units || []), ...newUnits] });
+      }
+      await tx.inventoryItem.update({ where: { id }, data: { quantity: { increment: quantity }, unitCost: price, ...(notes ? { notes } : {}) } });
       return tx.inventoryTransaction.create({ data: { companyId, itemId: id, type: 'PURCHASE', quantity, date: this.parseDate(data.purchaseDate) || new Date(), assigneeText: data.supplier ? `Vendor: ${data.supplier}` : null, purpose: data.notes || 'Stock replenishment', reason: `unitCost:${price}`, createdById: userId } });
     });
   }
@@ -777,7 +792,7 @@ export class AssetsService {
       where: { itemId, companyId },
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
       include: {
-        employee: { select: { id: true, firstName: true, lastName: true } },
+        employee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, employeeCode: true, designation: { select: { name: true } } } },
         createdBy: { select: { id: true, email: true, role: true } },
         linkedReturns: { select: { id: true, quantity: true } }
       }
@@ -792,14 +807,69 @@ export class AssetsService {
         item: { select: { id: true, name: true, category: true, unit: true, itemType: true, batchNumber: true, notes: true } },
         employee: {
           select: {
-            id: true, firstName: true, lastName: true,
-            department: { select: { name: true } }
+            id: true, firstName: true, lastName: true, avatarUrl: true, employeeCode: true,
+            department: { select: { name: true } }, designation: { select: { name: true } }
           }
         },
         createdBy: { select: { id: true, email: true, role: true } },
         linkedReturns: { select: { id: true, quantity: true } }
       }
     });
+  }
+
+  // ── Numbered units (25 Nov 2026), e.g. access cards ──
+  // The item's purchase note keeps `units: [{ no, serial }]`; an assignment
+  // names its unit on a "Card no: <no>" line in `purpose`.
+  private purchaseJson(notes?: string | null): any {
+    const m = String(notes || '').match(/\[\[inventory-purchase:(.*?)\]\]\s*$/s);
+    if (!m) return null;
+    try { return JSON.parse(m[1]); } catch { return null; }
+  }
+  private withPurchaseJson(notes: string | null, data: any): string {
+    const user = String(notes || '').replace(/\s*\[\[inventory-purchase:.*?\]\]\s*$/s, '').trim();
+    return `${user}${user ? '\n' : ''}[[inventory-purchase:${JSON.stringify(data)}]]`;
+  }
+  static unitOf(purpose?: string | null): string | null {
+    const m = String(purpose || '').match(/^Card no: (.+)$/m);
+    return m ? m[1].trim() : null;
+  }
+  /** Unit numbers of an item that are out right now (assigned, not fully returned). */
+  private async unitsOut(tx: any, itemId: number): Promise<Set<string>> {
+    const rows = await tx.inventoryTransaction.findMany({
+      where: { itemId, type: 'ASSIGNMENT' },
+      select: { quantity: true, purpose: true, linkedReturns: { select: { quantity: true } } },
+    });
+    const out = new Set<string>();
+    for (const r of rows) {
+      const no = AssetsService.unitOf(r.purpose);
+      const back = r.linkedReturns.reduce((s: number, x: any) => s + x.quantity, 0);
+      if (no && back < r.quantity) out.add(no);
+    }
+    return out;
+  }
+
+  async getInventoryUnits(companyId: number, itemId: number) {
+    const item = await this.prisma.inventoryItem.findFirst({ where: { id: itemId, companyId }, select: { notes: true } });
+    if (!item) throw new NotFoundException('Inventory item not found');
+    const units: { no: string; serial?: string }[] = this.purchaseJson(item.notes)?.units || [];
+    if (!units.length) return [];
+    const rows = await this.prisma.inventoryTransaction.findMany({
+      where: { itemId, type: 'ASSIGNMENT' }, orderBy: { date: 'desc' },
+      select: { id: true, quantity: true, purpose: true, date: true, assigneeText: true,
+        employee: { select: { firstName: true, lastName: true, employeeCode: true } },
+        linkedReturns: { select: { quantity: true } } },
+    });
+    const holder = new Map<string, any>();
+    for (const r of rows) {
+      const no = AssetsService.unitOf(r.purpose);
+      if (!no || holder.has(no)) continue;
+      const back = r.linkedReturns.reduce((s, x) => s + x.quantity, 0);
+      if (back < r.quantity) holder.set(no, {
+        txnId: r.id, since: r.date,
+        to: r.employee ? `${r.employee.firstName} ${r.employee.lastName ?? ''}`.trim() + (r.employee.employeeCode ? ` (${r.employee.employeeCode})` : '') : r.assigneeText,
+      });
+    }
+    return units.map((u) => ({ no: u.no, serial: u.serial || null, out: holder.get(u.no) || null }));
   }
 
   async assignInventoryItem(companyId: number, userId: number, itemId: number, data: any) {
@@ -828,6 +898,17 @@ export class AssetsService {
         throw new BadRequestException(`Cannot assign ${qty}: only ${m.available} of ${item.quantity} unit(s) of "${item.name}" available`);
       }
 
+      const units: { no: string }[] = this.purchaseJson(item.notes)?.units || [];
+      let unitLine = '';
+      if (units.length) {
+        const no = String(data.unitNo || '').trim();
+        if (!no) throw new BadRequestException(`Pick which ${item.name} version is being given`);
+        if (qty !== 1) throw new BadRequestException('Numbered items are given one at a time');
+        if (!units.some((u) => u.no === no)) throw new BadRequestException(`${no} is not one of this item's numbers`);
+        if ((await this.unitsOut(tx, itemId)).has(no)) throw new BadRequestException(`${no} is already given to someone`);
+        unitLine = `Card no: ${no}`;
+      }
+
       return tx.inventoryTransaction.create({
         data: {
           companyId,
@@ -841,7 +922,7 @@ export class AssetsService {
           // Assignment photos use the existing transaction metadata column.
           // It keeps the change backward-compatible with deployed databases.
           reason: data.assignmentImageUrl?.trim() || null,
-          purpose: [data.purpose?.trim(), data.clientDetails?.trim(), data.assignmentLocation?.trim() ? `Assignment location: ${data.assignmentLocation.trim()}` : '']
+          purpose: [unitLine, data.purpose?.trim(), data.clientDetails?.trim(), data.assignmentLocation?.trim() ? `Assignment location: ${data.assignmentLocation.trim()}` : '']
             .filter(Boolean)
             .join('\n') || null,
           createdById: userId

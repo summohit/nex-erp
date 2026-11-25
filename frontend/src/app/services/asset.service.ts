@@ -243,7 +243,7 @@ export class AssetService {
     return this.http.get<InventoryTransaction[]>(`${this.apiUrl}/inventory/purchases`);
   }
 
-  addInventoryPurchase(id: number, data: { quantity: number; purchaseDate?: string; supplier?: string; unitCost?: number; notes?: string }): Observable<InventoryTransaction> {
+  addInventoryPurchase(id: number, data: { quantity: number; purchaseDate?: string; supplier?: string; unitCost?: number; notes?: string; unitNumbers?: (string | { no: string; serial?: string })[] }): Observable<InventoryTransaction> {
     return this.http.post<InventoryTransaction>(`${this.apiUrl}/inventory/${id}/purchase`, data);
   }
 
@@ -259,9 +259,14 @@ export class AssetService {
     return this.http.get<InventoryTransaction[]>(`${this.apiUrl}/inventory/${itemId}/transactions`);
   }
 
+  /** Numbered units (e.g. access cards) and who holds each (25 Nov 2026). */
+  getInventoryUnits(itemId: number): Observable<{ no: string; serial: string | null; out: { txnId: number; since: string; to: string } | null }[]> {
+    return this.http.get<any[]>(`${this.apiUrl}/inventory/${itemId}/units`);
+  }
+
   assignInventoryItem(itemId: number, data: {
     quantity: number; employeeId?: number; assigneeText?: string;
-    date?: string; expectedReturnDate?: string; purpose?: string; assignmentLocation?: string; clientDetails?: string; assignmentImageUrl?: string;
+    date?: string; expectedReturnDate?: string; purpose?: string; assignmentLocation?: string; clientDetails?: string; assignmentImageUrl?: string; unitNo?: string;
   }): Observable<InventoryTransaction> {
     return this.http.post<InventoryTransaction>(`${this.apiUrl}/inventory/${itemId}/assign`, data);
   }
