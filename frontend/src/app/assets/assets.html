@@ -47,7 +47,17 @@
 
   <div class="drawer-overlay inventory-filter-overlay" *ngIf="isAssignmentFilterOpen()" (click)="isAssignmentFilterOpen.set(false)">
     <aside class="drawer-panel inventory-filter-drawer" (click)="$event.stopPropagation()" aria-label="Assignment filters">
-      <div class="drawer-header inventory-filter-header"><div><h3>Filter Assignments</h3><p>Focus on the assignments that need attention.</p></div><button class="btn-close" (click)="isAssignmentFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button></div>
+      <div class="drawer-header inventory-filter-header">
+        <div class="assign-header-left">
+          <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideFilter size="18"></svg></div>
+          <div class="assign-header-copy">
+            <span class="assign-modal-eyebrow">Assignments view</span>
+            <h3>Filter Assignments</h3>
+            <p>Focus on the assignments that need attention.</p>
+          </div>
+        </div>
+        <button class="btn-close" (click)="isAssignmentFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button>
+      </div>
       <div class="drawer-body inventory-filter-body">
         <div class="filter-section">
           <span class="filter-section-label">Item &amp; recipient</span>
@@ -90,7 +100,17 @@
 
   <div class="drawer-overlay inventory-filter-overlay" *ngIf="isRequestFilterOpen()" (click)="isRequestFilterOpen.set(false)">
     <aside class="drawer-panel inventory-filter-drawer" (click)="$event.stopPropagation()" aria-label="Hardware request filters">
-      <div class="drawer-header inventory-filter-header"><div><h3>Filter Hardware Requests</h3><p>Find requests by stage, category, subcategory, or submitted date.</p></div><button class="btn-close" (click)="isRequestFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button></div>
+      <div class="drawer-header inventory-filter-header">
+        <div class="assign-header-left">
+          <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideFilter size="18"></svg></div>
+          <div class="assign-header-copy">
+            <span class="assign-modal-eyebrow">Hardware queue</span>
+            <h3>Filter Hardware Requests</h3>
+            <p>Find requests by stage, category, subcategory, or submitted date.</p>
+          </div>
+        </div>
+        <button class="btn-close" (click)="isRequestFilterOpen.set(false)" aria-label="Close filters"><svg lucideX size="18"></svg></button>
+      </div>
       <div class="drawer-body inventory-filter-body">
         <div class="filter-section">
           <span class="filter-section-label">Request details</span>
@@ -638,42 +658,44 @@
         </div>
       </div>
 
-      <div class="table-toolbar request-search-row">
-        <div class="search-box request-search-box">
-          <svg lucideSearch size="16" class="search-icon"></svg>
-          <input type="text" placeholder="Search by employee, subject, category or sub category..." [(ngModel)]="reqQuery">
+      <div class="assignment-table-toolbar request-search-row">
+        <div class="assignment-toolbar-main">
+          <div class="search-box assignment-table-search request-search-box">
+            <svg lucideSearch size="16" class="search-icon"></svg>
+            <input type="text" placeholder="Search by employee, subject, category or sub category..." [(ngModel)]="reqQuery">
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [options]="requestCategoryFilterOptions()"
+              [value]="requestFilters().category || null"
+              (valueChange)="updateRequestFilter('category', $event || '')"
+              placeholder="All categories">
+            </app-searchable-select>
+          </div>
+          <div class="request-inline-select">
+            <app-searchable-select
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="!requestSubcategoryFilterOptions().length"
+              [options]="requestSubcategoryFilterOptions()"
+              [value]="requestFilters().subcategory || null"
+              (valueChange)="updateRequestFilter('subcategory', $event || '')"
+              [placeholder]="requestSubcategoryFilterOptions().length ? 'All sub categories' : 'No sub categories'">
+            </app-searchable-select>
+          </div>
+          <app-date-preset-filter label="Submitted" [preset]="requestDatePreset()" (presetChange)="requestDatePreset.set($event)" (rangeChange)="requestDateRange.set($event)"></app-date-preset-filter>
         </div>
-        <div class="request-inline-select">
-          <app-searchable-select
-            [fullWidth]="true"
-            [clearable]="true"
-            [options]="requestCategoryFilterOptions()"
-            [value]="requestFilters().category || null"
-            (valueChange)="updateRequestFilter('category', $event || '')"
-            placeholder="All categories">
-          </app-searchable-select>
-        </div>
-        <div class="request-inline-select">
-          <app-searchable-select
-            [fullWidth]="true"
-            [clearable]="true"
-            [disabled]="!requestSubcategoryFilterOptions().length"
-            [options]="requestSubcategoryFilterOptions()"
-            [value]="requestFilters().subcategory || null"
-            (valueChange)="updateRequestFilter('subcategory', $event || '')"
-            [placeholder]="requestSubcategoryFilterOptions().length ? 'All sub categories' : 'No sub categories'">
-          </app-searchable-select>
-        </div>
-        <app-date-preset-filter label="Submitted" [preset]="requestDatePreset()" (presetChange)="requestDatePreset.set($event)" (rangeChange)="requestDateRange.set($event)"></app-date-preset-filter>
-        <div class="request-search-actions">
+        <div class="assignment-toolbar-end request-search-actions">
           <button type="button" class="clear-table-filters" *ngIf="reqQuery() || activeRequestFilterCount" (click)="clearRequestFilters(); reqQuery.set('')">Clear filters</button>
-          <span class="request-search-hint">{{ filteredRequests().length }} shown · click a row for full details</span>
+          <span class="assignment-table-count request-search-hint">{{ filteredRequests().length }} shown · click a row for full details</span>
         </div>
       </div>
 
       <ag-grid-angular
         *ngIf="!requestsLoading()"
-        class="ag-theme-quartz assets-grid request-grid"
+        class="ag-theme-quartz assets-grid inventory-grid request-grid"
         [theme]="'legacy'"
         [rowData]="filteredRequests()"
         [columnDefs]="requestsColDefs"
@@ -684,7 +706,7 @@
         [paginationPageSize]="paginationPageSize"
         [paginationPageSizeSelector]="paginationPageSizeOptions"
         [quickFilterText]="reqQuery()"
-        [headerHeight]="48"
+        [headerHeight]="46"
         [rowHeight]="62"
         (rowClicked)="onHardwareRequestRowClicked($event)">
       </ag-grid-angular>
@@ -732,9 +754,12 @@
 <div class="assignment-detail-overlay" *ngIf="isAssignmentDetailOpen() && selectedAssignment() as assignment" (click)="closeAssignmentDetail()">
   <aside class="assignment-detail-drawer" (click)="$event.stopPropagation()" aria-label="Assignment details">
     <header class="assignment-detail-header">
-      <div>
-        <span class="assignment-detail-eyebrow">{{ assignment.source === 'INVENTORY' ? 'Inventory assignment' : 'Asset assignment' }}</span>
-        <h2>{{ assignmentItemName(assignment) }}</h2>
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideUserCheck size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assignment-detail-eyebrow">{{ assignment.source === 'INVENTORY' ? 'Inventory assignment' : 'Asset assignment' }}</span>
+          <h2>{{ assignmentItemName(assignment) }}</h2>
+        </div>
       </div>
       <div class="assignment-detail-header-actions">
         <button class="request-action-button" [matMenuTriggerFor]="assignmentActions" *ngIf="assignment.status === 'ACTIVE' && isAdmin()">Actions <svg lucideMoreHorizontal size="17"></svg></button>
@@ -754,14 +779,14 @@
       </div>
 
       <div class="assignment-person-card" *ngIf="assignment.employee as employee">
-        <img *ngIf="employee.avatarUrl; else personInitial" [src]="employee.avatarUrl" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px;background:#E2E8F0;border:2px solid #CBD5E1">
+        <img *ngIf="employee.avatarUrl; else personInitial" [src]="employee.avatarUrl" alt="" class="assignment-person-photo">
         <ng-template #personInitial><div class="request-person-avatar">{{ (employee.firstName || 'U').charAt(0) }}</div></ng-template>
-        <div><span class="request-section-label">Assigned to</span><strong>{{ employee.firstName }} {{ employee.lastName }}</strong><span>{{ personLine(employee) }}</span></div>
+        <div class="assignment-person-copy"><span class="request-section-label">Assigned to</span><strong>{{ employee.firstName }} {{ employee.lastName }}</strong><span>{{ personLine(employee) }}</span></div>
         <a class="btn btn-outline btn-sm assignment-profile-link" [href]="'/employees/' + employee.id + '/profile'" target="_blank" rel="noopener">View profile →</a>
       </div>
       <div class="assignment-person-card" *ngIf="!assignment.employee">
         <div class="request-person-avatar">L</div>
-        <div><span class="request-section-label">Assigned to</span><strong>{{ assignment.purpose || 'Location assignment' }}</strong><span>Unlinked recipient</span></div>
+        <div class="assignment-person-copy"><span class="request-section-label">Assigned to</span><strong>{{ assignment.purpose || 'Location assignment' }}</strong><span>Unlinked recipient</span></div>
       </div>
 
       <section class="assignment-detail-section">
@@ -820,9 +845,12 @@
 <div class="request-detail-overlay" *ngIf="isRequestDetailOpen() && selectedRequest() as request" (click)="closeRequestDetail()">
   <aside class="request-detail-drawer" (click)="$event.stopPropagation()" aria-label="Hardware request details">
     <header class="request-detail-header">
-      <div>
-        <span class="request-detail-eyebrow">Hardware request</span>
-        <h2>{{ request.subject || request.reason || 'Hardware Request' }}</h2>
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideLaptop size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="request-detail-eyebrow">Hardware request</span>
+          <h2>{{ request.subject || request.reason || 'Hardware Request' }}</h2>
+        </div>
       </div>
       <div class="request-detail-header-actions">
         <button class="request-action-button" [matMenuTriggerFor]="requestActions">Actions <svg lucideMoreHorizontal size="17"></svg></button>
@@ -908,6 +936,7 @@
           <svg lucidePackage size="22"></svg>
         </div>
         <div class="dm-title-block">
+          <span class="assign-modal-eyebrow">Inventory item record</span>
           <div class="dm-title-row">
             <h3 class="dm-title">{{ selectedItem()!.name }}</h3>
             <span class="cat-badge" [ngClass]="getCatBadgeClass(selectedItem()!.category)">{{ catLabel(selectedItem()!.category) }}</span>
@@ -1165,13 +1194,13 @@
           </table>
           <ng-template #txnEmpty>
             <div class="empty-txns">
-              <svg lucidePackage size="28"></svg>
+              <div class="inv-empty-icon bg-blue-tint"><svg lucidePackage size="22" class="text-blue"></svg></div>
               <p>{{ detailTab() === 'ASSIGNMENT' ? 'Not assigned to anyone yet' : detailTab() === 'PURCHASE' ? 'No stock added yet' : 'No transactions yet for this view' }}</p>
               <!-- Empty tab shortcut (25 Nov 2026) -->
-              <button *ngIf="detailTab() === 'ASSIGNMENT'" type="button" class="btn btn-primary btn-sm" style="margin-top:10px" (click)="openInvAssignModal()" [disabled]="selectedItem()!.available <= 0">
+              <button *ngIf="detailTab() === 'ASSIGNMENT'" type="button" class="btn btn-primary btn-sm" (click)="openInvAssignModal()" [disabled]="selectedItem()!.available <= 0">
                 <svg lucidePlus size="15"></svg> Assign
               </button>
-              <button *ngIf="detailTab() === 'PURCHASE'" type="button" class="btn btn-outline btn-sm" style="margin-top:10px" (click)="openInvRestockModal()">
+              <button *ngIf="detailTab() === 'PURCHASE'" type="button" class="btn btn-outline btn-sm" (click)="openInvRestockModal()">
                 <svg lucidePlus size="15"></svg> Add stock
               </button>
             </div>
@@ -1190,8 +1219,17 @@
 <!-- ========================================== -->
 <div class="modal-overlay-blur modal-overlay-top txn-check-overlay" *ngIf="isTxnCheckOpen() && checkedTxn()" (click)="isTxnCheckOpen.set(false)">
   <div class="modal-panel panel-form txn-check-panel" (click)="$event.stopPropagation()">
-    <div class="modal-panel-header">
-      <h3>Transaction Check</h3>
+    <div class="modal-panel-header assign-item-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideLayers size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Ledger inspection</span>
+          <div class="assign-title-row">
+            <h3>Transaction Check</h3>
+            <span class="txn-badge" [class]="typeBadgeClass(checkedTxn()!)">{{ typeLabel(checkedTxn()!) }}</span>
+          </div>
+        </div>
+      </div>
       <button class="btn-close" (click)="isTxnCheckOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="modal-panel-body">
@@ -1273,12 +1311,21 @@
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvItemFormOpen()" (click)="isInvItemFormOpen.set(false)">
   <div class="modal-panel inventory-item-form-panel" (click)="$event.stopPropagation()">
     <div class="modal-panel-header inventory-item-form-header">
-      <div class="inv-modal-title-wrap">
-        <div class="inv-modal-title-row">
-          <h3>{{ invItemForm.id != null ? 'Edit Inventory Item' : 'Add New Inventory Item' }}</h3>
-          <span class="inv-id-badge font-mono">{{ invItemForm.id != null ? inventoryCode(invItemForm.id) : nextInventoryCode }}</span>
+      <div class="assign-header-left">
+        <div class="assign-item-thumb has-img" *ngIf="invItemForm.imageUrls?.length">
+          <img [src]="invItemForm.imageUrls[0]" alt="Cover preview" />
         </div>
-        <p>{{ invItemForm.id != null ? 'Review and update the item identity, purchase invoice, storage, and details below.' : 'Complete item identity, invoice purchase breakdown, storage location, and notes in one view.' }}</p>
+        <div class="assign-item-thumb is-empty" *ngIf="!invItemForm.imageUrls?.length" aria-hidden="true">
+          <svg lucidePackage size="20"></svg>
+        </div>
+        <div class="inv-modal-title-wrap assign-header-copy">
+          <span class="assign-modal-eyebrow">{{ invItemForm.id != null ? 'Inventory management' : 'New stock entry' }}</span>
+          <div class="inv-modal-title-row assign-title-row">
+            <h3>{{ invItemForm.id != null ? 'Edit Inventory Item' : 'Add New Inventory Item' }}</h3>
+            <span class="inv-id-badge font-mono">{{ invItemForm.id != null ? inventoryCode(invItemForm.id) : nextInventoryCode }}</span>
+          </div>
+          <p>{{ invItemForm.id != null ? 'Review and update the item identity, purchase invoice, storage, and details below.' : 'Complete item identity, invoice purchase breakdown, storage location, and notes in one view.' }}</p>
+        </div>
       </div>
       <button class="btn-close" (click)="isInvItemFormOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
@@ -1510,32 +1557,36 @@
           </div>
         </div>
         <!-- Track each unit by version (25 Nov 2026) -->
-        <div class="inv-versions-box" style="margin-top:14px;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;background:#FFF">
-          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;color:#334155;cursor:pointer">
-            <input type="checkbox" [ngModel]="invItemForm.trackVersions" (ngModelChange)="onTrackVersionsChange($event)" [disabled]="invItemForm.id != null && itemHadVersions">
-            Track each unit by version
-          </label>
-          <span style="color:#64748B;font-size:12.5px;margin-left:8px">e.g. laptops, access cards — each unit gets its own version / serial and is assigned by version.</span>
-          <div *ngIf="invItemForm.trackVersions && !(invItemForm.id != null && itemHadVersions)" style="margin-top:10px">
-            <div style="font-size:12.5px;color:#64748B;margin-bottom:6px">
-              {{ invItemForm.id == null ? 'Quantity follows the version rows filled.' : 'Enter one row for each of the ' + (invItemForm.quantity || 0) + ' unit(s) in stock.' }}
-              <b>{{ filledItemUnits }} filled</b>
+        <div class="inv-versions-box">
+          <div class="inv-versions-box-head">
+            <label class="inv-versions-toggle">
+              <input type="checkbox" [ngModel]="invItemForm.trackVersions" (ngModelChange)="onTrackVersionsChange($event)" [disabled]="invItemForm.id != null && itemHadVersions">
+              <span>Track each unit by version</span>
+            </label>
+            <span class="inv-versions-hint">e.g. laptops, access cards — each unit gets its own version / serial and is assigned by version.</span>
+          </div>
+          <div class="inv-versions-body" *ngIf="invItemForm.trackVersions && !(invItemForm.id != null && itemHadVersions)">
+            <div class="inv-versions-meta">
+              <span>{{ invItemForm.id == null ? 'Quantity follows the version rows filled.' : 'Enter one row for each of the ' + (invItemForm.quantity || 0) + ' unit(s) in stock.' }}</span>
+              <b class="restock-filled-pill">{{ filledItemUnits }} filled</b>
             </div>
-            <table class="txn-table">
-              <thead><tr><th style="width:40px">#</th><th style="width:40%">Version / unit no. <span class="text-danger">*</span></th><th>Serial number <span class="label-hint">(optional)</span></th><th style="width:44px"></th></tr></thead>
-              <tbody>
-                <tr *ngFor="let r of invItemForm.unitRows; let i = index">
-                  <td>{{ i + 1 }}</td>
-                  <td><input class="form-control" [(ngModel)]="r.no" (ngModelChange)="onItemUnitsChanged()" placeholder="e.g. 55901"></td>
-                  <td><input class="form-control" [(ngModel)]="r.serial" placeholder="e.g. 000812182812355901"></td>
-                  <td><button type="button" class="btn btn-outline btn-sm" (click)="removeItemUnitRow(i)" title="Remove">✕</button></td>
-                </tr>
-              </tbody>
-            </table>
-            <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px" (click)="addItemUnitRow()">+ Add row</button>
+            <div class="inv-versions-table-wrap">
+              <table class="txn-table inv-versions-table">
+                <thead><tr><th class="col-ver-idx">#</th><th class="col-ver-no">Version / unit no. <span class="text-danger">*</span></th><th>Serial number <span class="label-hint">(optional)</span></th><th class="col-ver-act"></th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let r of invItemForm.unitRows; let i = index">
+                    <td><span class="rv-idx-badge">{{ i + 1 }}</span></td>
+                    <td><input class="form-control" [(ngModel)]="r.no" (ngModelChange)="onItemUnitsChanged()" placeholder="e.g. 55901"></td>
+                    <td><input class="form-control font-mono" [(ngModel)]="r.serial" placeholder="e.g. 000812182812355901"></td>
+                    <td><button type="button" class="btn btn-outline btn-sm rv-remove-btn" (click)="removeItemUnitRow(i)" title="Remove">✕</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm inv-versions-add-btn" (click)="addItemUnitRow()">+ Add row</button>
             <span class="field-error" *ngIf="inventoryFormErrors['unitRows']">{{ inventoryFormErrors['unitRows'] }}</span>
           </div>
-          <div *ngIf="invItemForm.id != null && itemHadVersions" style="margin-top:6px;font-size:12.5px;color:#64748B">This item already tracks versions. Add new ones with <b>Add stock</b>; see them under <b>Versions</b> on the item page.</div>
+          <div class="inv-versions-already-note" *ngIf="invItemForm.id != null && itemHadVersions">This item already tracks versions. Add new ones with <b>Add stock</b>; see them under <b>Versions</b> on the item page.</div>
         </div>
       </section>
 
@@ -1638,13 +1689,13 @@
 
         </div>
         <!-- Remembered storage (24 Nov 2026) -->
-        <div class="inv-keep-location" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px">
-          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:#334155">
+        <div class="inv-keep-location">
+          <label class="inv-keep-location-toggle">
             <input type="checkbox" [(ngModel)]="invItemForm.keepLocation" [disabled]="!invItemForm.office">
-            Always keep this item here
+            <span>Always keep this item here</span>
           </label>
-          <span style="color:#64748B">Next time this item (or this sub category) is added, the location fills in automatically.</span>
-          <span *ngIf="storageFilledFrom as src" style="color:#047857;font-weight:600">Filled from {{ src.name }} ({{ inventoryCode(src.id) }}) — change if needed.</span>
+          <span class="inv-keep-location-hint">Next time this item (or this sub category) is added, the location fills in automatically.</span>
+          <span class="inv-keep-location-filled" *ngIf="storageFilledFrom as src">Filled from {{ src.name }} ({{ inventoryCode(src.id) }}) — change if needed.</span>
         </div>
       </section>
 
@@ -1810,6 +1861,7 @@
           <b>{{ selectedItem()!.available }} <small>{{ selectedItem()!.unit }}</small></b>
         </div>
         <div class="assign-stock-meta">
+          <svg lucideArrowRight size="14"></svg>
           <span>After adding <b class="restock-after-val">{{ selectedItem()!.available + (invRestockForm.quantity && invRestockForm.quantity > 0 ? invRestockForm.quantity : 0) }}</b></span>
           <ng-container *ngIf="invRestockForm.quantity && invRestockForm.quantity > 0">
             <i></i>
@@ -2244,8 +2296,17 @@
 <!-- ========================================== -->
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvReturnOpen() && invReturnTarget()" (click)="isInvReturnOpen.set(false)">
   <div class="modal-panel panel-form" (click)="$event.stopPropagation()">
-    <div class="modal-panel-header">
-      <h3>Return Units</h3>
+    <div class="modal-panel-header assign-item-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideRotateCcw size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Inventory return</span>
+          <div class="assign-title-row">
+            <h3>Return Units</h3>
+            <span class="type-chip" *ngIf="selectedItem()">{{ selectedItem()!.name }}</span>
+          </div>
+        </div>
+      </div>
       <button class="btn-close" (click)="isInvReturnOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="modal-panel-body">
@@ -2296,8 +2357,17 @@
 <!-- ========================================== -->
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvConsumeOpen() && selectedItem()" (click)="isInvConsumeOpen.set(false)">
   <div class="modal-panel panel-form" (click)="$event.stopPropagation()">
-    <div class="modal-panel-header">
-      <h3>Record Consumption</h3>
+    <div class="modal-panel-header assign-item-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucidePackage size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Consumable stock</span>
+          <div class="assign-title-row">
+            <h3>Record Consumption</h3>
+            <span class="type-chip">{{ selectedItem()!.name }}</span>
+          </div>
+        </div>
+      </div>
       <button class="btn-close" (click)="isInvConsumeOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="modal-panel-body">
@@ -2335,8 +2405,17 @@
 <!-- ========================================== -->
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvExpireOpen() && selectedItem()" (click)="isInvExpireOpen.set(false)">
   <div class="modal-panel panel-form" (click)="$event.stopPropagation()">
-    <div class="modal-panel-header">
-      <h3 style="color:#1373e5;">Record Expired Units</h3>
+    <div class="modal-panel-header assign-item-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideArchive size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Stock write-off</span>
+          <div class="assign-title-row">
+            <h3>Record Expired Units</h3>
+            <span class="type-chip">{{ selectedItem()!.name }}</span>
+          </div>
+        </div>
+      </div>
       <button class="btn-close" (click)="isInvExpireOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="modal-panel-body">
@@ -2374,8 +2453,17 @@
 <!-- ========================================== -->
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="isInvAdjustOpen() && selectedItem()" (click)="isInvAdjustOpen.set(false)">
   <div class="modal-panel panel-form" (click)="$event.stopPropagation()">
-    <div class="modal-panel-header">
-      <h3>Adjust Stock</h3>
+    <div class="modal-panel-header assign-item-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideSettings size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Audit &amp; reconciliation</span>
+          <div class="assign-title-row">
+            <h3>Adjust Stock</h3>
+            <span class="type-chip">{{ selectedItem()!.name }}</span>
+          </div>
+        </div>
+      </div>
       <button class="btn-close" (click)="isInvAdjustOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="modal-panel-body">
@@ -2640,8 +2728,14 @@
 <!-- ========================================== -->
 <div class="drawer-overlay" *ngIf="isFulfillModalOpen()" (click)="isFulfillModalOpen.set(false)">
   <div class="drawer-panel panel-sm" (click)="$event.stopPropagation()">
-    <div class="drawer-header">
-      <h3>Fulfill & Assign Asset</h3>
+    <div class="drawer-header assign-drawer-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideCheckCircle size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Request fulfillment</span>
+          <h3>Fulfill &amp; Assign Asset</h3>
+        </div>
+      </div>
       <button class="btn-close" (click)="isFulfillModalOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="drawer-body">
@@ -2658,7 +2752,7 @@
     </div>
     <div class="drawer-footer">
       <button class="btn btn-outline" (click)="isFulfillModalOpen.set(false)">Cancel</button>
-      <button class="btn btn-success" [disabled]="requestActionLoading()" (click)="updateRequestStatus(fulfillForm.requestId, 'FULFILLED', undefined, fulfillForm.fulfilledAssetId)" style="display: flex; align-items: center; gap: 8px;">
+      <button class="btn btn-primary" [disabled]="requestActionLoading()" (click)="updateRequestStatus(fulfillForm.requestId, 'FULFILLED', undefined, fulfillForm.fulfilledAssetId)">
         <span *ngIf="requestActionLoading()" class="btn-spinner"></span>
         {{ requestActionLoading() ? 'Confirming...' : 'Confirm Fulfillment' }}
       </button>
@@ -2671,8 +2765,14 @@
 <!-- ========================================== -->
 <div class="drawer-overlay" *ngIf="isReturnModalOpen()" (click)="isReturnModalOpen.set(false)">
   <div class="drawer-panel panel-sm" (click)="$event.stopPropagation()">
-    <div class="drawer-header">
-      <h3>Return Asset to Stock</h3>
+    <div class="drawer-header assign-drawer-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideRotateCcw size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Device return</span>
+          <h3>Return Asset to Stock</h3>
+        </div>
+      </div>
       <button class="btn-close" (click)="isReturnModalOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="drawer-body">
@@ -2754,16 +2854,22 @@
 <!-- ========================================== -->
 <div class="drawer-overlay" *ngIf="isRejectModalOpen()" (click)="isRejectModalOpen.set(false)">
   <div class="drawer-panel panel-sm" (click)="$event.stopPropagation()">
-    <div class="drawer-header">
-      <h3 style="color: #1373e5;">Reject Hardware Request</h3>
+    <div class="drawer-header assign-drawer-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideAlertTriangle size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Request decision</span>
+          <h3>Reject Hardware Request</h3>
+        </div>
+      </div>
       <button class="btn-close" (click)="isRejectModalOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="drawer-body">
       <p class="text-sm text-secondary mb-3">Please state the reason for declining this request. The employee will see this reason in their request history.</p>
       <div class="form-group">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <div class="category-label-row">
           <label class="form-label mb-0">Rejection Reason <span class="text-danger">*</span></label>
-          <span style="font-size: 11px; color: #64748B; font-weight: 600;">{{ rejectForm.rejectionReason.length || 0 }}/100</span>
+          <span class="label-hint">{{ rejectForm.rejectionReason.length || 0 }}/100</span>
         </div>
         <textarea class="form-control" rows="3" maxlength="100" [(ngModel)]="rejectForm.rejectionReason" placeholder="E.g., Out of budget, Device currently unavailable, Incomplete justification..."></textarea>
       </div>
@@ -2779,8 +2885,14 @@
 <!-- ========================================== -->
 <div class="drawer-overlay" *ngIf="isAssetDrawerOpen()" (click)="isAssetDrawerOpen.set(false)">
   <div class="drawer-panel" (click)="$event.stopPropagation()">
-    <div class="drawer-header">
-      <h3>{{ assetForm.id > 0 ? 'Edit Asset' : 'Add New Asset' }}</h3>
+    <div class="drawer-header assign-drawer-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideLaptop size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Tracked device</span>
+          <h3>{{ assetForm.id > 0 ? 'Edit Asset' : 'Add New Asset' }}</h3>
+        </div>
+      </div>
       <button class="btn-close" (click)="isAssetDrawerOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="drawer-body">
@@ -2937,8 +3049,14 @@
 <!-- ========================================== -->
 <div class="drawer-overlay" *ngIf="isAddCategoryModalOpen()">
   <div class="drawer-panel panel-sm" (click)="$event.stopPropagation()">
-    <div class="drawer-header">
-      <h3>Add New Category</h3>
+    <div class="drawer-header assign-drawer-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideLayers size="19"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Asset setup</span>
+          <h3>Add New Category</h3>
+        </div>
+      </div>
       <button class="btn-close" (click)="isAddCategoryModalOpen.set(false)"><svg lucideX size="18"></svg></button>
     </div>
     <div class="drawer-body">
@@ -3112,48 +3230,19 @@
       </div>
 
       <!-- Assign To Toggle -->
-      <div class="form-group" *ngIf="!editingAssignmentId()">
-        <label class="form-label">Assign To <span class="text-danger">*</span></label>
-        <select class="form-control" [disabled]="drawerAssignSubmitting()" [ngModel]="assignForm.recipientType" (ngModelChange)="setDrawerRecipientType($event)">
-          <option value="EMPLOYEE">Employee</option>
-          <option value="LOCATION">Person / Location</option>
-          <option value="CLIENT">Client</option>
-        </select>
-      </div>
-
-      <!-- Employee Mode (Searchable) -->
-      <div class="form-group assign-searchable-group" *ngIf="assignForm.recipientType === 'EMPLOYEE' || editingAssignmentId()" data-drawer-assign-field="employeeId">
-        <label class="form-label">Select Employee <span class="text-danger">*</span></label>
-        <app-searchable-select
-          class="inventory-modal-select"
-          [class.select-error]="!!drawerAssignErrors['employeeId']"
-          [fullWidth]="true"
-          [clearable]="true"
-          [disabled]="drawerAssignSubmitting()"
-          [options]="assignEmployeeOptions()"
-          [value]="assignForm.employeeId || null"
-          (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
-          placeholder="Search employee by name, department or code…">
-        </app-searchable-select>
-        <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
-      </div>
-
-      <!-- Person / Location Mode -->
-      <div class="drawer-recipient-box" *ngIf="assignForm.recipientType === 'LOCATION' && !editingAssignmentId()">
-        <div class="form-group" data-drawer-assign-field="personOrLocation">
-          <label class="form-label">Person / Location <span class="text-danger">*</span></label>
-          <input
-            type="text"
-            class="form-control"
-            [class.input-error]="!!drawerAssignErrors['personOrLocation']"
-            [disabled]="drawerAssignSubmitting()"
-            [(ngModel)]="assignForm.personOrLocation"
-            (ngModelChange)="clearDrawerAssignError('personOrLocation')"
-            placeholder="e.g. Client site / Floor 2 / Reception desk">
-          <span class="field-error" *ngIf="drawerAssignErrors['personOrLocation']">{{ drawerAssignErrors['personOrLocation'] }}</span>
+      <div class="form-row drawer-assign-to-row">
+        <div class="form-group col-4" *ngIf="!editingAssignmentId()">
+          <label class="form-label">Assign To <span class="text-danger">*</span></label>
+          <select class="form-control" [disabled]="drawerAssignSubmitting()" [ngModel]="assignForm.recipientType" (ngModelChange)="setDrawerRecipientType($event)">
+            <option value="EMPLOYEE">Employee</option>
+            <option value="LOCATION">Person / Location</option>
+            <option value="CLIENT">Client</option>
+          </select>
         </div>
-        <div class="form-group assign-searchable-group" *ngIf="assignForm.assignmentSource === 'ASSET'" data-drawer-assign-field="employeeId">
-          <label class="form-label">Responsible Employee <span class="text-danger">*</span></label>
+
+        <!-- Employee Mode (Searchable) -->
+        <div class="form-group col-8 assign-searchable-group" *ngIf="assignForm.recipientType === 'EMPLOYEE' || editingAssignmentId()" data-drawer-assign-field="employeeId">
+          <label class="form-label">Select Employee <span class="text-danger">*</span></label>
           <app-searchable-select
             class="inventory-modal-select"
             [class.select-error]="!!drawerAssignErrors['employeeId']"
@@ -3163,9 +3252,40 @@
             [options]="assignEmployeeOptions()"
             [value]="assignForm.employeeId || null"
             (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
-            placeholder="Search responsible employee…">
+            placeholder="Search employee by name, department or code…">
           </app-searchable-select>
           <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
+        </div>
+
+        <!-- Person / Location Mode -->
+        <div class="drawer-recipient-box col-8" *ngIf="assignForm.recipientType === 'LOCATION' && !editingAssignmentId()">
+          <div class="form-group" data-drawer-assign-field="personOrLocation">
+            <label class="form-label">Person / Location <span class="text-danger">*</span></label>
+            <input
+              type="text"
+              class="form-control"
+              [class.input-error]="!!drawerAssignErrors['personOrLocation']"
+              [disabled]="drawerAssignSubmitting()"
+              [(ngModel)]="assignForm.personOrLocation"
+              (ngModelChange)="clearDrawerAssignError('personOrLocation')"
+              placeholder="e.g. Client site / Floor 2 / Reception desk">
+            <span class="field-error" *ngIf="drawerAssignErrors['personOrLocation']">{{ drawerAssignErrors['personOrLocation'] }}</span>
+          </div>
+          <div class="form-group assign-searchable-group" *ngIf="assignForm.assignmentSource === 'ASSET'" data-drawer-assign-field="employeeId">
+            <label class="form-label">Responsible Employee <span class="text-danger">*</span></label>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [class.select-error]="!!drawerAssignErrors['employeeId']"
+              [fullWidth]="true"
+              [clearable]="true"
+              [disabled]="drawerAssignSubmitting()"
+              [options]="assignEmployeeOptions()"
+              [value]="assignForm.employeeId || null"
+              (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
+              placeholder="Search responsible employee…">
+            </app-searchable-select>
+            <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
+          </div>
         </div>
       </div>
 
@@ -3370,10 +3490,21 @@
 <div class="drawer-overlay detail-overlay" *ngIf="isDetailModalOpen() && detailAsset()" (click)="closeDetailModal()">
   <div class="asset-detail-sheet" role="dialog" aria-modal="true" aria-label="Asset details" (click)="$event.stopPropagation()">
     <div class="asset-detail-sheet-header">
-      <div class="detail-title-group">
-        <span class="detail-eyebrow">Individually tracked asset</span>
-        <h3 class="detail-asset-name">{{ detailAsset()!.name }}</h3>
-        <div class="detail-header-meta"><span class="tag-mono">{{ detailAsset()!.assetTag }}</span><span>{{ detailAsset()!.category || 'Uncategorised' }}</span></div>
+      <div class="assign-header-left">
+        <div class="assign-item-thumb has-img" *ngIf="getDetailImages().length">
+          <img [src]="getDetailImages()[0]" [alt]="detailAsset()!.name" />
+        </div>
+        <div class="assign-item-thumb is-empty" *ngIf="!getDetailImages().length" aria-hidden="true">
+          <svg lucideLaptop size="20"></svg>
+        </div>
+        <div class="detail-title-group assign-header-copy">
+          <span class="detail-eyebrow">Individually tracked asset</span>
+          <div class="assign-title-row">
+            <h3 class="detail-asset-name">{{ detailAsset()!.name }}</h3>
+            <span class="tag-mono">{{ detailAsset()!.assetTag }}</span>
+            <span class="type-chip">{{ detailAsset()!.category || 'Uncategorised' }}</span>
+          </div>
+        </div>
       </div>
       <button class="btn-close" (click)="closeDetailModal()"><svg lucideX size="18"></svg></button>
     </div>

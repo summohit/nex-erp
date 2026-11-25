@@ -1,7 +1,7 @@
 {
   "as_of": "2026-11-25",
   "highlights": [
-    "• Workway assets migrated: 508 items (1,480 units) in MIRA Inventory after fixing sheet counts — prices, sub categories and lent assignments to complete",
+    "• Assets: Workway stock now 177 items; cards, laptops, monitors, mice tracked by version — assign by exact card/serial",
     "• Assets inventory rebuilt: storage locations, AMC, box purchases, stock alerts, remembered storage, restock at new price",
     "• Overnight field visits (e.g. 11:30 PM–2:30 AM) now work end to end",
     "• Offer letters show \"Generated – not sent yet\" until emailed",
@@ -2187,6 +2187,66 @@
       "status": "Done",
       "release": "25 Nov (data)",
       "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-25",
+      "module": "Assets",
+      "feature": "Item versions",
+      "what": "One item, each unit tracked by version + serial: Versions table, pick a free version on assign, Version/Serial rows on Add stock, \"Track each unit by version\" checkbox",
+      "users": "Admin",
+      "status": "Done",
+      "release": "25 Nov (afternoon)",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-25",
+      "module": "Assets",
+      "feature": "Workway items merged",
+      "what": "229 → 177 items: Access Card (51), ID Card (65), Laptop (30), Monitor (10), Mouse (21) and others as versioned items; spelling duplicates combined; categories/sub categories filled for 139 items",
+      "users": "Admin",
+      "status": "Done",
+      "release": "25 Nov (afternoon)",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-25",
+      "module": "Assets",
+      "feature": "Assign To dropdown",
+      "what": "Employee / Person-Location / Client as a dropdown with its field beside it (modal and Assignments drawer)",
+      "users": "Admin",
+      "status": "Done",
+      "release": "25 Nov (afternoon)",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-25",
+      "module": "Assets",
+      "feature": "Assignments: employee details",
+      "what": "Photo, employee code, role and version on Assignments list and panel; underlined name link and View profile button",
+      "users": "Admin",
+      "status": "Done",
+      "release": "25 Nov (afternoon)",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-25",
+      "module": "Assets",
+      "feature": "Inventory search",
+      "what": "Items whose name matches come first; category names shown from Inventory Setup",
+      "users": "Admin",
+      "status": "Done",
+      "release": "25 Nov (afternoon)",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-25",
+      "module": "Assets",
+      "feature": "Empty tab shortcuts",
+      "what": "Assign / Add stock buttons inside empty Assignments / Purchases tabs",
+      "users": "Admin",
+      "status": "Done",
+      "release": "25 Nov (afternoon)",
+      "assignee": "Mohit Singh"
     }
   ],
   "bugs": [
@@ -4048,6 +4108,20 @@
       "status": "Fixed",
       "fixed_on": "2026-11-25",
       "verified": "Pending",
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
+    },
+    {
+      "found": "2026-11-25",
+      "module": "Assets",
+      "bug": "Imported items showed no category in the edit form",
+      "cause": "Import saved category names instead of MIRA category codes",
+      "fix": "All imported items converted to codes; import script fixed",
+      "severity": "Medium",
+      "status": "Fixed",
+      "fixed_on": "2026-11-25",
+      "verified": "Pending",
       "assignee": "Mohit Singh"
     }
   ],
@@ -4353,6 +4427,14 @@
       "db": "508 InventoryItem rows, tagged \"Imported from Workway\"",
       "status": "Live",
       "verified_by": null
+    },
+    {
+      "date": "2026-11-25",
+      "version": "—",
+      "what": "25 Nov afternoon: item versions, Assign To dropdown, assignment employee details, search ranking, Workway merges",
+      "db": "—",
+      "status": "Live",
+      "verified_by": null
     }
   ],
   "decisions": [
@@ -4498,6 +4580,18 @@
       "date": "2026-11-25",
       "area": "Assets",
       "decision": "CES Bag, Coffee Mug, Diwali Dry Fruit Box tracked as stock (one item each); access and ID cards one per card",
+      "details": "—"
+    },
+    {
+      "date": "2026-11-25",
+      "area": "Assets",
+      "decision": "Identical numbered units (cards, laptops, mice…) are one item with versions; In Repair/Retired is information only and does not block assigning",
+      "details": "—"
+    },
+    {
+      "date": "2026-11-25",
+      "area": "Assets",
+      "decision": "Profile links: only the underlined name opens the profile, in a new tab",
       "details": "—"
     }
   ],

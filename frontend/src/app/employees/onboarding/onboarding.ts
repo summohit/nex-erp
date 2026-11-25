@@ -349,7 +349,9 @@ export class OnboardingComponent implements OnInit {
 
   loadSelfQueue() {
     this.onboardingService.getSelfOnboardingQueue().subscribe({
-      next: (rows) => this.selfQueue.set(rows || []),
+      // Newest joining date first (25 Nov 2026); no date goes last.
+      next: (rows) => this.selfQueue.set([...(rows || [])].sort((a: any, b: any) =>
+        (b.joiningDate ? Date.parse(b.joiningDate) : 0) - (a.joiningDate ? Date.parse(a.joiningDate) : 0))),
       error: () => this.selfQueue.set([]),
     });
   }

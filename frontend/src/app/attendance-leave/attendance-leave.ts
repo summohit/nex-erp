@@ -1603,7 +1603,9 @@ export class AttendanceLeaveComponent implements OnInit {
   private adminDataLoading: 'balances' | 'requests' | null = null;
   private managerDataLoading = false;
   private holidaysLoading = false;
-  private myLeaveRequestsLoaded = false;
+  myLeaveRequestsLoaded = false;
+  /** True once my balances have actually been fetched (25 Nov 2026). */
+  myBalancesChecked = signal(false);
 
   // Whether the currently selected leave type allows half-day
   selectedLeaveTypeAllowsHalfDay = computed(() => {
@@ -2333,6 +2335,14 @@ export class AttendanceLeaveComponent implements OnInit {
   // --- Grid and Calendar Logic ---
 
   openRequestModal(request?: LeaveRequest) {
+    // The form can open from the Dashboard ("Apply Leave") before the leave tab
+    // ever loaded my balances — load them now instead of saying "none" (25 Nov 2026).
+    if (!this.myBalancesChecked()) {
+      this.leavesService.getMyBalances().subscribe({
+        next: (b: any) => { this.myBalances.set(b || []); this.myBalancesChecked.set(true); },
+        error: () => this.myBalancesChecked.set(true),
+      });
+    }
     this.targetEmployeeBalances.set(null);
     this.isLoadingEmployeeBalances.set(false);
     if (request) {
@@ -4214,6 +4224,7 @@ export class AttendanceLeaveComponent implements OnInit {
     }).subscribe({
       next: ({ balances, requests, leaveTypes }: any) => {
         this.myBalances.set(balances);
+        this.myBalancesChecked.set(true);
         this.myRequests.set(requests);
         this.myLeaveRequestsLoaded = true;
         this.leaveTypes.set(leaveTypes);

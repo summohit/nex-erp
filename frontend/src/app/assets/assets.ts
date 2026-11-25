@@ -1926,15 +1926,15 @@ export class AssetsComponent implements OnInit {
         const avatarUrl = emp.avatarUrl || emp.user?.avatarUrl;
 
         const avatarHtml = avatarUrl
-          ? `<img src="${avatarUrl}" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid #E2E8F0;" />`
+          ? `<img src="${avatarUrl}" class="grid-person-avatar" />`
           : `<div class="avatar-circle-sm">${initial}</div>`;
 
         return `
-          <div class="cell-user-avatar-row" style="color:#111111;">
+          <div class="cell-user-avatar-row">
             ${avatarHtml}
             <div class="user-text-stack">
               <a class="cell-title-bold profile-name-link" href="/employees/${emp.id}/profile" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open ${fullName}'s profile">${fullName}</a>
-              <div class="user-dept" style="color:#111111;">${dept}</div>
+              <div class="user-dept">${dept}</div>
             </div>
           </div>
         `;
@@ -2066,18 +2066,19 @@ export class AssetsComponent implements OnInit {
         if (!emp) return '-';
         const initial = emp.firstName ? emp.firstName.charAt(0).toUpperCase() : 'U';
         const avatarUrl = emp.avatarUrl || emp.user?.avatarUrl;
+        const dept = [emp.employeeCode, emp.designation?.name || emp.department?.name].filter(Boolean).join(' · ') || 'Employee';
 
         const avatarHtml = avatarUrl
-            ? `<img src="${avatarUrl}" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid #E2E8F0;" />`
+            ? `<img src="${avatarUrl}" class="grid-person-avatar" />`
             : `<div class="avatar-circle-sm">${initial}</div>`;
         const profileUrl = emp.id ? `/employees/${emp.id}/profile` : '';
 
         return `
-          <div class="cell-user-avatar-row" style="display:flex;align-items:center;gap:9px;min-width:0;line-height:1.2;color:#111111;">
+          <div class="cell-user-avatar-row">
             ${avatarHtml}
-            <div class="user-text-stack" style="min-width:0;display:flex;flex-direction:column;gap:2px;">
-              ${profileUrl ? `<a class="cell-title-bold profile-name-link" href="${profileUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open profile" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${emp.firstName} ${emp.lastName}</a>` : `<div class="cell-title-bold" style="font-size:13px;font-weight:700;">${emp.firstName} ${emp.lastName}</div>`}
-              <div class="user-dept" style="font-size:10.5px;color:#111111 !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none !important;">${emp.department?.name || 'Employee'}</div>
+            <div class="user-text-stack">
+              ${profileUrl ? `<a class="cell-title-bold profile-name-link" href="${profileUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open profile">${emp.firstName} ${emp.lastName}</a>` : `<div class="cell-title-bold">${emp.firstName} ${emp.lastName}</div>`}
+              <div class="user-dept">${dept}</div>
             </div>
           </div>
         `;
@@ -2098,9 +2099,9 @@ export class AssetsComponent implements OnInit {
           : '';
         const title = this.escapeHtml(params.data.subject || params.data.reason || 'Hardware Request');
         return `
-          <div class="request-summary" style="height:100%;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px;line-height:1.15;">
-            <div class="request-summary-title" title="${title}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172033;font-size:13px;font-weight:700;">${title}</div>
-            <div class="request-summary-meta" style="display:flex;align-items:center;gap:6px;min-width:0;line-height:1;flex-wrap:nowrap;overflow:hidden;">
+          <div class="request-summary">
+            <div class="request-summary-title" title="${title}">${title}</div>
+            <div class="request-summary-meta">
               <span class="cat-badge ${catClass}">${catText}</span>
               ${sub}
               <span class="request-type-label">${this.escapeHtml((params.data.requestType || 'NEW_DEVICE').replace('_', ' '))}</span>
@@ -2117,7 +2118,7 @@ export class AssetsComponent implements OnInit {
       cellRenderer: (params: any) => {
         const u = params.value || 'MEDIUM';
         const urgencyClass = getUrgencyClass(u);
-        return `<span class="badge-condition ${urgencyClass}" style="display:inline-flex;align-items:center;justify-content:center;line-height:1;padding:5px 9px;min-width:52px;">${u}</span>`;
+        return `<span class="badge-condition ${urgencyClass}">${u}</span>`;
       }
     },
     {
@@ -2133,12 +2134,12 @@ export class AssetsComponent implements OnInit {
             imgs = typeof params.value === 'string' ? JSON.parse(params.value) : params.value;
           } catch (e) { imgs = []; }
         }
-        if (!imgs || imgs.length === 0) return '<span style="color: #94A3B8; font-size: 12px;">No photos</span>';
+        if (!imgs || imgs.length === 0) return '<span class="inv-muted">No photos</span>';
 
         return `
-          <div class="cell-user-avatar-row" style="display:flex;align-items:center;gap:8px;cursor:pointer;line-height:1;" title="Click to view full photos">
-            <img src="${imgs[0]}" style="width: 30px; height: 30px; border-radius: 6px; object-fit: cover; border: 1px solid #CBD5E1;" />
-            <span style="font-size: 11px; font-weight: 600; color: #2563EB;">${imgs.length} photo(s)</span>
+          <div class="cell-user-avatar-row grid-attachment-trigger" title="Click to view full photos">
+            <img src="${imgs[0]}" class="grid-attachment-thumb" />
+            <span class="grid-attachment-count">${imgs.length} photo(s)</span>
           </div>
         `;
       },
@@ -2159,7 +2160,7 @@ export class AssetsComponent implements OnInit {
       field: 'createdAt',
       flex: 1,
       cellStyle: { display: 'flex', alignItems: 'center', lineHeight: 'normal' },
-      valueFormatter: (params: any) => params.value ? new Date(params.value).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-') : '-'
+      valueFormatter: (params: any) => params.value ? this.fmtDate(params.value) : '-'
     },
     {
       headerName: 'Status',
@@ -2170,11 +2171,11 @@ export class AssetsComponent implements OnInit {
         const s = params.value || 'PENDING';
         const statusClass = getStatusClass(s);
         const reasonHtml = s === 'REJECTED' && params.data?.rejectionReason
-          ? `<div style="font-size: 10px; color: #1373e5; font-weight: 500; line-height: 1.2; margin-top: 3px;" title="${params.data.rejectionReason}">Reason: ${params.data.rejectionReason}</div>`
+          ? `<div class="grid-reject-reason" title="${params.data.rejectionReason}">Reason: ${params.data.rejectionReason}</div>`
           : '';
         return `
-          <div class="cell-stacked" style="height:100%;display:flex;flex-direction:column;justify-content:center;gap:3px;line-height:1.1;">
-            <span class="status-round ${statusClass}" style="display:inline-flex;align-items:center;align-self:flex-start;line-height:1;padding:5px 10px;">
+          <div class="cell-stacked">
+            <span class="status-round ${statusClass}">
               <span class="status-dot"></span>
               ${s}
             </span>

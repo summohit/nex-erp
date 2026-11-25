@@ -593,7 +593,7 @@
 
     <div class="drawer-body" style="padding: 24px 28px;">
       <!-- Alert: No balances assigned for Myself -->
-      <div *ngIf="!requestForm.onBehalfOfEmployeeId && myBalances().length === 0" 
+      <div *ngIf="!requestForm.onBehalfOfEmployeeId && myBalancesChecked() && myBalances().length === 0" 
            style="background-color: #fef2f2; border: 1px solid #fee2e2; border-left: 4px solid #ef4444; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; display: flex; align-items: flex-start; gap: 12px;">
         <svg lucideAlertCircle size="20" style="color: #ef4444; flex-shrink: 0; margin-top: 2px;"></svg>
         <div>

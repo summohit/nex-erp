@@ -1,8 +1,63 @@
-﻿.assets-page-container {
-  padding: 1.75rem 2rem;
-  max-width: 1400px;
+﻿:host {
+  --mira-primary: #2563EB;
+  --mira-primary-hover: #1D4ED8;
+  --mira-primary-soft: #EFF6FF;
+  --mira-primary-border: #BFDBFE;
+  --mira-primary-focus: 0 0 0 3px rgba(37, 99, 235, 0.15);
+
+  --mira-ink-900: #0F172A;
+  --mira-ink-800: #1E293B;
+  --mira-ink-700: #334155;
+  --mira-ink-600: #475569;
+  --mira-ink-500: #64748B;
+  --mira-ink-400: #94A3B8;
+
+  --mira-surface: #FFFFFF;
+  --mira-surface-muted: #F8FAFC;
+  --mira-surface-subtle: #F1F5F9;
+
+  --mira-border: #E2E8F0;
+  --mira-border-input: #CBD5E1;
+  --mira-border-row: #EEF2F7;
+
+  --mira-success-bg: #ECFDF5;
+  --mira-success-text: #047857;
+  --mira-success-dot: #059669;
+
+  --mira-warning-bg: #FFFBEB;
+  --mira-warning-text: #B45309;
+  --mira-warning-dot: #D97706;
+
+  --mira-danger-bg: #FEF2F2;
+  --mira-danger-text: #DC2626;
+  --mira-danger-dot: #DC2626;
+
+  --mira-purple-bg: #F3E8FF;
+  --mira-purple-text: #7E22CE;
+
+  --mira-radius-control: 8px;
+  --mira-radius-card: 12px;
+  --mira-radius-modal: 16px;
+  --mira-radius-pill: 999px;
+
+  --mira-control-height: 40px;
+  --mira-font-heading: 'Outfit', var(--font-heading, system-ui, -apple-system, sans-serif);
+  --mira-font-body: 'Inter', var(--font-body, system-ui, -apple-system, sans-serif);
+  --mira-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.assets-page-container {
+  padding: 20px 24px 28px;
+  max-width: 1440px;
   margin: 0 auto;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--mira-font-body);
+  color: var(--mira-ink-700);
+  box-sizing: border-box;
 }
 
 /* Header */
@@ -4797,3 +4852,950 @@
 .profile-name-link, :host ::ng-deep .profile-name-link { color: #1D4ED8 !important; text-decoration: underline !important; text-underline-offset: 2px; font-weight: 700; }
 .profile-name-link:hover, :host ::ng-deep .profile-name-link:hover { color: #1E40AF !important; }
 .assignment-person-card:hover { border-color: #E2E8F0; background: #F8FAFC; }
+
+/* ========================================================================== */
+/* MIRA ASSETS DESIGN SYSTEM UNIFICATION (25 Nov 2026)                        */
+/* ========================================================================== */
+
+/* 1. Typography, Controls & Buttons (40px height, 8px radius, focus ring) */
+.page-title,
+.dm-title,
+.detail-asset-name,
+.modal-panel-header h3,
+.drawer-header h3,
+.assignment-detail-header h2,
+.request-detail-header h2 {
+  font-family: var(--mira-font-heading) !important;
+  color: var(--mira-ink-900) !important;
+  letter-spacing: -0.015em;
+}
+
+.dm-title,
+.detail-asset-name,
+.modal-panel-header h3,
+.drawer-header h3,
+.assignment-detail-header h2,
+.request-detail-header h2 {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+}
+
+.inv-section-heading,
+.tracked-assets-heading h3,
+.additions-history-header h3,
+.request-queue-title h3 {
+  font-family: var(--mira-font-heading) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: var(--mira-ink-900) !important;
+}
+
+.form-label {
+  font-family: var(--mira-font-body);
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: var(--mira-ink-700) !important;
+  line-height: 1.35;
+}
+
+.label-hint,
+.inv-images-opt,
+.th-opt {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--mira-ink-500) !important;
+}
+
+.text-danger {
+  color: var(--mira-danger-text) !important;
+}
+
+input.form-control:not([type="checkbox"]):not([type="radio"]),
+select.form-control,
+.search-box input,
+.assignment-picker-trigger,
+:host ::ng-deep app-searchable-select .select-trigger,
+:host ::ng-deep app-date-preset-filter button,
+:host ::ng-deep app-date-preset-filter .date-preset-btn,
+:host ::ng-deep app-date-preset-filter .preset-trigger {
+  height: var(--mira-control-height) !important;
+  min-height: var(--mira-control-height) !important;
+  border-radius: var(--mira-radius-control) !important;
+  border: 1px solid var(--mira-border-input) !important;
+  font-family: var(--mira-font-body);
+  font-size: 13.5px !important;
+  color: var(--mira-ink-700);
+  background: var(--mira-surface);
+  box-sizing: border-box !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+textarea.form-control {
+  border-radius: var(--mira-radius-control) !important;
+  border: 1px solid var(--mira-border-input) !important;
+  font-family: var(--mira-font-body);
+  font-size: 13.5px !important;
+  color: var(--mira-ink-700);
+  padding: 10px 12px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+input.form-control:focus,
+select.form-control:focus,
+textarea.form-control:focus,
+.search-box input:focus,
+.assignment-picker-trigger.is-open,
+:host ::ng-deep app-searchable-select .select-trigger:focus,
+:host ::ng-deep app-searchable-select .select-trigger.open {
+  border-color: var(--mira-primary) !important;
+  box-shadow: var(--mira-primary-focus) !important;
+  outline: none !important;
+}
+
+.input-error,
+.is-invalid,
+:host ::ng-deep app-searchable-select.select-error .select-trigger {
+  border-color: var(--mira-danger-text) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important;
+}
+
+.field-error,
+.error-msg,
+.form-group .field-error {
+  display: block;
+  margin-top: 4px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--mira-danger-text) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.35;
+}
+
+.btn {
+  height: var(--mira-control-height);
+  padding: 0 16px;
+  border-radius: var(--mira-radius-control) !important;
+  font-family: var(--mira-font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.btn-sm {
+  height: 34px !important;
+  padding: 0 12px !important;
+  font-size: 12.5px !important;
+}
+
+.btn-xs {
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+}
+
+.btn-primary,
+.btn-danger,
+.btn-success {
+  background: var(--mira-primary) !important;
+  color: #FFFFFF !important;
+  border: 1px solid var(--mira-primary) !important;
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-danger:hover:not(:disabled),
+.btn-success:hover:not(:disabled) {
+  background: var(--mira-primary-hover) !important;
+  border-color: var(--mira-primary-hover) !important;
+}
+
+.btn-outline {
+  background: var(--mira-surface) !important;
+  color: var(--mira-ink-700) !important;
+  border: 1px solid var(--mira-border-input) !important;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--mira-surface-muted) !important;
+  border-color: var(--mira-ink-400) !important;
+  color: var(--mira-ink-900) !important;
+}
+
+/* 2. Cards, Filter Bars & Section Layout */
+.section-card {
+  border-radius: var(--mira-radius-card) !important;
+  border: 1px solid var(--mira-border) !important;
+  padding: 0 !important;
+  overflow: visible;
+  background: var(--mira-surface);
+}
+
+.kpi-card {
+  border-radius: var(--mira-radius-card) !important;
+  padding: 14px 16px !important;
+}
+
+.assignment-table-toolbar,
+.inventory-table-toolbar,
+.request-search-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 12px 16px !important;
+  padding: 16px 20px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid var(--mira-border-row) !important;
+  background: var(--mira-surface) !important;
+  border-radius: var(--mira-radius-card) var(--mira-radius-card) 0 0;
+}
+
+.assignment-toolbar-main {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.assignment-table-search,
+.request-search-box {
+  width: 240px !important;
+  min-width: 200px !important;
+  max-width: 280px !important;
+  flex: 0 1 240px !important;
+}
+
+.request-inline-select {
+  width: 168px !important;
+  min-width: 152px !important;
+  flex: 0 1 168px !important;
+}
+
+.assignment-quick-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.quick-filter-chip {
+  height: var(--mira-control-height) !important;
+  padding: 0 14px !important;
+  border-radius: var(--mira-radius-pill) !important;
+  border: 1px solid var(--mira-border-input) !important;
+  background: var(--mira-surface) !important;
+  color: var(--mira-ink-700) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+.quick-filter-chip:hover {
+  background: var(--mira-surface-muted) !important;
+  border-color: var(--mira-primary-border) !important;
+  color: var(--mira-primary) !important;
+}
+
+.quick-filter-chip.active {
+  background: var(--mira-primary-soft) !important;
+  border-color: var(--mira-primary-border) !important;
+  color: var(--mira-primary-hover) !important;
+}
+
+.quick-filter-warning.active {
+  background: var(--mira-warning-bg) !important;
+  border-color: #FDE68A !important;
+  color: var(--mira-warning-text) !important;
+}
+
+.assignment-toolbar-end,
+.request-search-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin-left: auto !important;
+}
+
+/* Only employee profile links look like underlined blue links; Clear filters is a soft button chip */
+.clear-table-filters {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--mira-radius-control);
+  border: 1px solid var(--mira-border);
+  background: var(--mira-surface-muted);
+  color: var(--mira-ink-700) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+.clear-table-filters:hover {
+  background: var(--mira-surface-subtle);
+  color: var(--mira-ink-900) !important;
+  text-decoration: none !important;
+}
+
+.assignment-table-count,
+.request-search-hint {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--mira-ink-500) !important;
+}
+
+/* 3. Unified Pills & Badges (soft background + darker text of same hue, no harsh borders) */
+.cat-badge,
+:host ::ng-deep .cat-badge,
+.status-pill,
+:host ::ng-deep .status-pill,
+.status-round,
+:host ::ng-deep .status-round,
+.badge-condition,
+:host ::ng-deep .badge-condition,
+.expiry-chip,
+:host ::ng-deep .expiry-chip,
+.inv-stock-pill,
+:host ::ng-deep .inv-stock-pill,
+.amc-pill,
+.dm-ver-status-pill,
+.dm-ver-stat,
+.type-chip {
+  border: none !important;
+  border-radius: var(--mira-radius-pill) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  padding: 3px 10px !important;
+  line-height: 1.35 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: none !important;
+}
+
+:host ::ng-deep .inv-stock-pill {
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+}
+
+.cat-laptop, :host ::ng-deep .cat-laptop,
+.cat-housekeeping, :host ::ng-deep .cat-housekeeping {
+  background: #EFF6FF !important;
+  color: #1D4ED8 !important;
+}
+
+.cat-desktop, :host ::ng-deep .cat-desktop,
+.cat-stationery, :host ::ng-deep .cat-stationery,
+.cat-software, :host ::ng-deep .cat-software {
+  background: #F3E8FF !important;
+  color: #6B21A8 !important;
+}
+
+.cat-monitor, :host ::ng-deep .cat-monitor,
+.cat-pantry, :host ::ng-deep .cat-pantry {
+  background: #ECFDF5 !important;
+  color: #047857 !important;
+}
+
+.cat-furniture, :host ::ng-deep .cat-furniture,
+.cat-mobile, :host ::ng-deep .cat-mobile {
+  background: #FDF2F8 !important;
+  color: #9D174D !important;
+}
+
+.cat-peripheral, :host ::ng-deep .cat-peripheral,
+.cat-printer, :host ::ng-deep .cat-printer,
+.cat-default, :host ::ng-deep .cat-default,
+.type-chip {
+  background: #F1F5F9 !important;
+  color: #334155 !important;
+}
+
+.status-available, :host ::ng-deep .status-available,
+.status-approved, :host ::ng-deep .status-approved,
+.status-fulfilled, :host ::ng-deep .status-fulfilled,
+.status-in-stock, :host ::ng-deep .status-in-stock,
+.cond-good, :host ::ng-deep .cond-good,
+.cond-excellent, :host ::ng-deep .cond-excellent,
+.cond-brand-new, :host ::ng-deep .cond-brand-new,
+.urgency-low, :host ::ng-deep .urgency-low,
+.expiry-ok, :host ::ng-deep .expiry-ok {
+  background: var(--mira-success-bg) !important;
+  color: var(--mira-success-text) !important;
+}
+
+.status-assigned, :host ::ng-deep .status-assigned,
+.status-active, :host ::ng-deep .status-active,
+.status-partially-assigned, :host ::ng-deep .status-partially-assigned {
+  background: var(--mira-primary-soft) !important;
+  color: var(--mira-primary-hover) !important;
+}
+
+.status-pending, :host ::ng-deep .status-pending,
+.status-in-repair, :host ::ng-deep .status-in-repair,
+.status-repair, :host ::ng-deep .status-repair,
+.cond-fair, :host ::ng-deep .cond-fair,
+.urgency-medium, :host ::ng-deep .urgency-medium,
+.expiry-soon, :host ::ng-deep .expiry-soon {
+  background: var(--mira-warning-bg) !important;
+  color: var(--mira-warning-text) !important;
+}
+.status-pending .status-dot, :host ::ng-deep .status-pending .status-dot,
+.status-in-repair .status-dot, :host ::ng-deep .status-in-repair .status-dot {
+  background: var(--mira-warning-dot) !important;
+}
+
+.status-overdue, :host ::ng-deep .status-overdue,
+.status-rejected, :host ::ng-deep .status-rejected,
+.status-expired, :host ::ng-deep .status-expired,
+.cond-needs-repair, :host ::ng-deep .cond-needs-repair,
+.cond-poor, :host ::ng-deep .cond-poor,
+.urgency-high, :host ::ng-deep .urgency-high,
+.expiry-overdue, :host ::ng-deep .expiry-overdue,
+.badge-overdue-mini, :host ::ng-deep .badge-overdue-mini {
+  background: var(--mira-danger-bg) !important;
+  color: var(--mira-danger-text) !important;
+}
+.status-overdue .status-dot, :host ::ng-deep .status-overdue .status-dot,
+.status-rejected .status-dot, :host ::ng-deep .status-rejected .status-dot {
+  background: var(--mira-danger-dot) !important;
+}
+
+.status-returned, :host ::ng-deep .status-returned,
+.status-retired, :host ::ng-deep .status-retired,
+.status-out-of-stock, :host ::ng-deep .status-out-of-stock,
+.expiry-none, :host ::ng-deep .expiry-none {
+  background: var(--mira-surface-subtle) !important;
+  color: var(--mira-ink-600) !important;
+}
+.status-returned .status-dot, :host ::ng-deep .status-returned .status-dot {
+  background: var(--mira-ink-500) !important;
+}
+
+.tag-mono,
+:host ::ng-deep .tag-mono,
+:host ::ng-deep .inv-code-badge {
+  font-family: var(--mira-font-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  background: var(--mira-surface-subtle) !important;
+  color: var(--mira-ink-700) !important;
+  border: none !important;
+}
+
+/* 4. The 3 AG Grid Tables — One Shared Look */
+:host ::ng-deep .assets-grid.ag-theme-quartz {
+  --ag-header-height: 46px;
+  --ag-header-background-color: #F8FAFC;
+  --ag-header-foreground-color: #64748B;
+  --ag-row-hover-color: #F8FAFC;
+  --ag-row-border-color: #EEF2F7;
+  --ag-borders: none;
+  --ag-cell-horizontal-border: none;
+  --ag-font-family: var(--mira-font-body);
+  --ag-font-size: 13.5px;
+  border: none !important;
+}
+
+:host ::ng-deep .assets-grid .ag-root-wrapper {
+  border: none !important;
+  border-radius: 0 0 var(--mira-radius-card) var(--mira-radius-card);
+}
+
+:host ::ng-deep .assets-grid .ag-header {
+  height: 46px !important;
+  min-height: 46px !important;
+  background: #F8FAFC !important;
+  border-top: none !important;
+  border-bottom: 1px solid #EEF2F7 !important;
+}
+
+:host ::ng-deep .assets-grid .ag-header-cell {
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+  border-right: none !important;
+}
+
+:host ::ng-deep .assets-grid .ag-header-cell-text {
+  font-family: var(--mira-font-body) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #64748B !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+}
+
+:host ::ng-deep .assets-grid .ag-row {
+  min-height: 56px;
+  border-bottom: 1px solid #EEF2F7 !important;
+  border-top: none !important;
+  background: #FFFFFF !important;
+  transition: background-color 0.14s ease;
+}
+
+:host ::ng-deep .assets-grid .ag-row:hover,
+:host ::ng-deep .assets-grid .ag-row-hover {
+  background: #F8FAFC !important;
+  box-shadow: none !important;
+}
+
+:host ::ng-deep .assets-grid .ag-cell {
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+  border: none !important;
+  display: flex;
+  align-items: center;
+  color: var(--mira-ink-700);
+  font-size: 13.5px;
+}
+
+:host ::ng-deep .assets-grid .inv-item-name,
+:host ::ng-deep .assets-grid .cell-title-bold,
+:host ::ng-deep .assets-grid .request-summary-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--mira-ink-900) !important;
+}
+
+:host ::ng-deep .assets-grid .profile-name-link {
+  color: var(--mira-primary) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+}
+
+:host ::ng-deep .assets-grid .profile-name-link:hover {
+  color: var(--mira-primary-hover) !important;
+}
+
+:host ::ng-deep .assets-grid .user-dept,
+:host ::ng-deep .assets-grid .inv-loc-text {
+  font-size: 12px !important;
+  color: var(--mira-ink-500) !important;
+  font-weight: 400 !important;
+}
+
+:host ::ng-deep .assets-grid .inv-brand-sub {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--mira-radius-pill);
+  background: var(--mira-surface-subtle);
+  color: var(--mira-ink-600);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+:host ::ng-deep .assets-grid .inv-cat-stack {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+:host ::ng-deep .assets-grid .grid-person-avatar,
+:host ::ng-deep .assets-grid .avatar-circle-sm {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+:host ::ng-deep .assets-grid .avatar-circle-sm {
+  background: var(--mira-primary-soft) !important;
+  color: var(--mira-primary-hover) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+}
+
+:host ::ng-deep .assets-grid .grid-attachment-trigger {
+  cursor: pointer;
+  gap: 8px;
+}
+
+:host ::ng-deep .assets-grid .grid-attachment-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--mira-border);
+}
+
+:host ::ng-deep .assets-grid .grid-attachment-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mira-ink-700);
+}
+
+:host ::ng-deep .assets-grid .grid-reject-reason {
+  font-size: 11px;
+  color: var(--mira-danger-text);
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+/* 32px outlined icon action button in all 3 grids */
+:host ::ng-deep .assets-grid app-asset-action-cell-renderer .btn-icon {
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: var(--mira-radius-control) !important;
+  border: 1px solid var(--mira-border-input) !important;
+  background: var(--mira-surface) !important;
+  color: var(--mira-ink-500) !important;
+}
+
+:host ::ng-deep .assets-grid app-asset-action-cell-renderer .btn-icon:hover {
+  background: var(--mira-surface-muted) !important;
+  border-color: var(--mira-ink-400) !important;
+  color: var(--mira-ink-900) !important;
+}
+
+:host ::ng-deep .assets-grid .ag-paging-panel {
+  height: 52px !important;
+  min-height: 52px !important;
+  padding: 0 20px !important;
+  border-top: 1px solid #EEF2F7 !important;
+  background: #FFFFFF !important;
+  color: var(--mira-ink-500) !important;
+  font-size: 12.5px !important;
+  justify-content: flex-end !important;
+}
+
+/* 5. Unified Modals & Drawers Family */
+.detail-modal,
+.modal-panel,
+.asset-detail-sheet {
+  border-radius: var(--mira-radius-modal) !important;
+  border: 1px solid var(--mira-border) !important;
+  background: var(--mira-surface) !important;
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28) !important;
+  overflow: hidden;
+}
+
+.detail-modal-header,
+.modal-panel-header,
+.drawer-header,
+.assignment-detail-header,
+.request-detail-header,
+.asset-detail-sheet-header {
+  padding: 18px 24px !important;
+  background: var(--mira-surface) !important;
+  border-bottom: 1px solid var(--mira-border) !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.assign-modal-eyebrow,
+.assignment-detail-eyebrow,
+.request-detail-eyebrow,
+.detail-eyebrow {
+  display: block;
+  color: var(--mira-primary) !important;
+  font-family: var(--mira-font-body);
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.07em !important;
+  text-transform: uppercase !important;
+  margin-bottom: 2px;
+}
+
+.btn-close,
+.request-detail-close {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: var(--mira-radius-control) !important;
+  border: 1px solid var(--mira-border) !important;
+  background: var(--mira-surface) !important;
+  color: var(--mira-ink-500) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0;
+  padding: 0 !important;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-close:hover:not(:disabled),
+.request-detail-close:hover:not(:disabled) {
+  background: var(--mira-surface-muted) !important;
+  border-color: var(--mira-border-input) !important;
+  color: var(--mira-ink-900) !important;
+}
+
+.modal-panel-footer,
+.drawer-footer {
+  padding: 14px 24px !important;
+  background: var(--mira-surface) !important;
+  border-top: 1px solid var(--mira-border) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+
+.inventory-item-form-panel .modal-panel-footer .btn-outline:first-child {
+  margin-right: 0 !important;
+}
+
+/* Modal 1: Add/Edit Inventory Item — Track Versions & Always Keep Location */
+.inventory-item-form-body .inventory-form-section {
+  background: var(--mira-surface) !important;
+  border: 1px solid var(--mira-border) !important;
+  border-radius: var(--mira-radius-card) !important;
+  padding: 18px 20px !important;
+}
+
+.inv-versions-box {
+  margin-top: 4px;
+  border: 1px solid var(--mira-border);
+  border-radius: var(--mira-radius-card);
+  padding: 14px 16px;
+  background: var(--mira-surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inv-versions-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inv-versions-toggle,
+.inv-keep-location-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mira-ink-700);
+  cursor: pointer;
+}
+
+.inv-versions-toggle input,
+.inv-keep-location-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--mira-primary);
+}
+
+.inv-versions-hint,
+.inv-keep-location-hint {
+  font-size: 12.5px;
+  color: var(--mira-ink-500);
+}
+
+.inv-versions-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inv-versions-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--mira-ink-500);
+}
+
+.inv-versions-table-wrap {
+  border: 1px solid var(--mira-border);
+  border-radius: var(--mira-radius-control);
+  background: var(--mira-surface);
+  overflow: hidden;
+}
+
+.inv-versions-table {
+  min-width: 0 !important;
+  width: 100%;
+}
+
+.inv-versions-table th.col-ver-idx { width: 44px; }
+.inv-versions-table th.col-ver-no { width: 42%; }
+.inv-versions-table th.col-ver-act { width: 48px; }
+
+.inv-versions-add-btn {
+  align-self: flex-start;
+}
+
+.inv-versions-already-note {
+  font-size: 12.5px;
+  color: var(--mira-ink-500);
+}
+
+.inv-keep-location {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--mira-radius-control);
+  background: var(--mira-surface-muted);
+  border: 1px solid var(--mira-border);
+}
+
+.inv-keep-location-filled {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: var(--mira-radius-pill);
+  background: var(--mira-success-bg);
+  color: var(--mira-success-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Modal 6: Assignment detail person card photo & copy */
+.assignment-person-photo {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 44px;
+  background: var(--mira-surface-subtle);
+  border: 1px solid var(--mira-border-input);
+}
+
+.assignment-person-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.assignment-profile-link {
+  text-decoration: none !important;
+}
+
+/* 6. Responsive Breakpoints (1440px, 1280px, 1024px, ≤640px phone) */
+@media (max-width: 1280px) {
+  .assets-page-container {
+    padding: 16px 20px 24px;
+  }
+  .summary-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .item-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .inv-identity-grid,
+  .inv-storage-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inv-details-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .item-detail-information {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .assets-page-container {
+    padding: 12px 16px 20px !important;
+  }
+  .modal-overlay-blur,
+  .detail-overlay {
+    padding: 16px !important;
+  }
+  .detail-modal,
+  .modal-panel,
+  .modal-panel.inventory-item-form-panel,
+  .modal-panel.assign-item-modal,
+  .modal-panel.restock-item-modal,
+  .asset-detail-sheet {
+    width: calc(100vw - 32px) !important;
+    max-width: calc(100vw - 32px) !important;
+    max-height: calc(100vh - 32px) !important;
+    height: auto !important;
+    border-radius: var(--mira-radius-modal) !important;
+  }
+  .drawer-panel,
+  .drawer-panel.assign-drawer-panel,
+  .drawer-panel.hw-request-drawer,
+  .assignment-detail-drawer,
+  .request-detail-drawer {
+    width: 100vw !important;
+    max-width: 100vw !important;
+  }
+  .detail-modal-header,
+  .modal-panel-header,
+  .drawer-header,
+  .assignment-detail-header,
+  .request-detail-header {
+    padding: 14px 16px !important;
+    flex-wrap: wrap;
+  }
+  .modal-panel-body,
+  .modal-panel-body.inventory-item-form-body,
+  .detail-modal-body,
+  .drawer-body,
+  .assignment-detail-body,
+  .request-detail-body {
+    padding: 16px !important;
+  }
+  .modal-panel-footer,
+  .drawer-footer {
+    padding: 12px 16px !important;
+    flex-wrap: wrap;
+  }
+  .form-row {
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  .form-group.col-6,
+  .form-row > .col-4,
+  .form-row > .col-8 {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+  .inv-identity-grid,
+  .inv-storage-grid,
+  .inv-details-grid,
+  .inv-invoice-meta-bar,
+  .inv-line-tbody,
+  .item-info-grid,
+  .request-meta-grid,
+  .summary-cards {
+    grid-template-columns: 1fr !important;
+  }
+  .inv-images {
+    grid-column: span 1 !important;
+  }
+  .assignment-table-search,
+  .request-search-box,
+  .request-inline-select {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+  .addition-row {
+    grid-template-columns: 1fr !important;
+  }
+}
