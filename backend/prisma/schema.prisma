@@ -449,6 +449,11 @@ model Employee {
   employmentType String?
   joiningDate    DateTime?
 
+  /// Code this person has on the biometric device, when it differs from
+  /// employeeCode (24 Nov 2026). Read and written with raw SQL in
+  /// attendance/biometric.service.ts; declared here so `prisma db push`
+  /// never drops it.
+  biometricCode      String?
   employeeCode       String? // Human-readable ID: plain number for permanent staff, T-prefixed for trainees, C-prefixed for contractors
   employmentCategory String  @default("PERMANENT") // PERMANENT, TRAINEE, CONTRACT
 
