@@ -327,6 +327,60 @@ export class MasterDataController {
     return this.prisma.taskType.delete({ where: { id, companyId: req.user.companyId } });
   }
 
+  // --- Interview rounds (26 Nov 2026, point 12) ---
+  // The round names offered when scheduling an interview, one list for every
+  // job. The first read fills in a sensible starter list.
+  private static readonly DEFAULT_ROUNDS = ['HR Round', 'Technical Round 1', 'Technical Round 2', 'Managerial Round', 'Final Round'];
+
+  @Get('interview-rounds')
+  async getInterviewRounds(@Request() req, @Query('activeOnly') activeOnly?: string) {
+    const companyId = req.user.companyId;
+    if ((await this.prisma.interviewRound.count({ where: { companyId } })) === 0) {
+      await this.prisma.interviewRound.createMany({
+        data: MasterDataController.DEFAULT_ROUNDS.map((name, i) => ({ name, position: i + 1, companyId })),
+        skipDuplicates: true,
+      });
+    }
+    return this.prisma.interviewRound.findMany({
+      where: { companyId, ...(activeOnly === 'true' ? { isActive: true } : {}) },
+      orderBy: [{ position: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  @Post('interview-rounds')
+  async createInterviewRound(@Request() req, @Body() data: { name: string; position?: number }) {
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only a Super Admin can change interview rounds');
+    if (!data?.name?.trim()) throw new BadRequestException('A round needs a name');
+    const existing = await this.prisma.interviewRound.findFirst({
+      where: { name: { equals: data.name.trim(), mode: 'insensitive' }, companyId: req.user.companyId },
+    });
+    if (existing) throw new BadRequestException('That round already exists');
+    return this.prisma.interviewRound.create({
+      data: { name: data.name.trim(), position: Number(data.position) || 0, companyId: req.user.companyId },
+    });
+  }
+
+  @Put('interview-rounds/:id')
+  async updateInterviewRound(
+    @Request() req,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() data: { name?: string; isActive?: boolean; position?: number },
+  ) {
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only a Super Admin can change interview rounds');
+    const updateData: any = {};
+    if (data.name !== undefined) updateData.name = data.name.trim();
+    if (data.isActive !== undefined) updateData.isActive = data.isActive;
+    if (data.position !== undefined) updateData.position = Number(data.position) || 0;
+    return this.prisma.interviewRound.update({ where: { id, companyId: req.user.companyId }, data: updateData });
+  }
+
+  @Delete('interview-rounds/:id')
+  async deleteInterviewRound(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only a Super Admin can change interview rounds');
+    // Past interviews keep their round name as text, so deleting is safe.
+    return this.prisma.interviewRound.delete({ where: { id, companyId: req.user.companyId } });
+  }
+
   // --- Project Phase CRUD (§8) ---
   //
   // Deliberately identical in shape to task-types above. Both are a named,

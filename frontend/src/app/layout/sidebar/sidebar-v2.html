@@ -30,12 +30,14 @@
       </ng-container>
       <div cdkDropList [cdkDropListDisabled]="!arranging()" [cdkDropListData]="modules" (cdkDropListDropped)="dropModule($event)" class="rail-drop" [class.arranging]="arranging()">
       <ng-container *ngFor="let mod of modules">
-        <button
+        <!-- A real link (26 Nov 2026, point 19) so right-click / Cmd-click opens a new tab. -->
+        <a
           cdkDrag [cdkDragDisabled]="!arranging()" cdkDragLockAxis="y"
-          type="button"
+          [attr.href]="moduleHref(mod)"
+          draggable="false"
           class="rail-icon-btn"
           [class.active]="activeModuleId() === mod.id"
-          (click)="onSelectModule(mod)"
+          (click)="onModuleLinkClick(mod, $event)"
           [attr.aria-label]="mod.title"
           [attr.data-label]="mod.title">
           
@@ -67,7 +69,7 @@
           <!-- Top-Right Red Notification Pill (Approvals 3) -->
           <span class="rail-label">{{ railLabel(mod.title) }}</span>
           <span class="rail-badge" *ngIf="mod.badge">{{ mod.badge }}</span>
-        </button>
+        </a>
       </ng-container>
       </div>
     </div>

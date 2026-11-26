@@ -1076,17 +1076,45 @@
   </div>
 
   <ng-template #dashboardLoading>
-    <div style="min-height: 360px; display: grid; place-items: center; color: #64748b; text-align: center;">
-      <div *ngIf="profileLoading(); else dashboardProfileError">
-        <strong style="display: block; color: #334155; margin-bottom: 8px;">Loading your dashboard…</strong>
-        <span>Fetching your profile and workspace data.</span>
+    <div class="dash-state-wrap">
+      <div class="dash-state-card" *ngIf="profileLoading(); else dashboardProfileError">
+        <div class="dash-state-icon is-loading" aria-hidden="true">
+          <span class="dash-state-spinner"></span>
+        </div>
+        <span class="dash-state-eyebrow is-loading">Syncing Workspace</span>
+        <h2 class="dash-state-title">Loading your dashboard…</h2>
+        <p class="dash-state-msg">Fetching your profile, attendance, and workspace data.</p>
+        <div class="dash-state-skeleton-row" aria-hidden="true">
+          <span class="dash-state-skel-bar w-60"></span>
+          <span class="dash-state-skel-bar w-40"></span>
+        </div>
       </div>
+
       <ng-template #dashboardProfileError>
-        <div>
-          <strong style="display: block; color: #334155; margin-bottom: 8px;">Dashboard data is unavailable.</strong>
-          <span>{{ profileError() }}</span>
-          <div style="margin-top: 16px;">
-            <button type="button" class="cmd-theme-btn" (click)="retryDashboardProfile()">Retry</button>
+        <div class="dash-state-card is-error" role="alert">
+          <div class="dash-state-icon is-error" aria-hidden="true">
+            <svg lucideAlertTriangle size="24"></svg>
+          </div>
+          <span class="dash-state-eyebrow is-error">
+            <span class="dash-state-dot"></span>
+            Connection Unavailable
+          </span>
+          <h2 class="dash-state-title">Dashboard data is unavailable.</h2>
+          <p class="dash-state-msg">{{ profileError() }}</p>
+          <div class="dash-state-hint">
+            <span class="dash-state-hint-label">Troubleshooting tip:</span>
+            Ensure the backend API server is running and reachable, then retry loading your workspace.
+          </div>
+          <div class="dash-state-actions">
+            <button type="button" class="dash-retry-btn" (click)="retryDashboardProfile()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+              <span>Retry Connection</span>
+            </button>
           </div>
         </div>
       </ng-template>

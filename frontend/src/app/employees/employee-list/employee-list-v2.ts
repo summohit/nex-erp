@@ -107,7 +107,14 @@ export class EmployeeListComponentV2 implements OnInit {
     { id: 'CONFIRMED', name: 'Confirmed' },
     { id: 'PERMANENT', name: 'Permanent' },
     { id: 'TRAINEE', name: 'Trainee' },
-    { id: 'CONTRACT', name: 'Contract' },
+    { id: 'CONTRACT', name: 'Consultant' },
+  ];
+  /** Probation filter (26 Nov 2026): only the probation stages; the person's
+      type (Employee / Trainee / Consultant) is the separate Type filter. */
+  probationStatusOptions = [
+    { id: 'PROBATION', name: 'On probation' },
+    { id: 'OVERDUE', name: 'Probation overdue' },
+    { id: 'CONFIRMED', name: 'Confirmed' },
   ];
   filterEmploymentStatus: string | null = null;
   /** Directory opens on Active (management, 11 Nov); Reset returns to Active. */
@@ -119,6 +126,28 @@ export class EmployeeListComponentV2 implements OnInit {
     { id: 'DEACTIVATED', name: 'Deactivated' },
     { id: 'OFFBOARDED', name: 'Offboarded' },
   ];
+
+  /**
+   * Type filter (26 Nov 2026): Employee / Trainee / Consultant, so management
+   * can check each group. Picking a type also shows inactive people (greyed,
+   * with their status), so every employee ID in the sequence is accounted for.
+   */
+  filterType: string | null = null;
+  typeOptions = [
+    { id: 'EMPLOYEE', name: 'Employee' },
+    { id: 'TRAINEE', name: 'Trainee' },
+    { id: 'CONSULTANT', name: 'Consultant' },
+  ];
+  employeeType(e: any): 'EMPLOYEE' | 'TRAINEE' | 'CONSULTANT' {
+    if (e?.employmentCategory === 'TRAINEE') return 'TRAINEE';
+    if (e?.employmentCategory === 'CONTRACT') return 'CONSULTANT';
+    return 'EMPLOYEE';
+  }
+  onTypeChange(type: string | null) {
+    this.filterType = type;
+    this.filterAccountStatus = type ? null : 'ACTIVE';
+    this.applyFilters();
+  }
 
   accountStatus(e: any): 'ACTIVE' | 'DEACTIVATED' | 'OFFBOARDED' {
     if (e?.offboardingStatus === 'SEPARATED') return 'OFFBOARDED';
@@ -163,8 +192,23 @@ export class EmployeeListComponentV2 implements OnInit {
 
   /** Clicking a segment or its legend filters to it; clicking it again clears. */
   toggleEmploymentFilter(id: string) {
+    // Trainee and Consultant segments drive the Type filter (26 Nov 2026).
+    const type = this.mixType(id);
+    if (type) {
+      this.filterEmploymentStatus = null;
+      this.onTypeChange(this.filterType === type ? null : type);
+      return;
+    }
     this.filterEmploymentStatus = this.filterEmploymentStatus === id ? null : id;
     this.applyFilters();
+  }
+  private mixType(id: string): string | null {
+    return id === 'TRAINEE' ? 'TRAINEE' : id === 'CONTRACT' ? 'CONSULTANT' : null;
+  }
+  /** The headcount segment currently filtered on, from either filter. */
+  mixSelected(): string | null {
+    if (this.filterEmploymentStatus) return this.filterEmploymentStatus;
+    return this.filterType === 'TRAINEE' ? 'TRAINEE' : this.filterType === 'CONSULTANT' ? 'CONTRACT' : null;
   }
 
   employmentStatus(e: any): string {
@@ -184,7 +228,7 @@ export class EmployeeListComponentV2 implements OnInit {
       case 'OVERDUE': return { label: 'Probation overdue', cls: 'emp-overdue', title: `Probation ended ${d(e.probationEndDate)} — not decided yet` };
       case 'CONFIRMED': return { label: 'Confirmed', cls: 'emp-confirmed', title: `Confirmed on ${d(e.probationConfirmedAt)}` };
       case 'TRAINEE': return { label: 'Trainee', cls: 'emp-trainee', title: 'Trainee' };
-      case 'CONTRACT': return { label: 'Contract', cls: 'emp-contract', title: 'Contract' };
+      case 'CONTRACT': return { label: 'Consultant', cls: 'emp-contract', title: 'Consultant (contract)' };
       default: return { label: 'Permanent', cls: 'emp-permanent', title: 'Permanent' };
     }
   }
@@ -301,7 +345,8 @@ export class EmployeeListComponentV2 implements OnInit {
     if (this.filterRole) chips.push({ id: 'role', key: 'Access role', value: name(this.roleOptions, this.filterRole) });
     if (this.filterOnboardingStatus) chips.push({ id: 'onb', key: 'Onboarding', value: name(this.onboardingStatusOptions, this.filterOnboardingStatus) });
     if (this.filterOffboardingStatus) chips.push({ id: 'offb', key: 'Offboarding', value: name(this.offboardingStatusOptions, this.filterOffboardingStatus) });
-    if (this.filterEmploymentStatus) chips.push({ id: 'emp', key: 'Employment', value: name(this.employmentStatusOptions, this.filterEmploymentStatus) });
+    if (this.filterType) chips.push({ id: 'type', key: 'Type', value: name(this.typeOptions, this.filterType) });
+    if (this.filterEmploymentStatus) chips.push({ id: 'emp', key: this.probationStatusOptions.some(o => o.id === this.filterEmploymentStatus) ? 'Probation' : 'Employment', value: name(this.employmentStatusOptions, this.filterEmploymentStatus) });
     return chips;
   }
   private joinedLabel(): string {
@@ -316,6 +361,7 @@ export class EmployeeListComponentV2 implements OnInit {
     if (id === 'onb') this.filterOnboardingStatus = null;
     if (id === 'offb') this.filterOffboardingStatus = null;
     if (id === 'emp') this.filterEmploymentStatus = null;
+    if (id === 'type') { this.onTypeChange(null); return; }
     if (id === 'joined') { this.datePreset = 'ALL'; this.dateRange = null; }
     this.applyFilters();
     this.gridApi?.onFilterChanged();
@@ -327,12 +373,13 @@ export class EmployeeListComponentV2 implements OnInit {
   }
 
   gridOptions = {
-    isExternalFilterPresent: () => !!this.dateRange || !!this.filterAccountStatus || this.personalOnly || this.filterDesignationIds.length > 0,
+    isExternalFilterPresent: () => !!this.dateRange || !!this.filterAccountStatus || !!this.filterType || this.personalOnly || this.filterDesignationIds.length > 0,
     doesExternalFilterPass: (node: any) =>
       (!this.filterDesignationIds.length || this.filterDesignationIds.map(Number).includes(Number(node.data?.designationId ?? node.data?.designation?.id))) &&
       inDateRange(node.data?.joiningDate, this.dateRange) &&
       (!this.personalOnly || (node.data?.user?.status === 'ACTIVE' && this.isPersonalEmail(node.data))) &&
-      (!this.filterAccountStatus || this.accountStatus(node.data) === this.filterAccountStatus),
+      (!this.filterAccountStatus || this.accountStatus(node.data) === this.filterAccountStatus) &&
+      (!this.filterType || this.employeeType(node.data) === this.filterType),
     headerHeight: 44,
     rowHeight: 72,
     // Keep every directory column at a readable width.  On a narrow viewport
@@ -461,7 +508,8 @@ export class EmployeeListComponentV2 implements OnInit {
       minWidth: 85,
       flex: 0,
       cellClass: 'cell-mono',
-      valueFormatter: (params) => params.value || '—'
+      // Employee IDs are given when HR approves onboarding (26 Nov 2026).
+      valueFormatter: (params) => params.value || 'Pending'
     },
     {
       colId: 'deptDesig',
@@ -531,7 +579,13 @@ export class EmployeeListComponentV2 implements OnInit {
         const statusStr = params.value;
         if (statusStr === 'ACTIVE') return this.statusDot('Active', 'good');
         if (statusStr === 'PENDING_VERIFICATION') return this.statusDot('Pending verification', 'wait');
-        if (['SUSPENDED', 'INACTIVE', 'BLOCKED'].includes(statusStr)) return this.statusDot('Deactivated', 'off');
+        if (['SUSPENDED', 'INACTIVE', 'BLOCKED'].includes(statusStr)) {
+          // Joiners are blocked until HR approves onboarding (26 Nov 2026).
+          if (params.data?.onboardingStatus && params.data.onboardingStatus !== 'COMPLETED' && params.data?.offboardingStatus !== 'SEPARATED') {
+            return this.statusDot('Onboarding', 'wait');
+          }
+          return this.statusDot('Inactive', 'off');
+        }
         return this.statusDot(this.roleLabel(statusStr), 'off');
       }
     },
@@ -888,6 +942,9 @@ export class EmployeeListComponentV2 implements OnInit {
     if (this.filterAccountStatus) {
       list = list.filter(e => this.accountStatus(e) === this.filterAccountStatus);
     }
+    if (this.filterType) {
+      list = list.filter(e => this.employeeType(e) === this.filterType);
+    }
     if (this.searchText && this.searchText.trim()) {
       // Every word must appear somewhere, so a full name matches (16 Nov 2026).
       const words = this.searchText.toLowerCase().trim().split(/\s+/);
@@ -1008,7 +1065,8 @@ export class EmployeeListComponentV2 implements OnInit {
     if (this.filterOnboardingStatus) count++;
     if (this.filterOffboardingStatus) count++;
     if (this.filterEmploymentStatus) count++;
-    if (this.filterAccountStatus !== 'ACTIVE') count++;
+    if (this.filterType) count++;
+    else if (this.filterAccountStatus !== 'ACTIVE') count++;
     if (this.dateRange) count++;
     if (this.personalOnly) count++;
     return count;
@@ -1027,6 +1085,7 @@ export class EmployeeListComponentV2 implements OnInit {
     this.filterOnboardingStatus = null;
     this.filterOffboardingStatus = null;
     this.filterEmploymentStatus = null;
+    this.filterType = null;
     this.filterAccountStatus = 'ACTIVE';
     this.datePreset = 'ALL';
     this.dateRange = null;
@@ -1055,7 +1114,9 @@ export class EmployeeListComponentV2 implements OnInit {
           // 17 Nov 2026: newest joiners first (joining date, not the day the
           // record was created — old hires entered late must not jump the queue).
           const joined = (e: any) => (e.joiningDate ? new Date(e.joiningDate).getTime() : 0);
-          return rank(a) - rank(b) || joined(b) - joined(a);
+          // Same joining day: the one added to MIRA last comes first (26 Nov 2026).
+          const added = (e: any) => (e.createdAt ? new Date(e.createdAt).getTime() : 0);
+          return rank(a) - rank(b) || joined(b) - joined(a) || added(b) - added(a) || (b.id ?? 0) - (a.id ?? 0);
         });
         this.employees.set(sorted);
         this.isLoading.set(false);

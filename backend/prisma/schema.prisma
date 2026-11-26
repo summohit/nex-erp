@@ -2568,6 +2568,21 @@ model Issue {
 /// The business meaning of a task — "Client Call", "Site Visit",
 /// "Documentation" — managed by admins under Master Data rather than hardcoded,
 /// so the vocabulary can change without a deploy. Mirrors how LeaveType works.
+/// Interview round names (26 Nov 2026, point 12): one list for every job,
+/// managed in Settings → Master Data. Interview.title keeps the chosen name.
+model InterviewRound {
+  id        Int      @id @default(autoincrement())
+  name      String
+  isActive  Boolean  @default(true)
+  position  Int      @default(0)
+  companyId Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
 model TaskType {
   id        Int      @id @default(autoincrement())
   name      String

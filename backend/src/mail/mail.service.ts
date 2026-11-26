@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { AssetAssignedEmail, assetAssignedEmailHtml, assetAssignedEmailSubject } from './templates/asset-assigned';
 import axios from 'axios';
 import * as nodemailer from 'nodemailer';
 
@@ -144,7 +145,7 @@ export class MailService {
     throw lastError;
   }
 
-  private async sendBrevoEmail(mailOptions: { to: string; subject: string; html: string }): Promise<any> {
+  private async sendBrevoEmail(mailOptions: { to: string; subject: string; html: string; cc?: string[] }): Promise<any> {
     if (!this.brevoApiKey) {
       throw new Error('Brevo API key is not configured.');
     }
@@ -154,6 +155,7 @@ export class MailService {
     const payload = {
       sender: { email: this.fromEmail, name: MailService.BRAND },
       to: [{ email: mailOptions.to }],
+      ...(mailOptions.cc?.length ? { cc: mailOptions.cc.map(email => ({ email })) } : {}),
       subject: mailOptions.subject,
       htmlContent: mailOptions.html,
     };
@@ -1147,7 +1149,8 @@ export class MailService {
     const company = this.escapeHtml(params.companyName || 'your new team');
     const firstName = this.escapeHtml((params.name || '').trim().split(/\s+/)[0] || 'there');
     const email = this.escapeHtml(params.email);
-    const code = this.escapeHtml(params.employeeCode);
+    // Joiners get their employee ID when HR approves onboarding (26 Nov 2026).
+    const code = params.employeeCode ? this.escapeHtml(params.employeeCode) : 'Given once HR approves your profile';
     const pw = this.escapeHtml(params.tempPassword);
     const font = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
     // Layout from the 16 Nov 2026 design: dark header band with the MIRA mark,
@@ -1251,6 +1254,23 @@ export class MailService {
     } catch (error) {
       this.logger.error(`Failed to send onboarding credentials to ${params.email}: ${this.errorDetail(error)}`);
       throw error;
+    }
+  }
+
+  /**
+   * Asset assigned (26 Nov 2026, point 9): to the person who got the item,
+   * admins on CC. Template: templates/asset-assigned.ts.
+   */
+  async sendAssetAssignedEmail(to: string, cc: string[], params: Omit<AssetAssignedEmail, 'baseUrl'>) {
+    const baseUrl = (process.env.APP_URL || 'http://localhost:4200').replace(/\/+$/, '');
+    const html = assetAssignedEmailHtml({ ...params, baseUrl });
+    const subject = assetAssignedEmailSubject({ ...params, baseUrl });
+    const ccList = [...new Set(cc.map(e => e.trim().toLowerCase()).filter(e => e && e !== to.trim().toLowerCase()))];
+    try {
+      if (this.brevoApiKey) return await this.sendBrevoEmail({ to, cc: ccList, subject, html });
+      return await this.sendWithRetry({ from: `"MIRA" <${this.fromEmail}>`, to, cc: ccList, envelope: { from: this.fromEmail, to: [to, ...ccList] }, subject, html });
+    } catch (error) {
+      this.logger.error(`Failed to send asset assigned email to ${to}: ${this.errorDetail(error)}`);
     }
   }
 

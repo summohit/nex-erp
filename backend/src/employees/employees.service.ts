@@ -1,4 +1,5 @@
 import { NotificationsService } from '../notifications/notifications.service';
+import { generateEmployeeCode } from './employee-code';
 import { normalisePolicy, probationEndFrom, probationMonthsFor } from '../lifecycle/probation-policy';
 import { lockJobCapacity, closeFilledJobs } from '../recruitment/job-capacity';
 import { ALL_DOCUMENT_TYPES } from './profile-completeness/profile-documents';
@@ -196,28 +197,7 @@ export class EmployeesService {
   }
 
   async generateEmployeeCode(prisma: any, companyId: number, employmentCategory: string): Promise<string> {
-    const prefix = employmentCategory === 'TRAINEE' ? 'T' : employmentCategory === 'CONTRACT' ? 'C' : '';
-    const defaultWidth = prefix === 'C' ? 3 : prefix === 'T' ? 4 : 5;
-
-    const existing = await prisma.employee.findMany({
-      where: { companyId, employeeCode: { startsWith: prefix || undefined, not: null } },
-      select: { employeeCode: true }
-    });
-
-    let maxNumber = 0;
-    let maxWidth = defaultWidth;
-    for (const e of existing) {
-      const suffix = prefix ? e.employeeCode.slice(prefix.length) : e.employeeCode;
-      if (!/^\d+$/.test(suffix)) continue;
-      const num = parseInt(suffix, 10);
-      if (num > maxNumber) {
-        maxNumber = num;
-        maxWidth = suffix.length;
-      }
-    }
-
-    const nextNumber = (maxNumber + 1).toString().padStart(maxWidth, '0');
-    return `${prefix}${nextNumber}`;
+    return generateEmployeeCode(prisma, companyId, employmentCategory);
   }
 
   async create(companyId: number, data: any) {
@@ -273,8 +253,7 @@ export class EmployeesService {
         }
       });
 
-      const employeeCode = await this.generateEmployeeCode(prisma, companyId, employmentCategory);
-
+      // The employee ID is given when HR approves onboarding (26 Nov 2026).
       const newEmployee = await prisma.employee.create({
         data: {
           firstName: data.firstName,
@@ -289,7 +268,6 @@ export class EmployeesService {
           companyId: companyId,
           userId: newUser.id,
           onboardingStatus: 'PENDING',
-          employeeCode,
           employmentCategory,
           ...(!isNaN(joinedOn.getTime()) ? { joiningDate: joinedOn } : {}),
           ...(probationEnd ? { probationEndDate: probationEnd, employmentType: 'On Probation' } : {}),

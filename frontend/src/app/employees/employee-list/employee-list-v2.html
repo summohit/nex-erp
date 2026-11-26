@@ -50,7 +50,7 @@
             *ngFor="let m of headcount().mix"
             [style.flex-grow]="m.count"
             [style.background]="m.colour"
-            [class.dimmed]="filterEmploymentStatus && filterEmploymentStatus !== m.id"
+            [class.dimmed]="mixSelected() && mixSelected() !== m.id"
             [title]="m.label + ': ' + m.count + ' (' + (m.pct | number:'1.0-0') + '%)'"
             (click)="toggleEmploymentFilter(m.id)"
           ></button>
@@ -62,8 +62,8 @@
             type="button"
             class="dir-legend-btn"
             *ngFor="let m of headcount().mix"
-            [class.selected]="filterEmploymentStatus === m.id"
-            [class.dimmed]="filterEmploymentStatus && filterEmploymentStatus !== m.id"
+            [class.selected]="mixSelected() === m.id"
+            [class.dimmed]="mixSelected() && mixSelected() !== m.id"
             (click)="toggleEmploymentFilter(m.id)"
           >
             <span class="dir-legend-dot" [style.background]="m.colour"></span>
@@ -148,7 +148,7 @@
       <input #directorySearch type="search" [ngModel]="searchText"
         (ngModelChange)="onDirectorySearch($event)" (focus)="inlineSearchOpen = true"
         (blur)="inlineSearchOpen = false" autocomplete="off"
-        placeholder="Search employees" aria-label="Search employees">
+        placeholder="Search name or employee ID" aria-label="Search by name or employee ID">
       <div class="employee-search-dropdown" *ngIf="inlineSearchOpen && directorySearchSuggestions().length">
         <button type="button" class="employee-search-option" *ngFor="let employee of directorySearchSuggestions()"
           (mousedown)="$event.preventDefault()" (click)="selectDirectorySuggestion(employee)">
@@ -194,6 +194,16 @@
 
     <div class="filter-group">
       <app-searchable-select
+        [options]="typeOptions"
+        placeholder="All types"
+        [clearable]="true"
+        [value]="filterType"
+        (valueChange)="onTypeChange($event)">
+      </app-searchable-select>
+    </div>
+
+    <div class="filter-group">
+      <app-searchable-select
         [options]="accountStatusOptions"
         placeholder="All employees"
         [clearable]="true"
@@ -204,8 +214,8 @@
 
     <div class="filter-group">
       <app-searchable-select
-        [options]="employmentStatusOptions"
-        placeholder="Any employment status"
+        [options]="probationStatusOptions"
+        placeholder="Any probation"
         [value]="filterEmploymentStatus"
         (valueChange)="filterEmploymentStatus = $event; applyFilters()">
       </app-searchable-select>
@@ -446,7 +456,7 @@
         <span *ngIf="!e.avatarUrl" class="ho-av ho-av-i sm">{{ getEmployeeInitials(e) }}</span>
         <span class="ho-opt-text">
           <b>{{ e.firstName }} {{ e.lastName }}</b>
-          <small>#{{ e.employeeCode }} · {{ e.user?.email }}</small>
+          <small>{{ e.employeeCode ? '#' + e.employeeCode : 'ID on approval' }} · {{ e.user?.email }}</small>
         </span>
         <span class="ho-check" *ngIf="handoverToId === e.id">✓</span>
       </button>

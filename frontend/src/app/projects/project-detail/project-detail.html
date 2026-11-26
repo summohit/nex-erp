@@ -2776,6 +2776,7 @@
                     <span *ngSwitchCase="'COMMENT_ADDED'"> commented on </span>
                     <span *ngSwitchCase="'WORK_STARTED'"> started work on </span>
                     <span *ngSwitchCase="'WORK_STOPPED'"> stopped work on </span>
+                    <span *ngSwitchCase="'WORK_AUTO_STOPPED'"> had the timer auto-stopped (hours limit) on </span>
                     <span *ngSwitchDefault> updated </span>
                   </ng-container>
                   <a href="javascript:void(0)" (click)="openIssueDetails(activity.issue); $event.preventDefault()" style="color: #2563eb; font-weight: 500; cursor: pointer; text-decoration: none;">{{ activity.issue.key }}</a>
@@ -2992,11 +2993,11 @@
           <ng-container *ngIf="!isLoading()">
           <div class="trello-card" 
                [class.is-updating]="isIssueUpdating(issue.id)"
-               [class.read-only-card]="isReadOnlyArchitect"
+               [class.read-only-card]="!canWorkOnTask(issue)"
                [class.awaiting-approval]="isAwaitingApproval(issue)"
                *ngFor="let issue of getColumnIssues(col.id)" 
                cdkDrag
-               [cdkDragDisabled]="isReadOnlyArchitect || isAwaitingApproval(issue)"
+               [cdkDragDisabled]="!canWorkOnTask(issue) || isAwaitingApproval(issue)"
                (click)="openIssueDetails(issue)">
 
             <!-- §PB8: refused, with the reason on the card and the way back
@@ -3091,7 +3092,7 @@
                 <div class="card-locations-bar"><span [style.width.%]="lp.percent"></span></div>
               </div>
 
-              <div class="card-footer-meta flex items-center justify-between" *ngIf="issue.key || getIssueTimeSummary(issue) || (issue.members && issue.members.length > 0)">
+              <div class="card-footer-meta flex items-center justify-between" *ngIf="issue.key || getIssueTimeSummary(issue) || (issue.members && issue.members.length > 0) || issue.assignee">
                 <div class="card-meta-left-group flex items-center gap-1.5 flex-wrap min-w-0">
                   <span class="card-key" *ngIf="issue.key">{{ issue.key }}</span>
                   
@@ -3166,6 +3167,13 @@
                        [title]="(m.employee?.firstName || '') + ' ' + (m.employee?.lastName || '')">
                     <img *ngIf="m.employee?.avatarUrl" [src]="m.employee?.avatarUrl" class="avatar-img" [alt]="m.employee?.firstName">
                     <span *ngIf="!m.employee?.avatarUrl">{{ getMemberInitials(m) }}</span>
+                  </div>
+                </div>
+                <!-- Assigned but no member rows: show the assignee instead of nothing. -->
+                <div class="card-member-avatars-row flex items-center -space-x-1" *ngIf="(!issue.members || issue.members.length === 0) && issue.assignee">
+                  <div class="card-member-avatar-tiny" [title]="(issue.assignee.firstName || '') + ' ' + (issue.assignee.lastName || '')">
+                    <img *ngIf="issue.assignee.avatarUrl" [src]="issue.assignee.avatarUrl" class="avatar-img" [alt]="issue.assignee.firstName">
+                    <span *ngIf="!issue.assignee.avatarUrl">{{ (issue.assignee.firstName || '?').charAt(0) }}</span>
                   </div>
                 </div>
               </div>
@@ -3472,13 +3480,13 @@
         <span class="text-gray-900">{{ selectedIssue().key }}</span>
       </div>
 
-      <button class="modal-status-btn" *ngIf="!isReadOnlyArchitect" (click)="togglePopover('status')">
+      <button class="modal-status-btn" *ngIf="canWorkOnTask(selectedIssue())" (click)="togglePopover('status')">
         <span class="status-dot" [ngClass]="getStatusDotClass(issueForm.columnId)"></span>
         <span>{{ getColumnName(issueForm.columnId) }}</span>
         <svg lucideChevronDown size="14"></svg>
       </button>
       
-      <span class="modal-status-static" *ngIf="isReadOnlyArchitect">
+      <span class="modal-status-static" *ngIf="!canWorkOnTask(selectedIssue())">
         <span class="status-dot" [ngClass]="getStatusDotClass(issueForm.columnId)"></span>
         <span>{{ getColumnName(issueForm.columnId) }}</span>
       </span>
@@ -3514,7 +3522,10 @@
 
   <div class="trello-modal-body">
     <!-- Main Left Column -->
-    <div class="modal-main-col">
+    <div class="modal-main-col" [class.task-view-only]="!canWorkOnTask(selectedIssue())">
+      <div class="task-view-only-note" *ngIf="!canWorkOnTask(selectedIssue())">
+        View only: this task is not assigned to you. You can still comment.
+      </div>
       
       <!-- Card Title Row -->
       <div class="card-title-container" id="task-field-title">
@@ -4195,11 +4206,12 @@
             <!-- Status Badge when stopped -->
             <div *ngIf="!isTimerRunning() && selectedIssueTimeEstimated().totalMin > 0" 
                  class="tt-status-pill"
-                 [class.over-budget]="timeTrackingProgressPercent() >= 100"
-                 [class.near-budget]="timeTrackingProgressPercent() >= 80 && timeTrackingProgressPercent() < 100"
+                 [class.over-budget]="selectedIssueTimeLogged().totalMin > selectedIssueTimeEstimated().totalMin"
+                 [class.near-budget]="timeTrackingProgressPercent() >= 80 && selectedIssueTimeLogged().totalMin <= selectedIssueTimeEstimated().totalMin"
                  [class.on-track]="timeTrackingProgressPercent() < 80">
-              <span *ngIf="timeTrackingProgressPercent() >= 100">Over Budget</span>
-              <span *ngIf="timeTrackingProgressPercent() >= 80 && timeTrackingProgressPercent() < 100">Near Budget</span>
+              <span *ngIf="selectedIssueTimeLogged().totalMin > selectedIssueTimeEstimated().totalMin">Over Budget</span>
+              <span *ngIf="selectedIssueTimeLogged().totalMin === selectedIssueTimeEstimated().totalMin">Budget Used</span>
+              <span *ngIf="timeTrackingProgressPercent() >= 80 && selectedIssueTimeLogged().totalMin < selectedIssueTimeEstimated().totalMin">Near Budget</span>
               <span *ngIf="timeTrackingProgressPercent() < 80">On Track</span>
             </div>
           </div>
@@ -4325,7 +4337,7 @@
             <div class="tt-action-footer">
               <div class="tt-action-left">
                 <!-- Live Timer Toggle Button -->
-                <button class="tt-btn-timer" 
+                <button class="tt-btn-timer" *ngIf="isTimerRunning() || !taskHoursUsedUp()"
                         [class.timer-running]="isTimerRunning()" 
                         (click)="toggleTimeTimer()" 
                         [disabled]="isTimerLoading()" 
@@ -4343,7 +4355,7 @@
                 </button>
 
                 <!-- Log Work Trigger Button with Popover -->
-                <div class="relative">
+                <div class="relative" *ngIf="!taskHoursUsedUp()">
                   <button class="tt-btn-log-work" 
                           (click)="isTimeLogModalOpen.set(!isTimeLogModalOpen())" 
                           type="button">

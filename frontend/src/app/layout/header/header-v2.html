@@ -254,13 +254,85 @@
 <!-- An open task timer must be settled before attendance is closed. -->
 <div class="task-timer-clockout-overlay" *ngIf="isTaskTimerModalOpen()" (click)="closeTaskTimerModal()">
   <section class="task-timer-clockout-modal" role="dialog" aria-modal="true" aria-labelledby="task-timer-clockout-title" (click)="$event.stopPropagation()">
-    <div class="task-timer-clockout-icon"><svg lucideClock size="22"></svg></div>
-    <h2 id="task-timer-clockout-title">Task timer is still running</h2>
-    <p>The timer for <strong>{{ activeTaskTimer()?.taskKey }} · {{ activeTaskTimer()?.taskTitle }}</strong> is on. Choose what to do before clocking out.</p>
-    <div class="task-timer-clockout-actions">
-      <button type="button" class="task-timer-pause" [disabled]="isClocking()" (click)="resolveTaskTimerAndClockOut('pause')">Pause task timer and clock out</button>
-      <button type="button" class="task-timer-stop" [disabled]="isClocking()" (click)="resolveTaskTimerAndClockOut('stop')">Stop task timer and clock out</button>
+    <header class="task-timer-modal-header">
+      <div class="task-timer-clockout-icon" aria-hidden="true">
+        <svg lucideClock size="20"></svg>
+      </div>
+      <div class="task-timer-header-copy">
+        <div class="task-timer-title-row">
+          <h2 id="task-timer-clockout-title">{{ taskTimers().length > 1 ? taskTimers().length + ' task timers are still running' : 'Task timer is still running' }}</h2>
+          <span class="task-timer-count-pill" *ngIf="taskTimers().length > 1">{{ taskTimers().length }} active</span>
+        </div>
+        <p>Stop or pause {{ taskTimers().length > 1 ? 'these timers' : 'this timer' }} before clocking out, or manage them individually below.</p>
+      </div>
+      <button type="button" class="task-timer-close-btn" aria-label="Close dialog" [disabled]="isClocking()" (click)="closeTaskTimerModal()">
+        <svg lucideX size="18"></svg>
+      </button>
+    </header>
+
+    <div class="task-timer-list" [class.is-multiple]="taskTimers().length > 1">
+      <article class="task-timer-row" *ngFor="let t of taskTimers()">
+        <div class="task-timer-row-top">
+          <div class="task-timer-row-info">
+            <span class="task-timer-live-dot" aria-hidden="true"></span>
+            <span class="task-timer-key">{{ t.taskKey }}</span>
+            <span class="task-timer-row-title" [title]="t.taskTitle">{{ t.taskTitle }}</span>
+          </div>
+          <div class="task-timer-row-actions">
+            <button type="button" class="task-timer-mini-btn" [disabled]="isClocking()" (click)="viewTimerTask(t)" title="Open task">
+              <span>View</span>
+              <svg lucideArrowRight size="13"></svg>
+            </button>
+            <button type="button" class="task-timer-mini-btn danger" *ngIf="taskTimers().length > 1" [disabled]="isClocking()" (click)="stopOneTaskTimer(t)" title="Stop this timer">
+              <svg lucideSquare size="11"></svg>
+              <span>Stop</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="task-timer-metrics" *ngIf="t.assignedMin != null">
+          <div class="task-timer-metric">
+            <span>Assigned</span>
+            <strong>{{ formatMinutes(t.assignedMin) }}</strong>
+          </div>
+          <div class="task-timer-metric">
+            <span>Logged</span>
+            <strong>{{ formatMinutes(t.loggedMin) }}</strong>
+          </div>
+          <div class="task-timer-metric">
+            <span>Remaining</span>
+            <strong [class.none-left]="!t.remainingMin">{{ formatMinutes(t.remainingMin) }}</strong>
+          </div>
+        </div>
+
+        <div class="task-timer-progress" *ngIf="t.assignedMin != null && t.assignedMin > 0" aria-hidden="true">
+          <div class="task-timer-progress-bar" [class.over]="!t.remainingMin" [style.width.%]="(t.loggedMin / t.assignedMin) * 100 > 100 ? 100 : (t.loggedMin / t.assignedMin) * 100"></div>
+        </div>
+
+        <div class="task-timer-metrics single" *ngIf="t.assignedMin == null">
+          <div class="task-timer-metric">
+            <span>Logged</span>
+            <strong>{{ formatMinutes(t.loggedMin) }}</strong>
+          </div>
+        </div>
+      </article>
     </div>
-    <button type="button" class="task-timer-cancel" [disabled]="isClocking()" (click)="closeTaskTimerModal()">Cancel</button>
+
+    <footer class="task-timer-modal-footer">
+      <div class="task-timer-clockout-actions">
+        <button type="button" class="task-timer-pause" [disabled]="isClocking()" (click)="resolveTaskTimerAndClockOut('pause')">
+          {{ taskTimers().length > 1 ? 'Pause all & clock out' : 'Pause timer & clock out' }}
+        </button>
+        <button type="button" class="task-timer-stop" [disabled]="isClocking()" (click)="resolveTaskTimerAndClockOut('stop')">
+          {{ taskTimers().length > 1 ? 'Stop all & clock out' : 'Stop timer & clock out' }}
+        </button>
+      </div>
+      <div class="task-timer-footer-secondary">
+        <button type="button" class="task-timer-skip" [disabled]="isClocking()" (click)="skipTaskTimerAndClockOut()">
+          Skip, keep {{ taskTimers().length > 1 ? 'timers' : 'timer' }} running & clock out
+        </button>
+        <button type="button" class="task-timer-cancel" [disabled]="isClocking()" (click)="closeTaskTimerModal()">Cancel</button>
+      </div>
+    </footer>
   </section>
 </div>

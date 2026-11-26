@@ -32,6 +32,14 @@ export interface Branch {
   isActive?: boolean;
 }
 
+/** Interview round names offered when scheduling (26 Nov 2026, point 12). */
+export interface InterviewRound {
+  id: number;
+  name: string;
+  isActive: boolean;
+  position: number;
+}
+
 export interface TaskType {
   id: number;
   name: string;
@@ -177,6 +185,19 @@ export class MasterDataService {
   // Task types — the business meaning of a task (Call, Site Visit,
   // Documentation), kept as master data so the vocabulary can change without a
   // deploy. Distinct from Issue.type, which drives board behaviour.
+  getInterviewRounds(activeOnly = false): Observable<InterviewRound[]> {
+    return this.http.get<InterviewRound[]>(`${this.apiUrl}/interview-rounds${activeOnly ? '?activeOnly=true' : ''}`);
+  }
+  createInterviewRound(data: Partial<InterviewRound>): Observable<InterviewRound> {
+    return this.http.post<InterviewRound>(`${this.apiUrl}/interview-rounds`, data);
+  }
+  updateInterviewRound(id: number, data: Partial<InterviewRound>): Observable<InterviewRound> {
+    return this.http.put<InterviewRound>(`${this.apiUrl}/interview-rounds/${id}`, data);
+  }
+  deleteInterviewRound(id: number): Observable<any> {
+    return this.http.delete(`${this.apiUrl}/interview-rounds/${id}`);
+  }
+
   getTaskTypes(): Observable<TaskType[]> {
     return this.http.get<TaskType[]>(`${this.apiUrl}/task-types`);
   }

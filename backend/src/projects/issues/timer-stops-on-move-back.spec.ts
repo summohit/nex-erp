@@ -45,7 +45,7 @@ describe('IssuesService — the timer stops when a card leaves In Progress', () 
     );
     service.stopTimerForEmployee = jest.fn(async () => ({ success: true }));
     jest.spyOn(service, 'assertNotAwaitingApproval').mockResolvedValue(undefined);
-    jest.spyOn(service, 'assertMayChange').mockResolvedValue(undefined);
+    jest.spyOn(service, 'assertWorksOnTask').mockResolvedValue(undefined);
     return service;
   };
 

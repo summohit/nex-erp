@@ -596,6 +596,194 @@ export class AssetsComponent implements OnInit {
     return Math.abs(Number(t.quantity) || 0) * this.txnUnitPrice(t as any, this.selectedItem());
   }
 
+  // ── Stock overview money (26 Nov 2026, point 6) ──
+  /** Items whose purchase rows are open in the Stock overview. */
+  expandedStockItems = signal<Set<number>>(new Set());
+  /** All assignments of an inventory item, newest first (26 Nov 2026). */
+  itemAssignmentsOf(itemId: number): any[] {
+    return this.inventoryAssignments()
+      .filter((t: any) => Number(t.itemId ?? t.item?.id) === Number(itemId))
+      .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)));
+  }
+  /** People (or places) holding the item right now, with how many each. */
+  itemHolders(itemId: number): { key: string; name: string; initials: string; avatar: string | null; qty: number }[] {
+    const map = new Map<string, { key: string; name: string; initials: string; avatar: string | null; qty: number }>();
+    for (const t of this.itemAssignmentsOf(itemId)) {
+      const out = this.outstandingOf(t);
+      if (out <= 0) continue;
+      const e = t.employee;
+      const name = e ? `${e.firstName || ''} ${e.lastName || ''}`.trim() : (t.assigneeText || 'Someone');
+      const key = e?.id ? `E${e.id}` : `T${name}`;
+      const cur = map.get(key) || { key, name, initials: name.split(/\s+/).map((w: string) => w[0] || '').join('').slice(0, 2).toUpperCase(), avatar: e?.avatarUrl || e?.user?.avatarUrl || null, qty: 0 };
+      cur.qty += out;
+      map.set(key, cur);
+    }
+    return [...map.values()].sort((a, b) => b.qty - a.qty);
+  }
+  /** The item whose "Assigned to" list is open. */
+  holdersItem = signal<InventoryItem | null>(null);
+  /** Big lists (26 Nov 2026): search, status filter, and 50 rows at a time. */
+  holdersQuery = signal('');
+  holdersStatus = signal<string>('ALL');
+  holdersLimit = signal(50);
+  openHolders(item: InventoryItem) {
+    this.holdersQuery.set(''); this.holdersStatus.set('ALL'); this.holdersLimit.set(50);
+    this.holdersItem.set(item);
+  }
+  holderStatusCounts = computed(() => {
+    const c: Record<string, number> = { ALL: 0, 'With them': 0, 'Part returned': 0, Overdue: 0, Returned: 0 };
+    for (const r of this.holderRows()) { c['ALL']++; c[r.status] = (c[r.status] || 0) + 1; }
+    return c;
+  });
+  filteredHolderRows = computed(() => {
+    const q = this.holdersQuery().trim().toLowerCase();
+    const st = this.holdersStatus();
+    return this.holderRows().filter(r =>
+      (st === 'ALL' || r.status === st) &&
+      (!q || `${r.name} ${r.sub}`.toLowerCase().includes(q)));
+  });
+  holderRows = computed(() => {
+    const item = this.holdersItem();
+    if (!item) return [];
+    const today = new Date().toISOString().slice(0, 10);
+    return this.itemAssignmentsOf(item.id).map((t: any) => {
+      const out = this.outstandingOf(t);
+      const returned = (t.linkedReturns || []).reduce((s: number, r: any) => s + (Number(r.quantity) || 0), 0);
+      const lastReturn = (t.linkedReturns || []).map((r: any) => r.date).filter(Boolean).sort().slice(-1)[0] || null;
+      const due = t.expectedReturnDate ? String(t.expectedReturnDate).slice(0, 10) : null;
+      const status = out <= 0 ? 'Returned' : (due && due < today ? 'Overdue' : returned > 0 ? 'Part returned' : 'With them');
+      const e = t.employee;
+      return {
+        name: e ? `${e.firstName || ''} ${e.lastName || ''}`.trim() : (t.assigneeText || 'Someone'),
+        sub: e ? (e.designation?.name || e.employeeCode || '') : 'Location / other',
+        avatar: e?.avatarUrl || null,
+        qty: Number(t.quantity) || 0, out, returned,
+        date: t.date, due, lastReturn, status,
+      };
+    });
+  });
+
+  /** Sorting would pull purchase rows away from their item, so close them. */
+  collapseStockRows() { if (this.expandedStockItems().size) this.expandedStockItems.set(new Set()); }
+  toggleStockItem(id: number) {
+    const next = new Set(this.expandedStockItems());
+    next.has(id) ? next.delete(id) : next.add(id);
+    this.expandedStockItems.set(next);
+  }
+
+  /** Every purchase of an item (first purchase and restocks) with its amount,
+      inside the "Newly stocked" date range when one is picked. */
+  stockPurchasesOf(item: InventoryItem): { date: string; kind: string; qty: number; rate: number; amount: number; supplier: string }[] {
+    const range = this.restockDateRange();
+    return this.inventoryPurchases()
+      .filter(tx => tx.itemId === item.id && tx.type === 'PURCHASE' && (!range || inDateRange(tx.date, range)))
+      .map(tx => {
+        const initial = tx.purpose === 'Initial Purchase';
+        const qty = Math.abs(Number(tx.quantity) || 0);
+        const rate = this.txnUnitPrice(tx as any, item);
+        const amount = initial ? (this.inventoryPurchase(item).totalAmount || qty * rate) : qty * rate;
+        const supplier = String(tx.assigneeText || '').replace(/^Vendor:\s*/, '') || item.supplier || '';
+        return { date: String(tx.date || ''), kind: initial ? 'First purchase' : 'Restock', qty, rate: qty ? amount / qty : rate, amount, supplier };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+  stockPaid(item: InventoryItem): number {
+    return Math.round(this.stockPurchasesOf(item).reduce((s, p) => s + p.amount, 0) * 100) / 100;
+  }
+
+  /** Grid rows: each item, followed by its purchase rows when expanded. */
+  stockGridRows = computed(() => {
+    const open = this.expandedStockItems();
+    // Re-draw rows when assignments change, so "Assigned to" stays current (26 Nov 2026).
+    this.restockDateRange(); this.inventoryPurchases(); this.inventoryAssignments();
+    const rows: any[] = [];
+    for (const item of this.rankedInventoryItems()) {
+      rows.push(item);
+      if (open.has(item.id)) rows.push({ ...item, __detail: true, __purchases: this.stockPurchasesOf(item) });
+    }
+    return rows;
+  });
+
+  /** Footer under the Stock overview: what the shown items cost. */
+  stockTotals = computed(() => {
+    this.restockDateRange(); this.inventoryPurchases();
+    let amount = 0, purchases = 0, pieces = 0;
+    for (const item of this.rankedInventoryItems()) {
+      for (const p of this.stockPurchasesOf(item)) { amount += p.amount; purchases++; pieces += p.qty; }
+    }
+    return { items: this.rankedInventoryItems().length, purchases, pieces, amount: Math.round(amount * 100) / 100 };
+  });
+
+  isStockDetailRow = (params: any) => !!params?.rowNode?.data?.__detail;
+  stockDetailRenderer = (params: any): string => {
+    const list = (params.data?.__purchases || []) as ReturnType<AssetsComponent['stockPurchasesOf']>;
+    const itemName = this.escapeHtml(params.data?.name || 'Item');
+    const code = params.data?.id != null ? this.inventoryCode(params.data.id) : '';
+    if (!list.length) {
+      return `
+        <div class="stock-detail">
+          <div class="stock-detail-card">
+            <div class="stock-detail-empty">No purchases recorded for <b>${itemName}</b> in this period.</div>
+          </div>
+        </div>`;
+    }
+    const rows = list.map((p, idx) => `
+      <tr>
+        <td class="sd-col-idx"><span class="sd-idx">${idx + 1}</span></td>
+        <td class="sd-col-date"><span class="sd-date">${this.fmtDate(p.date)}</span></td>
+        <td class="sd-col-type"><span class="stock-detail-kind ${p.kind === 'Restock' ? 'is-restock' : ''}">${p.kind}</span></td>
+        <td class="sd-col-supplier"><span class="sd-supplier-chip">${this.escapeHtml(p.supplier || '—')}</span></td>
+        <td class="num sd-col-qty"><b>${p.qty}</b> <small>${this.escapeHtml(params.data?.unit || 'pcs')}</small></td>
+        <td class="num sd-col-rate">${this.fmtMoney(p.rate)}</td>
+        <td class="num sd-col-amount"><b class="sd-amount-val">${this.fmtMoney(p.amount)}</b></td>
+      </tr>`).join('');
+    const total = list.reduce((s, p) => s + p.amount, 0);
+    const totalQty = list.reduce((s, p) => s + p.qty, 0);
+    return `
+      <div class="stock-detail">
+        <div class="stock-detail-card">
+          <div class="stock-detail-head">
+            <div class="stock-detail-title">
+              <span class="stock-detail-eyebrow">Purchase &amp; Restock Ledger</span>
+              <strong>${itemName}</strong>
+              ${code ? `<span class="inv-code-badge">${code}</span>` : ''}
+            </div>
+            <div class="stock-detail-head-pills">
+              <span class="sd-summary-pill"><b>${list.length}</b> ${list.length === 1 ? 'entry' : 'entries'}</span>
+              <span class="sd-summary-pill"><b>${totalQty}</b> ${this.escapeHtml(params.data?.unit || 'pieces')} stocked</span>
+              <span class="sd-summary-pill is-total">Total Paid: <b>${this.fmtMoney(total)}</b></span>
+            </div>
+          </div>
+          <div class="stock-detail-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="sd-col-idx">#</th>
+                  <th class="sd-col-date">Date</th>
+                  <th class="sd-col-type">Entry Type</th>
+                  <th class="sd-col-supplier">Supplier / Vendor</th>
+                  <th class="num sd-col-qty">Pieces</th>
+                  <th class="num sd-col-rate">Rate / Piece</th>
+                  <th class="num sd-col-amount">Line Amount</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="4" class="sd-foot-label">
+                    <span>Item Purchase Summary (${list.length} ${list.length === 1 ? 'purchase' : 'purchases'})</span>
+                  </td>
+                  <td class="num sd-foot-qty"><b>${totalQty}</b> <small>${this.escapeHtml(params.data?.unit || 'pcs')}</small></td>
+                  <td class="num sd-foot-rate">—</td>
+                  <td class="num sd-foot-total"><span class="sd-total-pill">${this.fmtMoney(total)}</span></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  };
+
   /** Time the entry was recorded, e.g. "3:42 PM". */
   fmtTime(d?: string | Date | null): string {
     if (!d) return '';
@@ -819,6 +1007,8 @@ export class AssetsComponent implements OnInit {
     clientPhone: '',
     assignmentLocation: '',
     expectedReturnDate: '',
+    noReturnDate: false,
+    issueBy: 'UNIT' as 'UNIT' | 'BOX',
     assignedDate: new Date().toISOString().split('T')[0],
     conditionOnAssign: 'GOOD',
     notes: '',
@@ -1304,7 +1494,26 @@ export class AssetsComponent implements OnInit {
     `;
   }
 
+  /** "Office: Sector-135 Noida | Storage: Unit No. 901-902 | Level 2: Cabinet-2" → "Noida · 901-902 · Cabinet-2". */
+  shortLocation(location: string | null | undefined): string {
+    const parts = String(location || '').split('|').map(p => p.trim()).filter(Boolean);
+    const short = parts.map(p => {
+      const i = p.indexOf(':');
+      const key = i > -1 ? p.slice(0, i).trim().toLowerCase() : '';
+      let val = (i > -1 ? p.slice(i + 1) : p).trim();
+      if (key === 'office') val = val.split(/\s+/).pop() || val;
+      if (key === 'storage') val = val.replace(/^unit\s*no\.?\s*/i, '');
+      return val;
+    }).filter(Boolean);
+    return short.join(' · ') || String(location || '');
+  }
+
   invRowHeight = (params: any): number => {
+    if (params?.data?.__detail) {
+      const count = (params.data.__purchases || []).length;
+      if (!count) return 96;
+      return 118 + 38 * count;
+    }
     const nameLen = String(params?.data?.name || '').length;
     return nameLen > 34 ? 76 : 66;
   };
@@ -1335,15 +1544,16 @@ export class AssetsComponent implements OnInit {
         const code = params.data.id != null
           ? `<span class="inv-code-badge">${this.inventoryCode(params.data.id)}</span>`
           : '';
+        // Point 10 (26 Nov 2026): a short storage tag; the full path is on hover.
         const loc = params.data.location
-          ? `<div class="cell-subtitle-row"><span class="inv-loc-text">${this.escapeHtml(params.data.location)}</span></div>`
+          ? `<div class="cell-subtitle-row"><span class="inv-loc-tag" title="${this.escapeHtml(params.data.location)}">${this.escapeHtml(this.shortLocation(params.data.location))}</span></div>`
           : '';
         return `
           <div class="inv-item-cell" title="${name}">
             ${thumb}
             <div class="cell-stacked inv-item-copy">
               <div class="inv-item-head">
-                <span class="cell-title-bold inv-item-name">${name}</span>
+                <a class="cell-title-bold inv-item-name inv-item-link" href="/assets/inventory?item=${params.data.id}" draggable="false">${name}</a>
                 ${code}
               </div>
               ${loc}
@@ -1403,6 +1613,61 @@ export class AssetsComponent implements OnInit {
             </div>
           </div>
         `;
+      }
+    },
+    {
+      // 26 Nov 2026: who holds this item — avatars, +N, click for the full list.
+      headerName: 'Assigned to',
+      colId: 'assignees',
+      flex: 1.05,
+      minWidth: 140,
+      sortable: false,
+      valueGetter: (p: any) => (p.data && !p.data.__detail ? this.itemHolders(p.data.id).length : 0),
+      cellRenderer: (params: any) => {
+        if (!params.data) return '';
+        const holders = this.itemHolders(params.data.id);
+        const total = this.itemAssignmentsOf(params.data.id).length;
+        if (!holders.length) {
+          return total
+            ? `<button type="button" class="inv-holders-btn is-empty" data-assignees title="No one holds it now · ${total} past assignment${total === 1 ? '' : 's'}"><span class="inv-holders-none">Returned</span><small>View ${total}</small></button>`
+            : '<span class="inv-muted">—</span>';
+        }
+        const shown = holders.slice(0, 3).map(h => {
+          const tip = this.escapeHtml(`${h.name} · ${h.qty} ${this.unitWord(params.data)}`);
+          return h.avatar
+            ? `<img class="inv-holder-av" src="${this.escapeHtml(h.avatar)}" alt="" title="${tip}">`
+            : `<span class="inv-holder-av is-initials" title="${tip}">${this.escapeHtml(h.initials)}</span>`;
+        }).join('');
+        const more = holders.length > 3 ? `<span class="inv-holder-av is-more">+${holders.length - 3}</span>` : '';
+        return `<button type="button" class="inv-holders-btn" data-assignees title="See who has it">
+          <span class="inv-holder-stack">${shown}${more}</span>
+          <small>${holders.length} ${holders.length === 1 ? 'person' : 'people'}</small>
+        </button>`;
+      }
+    },
+    {
+      headerName: 'Total Price & History',
+      colId: 'paid',
+      flex: 1.25,
+      minWidth: 165,
+      valueGetter: (p: any) => (p.data && !p.data.__detail ? this.stockPaid(p.data) : 0),
+      cellRenderer: (params: any) => {
+        if (!params.data) return '';
+        const list = this.stockPurchasesOf(params.data);
+        const n = list.length;
+        const totalPaid = params.value || 0;
+        const unitRate = Number(params.data.unitCost) || 0;
+        const open = this.expandedStockItems().has(params.data.id);
+        return `<button type="button" class="stock-paid-btn${open ? ' is-open' : ''}" data-expand title="${open ? 'Hide purchase history' : 'Click to view purchase breakdown'}">
+          <span class="stock-paid-chevron" aria-hidden="true">›</span>
+          <span class="stock-paid-copy">
+            <span class="stock-paid-top">
+              <b class="stock-paid-amount">${this.fmtMoney(totalPaid)}</b>
+              ${unitRate > 0 ? `<span class="stock-paid-rate">${this.fmtMoney(unitRate)}/pc</span>` : ''}
+            </span>
+            <small>${n} purchase${n === 1 ? '' : 's'} · <span class="stock-paid-action">${open ? 'Hide' : 'History'}</span></small>
+          </span>
+        </button>`;
       }
     },
     {
@@ -1491,7 +1756,21 @@ export class AssetsComponent implements OnInit {
   ];
 
   onInventoryRowClicked(event: any) {
-    if (!event?.data) return;
+    if (!event?.data || event.data.__detail) return;
+    const ev = event.event as MouseEvent | undefined;
+    if ((ev?.target as HTMLElement | null)?.closest('a.inv-item-link')) {
+      // Cmd/Ctrl/Shift-click: the browser opens the item in a new tab.
+      if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1)) return;
+      ev?.preventDefault();
+    }
+    if ((event.event?.target as HTMLElement | null)?.closest('[data-expand]')) {
+      this.toggleStockItem(event.data.id);
+      return;
+    }
+    if ((event.event?.target as HTMLElement | null)?.closest('[data-assignees]')) {
+      this.openHolders(event.data);
+      return;
+    }
     if (event.column?.getColId() === 'actions') return;
     if ((event.event?.target as HTMLElement | null)?.closest('[data-open-images]')) return;
     this.openItemDetail(event.data.id);
@@ -1513,8 +1792,12 @@ export class AssetsComponent implements OnInit {
       const linkedItem = itemById.get(Number(t.itemId || t.item?.id));
       const subcatSource = t.item?.notes ? t.item : linkedItem;
       const subcategory = subcatSource ? (this.inventoryPurchase(subcatSource).subcategory || '') : '';
+      // Point 6 (26 Nov 2026): value of what the person still holds.
+      const unitPrice = linkedItem ? (Number(linkedItem.unitCost) || this.txnUnitPrice({}, linkedItem)) : 0;
       return {
         source: 'INVENTORY',
+        unitPrice,
+        heldValue: Math.round(this.outstandingOf(t) * unitPrice * 100) / 100,
         key: `I${t.id}`,
         id: t.id,
         itemName: t.item?.name || '-',
@@ -1539,6 +1822,8 @@ export class AssetsComponent implements OnInit {
     });
     const legacyRows = this.assignments().map(a => ({
       source: 'ASSET',
+      unitPrice: Number((a.asset as any)?.cost) || 0,
+      heldValue: a.status === 'ACTIVE' ? (Number((a.asset as any)?.cost) || 0) : 0,
       key: `A${a.id}`,
       id: a.id,
       assetId: a.assetId,
@@ -1660,6 +1945,68 @@ export class AssetsComponent implements OnInit {
     { id: 'MEDIUM', name: 'Medium — Within 3-5 Days', badge: 'Medium', badgeType: 'warning' },
     { id: 'HIGH', name: 'High — Urgent / Work Stopped', badge: 'High', badgeType: 'danger' }
   ];
+
+  /** Point 6 (26 Nov 2026): value held per person, for the rows the filters show. */
+  showAllHolders = signal(false);
+  isHeldValueModalOpen = signal(false);
+  heldValueSearch = signal('');
+  heldValueByPerson = computed(() => {
+    const map = new Map<string, {
+      key: string;
+      name: string;
+      employeeId?: number;
+      avatarUrl?: string;
+      code?: string;
+      role?: string;
+      department?: string;
+      assignmentsCount: number;
+      items: number;
+      value: number;
+      topItems: string[];
+    }>();
+    for (const row of this.filteredAssignments() as any[]) {
+      const isOut = row.status === 'ACTIVE' && (row.source === 'INVENTORY' ? Number(row.outstanding || 0) > 0 : true);
+      if (!isOut && !(row.heldValue > 0)) continue;
+      const emp = row.employee;
+      const name = emp ? `${emp.firstName || ''} ${emp.lastName || ''}`.trim() : (row.assigneeText || 'Unassigned');
+      const key = emp?.id ? `E${emp.id}` : `T${name}`;
+      const cur = map.get(key) || {
+        key,
+        name,
+        employeeId: emp?.id,
+        avatarUrl: emp?.avatarUrl || emp?.user?.avatarUrl || '',
+        code: emp?.employeeCode || '',
+        role: emp?.designation?.name || '',
+        department: emp?.department?.name || '',
+        assignmentsCount: 0,
+        items: 0,
+        value: 0,
+        topItems: [] as string[]
+      };
+      cur.assignmentsCount += 1;
+      cur.items += row.source === 'INVENTORY' ? Number(row.outstanding || 0) : 1;
+      cur.value = Math.round((cur.value + (Number(row.heldValue) || 0)) * 100) / 100;
+      const itemLabel = this.assignmentItemName(row);
+      if (itemLabel && !cur.topItems.includes(itemLabel)) cur.topItems.push(itemLabel);
+      map.set(key, cur);
+    }
+    const people = [...map.values()].sort((a, b) => b.value - a.value || b.items - a.items);
+    const totalItems = people.reduce((s, p) => s + p.items, 0);
+    return { people, totalItems, total: Math.round(people.reduce((s, p) => s + p.value, 0) * 100) / 100 };
+  });
+
+  filteredHeldValuePeople = computed(() => {
+    const q = this.heldValueSearch().trim().toLowerCase();
+    const list = this.heldValueByPerson().people;
+    if (!q) return list;
+    return list.filter(p =>
+      p.name.toLowerCase().includes(q) ||
+      (p.code && p.code.toLowerCase().includes(q)) ||
+      (p.role && p.role.toLowerCase().includes(q)) ||
+      (p.department && p.department.toLowerCase().includes(q)) ||
+      p.topItems.some(i => i.toLowerCase().includes(q))
+    );
+  });
 
   filteredAssignments = computed(() => {
     const filters = this.assignmentFilters();
@@ -1872,16 +2219,17 @@ export class AssetsComponent implements OnInit {
     {
       headerName: 'Inventory No.',
       field: 'inventorySerial',
-      minWidth: 145,
-      width: 145,
+      minWidth: 112,
+      maxWidth: 128,
+      flex: 0.75,
       valueGetter: (p: any) => p.data?.source === 'INVENTORY' ? (p.data?.inventorySerial || '-') : (p.data?.itemAsset?.assetTag || '-'),
       cellRenderer: (params: any) => `<span class="tag-mono inventory-serial">${params.value || '-'}</span>`
     },
     {
       headerName: 'Item / Asset',
       field: 'itemName',
-      flex: 1.6,
-      minWidth: 200,
+      flex: 1.85,
+      minWidth: 215,
       cellRenderer: (params: any) => {
         const d = params.data;
         if (!d) return '-';
@@ -1889,11 +2237,11 @@ export class AssetsComponent implements OnInit {
           const catClass = getCategoryClass(d.category);
           const unitWord = d.unit || 'units';
           return `
-            <div class="cell-stacked">
-              <div class="cell-title-bold">${d.itemName}</div>
-              <div class="cell-subtitle-row">
-                <span class="tag-mono">${d.outstanding ?? 0} of ${d.quantity ?? 0} ${unitWord} out</span>
-                ${d.category ? `<span class="cat-badge ${catClass}">${this.catLabel(d.category)}</span>` : ''}${d.versionNo ? `<span class="cat-badge" style="background:#EFF6FF;color:#1D4ED8">Version ${d.versionNo}</span>` : ''}
+            <div class="cell-stacked asg-item-stack">
+              <div class="cell-title-bold asg-item-title" title="${this.escapeHtml(d.itemName)}">${this.escapeHtml(d.itemName)}</div>
+              <div class="cell-subtitle-row asg-pill-row">
+                <span class="tag-mono">${d.outstanding ?? 0} of ${d.quantity ?? 0} ${this.escapeHtml(unitWord)} out</span>
+                ${d.category ? `<span class="cat-badge ${catClass}">${this.escapeHtml(this.catLabel(d.category))}</span>` : ''}${d.versionNo ? `<span class="cat-badge asg-ver-badge">Ver ${this.escapeHtml(d.versionNo)}</span>` : ''}
               </div>
             </div>
           `;
@@ -1902,11 +2250,11 @@ export class AssetsComponent implements OnInit {
         if (!a) return '-';
         const catClass = getCategoryClass(a.category || '');
         return `
-          <div class="cell-stacked">
-            <div class="cell-title-bold">${a.name}</div>
-            <div class="cell-subtitle-row">
-              <span class="tag-mono">${a.assetTag}</span>
-              ${a.category ? `<span class="cat-badge ${catClass}">${a.category}</span>` : ''}
+          <div class="cell-stacked asg-item-stack">
+            <div class="cell-title-bold asg-item-title" title="${this.escapeHtml(a.name)}">${this.escapeHtml(a.name)}</div>
+            <div class="cell-subtitle-row asg-pill-row">
+              <span class="tag-mono">${this.escapeHtml(a.assetTag)}</span>
+              ${a.category ? `<span class="cat-badge ${catClass}">${this.escapeHtml(a.category)}</span>` : ''}
             </div>
           </div>
         `;
@@ -1915,11 +2263,22 @@ export class AssetsComponent implements OnInit {
     {
       headerName: 'Assigned Employee',
       field: 'employee',
-      flex: 1.4,
-      minWidth: 190,
+      flex: 1.55,
+      minWidth: 195,
       cellRenderer: (params: any) => {
         const emp = params.data?.employee;
-        if (!emp) return '-';
+        if (!emp) {
+          const rec = params.data?.assigneeText || params.data?.purpose || 'Unlinked recipient';
+          return `
+            <div class="cell-user-avatar-row">
+              <div class="avatar-circle-sm">L</div>
+              <div class="user-text-stack">
+                <div class="cell-title-bold">${this.escapeHtml(rec)}</div>
+                <div class="user-dept">Location / External</div>
+              </div>
+            </div>
+          `;
+        }
         const initial = emp.firstName ? emp.firstName.charAt(0).toUpperCase() : 'U';
         const fullName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim();
         const dept = [emp.employeeCode, emp.designation?.name || emp.department?.name].filter(Boolean).join(' · ') || 'Employee';
@@ -1933,8 +2292,8 @@ export class AssetsComponent implements OnInit {
           <div class="cell-user-avatar-row">
             ${avatarHtml}
             <div class="user-text-stack">
-              <a class="cell-title-bold profile-name-link" href="/employees/${emp.id}/profile" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open ${fullName}'s profile">${fullName}</a>
-              <div class="user-dept">${dept}</div>
+              <a class="cell-title-bold profile-name-link" href="/employees/${emp.id}/profile" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open ${this.escapeHtml(fullName)}'s profile">${this.escapeHtml(fullName)}</a>
+              <div class="user-dept" title="${this.escapeHtml(dept)}">${this.escapeHtml(dept)}</div>
             </div>
           </div>
         `;
@@ -1943,43 +2302,59 @@ export class AssetsComponent implements OnInit {
     {
       headerName: 'Assigned Date',
       field: 'assignedDate',
-      flex: 1,
-      minWidth: 120,
+      flex: 0.9,
+      minWidth: 108,
       valueGetter: (p: any) => p.data?.assignedDate || '',
-      cellRenderer: (params: any) => this.fmtDate(params.value)
+      cellRenderer: (params: any) => `<span class="inv-date-text">${this.fmtDate(params.value)}</span>`
+    },
+    {
+      headerName: 'Value Held',
+      colId: 'heldValue',
+      field: 'heldValue',
+      flex: 0.9,
+      minWidth: 106,
+      filter: 'agNumberColumnFilter',
+      cellRenderer: (params: any) => {
+        const d = params.data;
+        if (!d) return '';
+        if (!(d.heldValue > 0)) return `<span class="inv-muted">${d.unitPrice > 0 ? '₹0' : 'No price'}</span>`;
+        return `<div class="cell-stacked asg-value-stack"><b class="asg-held-val">${this.fmtMoney(d.heldValue)}</b><small class="asg-unit-rate">${this.fmtMoney(d.unitPrice)} each</small></div>`;
+      }
     },
     {
       headerName: 'Qty',
       field: 'quantity',
-      flex: 0.7,
-      minWidth: 80,
+      flex: 0.55,
+      minWidth: 68,
+      maxWidth: 86,
       valueGetter: (p: any) => {
         const d = p.data;
         if (!d) return '';
         return d.source === 'INVENTORY'
           ? `${Number(d.outstanding ?? 0)}/${Number(d.quantity ?? 0)}`
           : '1';
-      }
+      },
+      cellRenderer: (params: any) => `<span class="asg-qty-pill">${params.value || '—'}</span>`
     },
     {
       headerName: 'Condition',
       field: 'conditionOnAssign',
-      flex: 0.9,
-      minWidth: 110,
+      flex: 0.8,
+      minWidth: 96,
       cellRenderer: (params: any) => {
         const d = params.data;
         if (!d) return '-';
         const cond = d.source === 'INVENTORY' ? d.lastCondition : d.conditionOnAssign;
-        if (!cond) return '<span style="color:#CBD5E1;font-size:12px;">&#8212;</span>';
+        if (!cond) return '<span class="inv-muted">&#8212;</span>';
         const condClass = getConditionClass(cond);
         return `<span class="badge-condition ${condClass}">${String(cond).replace(/_/g, ' ')}</span>`;
       }
     },
     {
-      headerName: 'Return / Expected',
+      headerName: 'Return / Due',
       field: 'expectedReturnDate',
-      flex: 1.15,
-      minWidth: 130,
+      flex: 0.95,
+      minWidth: 112,
       valueGetter: (p: any) => {
         const d = p.data;
         if (!d) return '';
@@ -1987,20 +2362,20 @@ export class AssetsComponent implements OnInit {
       },
       cellRenderer: (params: any) => {
         const d = params.data;
-        if (!params.value && d?.status !== 'ACTIVE') return '<span style="color:#94A3B8;font-size:12px;">-</span>';
-        if (!params.value) return '<span style="color:#94A3B8;font-size:12px;">No due date</span>';
+        if (!params.value && d?.status !== 'ACTIVE') return '<span class="inv-muted">-</span>';
+        if (!params.value) return '<span class="inv-muted">No due date</span>';
         const overdue = this.isOverdueRow(d);
         const dateHtml = this.fmtDate(params.value);
         return overdue
           ? `<div class="due-stack"><span>${dateHtml}</span><span class="badge-overdue-mini">OVERDUE</span></div>`
-          : dateHtml;
+          : `<span class="inv-date-text">${dateHtml}</span>`;
       }
     },
     {
       headerName: 'Status',
       field: 'status',
-      flex: 1,
-      minWidth: 118,
+      flex: 0.95,
+      minWidth: 116,
       cellRenderer: (params: any) => {
         const d = params.data || {};
         const active = d.status === 'ACTIVE';
@@ -2012,7 +2387,7 @@ export class AssetsComponent implements OnInit {
           extra = `<div class="ret-mini">${d.returnedQty} returned</div>`;
         }
         return `
-          <div>
+          <div class="asg-status-cell">
             <span class="status-round ${statusClass}">
               <span class="status-dot"></span>
               ${label}
@@ -2025,7 +2400,9 @@ export class AssetsComponent implements OnInit {
     {
       headerName: 'Actions',
       field: 'actions',
-      width: 90,
+      width: 76,
+      minWidth: 72,
+      maxWidth: 84,
       sortable: false,
       filter: false,
       pinned: 'right',
@@ -2288,6 +2665,10 @@ export class AssetsComponent implements OnInit {
 
   ngOnInit() {
     this.loadInventoryOptions();
+    // Point 19 (26 Nov 2026): /assets/inventory?item=<id> opens that item, so a
+    // name opened in a new tab lands on the item.
+    const linkedItem = Number(this.route.snapshot.queryParamMap.get('item'));
+    if (linkedItem > 0) setTimeout(() => this.openItemDetail(linkedItem), 0);
     const setUserAndLoadPerms = (user: any) => {
       this.currentUser.set(user);
       if (!this.isAdmin()) {
@@ -2481,6 +2862,10 @@ export class AssetsComponent implements OnInit {
     this.assetForm.tags.splice(index, 1);
   }
 
+  /** Images still uploading on the Add Asset form (26 Nov 2026): shown as
+      loading tiles, and Save waits for them. */
+  pendingAssetUploads = signal(0);
+
   onFileSelected(event: any) {
     const files: FileList = event.target.files;
     if (!files || files.length === 0) return;
@@ -2497,6 +2882,7 @@ export class AssetsComponent implements OnInit {
         return;
       }
 
+      this.pendingAssetUploads.update(n => n + 1);
       this.uploadService.uploadFile(file).subscribe({
         next: (res) => {
           if (res?.url) {
@@ -2505,7 +2891,7 @@ export class AssetsComponent implements OnInit {
           }
         },
         error: (err) => this.toast.error(this.getUploadErrorMessage(err, file.name))
-      });
+      }).add(() => this.pendingAssetUploads.update(n => Math.max(0, n - 1)));
     });
     event.target.value = '';
   }
@@ -2513,6 +2899,8 @@ export class AssetsComponent implements OnInit {
   loadInventory() {
     this.inventoryLoading.set(true);
     this.assetService.getInventoryPurchases().subscribe({ next: rows => this.inventoryPurchases.set(rows) });
+    // Who holds each item, for the Stock overview "Assigned to" column (26 Nov 2026).
+    this.assetService.getInventoryAssignments().subscribe({ next: rows => this.inventoryAssignments.set(rows), error: () => {} });
     this.assetService.getInventoryItems().subscribe({
       next: res => {
         this.inventoryItems.set(res);
@@ -2559,6 +2947,7 @@ export class AssetsComponent implements OnInit {
   }
 
   saveAsset() {
+    if (this.pendingAssetUploads() > 0) { this.toast.info('Wait for the images to finish uploading.'); return; }
     this.validateAssetForm();
     if (Object.keys(this.assetFormErrors).length > 0) {
       this.toast.error('Please fix the highlighted fields below.');
@@ -2959,7 +3348,7 @@ export class AssetsComponent implements OnInit {
         this.inventoryFormErrors['orderedQty'] = 'Enter a whole number (at least 1) or leave blank.';
       }
       if (f.id == null && f.purchaseMode === 'BOX' && (f.itemsPerUnit == null || !Number.isInteger(Number(f.itemsPerUnit)) || Number(f.itemsPerUnit) < 1)) {
-        this.inventoryFormErrors['itemsPerUnit'] = 'Enter at least 1 item per unit.';
+        this.inventoryFormErrors['itemsPerUnit'] = 'Enter how many pieces are in each box (at least 1).';
       }
       delete this.inventoryFormErrors['unitRows'];
       if (f.trackVersions && !this.itemHadVersions) {
@@ -3058,6 +3447,8 @@ export class AssetsComponent implements OnInit {
 
   // ── Item images (21 Nov 2026) ──
   uploadingImages = signal(false);
+  /** How many item images are still uploading, for the loading tiles (26 Nov 2026). */
+  pendingItemUploads = signal(0);
   onItemImagesSelected(ev: Event) {
     const input = ev.target as HTMLInputElement;
     const files = Array.from(input.files || []); input.value = '';
@@ -3069,13 +3460,17 @@ export class AssetsComponent implements OnInit {
     if (files.length > room) this.toast.error('Up to 10 images per item');
     if (!ok.length) return;
     this.uploadingImages.set(true);
+    this.pendingItemUploads.update(n => n + ok.length);
     let left = ok.length;
     for (const f of ok) {
       const fd = new FormData(); fd.append('file', f);
       this.http.post<{ url: string }>(`${environment.apiUrl}/upload`, fd).subscribe({
         next: (r) => { if (r?.url) this.invItemForm.imageUrls = [...(this.invItemForm.imageUrls || []), r.url]; },
         error: () => this.toast.error(`Could not upload ${f.name}`),
-      }).add(() => { if (--left <= 0) this.uploadingImages.set(false); });
+      }).add(() => {
+        this.pendingItemUploads.update(n => Math.max(0, n - 1));
+        if (--left <= 0) this.uploadingImages.set(false);
+      });
     }
   }
   removeItemImage(i: number) { this.invItemForm.imageUrls = (this.invItemForm.imageUrls || []).filter((_: any, j: number) => j !== i); }
@@ -3089,7 +3484,27 @@ export class AssetsComponent implements OnInit {
     return String(f.subcategory || '').trim() || String(cat || '').trim();
   }
 
+  /** Box purchases (26 Nov 2026): the rate can be typed per box or per piece;
+      the form always stores the box rate. */
+  rateBasis: 'box' | 'piece' = 'box';
+  setRateBasis(b: 'box' | 'piece') { this.rateBasis = b; }
+  rateInput(): number | null {
+    const f = this.invItemForm;
+    if (f.pricePerQty == null || f.pricePerQty === '') return null;
+    if (f.purchaseMode !== 'BOX' || this.rateBasis === 'box') return f.pricePerQty;
+    const per = Number(f.itemsPerUnit) || 1;
+    return Math.round((Number(f.pricePerQty) / per) * 100) / 100;
+  }
+  onRateInput(v: any) {
+    const f = this.invItemForm;
+    if (v === null || v === '' || v === undefined) f.pricePerQty = null;
+    else if (f.purchaseMode === 'BOX' && this.rateBasis === 'piece') f.pricePerQty = Math.round(Number(v) * (Number(f.itemsPerUnit) || 1) * 100) / 100;
+    else f.pricePerQty = v;
+    this.clearInventoryError('pricePerQty');
+  }
+
   saveInventoryItem(addAnother = false) {
+    if (this.uploadingImages()) { this.toast.info('Wait for the images to finish uploading.'); return; }
     const f = this.invItemForm;
     if (!this.validateInventoryForm()) return;
 
@@ -3136,7 +3551,9 @@ export class AssetsComponent implements OnInit {
           this.refreshInventoryData();
           if (addAnother) {
             // #13: keep the bill context (vendor, date, office) for the next line item.
-            const keep = { supplier: f.supplier, purchaseDate: f.purchaseDate, office: f.office };
+            // 26 Nov 2026: also keep how it was bought (box / carton + pieces each).
+            const keep: any = { supplier: f.supplier, purchaseDate: f.purchaseDate, office: f.office };
+            if (f.purchaseMode === 'BOX' && !f.trackVersions) { keep.purchaseMode = 'BOX'; keep.itemsPerUnit = f.itemsPerUnit; }
             this.storageFilledFrom = null;
     this.invItemForm = { ...this.emptyItemForm(), ...keep };
             this.inventoryFormErrors = {};
@@ -3371,6 +3788,10 @@ export class AssetsComponent implements OnInit {
   floor(n: number): number { return Math.floor(n); }
 
   /** #8: units in one box for this item (1 when bought per unit). */
+  /** Why "by box" is off for an item (26 Nov 2026). */
+  boxOffReason(item: InventoryItem | null | undefined): string {
+    return this.assignUnitsPerBox(item) > 1 ? '' : 'Boxes are off: this item was bought as single pieces, so it has no box size. Pick "Box / carton" when stocking to give it out by box.';
+  }
   assignUnitsPerBox(item: InventoryItem | null | undefined): number {
     if (!item) return 1;
     const p = this.inventoryPurchase(item);
@@ -3487,6 +3908,12 @@ export class AssetsComponent implements OnInit {
       }
     }
 
+    // Point 7 (26 Nov 2026): a return date is required unless "No return date" is ticked.
+    if (!f.noReturnDate && !retStr && !errors['expectedReturnDate']) {
+      errors['expectedReturnDate'] = 'Pick the expected return date, or tick "No return date".';
+    }
+    if (f.noReturnDate) delete errors['expectedReturnDate'];
+
     this.invAssignErrors = errors;
     return Object.keys(errors).length === 0;
   }
@@ -3549,6 +3976,7 @@ export class AssetsComponent implements OnInit {
 
     const payload: any = {
       quantity: qty,
+      issueBy: f.issueBy === 'BOX' ? 'BOX' : 'UNIT',
       date: f.date || this.toYmdDate(new Date()),
       purpose: f.purpose,
       assignmentLocation: f.assignmentLocation?.trim() || undefined,
@@ -4049,10 +4477,31 @@ export class AssetsComponent implements OnInit {
 
   get drawerRemainingPreview(): number | null {
     const item = this.selectedDrawerInventoryItem();
-    const qty = Number(this.assignForm.quantity);
+    const qty = this.drawerAssignPieces;
     if (!item || !qty || !Number.isFinite(qty) || qty < 1) return null;
     return item.available - qty;
   }
+  /** Point 8 (26 Nov 2026): pieces actually handed over (boxes × pieces each when by box). */
+  get drawerAssignPieces(): number {
+    const qty = Number(this.assignForm.quantity) || 0;
+    return this.assignForm.issueBy === 'BOX' ? qty * this.assignUnitsPerBox(this.selectedDrawerInventoryItem()) : qty;
+  }
+  /** "5 boxes · 60 pcs", or "4 boxes + 3 pcs" when a box is open; just "60 pcs" for loose items. */
+  /** The item's own unit ("packets", "pcs"…), so labels match the big number (26 Nov 2026). */
+  unitWord(item: InventoryItem | null | undefined): string {
+    return String(item?.unit || '').trim() || 'pcs';
+  }
+  /** "5 boxes · 60 packets", or "4 boxes + 3 packets" when a box is open; just "60 packets" for loose items. */
+  piecesLabel(item: InventoryItem | null | undefined, pieces: number): string {
+    const per = this.assignUnitsPerBox(item);
+    const n = Math.max(0, Number(pieces) || 0);
+    const u = this.unitWord(item);
+    if (per <= 1) return `${n} ${u}`;
+    const boxes = Math.floor(n / per), loose = n % per;
+    if (!loose) return `${boxes} box${boxes === 1 ? '' : 'es'} · ${n} ${u}`;
+    return `${boxes} box${boxes === 1 ? '' : 'es'} + ${loose} ${u} (${n} ${u})`;
+  }
+
 
   setDrawerRecipientType(type: 'EMPLOYEE' | 'LOCATION' | 'CLIENT') {
     this.assignForm.recipientType = type;
@@ -4073,6 +4522,13 @@ export class AssetsComponent implements OnInit {
     } else if (this.drawerAssignErrors['expectedReturnDate']) {
       delete this.drawerAssignErrors['expectedReturnDate'];
     }
+  }
+
+  /** "No return date" ticked: clear and switch off Expected Return (26 Nov 2026). */
+  onNoReturnDateChange(form: any, errors: Record<string, string>, on: boolean) {
+    form.noReturnDate = on;
+    if (on) form.expectedReturnDate = '';
+    delete errors['expectedReturnDate'];
   }
 
   onDrawerExpectedReturnChange() {
@@ -4143,8 +4599,10 @@ export class AssetsComponent implements OnInit {
         errors['quantity'] = 'Please enter the quantity to assign.';
       } else if (!Number.isFinite(qty) || qty < 1 || !Number.isInteger(qty)) {
         errors['quantity'] = 'Enter a valid whole number (at least 1).';
-      } else if (item && qty > item.available) {
-        errors['quantity'] = `Cannot assign ${qty}: only ${item.available} ${item.unit || 'unit(s)'} available.`;
+      } else if (item && this.drawerAssignPieces > item.available) {
+        errors['quantity'] = f.issueBy === 'BOX'
+          ? `Cannot assign ${qty} boxes (${this.drawerAssignPieces} ${this.unitWord(item)}): only ${this.piecesLabel(item, item.available)} available.`
+          : `Cannot assign ${qty}: only ${item.available} pcs available.`;
       }
     }
 
@@ -4174,6 +4632,12 @@ export class AssetsComponent implements OnInit {
       }
     }
 
+    // Point 7 (26 Nov 2026): new assignments need a return date unless "No return date" is ticked.
+    if (!isEdit && !f.noReturnDate && !String(f.expectedReturnDate || '').trim() && !errors['expectedReturnDate']) {
+      errors['expectedReturnDate'] = 'Pick the expected return date, or tick "No return date".';
+    }
+    if (f.noReturnDate) delete errors['expectedReturnDate'];
+
     this.drawerAssignErrors = errors;
     return Object.keys(errors).length === 0;
   }
@@ -4196,6 +4660,8 @@ export class AssetsComponent implements OnInit {
       clientPhone: '',
       assignmentLocation: '',
       expectedReturnDate: '',
+      noReturnDate: false,
+      issueBy: 'UNIT',
       assignedDate: this.toYmdDate(new Date()),
       conditionOnAssign: 'GOOD',
       notes: '',
@@ -4229,6 +4695,7 @@ export class AssetsComponent implements OnInit {
     this.assignForm.inventoryItemId = item.id;
     this.assignForm.unitNo = '';
     this.loadItemUnits(item.id, 'drawer');
+    this.assignForm.issueBy = 'UNIT';
     if (this.hasUnits(item)) this.assignForm.quantity = 1;
     this.assignForm.quantity = Math.min(Math.max(1, Number(this.assignForm.quantity) || 1), item.available);
     this.assignItemSearch.set('');
@@ -4258,9 +4725,10 @@ export class AssetsComponent implements OnInit {
     const form = this.assignForm;
     if (form.assignmentSource === 'INVENTORY') {
       const item = this.selectedDrawerInventoryItem()!;
-      const quantity = Number(form.quantity);
+      const quantity = this.drawerAssignPieces;
       const payload: any = {
         quantity,
+        issueBy: form.issueBy === 'BOX' ? 'BOX' : 'UNIT',
         date: form.assignedDate,
         expectedReturnDate: form.expectedReturnDate || undefined,
         assignmentLocation: form.assignmentLocation.trim() || undefined,
@@ -4280,7 +4748,7 @@ export class AssetsComponent implements OnInit {
       this.drawerAssignSubmitting.set(true);
       this.assetService.assignInventoryItem(item.id, payload).subscribe({
         next: () => {
-          this.toast.success(`${quantity} ${item.unit || 'unit(s)'} of "${item.name}" assigned`);
+          this.toast.success(`${form.issueBy === 'BOX' ? form.quantity + ' box(es) (' + quantity + ' pcs)' : quantity + ' pcs'} of "${item.name}" assigned`);
           this.drawerAssignSubmitting.set(false);
           this.isAssignDrawerOpen.set(false);
           this.refreshInventoryData();
@@ -4383,6 +4851,8 @@ export class AssetsComponent implements OnInit {
       clientPhone: '',
       assignmentLocation: '',
       expectedReturnDate: '',
+      noReturnDate: false,
+      issueBy: 'UNIT',
       assignedDate: this.toDateInput(assignment.assignedDate),
       conditionOnAssign: assignment.conditionOnAssign || 'GOOD',
       notes: assignment.notes || '',

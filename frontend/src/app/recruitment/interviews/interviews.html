@@ -307,14 +307,25 @@
         <tr><th>Job <span>*</span></th><td><select [ngModel]="scheduleForm().jobId" (ngModelChange)="setScheduleJob($event)"><option [ngValue]="null">Select job</option><option *ngFor="let job of scheduleJobs()" [ngValue]="job.id">{{ job.title }}</option></select></td></tr>
         <tr><th>Candidate <span>*</span></th><td><select [ngModel]="scheduleForm().applicationId" (ngModelChange)="setScheduleField('applicationId', $event)"><option [ngValue]="null">Select candidate</option><option *ngFor="let candidate of scheduleJobCandidates()" [ngValue]="candidate.id">{{ candidate.fullName }} · {{ candidate.email }}</option></select></td></tr>
         <tr><th>Interviewer <span>*</span></th><td><select [ngModel]="scheduleForm().interviewerId" (ngModelChange)="setScheduleField('interviewerId', $event)"><option [ngValue]="null">Select interviewer</option><option *ngFor="let employee of scheduleInterviewers()" [ngValue]="employee.id">{{ employee.firstName }} {{ employee.lastName }}</option></select></td></tr>
-        <tr><th>Round <span>*</span></th><td><input type="text" placeholder="e.g. Technical Round 1" [ngModel]="scheduleForm().title" (ngModelChange)="setScheduleField('title', $event)"></td></tr>
+        <tr><th>Round <span>*</span></th><td><select [ngModel]="scheduleForm().title" (ngModelChange)="setScheduleField('title', $event)"><option value="">Select round</option><option *ngFor="let r of scheduleRoundOptions()" [value]="r">{{ r }}</option></select><small>Rounds are managed in Settings → Master Data → Interview Rounds.</small></td></tr>
         <tr><th>Interview type</th><td><select [ngModel]="scheduleForm().interviewType" (ngModelChange)="setScheduleField('interviewType', $event)"><option value="VIDEO">Video interview</option><option value="PHONE">Phone interview</option><option value="IN_PERSON">In person</option><option value="OTHER">Other</option></select></td></tr>
         <tr><th>Start date &amp; time <span>*</span></th><td><input type="datetime-local" [ngModel]="scheduleForm().scheduledAt" (ngModelChange)="setScheduleStart($event)"></td></tr>
-        <tr><th>End date &amp; time <span>*</span></th><td><input type="datetime-local" [ngModel]="scheduleForm().endAt" (ngModelChange)="setScheduleEnd($event)"></td></tr>
-        <tr><th>Duration</th><td><span class="duration-readout">{{ scheduleDurationLabel() }}</span></td></tr>
+        <tr><th>Duration <span>*</span></th><td>
+          <div class="choice-chips">
+            <button type="button" *ngFor="let d of durationChoices" [class.on]="scheduleForm().durationChoice === d" (click)="setScheduleField('durationChoice', d)">{{ durationText(d) }}</button>
+            <button type="button" [class.on]="scheduleForm().durationChoice === 'CUSTOM'" (click)="setScheduleField('durationChoice', 'CUSTOM')">Custom</button>
+            <input *ngIf="scheduleForm().durationChoice === 'CUSTOM'" class="custom-mins" type="number" min="5" max="480" step="5" placeholder="Minutes" [ngModel]="scheduleForm().customMins" (ngModelChange)="setScheduleField('customMins', $event)">
+          </div>
+          <small *ngIf="scheduleDurationLabel()">{{ scheduleDurationLabel() }}</small>
+        </td></tr>
         <tr><th>Comments for interviewer</th><td><textarea rows="2" placeholder="Private preparation notes" [ngModel]="scheduleForm().interviewerComments" (ngModelChange)="setScheduleField('interviewerComments', $event)"></textarea></td></tr>
         <tr><th>Comments for candidate</th><td><textarea rows="2" placeholder="Instructions shared with the candidate" [ngModel]="scheduleForm().candidateComments" (ngModelChange)="setScheduleField('candidateComments', $event)"></textarea></td></tr>
-        <tr><th>Send reminder</th><td><input type="datetime-local" [ngModel]="scheduleForm().reminderAt" (ngModelChange)="setScheduleField('reminderAt', $event)"><small>Optional. An in-app reminder is sent to the selected interviewer.</small></td></tr>
+        <tr><th>Send reminder</th><td>
+          <div class="choice-chips">
+            <button type="button" *ngFor="let r of reminderChoices" [class.on]="(scheduleForm().reminderOffsets || []).includes(r.minutes)" (click)="toggleReminder(r.minutes)">{{ r.label }}</button>
+          </div>
+          <small>Optional, pick any. The interviewer gets an in-app reminder at each time; they move if the interview is moved.</small>
+        </td></tr>
         <tr><th>Meeting link</th><td><input type="url" placeholder="Optional Zoom, Meet, or Teams link" [ngModel]="scheduleForm().locationUrl" (ngModelChange)="setScheduleField('locationUrl', $event)"><small>Leave blank for in-person or phone interviews.</small></td></tr>
       </tbody></table>
     </div>
@@ -435,3 +446,19 @@
 
 <!-- Application Details drawer (12 Nov 2026): the Candidates (ATS) drawer, opened in place -->
 <app-candidates *ngIf="drawerAppId() as appId" [drawerOnly]="true" [openApplicationId]="appId" (drawerClosed)="drawerAppId.set(null); fetchMyInterviews()"></app-candidates>
+
+<!-- Point 18 (26 Nov 2026): quick assign for a round with no interviewer. -->
+<div class="modal-overlay" *ngIf="assignFor() as row" (click)="assignFor.set(null)">
+  <div class="assign-iv-modal" role="dialog" aria-modal="true" aria-label="Assign interviewer" (click)="$event.stopPropagation()">
+    <h3>Assign interviewer</h3>
+    <p>{{ row.title }} · {{ row.application?.fullName }} · {{ row.scheduledAt | date:'dd MMM yyyy, h:mm a':'Asia/Kolkata' }} IST</p>
+    <select [(ngModel)]="assignInterviewerId">
+      <option [ngValue]="null">Select interviewer</option>
+      <option *ngFor="let employee of scheduleInterviewers()" [ngValue]="employee.id">{{ employee.firstName }} {{ employee.lastName }}</option>
+    </select>
+    <div class="assign-iv-actions">
+      <button type="button" class="btn-modal-cancel" (click)="assignFor.set(null)">Cancel</button>
+      <button type="button" class="btn-modal-submit" [disabled]="isSavingAssign()" (click)="saveAssignInterviewer()">{{ isSavingAssign() ? 'Saving…' : 'Assign' }}</button>
+    </div>
+  </div>
+</div>

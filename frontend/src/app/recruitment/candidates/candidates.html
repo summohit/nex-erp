@@ -414,19 +414,42 @@
 <!-- SIDE DRAWER FOR APPLICATION DETAILS -->
 <div class="drawer-overlay" *ngIf="selectedApp()" (click)="closeDrawer()"></div>
 <div class="drawer" [class.open]="selectedApp()">
-  <div class="drawer-header" *ngIf="selectedApp()">
-    <h2>Application Details</h2>
-    <button class="close-btn" (click)="closeDrawer()"><svg lucideX size="20"></svg></button>
+  <div class="drawer-header" *ngIf="selectedApp() as app">
+    <div class="drawer-header-left">
+      <!-- 26 Nov 2026: who this is stays visible while scrolling the tabs. -->
+      <img *ngIf="app.photoUrl" [src]="app.photoUrl" alt="" class="drawer-header-avatar">
+      <div *ngIf="!app.photoUrl" class="drawer-header-avatar" [style.background]="getAvatarGradient(app.fullName)">{{ getInitials(app.fullName) }}</div>
+      <div class="drawer-header-titles">
+        <span class="drawer-eyebrow">Candidate profile<ng-container *ngIf="app.job?.title"> · {{ app.job?.title }}</ng-container></span>
+        <h2 class="drawer-header-name">{{ app.fullName }} <span class="drawer-header-status" [innerHtml]="renderStatusBadge(app.status)"></span></h2>
+      </div>
+    </div>
+    <button class="close-btn" (click)="closeDrawer()" title="Close panel"><svg lucideX size="18"></svg></button>
   </div>
 
   <div class="drawer-content" *ngIf="selectedApp() as app">
     
     <div class="profile-section">
       <img *ngIf="app.photoUrl" [src]="app.photoUrl" alt="Avatar" class="avatar" style="object-fit: cover;">
-      <div *ngIf="!app.photoUrl" class="avatar">{{ getInitials(app.fullName) }}</div>
+      <div *ngIf="!app.photoUrl" class="avatar avatar-gradient" [style.background]="getAvatarGradient(app.fullName)">{{ getInitials(app.fullName) }}</div>
       <div class="profile-info">
-        <h3>{{app.fullName}}</h3>
-        <p class="role-badge" [innerHtml]="renderStatusBadge(app.status)"></p>
+        <div class="profile-name-row">
+          <h3>{{app.fullName}}</h3>
+          <p class="role-badge" [innerHtml]="renderStatusBadge(app.status)"></p>
+        </div>
+        <div class="profile-submeta">
+          <span class="profile-meta-item" *ngIf="app.job?.title">
+            <svg lucideBriefcase size="13"></svg>
+            <span>{{ app.job?.title }}</span>
+          </span>
+          <span class="profile-meta-sep" *ngIf="app.job?.title && app.job?.department?.name">·</span>
+          <span class="profile-meta-dept" *ngIf="app.job?.department?.name">{{ app.job?.department?.name }}</span>
+          <span class="profile-meta-sep" *ngIf="(app.job?.title || app.job?.department?.name) && app.email">·</span>
+          <span class="profile-meta-item" *ngIf="app.email">
+            <svg lucideMail size="12"></svg>
+            <span>{{ app.email }}</span>
+          </span>
+        </div>
         <div class="approval-alert" *ngIf="app.approvalStatus === 'PENDING_APPROVAL'">
           ⚠️ Salary Pending Approval (Offered: ₹{{app.offeredSalary | number}})
         </div>
@@ -435,13 +458,17 @@
 
     <div class="drawer-tabs">
       <button class="tab-btn" [class.active]="activeTab() === 'details'" (click)="activeTab.set('details')">
-        <svg lucideFileText size="16"></svg> Details
+        <svg lucideFileText size="15"></svg>
+        <span>Details</span>
       </button>
       <button class="tab-btn" [class.active]="activeTab() === 'interviews'" (click)="activeTab.set('interviews')">
-        <svg lucideUsers size="16"></svg> Interviews
+        <svg lucideUsers size="15"></svg>
+        <span>Interviews</span>
+        <span class="tab-count-pill" *ngIf="interviews().length > 0">{{ interviews().length }}</span>
       </button>
       <button class="tab-btn" [class.active]="activeTab() === 'history'" (click)="activeTab.set('history')">
-        <svg lucideClock size="16"></svg> History & Evaluations
+        <svg lucideClock size="15"></svg>
+        <span>History & Evaluations</span>
       </button>
     </div>
 
@@ -919,153 +946,254 @@
     <!-- INTERVIEWS TAB -->
     <div class="tab-content" *ngIf="activeTab() === 'interviews'">
       <div class="interviews-header">
-        <h4>Interview Schedule</h4>
-        <button class="btn-primary" (click)="showInterviewForm.set(true)" *ngIf="!showInterviewForm() && app.status !== 'HIRED' && app.status !== 'REJECTED' && app.status !== 'ONBOARDED'">
-          <svg lucideClock size="16"></svg> Schedule
+        <div class="interviews-header-copy">
+          <h4>Interview Schedule</h4>
+          <p class="interviews-header-sub">{{ interviews().length ? (interviews().length + (interviews().length === 1 ? ' round scheduled' : ' rounds scheduled')) : 'No rounds scheduled yet' }}</p>
+        </div>
+        <button class="btn-primary btn-schedule-round" (click)="showInterviewForm.set(true)" *ngIf="!showInterviewForm() && app.status !== 'HIRED' && app.status !== 'REJECTED' && app.status !== 'ONBOARDED'">
+          <svg lucideClock size="15"></svg>
+          <span>Schedule</span>
         </button>
       </div>
 
       <!-- Schedule Form -->
       <div class="interview-form" *ngIf="showInterviewForm()">
-        <h5>{{ editInterviewMode() ? 'Edit Interview' : 'New Interview' }}</h5>
-        <div class="form-group">
-          <label>Title <span style="color: #ef4444;">*</span></label>
-          <input type="text" class="form-control" [style.border]="attemptedInterviewSubmit() && !newInterview().title ? '1px solid #ef4444' : ''" [ngModel]="newInterview().title" (ngModelChange)="newInterview.update(v => ({...v, title: $event}))" placeholder="Technical Round 1">
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Date & Time (IST) <span style="color: #ef4444;">*</span></label>
-            <input type="datetime-local" class="form-control" [style.border]="attemptedInterviewSubmit() && !newInterview().scheduledAt ? '1px solid #ef4444' : ''" [min]="minDate" [ngModel]="newInterview().scheduledAt" (ngModelChange)="newInterview.update(v => ({...v, scheduledAt: $event}))">
+        <div class="interview-form-head">
+          <div class="interview-form-head-left">
+            <div class="interview-form-icon">
+              <svg lucideClock size="17"></svg>
+            </div>
+            <div class="interview-form-titles">
+              <span class="interview-form-eyebrow">{{ editInterviewMode() ? 'Update Session' : 'Schedule Session' }}</span>
+              <h5>{{ editInterviewMode() ? 'Edit Interview' : 'New Interview' }}</h5>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Duration (mins)</label>
-            <input type="number" class="form-control" [ngModel]="newInterview().durationMins" (ngModelChange)="newInterview.update(v => ({...v, durationMins: $event}))" value="30">
-          </div>
+          <button type="button" class="interview-form-close" (click)="cancelInterviewForm()" title="Cancel">
+            <svg lucideX size="16"></svg>
+          </button>
         </div>
-        <div class="form-group" style="position: relative;">
-          <label>Interviewer</label>
-          <div class="custom-emp-dropdown-container">
-            <button type="button" class="emp-dropdown-trigger" (click)="toggleEmpDropdown()">
-              <div class="trigger-emp-info" *ngIf="selectedEmp(); else selectPlaceholder">
-                <img [src]="selectedEmp().avatarUrl" alt="Avatar" class="emp-avatar-img" *ngIf="selectedEmp().avatarUrl">
-                <div class="emp-avatar-circle" *ngIf="!selectedEmp().avatarUrl">
-                  {{ selectedEmp().firstName ? selectedEmp().firstName.charAt(0) : '' }}{{ selectedEmp().lastName ? selectedEmp().lastName.charAt(0) : '' }}
-                </div>
-                <div class="emp-text-details">
-                  <span class="emp-name">{{ selectedEmp().firstName }} {{ selectedEmp().lastName }}</span>
-                  <span class="emp-subtext">{{ selectedEmp().department?.name || 'General' }} &bull; {{ selectedEmp().designation?.name || 'Staff' }}</span>
-                </div>
-              </div>
-              <ng-template #selectPlaceholder>
-                <span class="placeholder-text">Unassigned (Select an Employee)</span>
-              </ng-template>
-              <svg class="chevron-icon" [class.open]="isEmpDropdownOpen()" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
 
-            <!-- Dropdown Menu Box -->
-            <div class="emp-dropdown-menu" *ngIf="isEmpDropdownOpen()">
-              <div class="search-input-wrapper">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                <input 
-                  type="text" 
-                  class="search-input" 
-                  placeholder="Search by name, department..." 
-                  [ngModel]="empSearchQuery()" 
-                  (ngModelChange)="empSearchQuery.set($event)"
-                  (click)="$event.stopPropagation()">
-              </div>
+        <div class="interview-form-body">
+          <div class="form-group">
+            <label>Round <span class="req-star">*</span></label>
+            <select class="form-control" [style.border]="attemptedInterviewSubmit() && !newInterview().title ? '1px solid #ef4444' : ''" [ngModel]="newInterview().title || ''" (ngModelChange)="newInterview.update(v => ({...v, title: $event}))">
+              <option value="">Select round</option>
+              <option *ngFor="let r of roundChoicesFor(newInterview().title)" [value]="r">{{ r }}</option>
+            </select>
+            <small class="form-hint">Rounds are managed in Settings → Master Data → Interview Rounds.</small>
+          </div>
 
-              <div class="emp-options-list">
-                <div class="emp-option-item" (click)="selectEmpFromDropdown(null)">
-                  <div class="option-avatar-circle" style="background: #e2e8f0; color: #64748b;">--</div>
-                  <div class="option-text-details">
-                    <span class="option-name">Unassigned</span>
-                    <span class="option-dept">No interviewer selected</span>
-                  </div>
-                </div>
-                <div 
-                  class="emp-option-item" 
-                  *ngFor="let e of filteredEmployees()" 
-                  [class.selected]="e.id === newInterview().interviewerId"
-                  (click)="selectEmpFromDropdown(e.id)">
-                  <img [src]="e.avatarUrl" alt="Avatar" class="option-avatar-img" *ngIf="e.avatarUrl">
-                  <div class="option-avatar-circle" *ngIf="!e.avatarUrl">
-                    {{ e.firstName ? e.firstName.charAt(0) : '' }}{{ e.lastName ? e.lastName.charAt(0) : '' }}
-                  </div>
-                  <div class="option-text-details">
-                    <span class="option-name">{{ e.firstName }} {{ e.lastName }}</span>
-                    <span class="option-dept">{{ e.department?.name || 'General' }} &bull; {{ e.designation?.name || 'Staff' }}</span>
-                  </div>
-                  <svg class="check-icon" *ngIf="e.id === newInterview().interviewerId" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                </div>
-                <div class="no-results-item" *ngIf="filteredEmployees().length === 0">
-                  No employees found matching "{{ empSearchQuery() }}"
-                </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Date & Time (IST) <span class="req-star">*</span></label>
+              <input type="datetime-local" class="form-control" [style.border]="attemptedInterviewSubmit() && !newInterview().scheduledAt ? '1px solid #ef4444' : ''" [min]="minDate" [ngModel]="newInterview().scheduledAt" (ngModelChange)="newInterview.update(v => ({...v, scheduledAt: $event}))">
+            </div>
+            <div class="form-group">
+              <div class="label-with-badge">
+                <label>Duration <span class="req-star">*</span></label>
+                <span class="duration-end-badge" *ngIf="interviewEndLabel()">{{ interviewEndLabel() }}</span>
+              </div>
+              <div class="choice-chips duration-chips">
+                <button type="button" *ngFor="let d of durationChoices" [class.on]="!durationCustom() && (+newInterview().durationMins || 30) === d" (click)="pickDuration(d)">{{ durationText(d) }}</button>
+                <button type="button" [class.on]="durationCustom()" (click)="pickDuration('CUSTOM')">Custom</button>
+                <input *ngIf="durationCustom()" class="form-control custom-mins" type="number" min="5" max="480" step="5" placeholder="Minutes" [ngModel]="newInterview().durationMins" (ngModelChange)="newInterview.update(v => ({...v, durationMins: $event}))">
               </div>
             </div>
+          </div>
 
-            <!-- Click Backdrop Overlay -->
-            <div class="dropdown-backdrop" *ngIf="isEmpDropdownOpen()" (click)="closeEmpDropdown()"></div>
-          </div> <!-- Close custom-emp-dropdown-container -->
-        </div> <!-- Close form-group (Interviewer) -->
+          <div class="form-group">
+            <label>Send reminder <span class="form-hint-inline">(optional, pick any)</span></label>
+            <div class="choice-chips reminder-chips">
+              <button type="button" *ngFor="let r of reminderChoices" [class.on]="hasReminder(r.minutes)" (click)="toggleInterviewReminder(r.minutes)">{{ r.label }}</button>
+            </div>
+            <small class="form-hint" *ngIf="editInterviewMode() && !remindersTouched">Leave as is to keep the reminders already set.</small>
+          </div>
 
-        <div class="form-group">
-          <label>Meeting Link <span style="color: #ef4444;">*</span></label>
-          <input type="url" 
-            class="form-control" 
-            [class.border-danger]="attemptedInterviewSubmit() && (!newInterview().locationUrl || !newInterview().locationUrl.trim())"
-            [style.border]="attemptedInterviewSubmit() && (!newInterview().locationUrl || !newInterview().locationUrl.trim()) ? '1px solid #ef4444' : ''"
-            [ngModel]="newInterview().locationUrl" 
-            (ngModelChange)="newInterview.update(v => ({...v, locationUrl: $event}))" 
-            placeholder="https://meet.google.com/...">
-          <small class="error-text" *ngIf="attemptedInterviewSubmit() && (!newInterview().locationUrl || !newInterview().locationUrl.trim())" style="color: #ef4444; font-size: 12px; margin-top: 4px; display: block;">
-            Meeting link is required to schedule an interview.
-          </small>
+          <div class="form-group" style="position: relative;">
+            <label>Interviewer <span style="color: #ef4444;">*</span></label>
+            <div class="custom-emp-dropdown-container">
+              <button type="button" class="emp-dropdown-trigger" (click)="toggleEmpDropdown()">
+                <div class="trigger-emp-info" *ngIf="selectedEmp(); else selectPlaceholder">
+                  <img [src]="selectedEmp().avatarUrl" alt="Avatar" class="emp-avatar-img" *ngIf="selectedEmp().avatarUrl">
+                  <div class="emp-avatar-circle" *ngIf="!selectedEmp().avatarUrl">
+                    {{ selectedEmp().firstName ? selectedEmp().firstName.charAt(0) : '' }}{{ selectedEmp().lastName ? selectedEmp().lastName.charAt(0) : '' }}
+                  </div>
+                  <div class="emp-text-details">
+                    <span class="emp-name">{{ selectedEmp().firstName }} {{ selectedEmp().lastName }}</span>
+                    <span class="emp-subtext">{{ selectedEmp().department?.name || 'General' }} &bull; {{ selectedEmp().designation?.name || 'Staff' }}</span>
+                  </div>
+                </div>
+                <ng-template #selectPlaceholder>
+                  <span class="placeholder-text">Unassigned (Select an Employee)</span>
+                </ng-template>
+                <svg class="chevron-icon" [class.open]="isEmpDropdownOpen()" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+
+              <!-- Dropdown Menu Box -->
+              <div class="emp-dropdown-menu" *ngIf="isEmpDropdownOpen()">
+                <div class="search-input-wrapper">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                  <input 
+                    type="text" 
+                    class="search-input" 
+                    placeholder="Search by name, department..." 
+                    [ngModel]="empSearchQuery()" 
+                    (ngModelChange)="empSearchQuery.set($event)"
+                    (click)="$event.stopPropagation()">
+                </div>
+
+                <div class="emp-options-list">
+                  <div class="emp-option-item" (click)="selectEmpFromDropdown(null)">
+                    <div class="option-avatar-circle" style="background: #e2e8f0; color: #64748b;">--</div>
+                    <div class="option-text-details">
+                      <span class="option-name">Unassigned</span>
+                      <span class="option-dept">No interviewer selected</span>
+                    </div>
+                  </div>
+                  <div 
+                    class="emp-option-item" 
+                    *ngFor="let e of filteredEmployees()" 
+                    [class.selected]="e.id === newInterview().interviewerId"
+                    (click)="selectEmpFromDropdown(e.id)">
+                    <img [src]="e.avatarUrl" alt="Avatar" class="option-avatar-img" *ngIf="e.avatarUrl">
+                    <div class="option-avatar-circle" *ngIf="!e.avatarUrl">
+                      {{ e.firstName ? e.firstName.charAt(0) : '' }}{{ e.lastName ? e.lastName.charAt(0) : '' }}
+                    </div>
+                    <div class="option-text-details">
+                      <span class="option-name">{{ e.firstName }} {{ e.lastName }}</span>
+                      <span class="option-dept">{{ e.department?.name || 'General' }} &bull; {{ e.designation?.name || 'Staff' }}</span>
+                    </div>
+                    <svg class="check-icon" *ngIf="e.id === newInterview().interviewerId" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </div>
+                  <div class="no-results-item" *ngIf="filteredEmployees().length === 0">
+                    No employees found matching "{{ empSearchQuery() }}"
+                  </div>
+                </div>
+              </div>
+
+              <!-- Click Backdrop Overlay -->
+              <div class="dropdown-backdrop" *ngIf="isEmpDropdownOpen()" (click)="closeEmpDropdown()"></div>
+            </div> <!-- Close custom-emp-dropdown-container -->
+          </div> <!-- Close form-group (Interviewer) -->
+
+          <div class="form-group">
+            <label>Meeting Link <span class="req-star">*</span></label>
+            <div class="iv-url-input-wrap" [class.has-error]="attemptedInterviewSubmit() && (!newInterview().locationUrl || !newInterview().locationUrl.trim())">
+              <span class="iv-url-prefix"><svg lucideLink size="15"></svg></span>
+              <input type="url" 
+                class="form-control iv-url-input" 
+                [class.border-danger]="attemptedInterviewSubmit() && (!newInterview().locationUrl || !newInterview().locationUrl.trim())"
+                [style.border]="attemptedInterviewSubmit() && (!newInterview().locationUrl || !newInterview().locationUrl.trim()) ? '1px solid #ef4444' : ''"
+                [ngModel]="newInterview().locationUrl" 
+                (ngModelChange)="newInterview.update(v => ({...v, locationUrl: $event}))" 
+                placeholder="https://meet.google.com/...">
+            </div>
+            <small class="error-text" *ngIf="attemptedInterviewSubmit() && (!newInterview().locationUrl || !newInterview().locationUrl.trim())">
+              Meeting link is required to schedule an interview.
+            </small>
+          </div>
         </div>
 
         <div class="form-actions">
-          <button class="btn-outline" (click)="cancelInterviewForm()">Cancel</button>
-          <button class="btn-primary" (click)="submitInterview()" [disabled]="isSubmittingInterview()">
-            {{ isSubmittingInterview() ? 'Saving...' : (editInterviewMode() ? 'Update' : 'Schedule') }}
+          <button type="button" class="btn-outline" (click)="cancelInterviewForm()">Cancel</button>
+          <button type="button" class="btn-primary" (click)="submitInterview()" [disabled]="isSubmittingInterview()">
+            {{ isSubmittingInterview() ? 'Saving...' : (editInterviewMode() ? 'Update Interview' : 'Schedule Interview') }}
           </button>
         </div>
       </div>
 
       <!-- Interviews List -->
       <div class="interviews-list" *ngIf="!showInterviewForm()">
-        <div class="empty-state" *ngIf="interviews().length === 0">
+        <div class="interviews-loading" *ngIf="interviewsLoading()" role="status">
+          <span class="interviews-spinner"></span> Loading interviews…
+        </div>
+        <div class="empty-state" *ngIf="!interviewsLoading() && interviews().length === 0">
           <p>No interviews scheduled yet.</p>
         </div>
-        <div class="interview-card" *ngFor="let interview of interviews()">
+        <!-- 26 Nov 2026: summary, live rounds first, past rounds folded below. -->
+        <div class="rounds-summary" *ngIf="!interviewsLoading() && interviews().length">{{ roundsSummary() }}</div>
+        <ng-container *ngFor="let interview of orderedInterviews(); let idx = index">
+        <button type="button" class="past-rounds-toggle" *ngIf="idx === activeInterviewCount()" (click)="showPastRounds.set(!showPastRounds())" [attr.aria-expanded]="showPastRounds()">
+          <span class="past-chevron" [class.open]="showPastRounds()">›</span> Past rounds ({{ interviews().length - activeInterviewCount() }})
+        </button>
+        <div class="interview-card" *ngIf="interview.status === 'SCHEDULED' || showPastRounds()" [class.is-past]="interview.status !== 'SCHEDULED'" [ngClass]="'is-' + interview.status.toLowerCase()">
           <div class="interview-card-header">
-            <div class="i-title">{{interview.title}}</div>
+            <div class="i-title-group">
+              <div class="i-title">{{interview.title}}</div>
+            </div>
             <div class="i-header-actions">
-              <span class="i-status" [ngClass]="interview.status.toLowerCase()">{{interview.status}}</span>
-              <button class="btn-edit-small" *ngIf="interview.status === 'SCHEDULED'" (click)="editScheduledInterview(interview)">
-                <svg lucideEdit2 size="14"></svg>
-                Edit
+              <span class="i-status" [ngClass]="interview.status.toLowerCase()">
+                <span class="i-status-dot"></span>
+                {{interview.status}}
+              </span>
+              <button class="btn-edit-small" *ngIf="canActOnInterview(interview)" (click)="editScheduledInterview(interview)">
+                <svg lucideEdit2 size="13"></svg>
+                <span>Edit</span>
               </button>
             </div>
           </div>
           <div class="i-details">
-            <div class="i-row">
-              <svg lucideClock size="14"></svg> {{interview.scheduledAt | date:'dd-MM-yyyy, h:mm a':'Asia/Kolkata'}} IST ({{interview.durationMins}}m)
+            <div class="i-meta-grid">
+              <div class="i-row">
+                <span class="i-row-icon"><svg lucideClock size="14"></svg></span>
+                <span class="i-row-text">{{interview.scheduledAt | date:'dd-MM-yyyy, h:mm a':'Asia/Kolkata'}} IST</span>
+                <span class="i-duration-chip">{{interview.durationMins}}m</span>
+              </div>
+              <div class="i-row" *ngIf="interview.interviewer">
+                <span class="i-row-icon"><svg lucideUsers size="14"></svg></span>
+                <span class="i-row-label">Interviewer:</span>
+                <strong class="i-row-strong">{{interview.interviewer.firstName}} {{interview.interviewer.lastName}}</strong>
+              </div>
             </div>
-            <div class="i-row" *ngIf="interview.interviewer">
-              <svg lucideUsers size="14"></svg> Interviewer: {{interview.interviewer.firstName}} {{interview.interviewer.lastName}}
-            </div>
-            <div class="i-row" *ngIf="interview.locationUrl">
-              <svg lucideLink size="14"></svg> <a [href]="interview.locationUrl.startsWith('http') ? interview.locationUrl : 'https://' + interview.locationUrl" target="_blank">Meeting Link</a>
+            <div class="i-link-row" *ngIf="interview.locationUrl">
+              <a class="i-meeting-chip" [href]="interview.locationUrl.startsWith('http') ? interview.locationUrl : 'https://' + interview.locationUrl" target="_blank" rel="noopener">
+                <svg lucideLink size="13"></svg>
+                <span>Meeting Link</span>
+                <svg lucideExternalLink size="12" class="i-ext-ico"></svg>
+              </a>
             </div>
           </div>
           
-          <div class="i-feedback-actions" *ngIf="interview.status === 'SCHEDULED'">
+          <button type="button" class="i-reschedule-btn" *ngIf="showReschedule && interview.status === 'CANCELLED' && canScheduleRounds()" (click)="rescheduleInterview(interview)">
+            <svg lucideClock size="14"></svg> Reschedule this round
+          </button>
+          <div class="i-cancel-reason" *ngIf="interview.status === 'CANCELLED' && interview.feedback">
+            <div class="i-cancel-reason-main">
+              <b>Reason:</b> <span>{{ interview.feedback }}</span>
+            </div>
+            <small>· {{ interview.updatedAt | date:'dd MMM yyyy, h:mm a':'Asia/Kolkata' }}</small>
+          </div>
+
+          <div class="i-feedback-actions" *ngIf="canActOnInterview(interview)">
             <div class="status-action-group">
-              <button class="status-btn complete" (click)="updateInterviewStatus(interview.id, 'COMPLETED', interview.rating, interview.feedback)">
+              <button class="status-btn complete" (click)="openInterviewAction(interview, 'COMPLETED')">
                 <svg lucideCheckCircle2 size="14"></svg> Mark Completed
               </button>
-              <button class="status-btn cancel" (click)="updateInterviewStatus(interview.id, 'CANCELLED', interview.rating, interview.feedback)">
+              <button class="status-btn cancel" (click)="openInterviewAction(interview, 'CANCELLED')">
                 <svg lucideX size="14"></svg> Cancel
+              </button>
+            </div>
+          </div>
+
+          <!-- Reason / remark box (points 11 and 17, 26 Nov 2026) -->
+          <div class="i-action-box" *ngIf="interviewAction()?.interview?.id === interview.id">
+            <ng-container *ngIf="interviewAction()!.status === 'CANCELLED'; else completeBox">
+              <label class="i-action-label">Why is this interview being cancelled? <span class="text-danger">*</span></label>
+              <div class="i-reason-chips">
+                <button type="button" *ngFor="let r of cancelReasons" [class.on]="interviewActionPreset === r" (click)="interviewActionPreset = r">{{ r }}</button>
+                <button type="button" [class.on]="interviewActionPreset === 'Other'" (click)="interviewActionPreset = 'Other'">Other</button>
+              </div>
+              <textarea rows="2" [(ngModel)]="interviewActionText" [placeholder]="interviewActionPreset === 'Other' ? 'Write the reason' : 'Add details (optional)'"></textarea>
+            </ng-container>
+            <ng-template #completeBox>
+              <label class="i-action-label">Remark on how it went <span class="text-danger">*</span></label>
+              <textarea rows="3" [(ngModel)]="interviewActionText" placeholder="e.g. Strong on networking basics, weak on Linux. Recommend next round."></textarea>
+            </ng-template>
+            <small class="error-text" *ngIf="interviewActionTried && !interviewActionNote()">{{ interviewAction()!.status === 'CANCELLED' ? 'Pick a reason (and write it if you chose Other).' : 'Write a remark before marking it completed.' }}</small>
+            <div class="i-action-buttons">
+              <button type="button" class="btn-outline" (click)="interviewAction.set(null)" [disabled]="interviewActionSaving()">Back</button>
+              <button type="button" class="btn-primary" [class.danger]="interviewAction()!.status === 'CANCELLED'" (click)="submitInterviewAction()" [disabled]="interviewActionSaving()">
+                {{ interviewActionSaving() ? 'Saving…' : (interviewAction()!.status === 'CANCELLED' ? 'Cancel interview' : 'Mark completed') }}
               </button>
             </div>
           </div>
@@ -1097,6 +1225,7 @@
             </div>
           </div>
         </div>
+        </ng-container>
       </div>
     </div>
 
@@ -1115,6 +1244,7 @@
             <small *ngIf="interview.interviewer">Interviewer: {{ interview.interviewer.firstName }} {{ interview.interviewer.lastName }}</small>
           </div>
           <span class="history-status" [ngClass]="interviewStatusClass(interview)">{{ interviewStatusLabel(interview) }}</span>
+          <small class="history-reason" *ngIf="interview.status === 'CANCELLED' && interview.feedback">Reason: {{ interview.feedback }} · {{ interview.updatedAt | date:'dd MMM yyyy, h:mm a':'Asia/Kolkata' }}</small>
         </article>
       </section>
 
@@ -1125,7 +1255,7 @@
         </div>
         <div class="history-empty" *ngIf="!hasEvaluations()">No evaluations have been submitted yet.</div>
         <article class="evaluation-item" *ngFor="let interview of interviews()">
-          <ng-container *ngIf="interview.rating || interview.feedback">
+          <ng-container *ngIf="interview.status !== 'CANCELLED' && (interview.rating || interview.feedback)">
             <div class="evaluation-score" [class.unrated]="!interview.rating">{{ interview.rating || '—' }}<small>/5</small></div>
             <div>
               <strong>{{ interview.title || 'Interview' }}</strong>

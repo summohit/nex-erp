@@ -11873,3 +11873,16 @@ input[type=text], input[type=email], input[type=password] {
 @media (max-width: 640px) {
   .health-stat-pill-grid { grid-template-columns: 1fr !important; }
 }
+
+/* Someone else's task: readable, not changeable (26 Nov 2026). Links stay live
+   so evidence can still be opened; the server refuses changes regardless. */
+.task-view-only button,
+.task-view-only input,
+.task-view-only textarea,
+.task-view-only select,
+.task-view-only [contenteditable] { pointer-events: none; }
+.task-view-only .modal-action-btn { display: none; }
+.task-view-only-note {
+  margin: 0 0 12px; padding: 8px 12px; border-radius: 8px;
+  background: #f1f5f9; color: #475569; font-size: 13px;
+}

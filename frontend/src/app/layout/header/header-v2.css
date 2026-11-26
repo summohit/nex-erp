@@ -1165,45 +1165,108 @@ button.menu-link {
   z-index: 2000;
   display: grid;
   place-items: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, .48);
+  padding: 16px;
+  background: rgba(15, 23, 42, .52);
+  backdrop-filter: blur(4px);
+  overscroll-behavior: contain;
 }
 
 .task-timer-clockout-modal {
-  width: min(460px, 100%);
-  padding: 28px;
+  width: min(560px, 100%);
+  max-height: min(86vh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-radius: 16px;
   background: #fff;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, .28);
-  text-align: center;
+  border: 1px solid rgba(15, 23, 42, .08);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, .26);
+  text-align: left;
+  overscroll-behavior: contain;
+}
+
+.task-timer-modal-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 22px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  flex-shrink: 0;
 }
 
 .task-timer-clockout-icon {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 14px;
-  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
   color: #d97706;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+}
+
+.task-timer-header-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-timer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.task-timer-clockout-modal h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.task-timer-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #b45309;
   background: #fef3c7;
 }
 
-.task-timer-clockout-modal h2 { margin: 0; color: #0f172a; font-size: 18px; }
-.task-timer-clockout-modal p { margin: 10px 0 22px; color: #475569; font-size: 13px; line-height: 1.55; }
-.task-timer-clockout-actions { display: grid; gap: 10px; }
-.task-timer-clockout-actions button, .task-timer-cancel {
-  min-height: 42px;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
+.task-timer-clockout-modal p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
-.task-timer-pause { border: 1px solid #93c5fd; color: #1d4ed8; background: #eff6ff; }
-.task-timer-stop { border: 1px solid #15803d; color: #fff; background: #16a34a; }
-.task-timer-cancel { width: 100%; margin-top: 12px; border: 0; color: #64748b; background: transparent; }
-.task-timer-clockout-actions button:disabled, .task-timer-cancel:disabled { opacity: .55; cursor: wait; }
+
+.task-timer-close-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.task-timer-close-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.task-timer-close-btn:disabled {
+  opacity: .5;
+  cursor: wait;
+}
 
 /* ── Google-style top bar (12 Nov 2026) ─────────────────────────────────
    Google Admin pattern: a flat bar, no box around every control. One grey
@@ -1241,3 +1304,292 @@ button.menu-link {
 .btn-arrange-menu { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; margin-left: 8px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #334155; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .btn-arrange-menu:hover { background: #f8fafc; border-color: #cbd5e1; }
 @media (max-width: 1024px) { .btn-arrange-menu { display: none; } }
+
+/* Clock-out timer prompt: scrollable list, compact rows & footer (26 Nov 2026). */
+.task-timer-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #f8fafc;
+}
+
+.task-timer-list::-webkit-scrollbar { width: 6px; }
+.task-timer-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+.task-timer-list::-webkit-scrollbar-track { background: transparent; }
+
+.task-timer-row {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.task-timer-row:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .05);
+}
+
+.task-timer-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.task-timer-row-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.task-timer-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, .18);
+  flex-shrink: 0;
+}
+
+.task-timer-key {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.task-timer-row-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.task-timer-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.task-timer-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.task-timer-mini-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.task-timer-mini-btn.danger {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.task-timer-mini-btn.danger:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.task-timer-mini-btn:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.task-timer-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.task-timer-metrics.single {
+  grid-template-columns: 1fr;
+}
+
+.task-timer-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+}
+
+.task-timer-metric span {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.task-timer-metric strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-timer-metric strong.none-left {
+  color: #dc2626;
+}
+
+.task-timer-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.task-timer-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: #2563eb;
+  transition: width .25s ease;
+}
+
+.task-timer-progress-bar.over {
+  background: #dc2626;
+}
+
+.task-timer-modal-footer {
+  padding: 16px 22px 18px;
+  border-top: 1px solid #e2e8f0;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.task-timer-clockout-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.task-timer-clockout-actions button {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+
+.task-timer-pause {
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.task-timer-pause:hover:not(:disabled) {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.task-timer-stop {
+  border: 1px solid #15803d;
+  color: #fff;
+  background: #16a34a;
+}
+
+.task-timer-stop:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.task-timer-footer-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.task-timer-skip,
+.task-timer-cancel {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.task-timer-skip {
+  color: #475569;
+}
+
+.task-timer-skip:hover:not(:disabled) {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.task-timer-cancel {
+  color: #64748b;
+}
+
+.task-timer-cancel:hover:not(:disabled) {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.task-timer-clockout-actions button:disabled,
+.task-timer-skip:disabled,
+.task-timer-cancel:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+@media (max-width: 520px) {
+  .task-timer-clockout-actions {
+    grid-template-columns: 1fr;
+  }
+  .task-timer-metrics {
+    grid-template-columns: 1fr;
+  }
+  .task-timer-row-top {
+    flex-wrap: wrap;
+  }
+  .task-timer-footer-secondary {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+}

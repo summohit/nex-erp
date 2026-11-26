@@ -60,7 +60,7 @@ export class AssetsController {
     @Request() req,
     @Body() data: { assetId: number; employeeId: number; assignedDate?: string; conditionOnAssign?: string; notes?: string; assetImageUrl?: string }
   ) {
-    return this.assetsService.assignAsset(req.user.companyId, data);
+    return this.assetsService.assignAsset(req.user.companyId, data, req.user.sub);
   }
 
   @Put('assignments/:id/return')

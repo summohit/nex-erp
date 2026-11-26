@@ -18,7 +18,9 @@ export interface MultiSelectOption { id: any; name: string; }
       <span class="ms-label" [class.ms-placeholder]="!selected.length">{{ label() }}</span>
       <span class="ms-count" *ngIf="selected.length > 1">{{ selected.length }}</span>
       <span class="ms-clear" *ngIf="selected.length" (click)="clear($event)" aria-label="Clear">✕</span>
-      <span class="ms-caret">▾</span>
+      <span class="ms-caret" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
     </button>
     <div class="ms-panel" *ngIf="open">
       <input class="ms-search form-control" [(ngModel)]="query" placeholder="Search…" autofocus>
@@ -32,17 +34,70 @@ export interface MultiSelectOption { id: any; name: string; }
     </div>
   </div>`,
   styles: [`
-    :host { display: block; min-width: 190px; }
+    :host { display: block; min-width: 176px; }
     .ms { position: relative; }
-    .ms-trigger { display: flex; align-items: center; gap: 6px; width: 100%; height: 40px; text-align: left; cursor: pointer; background: #FFF; }
-    .ms-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: #0F172A; }
-    .ms-label.ms-placeholder { color: #64748B; }
+    .ms-trigger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      height: 38px;
+      min-height: 38px;
+      padding: 0 10px 0 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #1e293b;
+      font-family: inherit;
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+      box-sizing: border-box;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .ms-trigger:hover { border-color: #cbd5e1; }
+    .ms.open .ms-trigger,
+    .ms-trigger:focus-visible {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .ms-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: #1e293b; }
+    .ms-label.ms-placeholder { color: #64748b; font-weight: 400; }
     .ms-count { background: #2563EB; color: #FFF; border-radius: 999px; padding: 0 7px; font-size: 11px; font-weight: 700; }
-    .ms-clear { color: #94A3B8; font-size: 11px; padding: 0 2px; }
-    .ms-clear:hover { color: #DC2626; }
-    .ms-caret { color: #94A3B8; font-size: 11px; }
+    .ms-clear {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f1f5f9;
+      color: #64748b;
+      font-size: 10px;
+      padding: 0;
+      transition: all 0.15s ease;
+    }
+    .ms-clear:hover { background: #fee2e2; color: #dc2626; }
+    .ms-caret { display: inline-flex; align-items: center; color: #94a3b8; flex-shrink: 0; transition: transform 0.15s ease, color 0.15s ease; }
+    .ms.open .ms-caret { transform: rotate(180deg); color: #2563eb; }
     .ms-panel { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 320px; background: #FFF; border: 1px solid #E2E8F0; border-radius: 10px; box-shadow: 0 12px 28px rgba(15, 23, 42, .12); padding: 8px; }
-    .ms-search { height: 34px; font-size: 13px; margin-bottom: 6px; }
+    .ms-search {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 6px;
+      box-sizing: border-box;
+      outline: none;
+    }
+    .ms-search:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 2.5px rgba(59, 130, 246, 0.12);
+    }
     .ms-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; }
     .ms-option { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px; color: #334155; cursor: pointer; }
     .ms-option:hover { background: #F1F5F9; }

@@ -495,6 +495,7 @@ describe('fields only management may change', () => {
       {
         issue: model({
           findUnique: jest.fn().mockResolvedValue(STORED),
+          findFirst: jest.fn().mockResolvedValue(STORED),
           findUniqueOrThrow: jest.fn().mockResolvedValue(STORED),
           update: jest.fn().mockResolvedValue(STORED),
         }),

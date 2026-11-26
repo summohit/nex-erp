@@ -1,3 +1,4 @@
+import { TimerLimitCron } from './issues/timer-limit.cron';
 import { Module } from '@nestjs/common';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
@@ -38,7 +39,7 @@ import { TaskLocationsService } from './task-locations/task-locations.service';
 @Module({
   imports: [PrismaModule, EventsModule, NotificationsModule, CrmModule],
   controllers: [TaskTransferController, ProjectsController, IssuesController, BoardsController, LabelsController, MilestonesController, ProjectTicketsController, BudgetRequestsController, TaskHoursRequestsController, ProjectDiscussionsController, ScopeRequestsController, TaskApprovalsController, VisitLocationRequestsController, TaskLocationsController, IssueLocationsController, ProjectLocationsController],
-  providers: [TaskTransferService, ProjectsService, ProjectAiService, IssuesService, BoardsService, LabelsService, MilestonesService, IssueRemindersCron, ProjectTicketsService, BudgetRequestsService, TaskHoursRequestsService, ProjectDiscussionsService, ScopeRequestsService, VisitLocationRequestsService, TaskLocationsService],
+  providers: [TaskTransferService, ProjectsService, ProjectAiService, IssuesService, BoardsService, LabelsService, MilestonesService, IssueRemindersCron, TimerLimitCron, ProjectTicketsService, BudgetRequestsService, TaskHoursRequestsService, ProjectDiscussionsService, ScopeRequestsService, VisitLocationRequestsService, TaskLocationsService],
   exports: [TaskLocationsService]
 })
 export class ProjectsModule {}

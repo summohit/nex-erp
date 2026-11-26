@@ -181,7 +181,7 @@
                     </button>
                   </div>
                   <div class="emp-sub-line">
-                    <span class="emp-code">#{{ emp.employeeCode || 'N/A' }}</span>
+                    <span class="emp-code">{{ emp.employeeCode ? '#' + emp.employeeCode : 'ID on approval' }}</span>
                     <span class="emp-desig" *ngIf="emp.user?.email" [title]="emp.user.email">• {{ emp.user.email }}</span>
                   </div>
                 </div>
@@ -272,7 +272,7 @@
                     </button>
                   </div>
                   <div class="emp-sub-line">
-                    <span class="emp-code">#{{ emp.employeeCode || 'N/A' }}</span>
+                    <span class="emp-code">{{ emp.employeeCode ? '#' + emp.employeeCode : 'ID on approval' }}</span>
                     <span class="emp-desig" *ngIf="emp.user?.email" [title]="emp.user.email">• {{ emp.user.email }}</span>
                   </div>
                 </div>
@@ -363,7 +363,7 @@
                     </button>
                   </div>
                   <div class="emp-sub-line">
-                    <span class="emp-code">#{{ emp.employeeCode || 'N/A' }}</span>
+                    <span class="emp-code">{{ emp.employeeCode ? '#' + emp.employeeCode : 'ID on approval' }}</span>
                     <span class="emp-desig" *ngIf="emp.user?.email" [title]="emp.user.email">• {{ emp.user.email }}</span>
                   </div>
                 </div>
@@ -464,7 +464,7 @@
                   <span *ngIf="!e.avatarUrl" class="ot-avatar" [style.background]="getAvatarBg(e.id)">{{ getInitials(e.firstName, e.lastName) }}</span>
                   <div>
                     <button type="button" class="ot-link" (click)="openUserProfile(e.id, $event)">{{ e.firstName }} {{ e.lastName }}</button>
-                    <small>#{{ e.employeeCode }} · {{ e.user?.email }}</small>
+                    <small>{{ e.employeeCode ? '#' + e.employeeCode : 'ID on approval' }} · {{ e.user?.email }}</small>
                   </div>
                 </div>
               </td>
@@ -572,7 +572,7 @@
         <div class="drawer-profile-info">
           <h2 class="drawer-emp-name">{{ selectedEmployee().firstName }} {{ selectedEmployee().lastName || '' }}</h2>
           <div class="drawer-meta-line">
-            <span class="drawer-code">#{{ selectedEmployee().employeeCode || 'N/A' }}</span>
+            <span class="drawer-code">{{ selectedEmployee().employeeCode ? '#' + selectedEmployee().employeeCode : 'ID on approval' }}</span>
             <span class="drawer-dot">•</span>
             <span class="drawer-desig">{{ selectedEmployee().user?.email || '—' }}</span>
           </div>
@@ -682,7 +682,7 @@
       <span *ngIf="!(r.avatarUrl || reviewProfile()?.avatarUrl)" class="rv4-avatar">{{ getInitials(r.firstName, r.lastName) }}</span>
       <div class="rv4-id">
         <h3 id="rv4-title">{{ r.firstName }} {{ r.lastName }}</h3>
-        <p>#{{ r.employeeCode }} · {{ r.department?.name || 'No department' }}<ng-container *ngIf="r.joiningDate"> · Joins {{ r.joiningDate | date:'d MMM' }}</ng-container></p>
+        <p>{{ r.employeeCode ? '#' + r.employeeCode : 'ID on approval' }} · {{ r.department?.name || 'No department' }}<ng-container *ngIf="r.joiningDate"> · Joins {{ r.joiningDate | date:'d MMM' }}</ng-container></p>
       </div>
       <a class="rv4-link" [href]="'/employees/' + r.id + '/profile'" target="_blank" rel="noopener" title="Opens the full profile in a new tab">Open profile ↗</a>
       <button type="button" class="rv4-x" (click)="closeSelfReview()" aria-label="Close">

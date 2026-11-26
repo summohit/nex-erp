@@ -11,6 +11,8 @@ import { DatePresetFilterComponent, DatePreset, DateRange } from '../../shared/c
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { HotToastService } from '@ngneat/hot-toast';
+import { MasterDataService } from '../../services/master-data.service';
+import { DURATION_CHOICES, REMINDER_CHOICES, FALLBACK_ROUNDS, durationLabel, endTimeLabel } from '../shared/interview-options';
 import {
   LucideCalendar,
   LucideClock,
@@ -65,6 +67,11 @@ export class InterviewsComponent implements OnInit {
   private http = inject(HttpClient);
   private toast = inject(HotToastService);
   private router = inject(Router);
+  private masterData = inject(MasterDataService);
+  readonly durationChoices = DURATION_CHOICES;
+  readonly reminderChoices = REMINDER_CHOICES;
+  /** Round names from Settings → Master Data → Interview Rounds (point 12). */
+  scheduleRoundOptions = signal<string[]>(FALLBACK_ROUNDS);
 
   interviews = signal<any[]>([]);
   isLoading = signal(true);
@@ -260,10 +267,14 @@ export class InterviewsComponent implements OnInit {
   ngOnInit() {
     this.fetchMyInterviews();
     this.loadScheduleOptions();
+    this.masterData.getInterviewRounds(true).subscribe({
+      next: (rows) => { if (rows?.length) this.scheduleRoundOptions.set(rows.map(r => r.name)); },
+      error: () => { /* keep the built-in list */ },
+    });
   }
 
   private emptyScheduleForm() {
-    return { jobId: null, applicationId: null, interviewerId: null, title: '', interviewType: 'VIDEO', scheduledAt: '', endAt: '', interviewerComments: '', candidateComments: '', reminderAt: '', locationUrl: '' };
+    return { jobId: null, applicationId: null, interviewerId: null, title: '', interviewType: 'VIDEO', scheduledAt: '', durationChoice: 30, customMins: null as number | null, interviewerComments: '', candidateComments: '', reminderOffsets: [] as number[], locationUrl: '' };
   }
 
   /**
@@ -290,12 +301,21 @@ export class InterviewsComponent implements OnInit {
 
   scheduleInterviewers = computed(() => this.scheduleEmployees().filter(employee => employee?.user?.status !== 'SUSPENDED'));
 
-  scheduleDurationLabel = computed(() => {
-    const { scheduledAt, endAt } = this.scheduleForm();
-    if (!scheduledAt || !endAt) return 'Select start and end times';
-    const minutes = Math.round((new Date(endAt).getTime() - new Date(scheduledAt).getTime()) / 60_000);
-    return minutes > 0 ? `${minutes} minutes` : 'End time must be after start time';
+  /** Point 13 (26 Nov 2026): length is picked; the end time is worked out. */
+  scheduleDurationMins = computed(() => {
+    const f = this.scheduleForm();
+    return f.durationChoice === 'CUSTOM' ? Math.round(Number(f.customMins) || 0) : Number(f.durationChoice) || 0;
   });
+  scheduleDurationLabel = computed(() => {
+    const mins = this.scheduleDurationMins();
+    const end = endTimeLabel(this.scheduleForm().scheduledAt, mins);
+    return mins > 0 ? `${durationLabel(mins)}${end ? ` · ends ${end}` : ''}` : '';
+  });
+  durationText(mins: number) { return durationLabel(mins); }
+  toggleReminder(minutes: number) {
+    const cur: number[] = this.scheduleForm().reminderOffsets || [];
+    this.setScheduleField('reminderOffsets', cur.includes(minutes) ? cur.filter(m => m !== minutes) : [...cur, minutes]);
+  }
 
   openScheduleInterview() {
     this.scheduleForm.set(this.emptyScheduleForm());
@@ -316,20 +336,23 @@ export class InterviewsComponent implements OnInit {
   }
 
   setScheduleStart(value: string) { this.setScheduleField('scheduledAt', value); }
-  setScheduleEnd(value: string) { this.setScheduleField('endAt', value); }
 
   submitScheduledInterview() {
     const form = this.scheduleForm();
-    if (!form.jobId || !form.applicationId || !form.interviewerId || !form.title?.trim() || !form.scheduledAt || !form.endAt) {
-      this.toast.error('Job, candidate, interviewer, round, start, and end time are required');
+    if (!form.jobId || !form.applicationId || !form.interviewerId || !form.title?.trim() || !form.scheduledAt) {
+      this.toast.error('Job, candidate, interviewer, round and start time are required');
       return;
     }
-    const durationMins = Math.round((new Date(form.endAt).getTime() - new Date(form.scheduledAt).getTime()) / 60_000);
-    if (durationMins <= 0) { this.toast.error('End time must be after start time'); return; }
+    const durationMins = this.scheduleDurationMins();
+    if (durationMins < 5 || durationMins > 480) { this.toast.error('Enter a length between 5 and 480 minutes'); return; }
+    const startMs = new Date(form.scheduledAt).getTime();
+    const tooLate = (form.reminderOffsets || []).filter((m: number) => startMs - m * 60_000 < Date.now());
+    if (tooLate.length) { this.toast.error('Some reminders would be in the past. Untick them or pick a later start.'); return; }
     const candidate = this.scheduleApplications().find(item => Number(item.id) === Number(form.applicationId));
     if (!candidate || Number(candidate.jobId) !== Number(form.jobId)) { this.toast.error('Choose a candidate from the selected job'); return; }
     this.isSavingSchedule.set(true);
-    const payload = { ...form, durationMins };
+    const { durationChoice, customMins, ...rest } = form;
+    const payload = { ...rest, durationMins, reminderOffsets: form.reminderOffsets || [] };
     this.http.post(`${environment.apiUrl}/recruitment/applications/${form.applicationId}/interviews`, payload).subscribe({
       next: () => { this.toast.success('Interview scheduled'); this.closeScheduleInterview(); this.fetchMyInterviews(); },
       error: (err) => { this.toast.error(err?.error?.message || 'Could not schedule interview'); this.isSavingSchedule.set(false); },
@@ -416,6 +439,7 @@ export class InterviewsComponent implements OnInit {
       const t = e.event?.target as HTMLElement | undefined;
       const action = t?.closest('[data-act]')?.getAttribute('data-act');
       if (action === 'feedback') { this.openFeedbackModal(e.data); return; }
+      if (action === 'assign') { this.openAssignInterviewer(e.data); return; }
       if (action === 'join' || action === 'job') {
         if (action === 'job') this.openJobDetails(e.data);
         return;
@@ -423,12 +447,30 @@ export class InterviewsComponent implements OnInit {
       this.openCandidateDetails(e.data);
     },
   };
+  /** Point 18: quick "Assign interviewer" for a round that has none. */
+  assignFor = signal<any | null>(null);
+  assignInterviewerId: number | null = null;
+  isSavingAssign = signal(false);
+  openAssignInterviewer(row: any) {
+    this.assignInterviewerId = null;
+    this.assignFor.set(row);
+  }
+  saveAssignInterviewer() {
+    const row = this.assignFor();
+    if (!row || !this.assignInterviewerId) { this.toast.error('Pick an interviewer'); return; }
+    this.isSavingAssign.set(true);
+    this.http.put(`${environment.apiUrl}/recruitment/applications/interviews/${row.id}`, { interviewerId: Number(this.assignInterviewerId) }).subscribe({
+      next: () => { this.toast.success('Interviewer assigned'); this.isSavingAssign.set(false); this.assignFor.set(null); this.fetchMyInterviews(); },
+      error: (err) => { this.toast.error(err?.error?.message || 'Could not assign the interviewer'); this.isSavingAssign.set(false); },
+    });
+  }
+
   private esc(v: any): string {
     return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
   }
   readonly gridColumns: ColDef[] = [
     {
-      headerName: 'Scheduled', colId: 'scheduled', minWidth: 150, flex: 0.9, sort: 'desc',
+      headerName: 'Scheduled', colId: 'scheduled', minWidth: 130, flex: 0.8, sort: 'desc',
       valueGetter: (p: any) => p.data?.scheduledAt ? new Date(p.data.scheduledAt).getTime() : 0,
       filter: 'agNumberColumnFilter',
       cellRenderer: (p: any) => {
@@ -440,7 +482,7 @@ export class InterviewsComponent implements OnInit {
       },
     },
     {
-      headerName: 'Candidate', colId: 'candidate', minWidth: 230, flex: 1.4,
+      headerName: 'Candidate', colId: 'candidate', minWidth: 210, flex: 1.35,
       valueGetter: (p: any) => p.data?.application?.fullName || 'Candidate',
       cellRenderer: (p: any) => {
         const a = p.data?.application || {};
@@ -453,26 +495,56 @@ export class InterviewsComponent implements OnInit {
             + initials.replace('class="g-avatar"', 'class="g-avatar" hidden-fallback').replace('style="', 'style="display:none;')
           : initials;
         return `<div class="g-person">${face}`
-          + `<div class="g-two"><strong>${this.esc(a.fullName || 'Candidate')}</strong><span>${this.esc(a.email || '')}</span></div></div>`;
+          + `<div class="g-two"><strong title="${this.esc(a.fullName || 'Candidate')}">${this.esc(a.fullName || 'Candidate')}</strong><span title="${this.esc(a.email || '')}">${this.esc(a.email || '')}</span></div></div>`;
       },
     },
     {
-      headerName: 'Job', colId: 'job', minWidth: 180, flex: 1.1,
+      headerName: 'Job', colId: 'job', minWidth: 175, flex: 1.15,
       valueGetter: (p: any) => p.data?.application?.job?.title || '—',
-      cellRenderer: (p: any) => `<span class="g-link" data-act="job">${this.esc(p.value)}</span>`,
+      cellRenderer: (p: any) => `<span class="g-link" data-act="job" title="${this.esc(p.value)}">${this.esc(p.value)}</span>`,
     },
-    { headerName: 'Round', colId: 'round', minWidth: 150, flex: 1, valueGetter: (p: any) => p.data?.title || 'Technical Evaluation' },
     {
-      headerName: 'Interviewer', colId: 'interviewer', minWidth: 150, flex: 1,
-      valueGetter: (p: any) => `${p.data?.interviewer?.firstName || ''} ${p.data?.interviewer?.lastName || ''}`.trim() || '—',
+      headerName: 'Round', colId: 'round', minWidth: 215, flex: 1.4,
+      valueGetter: (p: any) => p.data?.title || 'Technical Evaluation',
+      // 26 Nov 2026: which round this is for the candidate, and how the others stand.
+      cellRenderer: (p: any) => {
+        const s = this.roundStats(p.data);
+        const seqBadge = s.total > 1
+          ? `<span class="g-round-pill"><span class="g-round-num">R${s.position}/${s.total}</span>Round ${s.position} of ${s.total}</span>`
+          : `<span class="g-round-pill is-single">Round 1</span>`;
+        const donePill = s.total > 1 && s.completed
+          ? `<span class="g-round-stat is-done"><span class="g-stat-dot"></span>${s.completed} done</span>`
+          : '';
+        const cancelPill = s.total > 1 && s.cancelled
+          ? `<span class="g-round-stat is-cancelled"><span class="g-stat-dot"></span>${s.cancelled} cancelled</span>`
+          : '';
+        return `<div class="g-round-cell">`
+          + `<div class="g-round-top"><strong class="g-round-title" title="${this.esc(p.value)}">${this.esc(p.value)}</strong></div>`
+          + `<div class="g-round-meta">${seqBadge}${donePill}${cancelPill}</div>`
+          + `</div>`;
+      },
     },
-    { headerName: 'Duration', colId: 'duration', minWidth: 110, flex: 0.6, filter: 'agNumberColumnFilter',
-      valueGetter: (p: any) => p.data?.durationMins || 30, valueFormatter: (p: any) => `${p.value} mins` },
     {
-      headerName: 'Status', colId: 'status', minWidth: 140, flex: 0.8,
+      headerName: 'Interviewer', colId: 'interviewer', minWidth: 135, flex: 0.9,
+      valueGetter: (p: any) => `${p.data?.interviewer?.firstName || ''} ${p.data?.interviewer?.lastName || ''}`.trim() || 'Not assigned',
+      // Point 18 (26 Nov 2026): a round with nobody on it is called out, with a quick Assign.
+      cellRenderer: (p: any) => {
+        if (p.data?.interviewer) return `<span class="g-interviewer" title="${this.esc(p.value)}">${this.esc(p.value)}</span>`;
+        const open = p.data?.status === 'SCHEDULED' && this.canSchedule();
+        return `<div class="g-two" style="gap:4px"><span class="g-unassigned">Not assigned</span>${open ? '<button type="button" class="g-assign-btn" data-act="assign">Assign</button>' : ''}</div>`;
+      },
+    },
+    {
+      headerName: 'Duration', colId: 'duration', minWidth: 95, maxWidth: 115, flex: 0.55, filter: 'agNumberColumnFilter',
+      valueGetter: (p: any) => p.data?.durationMins || 30,
+      valueFormatter: (p: any) => `${p.value} mins`,
+      cellRenderer: (p: any) => `<span class="g-duration-pill">${this.esc(p.value)} mins</span>`,
+    },
+    {
+      headerName: 'Status', colId: 'status', minWidth: 125, flex: 0.75,
       valueGetter: (p: any) => this.interviewStatusLabel(p.data),
       cellRenderer: (p: any) => {
-        const pill = `<span class="table-status ${this.interviewStatus(p.data).toLowerCase().replace('_', '-')}">${this.esc(p.value)}</span>`;
+        const pill = `<span class="table-status ${this.interviewStatus(p.data).toLowerCase().replace('_', '-')}"><span class="g-status-dot"></span>${this.esc(p.value)}</span>`;
         // The interview status, plus a note when the candidate has since been rejected.
         const note = this.candidateRejected(p.data) && this.interviewStatus(p.data) !== 'CANCELLED'
           ? '<span class="g-rejected">Candidate rejected</span>' : '';
@@ -480,7 +552,7 @@ export class InterviewsComponent implements OnInit {
       },
     },
     {
-      headerName: 'Actions', colId: 'actions', minWidth: 110, maxWidth: 130, sortable: false, filter: false,
+      headerName: 'Actions', colId: 'actions', minWidth: 96, maxWidth: 110, flex: 0.5, sortable: false, filter: false,
       cellRenderer: (p: any) => {
         // Icon buttons with tooltips (12 Nov 2026): join meeting, feedback.
         const url = p.data?.locationUrl;
@@ -578,11 +650,12 @@ export class InterviewsComponent implements OnInit {
 
   getInitials(name?: string): string {
     if (!name) return 'CA';
-    const parts = name.trim().split(/\s+/);
+    const cleaned = name.replace(/\([^)]*\)/g, ' ').replace(/[^a-zA-Z\s]/g, ' ').trim();
+    const parts = (cleaned || name.trim()).split(/\s+/).filter(Boolean);
     if (parts.length >= 2) {
       return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
     }
-    return name.slice(0, 2).toUpperCase();
+    return (parts[0] || name).slice(0, 2).toUpperCase();
   }
 
   getAvatarBg(name?: string): string {
@@ -606,6 +679,19 @@ export class InterviewsComponent implements OnInit {
     // A rejected candidate's interview that never took place is off (12 Nov 2026).
     if (this.candidateRejected(interview)) return 'CANCELLED';
     return new Date(interview?.scheduledAt) >= now ? 'UPCOMING' : 'NEEDS_REVIEW';
+  }
+
+  /** Position of this round among the candidate's rounds (by date) and counts by status. */
+  roundStats(interview: any): { position: number; total: number; cancelled: number; completed: number } {
+    const appId = interview?.applicationId ?? interview?.application?.id;
+    const rounds = this.interviews().filter(i => (i.applicationId ?? i.application?.id) === appId)
+      .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+    return {
+      position: rounds.findIndex(i => i.id === interview?.id) + 1,
+      total: rounds.length,
+      cancelled: rounds.filter(i => i.status === 'CANCELLED').length,
+      completed: rounds.filter(i => i.status === 'COMPLETED').length,
+    };
   }
 
   candidateRejected(interview: any): boolean {

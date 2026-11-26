@@ -9,7 +9,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px 8px 12px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px 0 12px;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   font-size: 13px;
@@ -21,6 +23,10 @@
   transition: all 0.15s ease;
   box-sizing: border-box;
   text-align: left;
+}
+
+.select-trigger:hover {
+  border-color: #cbd5e1;
 }
 
 .select-trigger-content {

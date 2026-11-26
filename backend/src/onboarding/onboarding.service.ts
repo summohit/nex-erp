@@ -7,6 +7,7 @@ import { forgetAccountStatus } from '../auth/auth.guard';
 import { lockJobCapacity, closeFilledJobs } from '../recruitment/job-capacity';
 
 import { MailService } from '../mail/mail.service';
+import { generateEmployeeCode } from '../employees/employee-code';
 import { documentProgress, loadDocumentPolicy, requiredRulesFor } from '../employees/profile-completeness/document-policy';
 import { isIntern } from '../employees/profile-completeness/profile-documents';
 
@@ -259,7 +260,22 @@ export class OnboardingService {
   private async setOnboardingStatus(companyId: number, employeeId: number, status: string) {
     await this.prisma.$transaction(async tx => {
       await lockJobCapacity(tx, companyId);
-      await tx.employee.update({ where: { id: employeeId, companyId }, data: { onboardingStatus: status } });
+      // Approval is when the employee ID is given (26 Nov 2026), so IDs follow
+      // who actually joined and people still onboarding leave no gaps.
+      let employeeCode: string | undefined;
+      if (status === 'COMPLETED') {
+        const current = await tx.employee.findFirst({
+          where: { id: employeeId, companyId },
+          select: { employeeCode: true, employmentCategory: true },
+        });
+        if (current && !current.employeeCode) {
+          employeeCode = await generateEmployeeCode(tx, companyId, current.employmentCategory || 'PERMANENT');
+        }
+      }
+      await tx.employee.update({
+        where: { id: employeeId, companyId },
+        data: { onboardingStatus: status, ...(employeeCode ? { employeeCode } : {}) },
+      });
       if (status === 'COMPLETED') await closeFilledJobs(tx, companyId);
     });
   }

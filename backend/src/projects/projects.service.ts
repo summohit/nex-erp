@@ -35,15 +35,39 @@ export class ProjectsService {
   async getMyActiveTimer(companyId: number, userId: number) {
     const employee = await this.prisma.employee.findFirst({ where: { companyId, userId }, select: { id: true } });
     if (!employee) return null;
-    const log = await this.prisma.issueTimeLog.findFirst({
+    // A person can run timers on several tasks at once; the clock-out prompt
+    // lists every one (26 Nov 2026). The newest is also returned at the top
+    // level, the shape older callers read.
+    const logs = await this.prisma.issueTimeLog.findMany({
       where: { employeeId: employee.id, endedAt: null, issue: { companyId } },
       orderBy: { startedAt: 'desc' },
       select: {
         startedAt: true,
-        issue: { select: { id: true, key: true, title: true, projectId: true } },
+        issue: { select: { id: true, key: true, title: true, projectId: true, estimatedHours: true, additionalHours: true } },
       },
     });
-    return log ? { projectId: log.issue.projectId, issueId: log.issue.id, taskKey: log.issue.key, taskTitle: log.issue.title, startedAt: log.startedAt } : null;
+    if (!logs.length) return null;
+
+    const timers: any[] = [];
+    for (const log of logs) {
+      // Hours: assigned, logged so far including this running session, left.
+      const closed = await this.prisma.issueTimeLog.aggregate({
+        where: { issueId: log.issue.id, endedAt: { not: null } },
+        _sum: { durationMin: true },
+      });
+      const runningMin = Math.max(0, Math.floor((Date.now() - log.startedAt.getTime()) / 60000));
+      const loggedMin = (closed._sum.durationMin ?? 0) + runningMin;
+      const assignedMin = log.issue.estimatedHours
+        ? Math.round((Number(log.issue.estimatedHours) + Number(log.issue.additionalHours ?? 0)) * 60)
+        : null;
+      timers.push({
+        projectId: log.issue.projectId, issueId: log.issue.id,
+        taskKey: log.issue.key, taskTitle: log.issue.title, startedAt: log.startedAt,
+        assignedMin, loggedMin,
+        remainingMin: assignedMin == null ? null : Math.max(0, assignedMin - loggedMin),
+      });
+    }
+    return { ...timers[0], timers };
   }
 
   /**

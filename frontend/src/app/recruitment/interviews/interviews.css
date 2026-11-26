@@ -1547,12 +1547,171 @@
 :host ::ng-deep .iv-grid .g-avatar-wrap .g-photo { position: absolute; inset: 0; }
 
 /* Status pills inside the grid (renderer HTML needs ng-deep) */
-:host ::ng-deep .iv-grid .table-status { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: #475569; white-space: nowrap; }
-:host ::ng-deep .iv-grid .table-status.upcoming { background: #eff6ff; color: #1d4ed8; }
-:host ::ng-deep .iv-grid .table-status.needs-review { background: #f5f3ff; color: #6d28d9; }
-:host ::ng-deep .iv-grid .table-status.completed { background: #ecfdf5; color: #047857; }
-:host ::ng-deep .iv-grid .table-status.cancelled { background: #fef2f2; color: #b91c1c; }
+:host ::ng-deep .iv-grid .table-status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: #475569; white-space: nowrap; }
+:host ::ng-deep .iv-grid .table-status .g-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+:host ::ng-deep .iv-grid .table-status.upcoming { background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe; }
+:host ::ng-deep .iv-grid .table-status.needs-review { background: #f5f3ff; color: #6d28d9; border: 1px solid #ede9fe; }
+:host ::ng-deep .iv-grid .table-status.completed { background: #ecfdf5; color: #047857; border: 1px solid #d1fae5; }
+:host ::ng-deep .iv-grid .table-status.cancelled { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
 
 /* Cancelled card: same tinted icon box as the others (12 Nov 2026). */
 .tone-rose .kpi-icon-box { background: #fef2f2; color: #dc2626; }
 :host ::ng-deep .iv-grid .g-rejected { font-size: 11.5px; font-weight: 600; color: #b91c1c; }
+
+/* ── Enhanced Round Cell & Row Typography in My Interviews AG Grid ── */
+:host ::ng-deep .iv-grid .g-two {
+  min-width: 0;
+  overflow: hidden;
+}
+
+:host ::ng-deep .iv-grid .g-two strong,
+:host ::ng-deep .iv-grid .g-two span,
+:host ::ng-deep .iv-grid .g-link,
+:host ::ng-deep .iv-grid .g-interviewer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host ::ng-deep .iv-grid .g-person {
+  min-width: 0;
+  width: 100%;
+}
+
+:host ::ng-deep .iv-grid .g-round-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.25;
+}
+
+:host ::ng-deep .iv-grid .g-round-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+:host ::ng-deep .iv-grid .g-round-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host ::ng-deep .iv-grid .g-round-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+:host ::ng-deep .iv-grid .g-round-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px 0 4px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:host ::ng-deep .iv-grid .g-round-pill.is-single {
+  padding: 0 7px;
+  color: #64748b;
+}
+
+:host ::ng-deep .iv-grid .g-round-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  color: #1e293b;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+:host ::ng-deep .iv-grid .g-round-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:host ::ng-deep .iv-grid .g-round-stat .g-stat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+:host ::ng-deep .iv-grid .g-round-stat.is-done {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+:host ::ng-deep .iv-grid .g-round-stat.is-cancelled {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+}
+
+:host ::ng-deep .iv-grid .g-duration-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:host ::ng-deep .iv-grid .g-interviewer {
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+}
+
+/* Schedule form: duration and reminder choices (26 Nov 2026, points 13–14) */
+.choice-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.choice-chips button { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.choice-chips button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.choice-chips .custom-mins { width: 110px; }
+
+/* Point 18: unassigned interviewer */
+:host ::ng-deep .g-unassigned { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; font-size: 12px; font-weight: 600; }
+:host ::ng-deep .g-assign-btn { border: 0; background: transparent; color: #2563eb; font-size: 12px; font-weight: 600; padding: 0; cursor: pointer; text-align: left; }
+:host ::ng-deep .g-assign-btn:hover { text-decoration: underline; }
+.assign-iv-modal { width: min(440px, calc(100vw - 32px)); background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 20px 50px rgba(15,23,42,.2); display: grid; gap: 10px; }
+.assign-iv-modal h3 { margin: 0; font-size: 17px; color: #0f172a; }
+.assign-iv-modal p { margin: 0; font-size: 13px; color: #64748b; }
+.assign-iv-modal select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.assign-iv-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

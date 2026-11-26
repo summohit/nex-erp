@@ -13,6 +13,7 @@ function makeController() {
   const service: any = {
     uploadAttachmentToImageKit: jest.fn().mockResolvedValue({ id: 1 }),
     addLinkAttachment: jest.fn().mockResolvedValue({ id: 2 }),
+    assertWorksOnTask: jest.fn().mockResolvedValue(undefined),
   };
   return { controller: new IssuesController(service), service };
 }

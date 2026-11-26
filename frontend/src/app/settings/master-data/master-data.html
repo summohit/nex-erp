@@ -2,7 +2,7 @@
   <app-page-header icon="org" section="Settings" heading="Master data" subtitle="Departments, designations, branches and the other lists used across MIRA.">
     <button class="st-hdr-btn primary" *ngIf="activeTab() !== 'task-locations'" (click)="openModal('create')">
       <svg lucidePlus size="18"></svg>
-      Add {{ activeTab() === 'departments' ? 'Department' : activeTab() === 'designations' ? 'Designation' : activeTab() === 'branches' ? 'Branch' : activeTab() === 'leave-types' ? 'Leave Type' : activeTab() === 'task-types' ? 'Task Type' : activeTab() === 'project-phases' ? 'Phase' : activeTab() === 'default-project-tasks' ? 'Default Task' : activeTab() === 'visit-locations' ? 'Visit Location' : activeTab() === 'shifts' ? 'Shift' : 'Holiday' }}
+      Add {{ activeTab() === 'departments' ? 'Department' : activeTab() === 'designations' ? 'Designation' : activeTab() === 'branches' ? 'Branch' : activeTab() === 'leave-types' ? 'Leave Type' : activeTab() === 'task-types' ? 'Task Type' : activeTab() === 'interview-rounds' ? 'Interview Round' : activeTab() === 'project-phases' ? 'Phase' : activeTab() === 'default-project-tasks' ? 'Default Task' : activeTab() === 'visit-locations' ? 'Visit Location' : activeTab() === 'shifts' ? 'Shift' : 'Holiday' }}
     </button>
   </app-page-header>
 
@@ -60,6 +60,15 @@
       [attr.aria-selected]="activeTab() === 'task-types'"
       (click)="switchTab('task-types')">
       Task Types
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'interview-rounds'"
+      [attr.aria-selected]="activeTab() === 'interview-rounds'"
+      (click)="switchTab('interview-rounds')">
+      Interview Rounds
     </button>
     <button 
       type="button"
@@ -234,6 +243,17 @@
       style="width: 100%; height: 500px;"
       [rowData]="taskTypes()"
       [columnDefs]="taskTypeColDefs"
+      [defaultColDef]="defaultColDef"
+      [gridOptions]="gridOptions"></ag-grid-angular>
+
+    <!-- Point 12 (26 Nov 2026): interview round names, one list for every job. -->
+    <ag-grid-angular
+      *ngIf="activeTab() === 'interview-rounds'"
+      class="ag-theme-quartz"
+      [theme]="'legacy'"
+      style="width: 100%; height: 500px;"
+      [rowData]="interviewRounds()"
+      [columnDefs]="interviewRoundColDefs"
       [defaultColDef]="defaultColDef"
       [gridOptions]="gridOptions"></ag-grid-angular>
 
@@ -432,7 +452,7 @@
           <div class="modal-header-icon-badge visit-location-badge" *ngIf="activeTab() === 'visit-locations'">
             <svg lucideMapPin size="20"></svg>
           </div>
-          <h2>{{ modalMode() === 'create' ? 'Create' : 'Update' }} {{ activeTab() === 'departments' ? 'Department' : activeTab() === 'designations' ? 'Designation' : activeTab() === 'branches' ? 'Branch' : activeTab() === 'leave-types' ? 'Leave Type' : activeTab() === 'task-types' ? 'Task Type' : activeTab() === 'project-phases' ? 'Phase' : activeTab() === 'default-project-tasks' ? 'Default Task' : activeTab() === 'visit-locations' ? 'Visit Location' : activeTab() === 'holidays' ? 'Holiday' : activeTab() === 'shifts' ? 'Shift' : 'Blackout Date' }}</h2>
+          <h2>{{ modalMode() === 'create' ? 'Create' : 'Update' }} {{ activeTab() === 'departments' ? 'Department' : activeTab() === 'designations' ? 'Designation' : activeTab() === 'branches' ? 'Branch' : activeTab() === 'leave-types' ? 'Leave Type' : activeTab() === 'task-types' ? 'Task Type' : activeTab() === 'interview-rounds' ? 'Interview Round' : activeTab() === 'project-phases' ? 'Phase' : activeTab() === 'default-project-tasks' ? 'Default Task' : activeTab() === 'visit-locations' ? 'Visit Location' : activeTab() === 'holidays' ? 'Holiday' : activeTab() === 'shifts' ? 'Shift' : 'Blackout Date' }}</h2>
         </div>
         <p class="subtitle" *ngIf="activeTab() !== 'visit-locations'">{{ activeTab() === 'shifts' ? 'Configure shift timings, punch policies, and weekly working schedule' : 'Enter the details to keep your master data organized' }}</p>
       </div>
@@ -848,10 +868,10 @@
              guarded on activeTab() === 'visit-locations'. 174 lines that could
              never draw, including a second copy of the map picker. -->
 
-        <div class="form-group" *ngIf="activeTab() === 'task-types' || activeTab() === 'project-phases' || activeTab() === 'default-project-tasks'">
+        <div class="form-group" *ngIf="activeTab() === 'task-types' || activeTab() === 'interview-rounds' || activeTab() === 'project-phases' || activeTab() === 'default-project-tasks'">
           <label>Display order</label>
           <input type="number" class="form-control" [(ngModel)]="formData.position" min="0">
-          <small class="form-hint">Lower numbers appear first in the task form.</small>
+          <small class="form-hint">Lower numbers appear first in the {{ activeTab() === 'interview-rounds' ? 'Round list' : 'task form' }}.</small>
         </div>
         <div class="form-group full-width toggle-group" *ngIf="activeTab() === 'departments'">
           <div class="toggle-info">

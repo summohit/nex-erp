@@ -5239,3 +5239,1154 @@
   .kpi-row { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; overflow-x: visible; }
   .kpi-row > * { min-width: 0 !important; width: auto !important; }
 }
+
+/* Interview card: loader, reason / remark box (26 Nov 2026, points 11, 15, 16, 17) */
+.interviews-loading { display: flex; align-items: center; gap: 10px; padding: 18px 4px; color: #64748b; font-size: 13.5px; }
+.interviews-spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(37,99,235,.2); border-top-color: #2563eb; animation: ivSpin .8s linear infinite; }
+@keyframes ivSpin { to { transform: rotate(360deg); } }
+.i-cancel-reason { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: #fef2f2; color: #7f1d1d; font-size: 13px; }
+.i-cancel-reason small { color: #991b1b; opacity: .75; }
+.i-action-box { margin-top: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; display: grid; gap: 8px; }
+.i-action-label { font-size: 13px; font-weight: 600; color: #0f172a; }
+.i-action-box textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; resize: vertical; }
+.i-reason-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.i-reason-chips button { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; }
+.i-reason-chips button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.i-action-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.i-action-buttons .btn-primary.danger { background: #dc2626; border-color: #dc2626; }
+.history-reason { display: block; width: 100%; margin-top: 4px; color: #991b1b; font-size: 12px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   APPLICATION DETAILS DRAWER & INTERVIEWS SCHEDULE ENHANCEMENT
+   ═══════════════════════════════════════════════════════════════════════════ */
+.drawer {
+  background: #f8fafc;
+  box-shadow: -12px 0 40px -8px rgba(15, 23, 42, 0.16);
+}
+
+.drawer-header {
+  padding: 16px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.drawer-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.drawer-header-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.drawer-header-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.drawer-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #2563eb;
+  line-height: 1.2;
+}
+
+.drawer-header h2 {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+}
+
+.drawer-header .close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.drawer-header .close-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+/* Remove double horizontal padding inside drawer-content so header, cards, tabs and footer align on a clean 24px grid */
+.drawer-content {
+  flex: 1;
+  padding: 20px 24px 28px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Candidate Profile Identity Card */
+.drawer-content .profile-section {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.drawer-content .avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.drawer-content .avatar.avatar-gradient {
+  color: #ffffff;
+}
+
+.drawer-content .profile-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.drawer-content .profile-info h3 {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.profile-submeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.profile-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.profile-meta-item svg {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.profile-meta-dept {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.profile-meta-sep {
+  color: #cbd5e1;
+}
+
+/* Segmented / Clean Underline Tabs */
+.drawer-content .drawer-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  margin: 0 0 18px 0;
+  border-bottom: 1px solid #e2e8f0;
+  background: transparent;
+}
+
+.drawer-content .tab-btn {
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #64748b;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  border-radius: 8px 8px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.drawer-content .tab-btn:hover {
+  color: #0f172a;
+  background: rgba(241, 245, 249, 0.7);
+}
+
+.drawer-content .tab-btn.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+  background: rgba(37, 99, 235, 0.05);
+}
+
+.tab-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.drawer-content .tab-btn.active .tab-count-pill {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.drawer-content .tab-content {
+  padding: 0;
+}
+
+/* Details Tab Info Grid — Structured Cards */
+.drawer-content .info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.drawer-content .info-item {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.drawer-content .info-item .icon {
+  color: #2563eb;
+  background: #eff6ff;
+  padding: 7px;
+  border-radius: 8px;
+  box-sizing: content-box;
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.drawer-content .info-item .text {
+  min-width: 0;
+  flex: 1;
+}
+
+.drawer-content .info-item .text label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-bottom: 3px;
+}
+
+.drawer-content .info-item .text span,
+.drawer-content .info-item .text a {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-content .info-item .text a {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Interviews Tab Header */
+.drawer-content .interviews-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.interviews-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drawer-content .interviews-header h4 {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.interviews-header-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.drawer-content .btn-schedule-round {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px !important;
+  background: #2563eb !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.18) !important;
+  border: 1px solid #2563eb !important;
+}
+
+.drawer-content .btn-schedule-round:hover {
+  background: #1d4ed8 !important;
+  border-color: #1d4ed8 !important;
+  transform: none !important;
+}
+
+/* Interviews List & Cards */
+.drawer-content .interviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drawer-content .interview-card {
+  border: 1px solid #e2e8f0;
+  border-left: 3.5px solid #2563eb;
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.drawer-content .interview-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.drawer-content .interview-card.is-scheduled {
+  border-left-color: #2563eb;
+}
+
+.drawer-content .interview-card.is-completed {
+  border-left-color: #10b981;
+}
+
+.drawer-content .interview-card.is-cancelled {
+  border-left-color: #ef4444;
+  background: #fcfcfd;
+}
+
+.drawer-content .interview-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.i-title-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.i-round-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.drawer-content .i-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.drawer-content .i-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.drawer-content .i-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.i-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.drawer-content .i-status.scheduled {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.drawer-content .i-status.completed {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.drawer-content .i-status.cancelled {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.drawer-content .btn-edit-small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.drawer-content .btn-edit-small:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+/* Interview Details & Meeting Link Chip */
+.drawer-content .i-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 0;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
+}
+
+.i-meta-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.drawer-content .i-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.i-row-icon {
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+}
+
+.i-row-text {
+  font-weight: 500;
+  color: #1e293b;
+}
+
+.i-row-label {
+  color: #64748b;
+}
+
+.i-row-strong {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.i-duration-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.i-link-row {
+  display: flex;
+  align-items: center;
+}
+
+.i-meeting-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.i-meeting-chip:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.i-ext-ico {
+  opacity: 0.75;
+}
+
+/* Cancelled Reason Alert */
+.drawer-content .i-cancel-reason {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.i-cancel-reason-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.drawer-content .i-cancel-reason b {
+  color: #7f1d1d;
+  font-weight: 700;
+}
+
+.drawer-content .i-cancel-reason small {
+  color: #b91c1c;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+/* Fix Double Border & Excessive Vertical Gap on Mark Completed / Cancel Row */
+.drawer-content .i-feedback-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f7;
+}
+
+.drawer-content .status-action-group {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawer-content .status-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-content .status-btn.complete {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+.drawer-content .status-btn.complete:hover {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+
+.drawer-content .status-btn.cancel {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+}
+
+.drawer-content .status-btn.cancel:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.rounds-summary {
+  margin: 0 0 4px;
+  padding: 8px 12px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+}
+
+.past-rounds-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 2px;
+  padding: 7px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+  transition: all 0.15s ease;
+}
+
+.past-rounds-toggle:hover {
+  color: #2563eb;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.past-chevron {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 1;
+  transition: transform .15s ease;
+}
+
+.past-chevron.open {
+  transform: rotate(90deg);
+}
+
+.interview-card.is-past {
+  opacity: 0.92;
+}
+
+.i-reschedule-btn {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #2563eb;
+  border-radius: 8px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.i-reschedule-btn:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.drawer-header-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 14px; }
+.drawer-header-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.drawer-header-status { font-size: 12px; font-weight: 600; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NEW / EDIT INTERVIEW FORM CARD ENHANCEMENT
+   ═══════════════════════════════════════════════════════════════════════════ */
+.drawer-content .interview-form {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 0;
+  margin-bottom: 18px;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.03);
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+
+.interview-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  border-bottom: 1px solid #eef2f7;
+  border-radius: 14px 14px 0 0;
+}
+
+.interview-form-head-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.interview-form-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.interview-form-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.interview-form-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #2563eb;
+  line-height: 1.2;
+}
+
+.drawer-content .interview-form h5 {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.interview-form-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.interview-form-close:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.interview-form-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.drawer-content .interview-form .form-group {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.drawer-content .interview-form .form-row {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.drawer-content .interview-form label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.3;
+}
+
+.req-star {
+  color: #ef4444;
+  font-weight: 700;
+}
+
+.form-hint {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #64748b;
+  line-height: 1.4;
+  margin-top: 1px;
+}
+
+.form-hint-inline {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #64748b;
+  margin-left: 3px;
+}
+
+.label-with-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.duration-end-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 40px Inputs, Selects & Employee Picker Trigger */
+.drawer-content .interview-form .form-control {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.drawer-content .interview-form select.form-control {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+
+.drawer-content .interview-form .form-control:hover {
+  border-color: #94a3b8;
+}
+
+.drawer-content .interview-form .form-control:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  outline: none;
+}
+
+/* Duration & Reminder Choice Chips */
+.choice-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.choice-chips.duration-chips {
+  min-height: 40px;
+  padding: 4px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.choice-chips.duration-chips button {
+  flex: 1 1 auto;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.choice-chips.duration-chips button:hover:not(.on) {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.choice-chips.duration-chips button.on {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+}
+
+.choice-chips.reminder-chips {
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  gap: 7px;
+}
+
+.choice-chips.reminder-chips button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.choice-chips.reminder-chips button:hover:not(.on) {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.choice-chips.reminder-chips button.on {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+}
+
+.choice-chips .custom-mins {
+  width: 90px !important;
+  height: 30px !important;
+  padding: 0 8px !important;
+  font-size: 12.5px !important;
+  border-radius: 6px !important;
+}
+
+/* Interviewer Dropdown Trigger Parity */
+.drawer-content .interview-form .emp-dropdown-trigger {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.drawer-content .interview-form .emp-dropdown-trigger:hover {
+  border-color: #94a3b8;
+}
+
+.drawer-content .interview-form .placeholder-text {
+  font-size: 13.5px;
+  color: #94a3b8;
+}
+
+/* Meeting Link Icon-Prefixed Input */
+.iv-url-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.iv-url-prefix {
+  position: absolute;
+  left: 12px;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.drawer-content .interview-form .iv-url-input {
+  padding-left: 36px;
+}
+
+.drawer-content .interview-form .error-text {
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+/* Form Footer Actions */
+.drawer-content .interview-form .form-actions {
+  margin-top: 0;
+  padding: 14px 20px;
+  background: #f8fafc;
+  border-top: 1px solid #eef2f7;
+  border-radius: 0 0 14px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.drawer-content .interview-form .form-actions .btn-outline {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px !important;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.drawer-content .interview-form .form-actions .btn-outline:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.drawer-content .interview-form .form-actions .btn-primary {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 8px !important;
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+  transition: all 0.15s ease;
+}
+
+.drawer-content .interview-form .form-actions .btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  transform: none;
+}
+
+.drawer-content .interview-form .form-actions .btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

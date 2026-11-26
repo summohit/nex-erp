@@ -266,7 +266,7 @@ export class AssetService {
 
   assignInventoryItem(itemId: number, data: {
     quantity: number; employeeId?: number; assigneeText?: string;
-    date?: string; expectedReturnDate?: string; purpose?: string; assignmentLocation?: string; clientDetails?: string; assignmentImageUrl?: string; unitNo?: string;
+    date?: string; expectedReturnDate?: string; purpose?: string; assignmentLocation?: string; clientDetails?: string; assignmentImageUrl?: string; unitNo?: string; issueBy?: 'UNIT' | 'BOX';
   }): Observable<InventoryTransaction> {
     return this.http.post<InventoryTransaction>(`${this.apiUrl}/inventory/${itemId}/assign`, data);
   }

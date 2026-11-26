@@ -1,13 +1,50 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { MailService } from '../mail/mail.service';
 
 @Injectable()
 export class AssetsService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
+    private mailService: MailService,
   ) {}
+
+  /**
+   * Point 9 (26 Nov 2026): email the employee who got an item, admins on CC.
+   * Runs in the background; a mail problem never blocks the assignment.
+   */
+  private notifyAssigned(companyId: number, employeeId: number | null | undefined, byUserId: number | null | undefined,
+    details: { itemName: string; inventoryNo?: string; category?: string | null; quantityLabel: string; date: Date; expectedReturn?: Date | null; location?: string | null; notes?: string | null; photoUrl?: string | null }) {
+    if (!employeeId) return;
+    void (async () => {
+      const [employee, admins, by, company] = await Promise.all([
+        this.prisma.employee.findFirst({ where: { id: employeeId, companyId }, select: { firstName: true, lastName: true, user: { select: { email: true } } } }),
+        this.prisma.user.findMany({ where: { companyId, role: { in: ['ADMIN', 'SUPERADMIN'] }, status: 'ACTIVE' }, select: { email: true } }),
+        byUserId ? this.prisma.user.findFirst({ where: { id: byUserId }, select: { email: true, employee: { select: { firstName: true, lastName: true } } } }) : null,
+        this.prisma.company.findFirst({ where: { id: companyId }, select: { name: true } }),
+      ]);
+      const to = employee?.user?.email;
+      if (!to) return;
+      const fmt = (d?: Date | null) => (d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : null);
+      const byName = by?.employee ? `${by.employee.firstName} ${by.employee.lastName || ''}`.trim() : by?.email || null;
+      await this.mailService.sendAssetAssignedEmail(to, admins.map(a => a.email), {
+        companyName: company?.name,
+        recipientName: `${employee!.firstName} ${employee!.lastName || ''}`.trim(),
+        itemName: details.itemName,
+        inventoryNo: details.inventoryNo,
+        category: details.category ? details.category.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : undefined,
+        quantityLabel: details.quantityLabel,
+        assignedOn: fmt(details.date)!,
+        expectedReturn: fmt(details.expectedReturn),
+        location: details.location,
+        notes: details.notes,
+        photoUrl: details.photoUrl,
+        assignedBy: byName,
+      });
+    })().catch(() => { /* logged by the mail service */ });
+  }
 
   /** Keeps the new subject/justification split compatible with existing databases. */
   private packRequestText(subject: string, reason: string, details?: { subcategory?: string; neededBy?: string; workLocation?: string; preferredSpecs?: string; budget?: string }): string {
@@ -221,7 +258,7 @@ export class AssetsService {
     });
   }
 
-  async assignAsset(companyId: number, data: { assetId: number; employeeId: number; assignedDate?: string; conditionOnAssign?: string; notes?: string; assetImageUrl?: string }) {
+  async assignAsset(companyId: number, data: { assetId: number; employeeId: number; assignedDate?: string; conditionOnAssign?: string; notes?: string; assetImageUrl?: string }, byUserId?: number) {
     const asset = await this.prisma.asset.findFirst({ where: { id: data.assetId, companyId } });
     if (!asset) throw new NotFoundException('Asset not found');
 
@@ -251,6 +288,11 @@ export class AssetsService {
       data: { status: 'ASSIGNED', ...(imageUrl ? { images: JSON.stringify(currentImages) } : {}) }
     });
 
+    this.notifyAssigned(companyId, data.employeeId, byUserId, {
+      itemName: asset.name, inventoryNo: asset.assetTag || undefined, category: asset.category,
+      quantityLabel: '1 device', date: assignment.assignedDate, expectedReturn: null,
+      notes: data.notes || null, photoUrl: imageUrl || null,
+    });
     return assignment;
   }
 
@@ -927,8 +969,20 @@ export class AssetsService {
             .join('\n') || null,
           createdById: userId
         }
+      }).then(txn => ({ txn, item }));
+    }).then(({ txn, item }) => {
+      const unit = String(item.unit || '').trim() || 'pcs';
+      const perBox = Number(this.purchaseJson(item.notes)?.itemsPerUnit) || 1;
+      const boxes = data.issueBy === 'BOX' && perBox > 1 && qty % perBox === 0 ? qty / perBox : 0;
+      this.notifyAssigned(companyId, data.employeeId, userId, {
+        itemName: item.name, inventoryNo: `INV-${String(item.id).padStart(4, '0')}`, category: item.category,
+        quantityLabel: boxes ? `${boxes} box${boxes === 1 ? '' : 'es'} (${qty} ${unit})` : `${qty} ${unit}`,
+        date: txn.date, expectedReturn: txn.expectedReturnDate,
+        location: data.assignmentLocation?.trim() || null, notes: data.purpose?.trim() || null,
+        photoUrl: data.assignmentImageUrl?.trim() || null,
       });
-    }).then(txn => ({ ...txn, employeeName }));
+      return { ...txn, employeeName };
+    });
   }
 
   async returnInventoryUnits(companyId: number, userId: number, txnId: number, data: any) {

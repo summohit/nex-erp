@@ -58,6 +58,8 @@ import { SearchableSelectComponent, SearchableSelectOption } from '../../shared/
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import { DatePresetFilterComponent, DatePreset, DateRange, inDateRange } from '../../shared/components/date-preset-filter/date-preset-filter';
+import { MasterDataService } from '../../services/master-data.service';
+import { DURATION_CHOICES, REMINDER_CHOICES, FALLBACK_ROUNDS, durationLabel, endTimeLabel } from '../shared/interview-options';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -88,6 +90,35 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 })
 export class CandidatesComponent implements OnInit {
   private candidatesService = inject(CandidatesService);
+  private masterData = inject(MasterDataService);
+  // Points 12–14 (26 Nov 2026): round list from Settings, picked duration, relative reminders.
+  readonly durationChoices = DURATION_CHOICES;
+  readonly reminderChoices = REMINDER_CHOICES;
+  scheduleRoundOptions = signal<string[]>(FALLBACK_ROUNDS);
+  durationCustom = signal(false);
+  remindersTouched = false;
+  durationText(m: number) { return durationLabel(m); }
+  roundChoicesFor(current?: string): string[] {
+    const list = this.scheduleRoundOptions();
+    return current && !list.includes(current) ? [current, ...list] : list;
+  }
+  pickDuration(m: number | 'CUSTOM') {
+    if (m === 'CUSTOM') { this.durationCustom.set(true); return; }
+    this.durationCustom.set(false);
+    this.newInterview.update(v => ({ ...v, durationMins: m }));
+  }
+  interviewEndLabel(): string {
+    const v = this.newInterview();
+    const mins = Number(v.durationMins) || (this.durationCustom() ? 0 : 30);
+    const end = endTimeLabel(v.scheduledAt, mins);
+    return mins > 0 ? `${durationLabel(mins)}${end ? ` · ends ${end}` : ''}` : '';
+  }
+  toggleInterviewReminder(m: number) {
+    this.remindersTouched = true;
+    const cur: number[] = (this.newInterview() as any).reminderOffsets || [];
+    this.newInterview.update(v => ({ ...v, reminderOffsets: cur.includes(m) ? cur.filter(x => x !== m) : [...cur, m] }));
+  }
+  hasReminder(m: number): boolean { return ((this.newInterview() as any).reminderOffsets || []).includes(m); }
   private payrollService = inject(PayrollService);
   private jobsService = inject(JobsService);
   private toast = inject(HotToastService);
@@ -931,6 +962,10 @@ export class CandidatesComponent implements OnInit {
   @Output() drawerClosed = new EventEmitter<void>();
 
   ngOnInit() {
+    this.masterData.getInterviewRounds(true).subscribe({
+      next: (rows) => { if (rows?.length) this.scheduleRoundOptions.set(rows.map(r => r.name)); },
+      error: () => { /* keep the built-in list */ },
+    });
     if (this.drawerOnly) {
       this.loadJobs();
       this.http.get<any[]>(`${environment.apiUrl}/employees`).subscribe({ next: emps => this.employees.set(emps || []), error: () => {} });
@@ -1706,11 +1741,62 @@ export class CandidatesComponent implements OnInit {
     window.print();
   }
 
+  /** Point 16 (26 Nov 2026): clear the old list and show a loader, so another
+      candidate's (or a stale) interview is never shown with live buttons. */
+  interviewsLoading = signal(false);
   loadInterviews(appId: number) {
+    this.interviews.set([]);
+    this.interviewsLoading.set(true);
     this.candidatesService.getInterviews(appId).subscribe({
-      next: (data) => this.interviews.set(data),
-      error: () => this.toast.error('Failed to load interviews')
+      next: (data) => { if (this.selectedApp()?.id === appId) this.interviews.set(data); this.interviewsLoading.set(false); },
+      error: () => { this.toast.error('Failed to load interviews'); this.interviewsLoading.set(false); }
     });
+  }
+
+  /** Points 11 and 17 (26 Nov 2026): cancelling needs a reason, completing needs a remark. */
+  readonly cancelReasons = ['Candidate not available', 'Interviewer not available', 'Rescheduled', 'Position on hold', 'Candidate withdrew'];
+  interviewAction = signal<{ interview: any; status: 'CANCELLED' | 'COMPLETED' } | null>(null);
+  interviewActionPreset = '';
+  interviewActionText = '';
+  interviewActionTried = false;
+  interviewActionSaving = signal(false);
+  openInterviewAction(interview: any, status: 'CANCELLED' | 'COMPLETED') {
+    this.interviewActionPreset = '';
+    this.interviewActionText = status === 'COMPLETED' ? (interview.feedback || '') : '';
+    this.interviewActionTried = false;
+    this.interviewAction.set({ interview, status });
+  }
+  interviewActionNote(): string {
+    const a = this.interviewAction();
+    if (!a) return '';
+    const text = this.interviewActionText.trim();
+    if (a.status === 'COMPLETED') return text;
+    if (!this.interviewActionPreset) return '';
+    if (this.interviewActionPreset === 'Other') return text;
+    return text ? `${this.interviewActionPreset}: ${text}` : this.interviewActionPreset;
+  }
+  submitInterviewAction() {
+    const a = this.interviewAction();
+    if (!a) return;
+    this.interviewActionTried = true;
+    const note = this.interviewActionNote();
+    if (!note) return;
+    this.interviewActionSaving.set(true);
+    this.candidatesService.updateInterview(a.interview.id, { status: a.status, rating: a.interview.rating, feedback: note }).subscribe({
+      next: () => {
+        this.interviewActionSaving.set(false);
+        this.interviewAction.set(null);
+        this.toast.success(a.status === 'CANCELLED' ? 'Interview cancelled' : 'Interview marked completed');
+        const app = this.selectedApp();
+        if (app) this.loadInterviews(app.id);
+      },
+      error: (err) => { this.interviewActionSaving.set(false); this.toast.error(err?.error?.message || 'Failed to update interview'); }
+    });
+  }
+  /** Buttons only for a live round of a candidate still in the process (point 15). */
+  canActOnInterview(interview: any): boolean {
+    const appStatus = String(this.selectedApp()?.status || '').toUpperCase();
+    return interview?.status === 'SCHEDULED' && !['REJECTED', 'HIRED', 'ONBOARDED'].includes(appStatus);
   }
 
   loadDrawerFollowUps(appId: number) {
@@ -1731,7 +1817,8 @@ export class CandidatesComponent implements OnInit {
   }
 
   evaluationCount(): number {
-    return this.interviews().filter(interview => !!interview.rating || !!interview.feedback).length;
+    // A cancel reason is not an evaluation (26 Nov 2026).
+    return this.interviews().filter(interview => interview.status !== 'CANCELLED' && (!!interview.rating || !!interview.feedback)).length;
   }
 
   hasEvaluations(): boolean {
@@ -1743,7 +1830,45 @@ export class CandidatesComponent implements OnInit {
     return String(followUp.status || 'PENDING').toLowerCase();
   }
 
+  /** 26 Nov 2026: scheduled rounds first (by date), then cancelled / completed. */
+  showPastRounds = signal(false);
+  orderedInterviews(): any[] {
+    const list = [...this.interviews()];
+    const live = list.filter(i => i.status === 'SCHEDULED');
+    const past = list.filter(i => i.status !== 'SCHEDULED').sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime());
+    return [...live, ...past];
+  }
+  activeInterviewCount(): number { return this.interviews().filter(i => i.status === 'SCHEDULED').length; }
+  roundsSummary(): string {
+    const list = this.interviews();
+    const n = (s: string) => list.filter(i => i.status === s).length;
+    const parts = [`${n('SCHEDULED')} scheduled`, n('COMPLETED') ? `${n('COMPLETED')} completed` : '', n('CANCELLED') ? `${n('CANCELLED')} cancelled` : ''].filter(Boolean);
+    return `${list.length} round${list.length === 1 ? '' : 's'} · ${parts.join(' · ')}`;
+  }
+  canScheduleRounds(): boolean {
+    const s = String(this.selectedApp()?.status || '').toUpperCase();
+    return !['HIRED', 'REJECTED', 'ONBOARDED'].includes(s);
+  }
+  /** Reschedule button is hidden for now (asked 26 Nov 2026); set true to bring it back. */
+  readonly showReschedule = false;
+  /** Book a cancelled round again: same name, interviewer, length and link; pick a new time. */
+  rescheduleInterview(interview: any) {
+    this.remindersTouched = false;
+    this.durationCustom.set(!DURATION_CHOICES.includes(Number(interview.durationMins)));
+    this.editInterviewMode.set(null);
+    this.newInterview.set({
+      title: interview.title,
+      scheduledAt: '',
+      durationMins: interview.durationMins,
+      interviewerId: interview.interviewerId,
+      locationUrl: interview.locationUrl
+    });
+    this.showInterviewForm.set(true);
+  }
+
   editScheduledInterview(interview: any) {
+    this.remindersTouched = false;
+    this.durationCustom.set(!DURATION_CHOICES.includes(Number(interview.durationMins)));
     this.editInterviewMode.set(interview.id);
     this.newInterview.set({
       title: interview.title,
@@ -1766,6 +1891,8 @@ export class CandidatesComponent implements OnInit {
   }
 
   cancelInterviewForm() {
+    this.remindersTouched = false;
+    this.durationCustom.set(false);
     this.showInterviewForm.set(false);
     this.editInterviewMode.set(null);
     this.newInterview.set({
@@ -1785,7 +1912,20 @@ export class CandidatesComponent implements OnInit {
     if (!app) return;
     const data = this.newInterview();
     if (!data.title || !data.scheduledAt) {
-      this.toast.error('Title and Date are required');
+      this.toast.error('Round and date are required');
+      return;
+    }
+    // 30 min is the default length when nothing was picked.
+    const mins = Math.round(this.durationCustom() ? Number(data.durationMins) || 0 : Number(data.durationMins) || 30);
+    if (mins < 5 || mins > 480) { this.toast.error('Enter a length between 5 and 480 minutes'); return; }
+    const offsets: number[] = (data as any).reminderOffsets || [];
+    const startMs = new Date(data.scheduledAt).getTime();
+    if (offsets.some(m => startMs - m * 60_000 < Date.now())) { this.toast.error('Some reminders would be in the past. Untick them or pick a later start.'); return; }
+    const payload: any = { ...data, durationMins: mins };
+    if (this.editInterviewMode() && !this.remindersTouched) delete payload.reminderOffsets;
+    // Point 18 (26 Nov 2026): every new round needs an interviewer.
+    if (!data.interviewerId && !this.editInterviewMode()) {
+      this.toast.error('Pick an interviewer');
       return;
     }
     if (!data.locationUrl || !data.locationUrl.trim()) {
@@ -1796,7 +1936,7 @@ export class CandidatesComponent implements OnInit {
     this.isSubmittingInterview.set(true);
     const editId = this.editInterviewMode();
     if (editId) {
-      this.candidatesService.updateInterview(editId, data).subscribe({
+      this.candidatesService.updateInterview(editId, payload).subscribe({
         next: (res) => {
           this.toast.success('Interview updated');
           this.cancelInterviewForm();
@@ -1809,7 +1949,7 @@ export class CandidatesComponent implements OnInit {
         }
       });
     } else {
-      this.candidatesService.scheduleInterview(app.id, data).subscribe({
+      this.candidatesService.scheduleInterview(app.id, payload).subscribe({
         next: (res) => {
           this.toast.success('Interview scheduled');
           this.cancelInterviewForm();
@@ -1974,8 +2114,10 @@ export class CandidatesComponent implements OnInit {
 
   getInitials(name: string): string {
     if (!name) return '?';
-    const parts = name.trim().split(' ');
-    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    const cleaned = name.replace(/\([^)]*\)/g, ' ').replace(/[^a-zA-Z\s]/g, ' ').trim();
+    const parts = (cleaned || name.trim()).split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
   }
 

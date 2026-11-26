@@ -395,9 +395,9 @@
               placeholder="All stock conditions">
             </app-searchable-select>
           </div>
+          <button type="button" class="clear-table-filters clear-all-filters" (click)="clearInventoryFilters()" *ngIf="searchQuery() || activeInventoryFilterCount">Clear all</button>
         </div>
         <div class="assignment-toolbar-end">
-          <button type="button" class="clear-table-filters" (click)="clearInventoryFilters()" *ngIf="searchQuery() || activeInventoryFilterCount">Clear filters</button>
           <span class="assignment-table-count">{{ filteredInventoryItems().length }} shown</span>
         </div>
       </div>
@@ -421,7 +421,9 @@
         *ngIf="!inventoryLoading() && inventoryPage() === 'STOCK' && inventoryViewMode() === 'grouped' && inventoryItems().length > 0"
         class="ag-theme-quartz assets-grid inventory-grid"
         [theme]="'legacy'"
-        [rowData]="rankedInventoryItems()"
+        [rowData]="stockGridRows()"
+        [isFullWidthRow]="isStockDetailRow"
+        [fullWidthCellRenderer]="stockDetailRenderer"
         [columnDefs]="inventoryColDefs"
         [defaultColDef]="defaultColDef"
         [domLayout]="'autoHeight'"
@@ -434,8 +436,40 @@
         [rowHeight]="56"
         [getRowHeight]="invRowHeight"
         [overlayNoRowsTemplate]="'No items match your search.'"
-        (rowClicked)="onInventoryRowClicked($event)">
+        (rowClicked)="onInventoryRowClicked($event)"
+        (sortChanged)="collapseStockRows()">
       </ag-grid-angular>
+
+      <!-- Point 6 (26 Nov 2026): what the shown items cost, for the picked period. -->
+      <div class="stock-total-bar" *ngIf="!inventoryLoading() && inventoryPage() === 'STOCK' && inventoryViewMode() === 'grouped' && inventoryItems().length > 0">
+        <div class="stock-total-left">
+          <div class="stock-total-title-group">
+            <span class="stock-total-icon"><svg lucideIndianRupee size="16"></svg></span>
+            <div class="stock-total-copy">
+              <span class="stock-total-eyebrow">Inventory Valuation Summary</span>
+              <span class="stock-total-sub">{{ restockDateRange() ? 'Filtered to purchases in the selected period' : 'Cumulative spend across all displayed inventory items' }}</span>
+            </div>
+          </div>
+          <div class="stock-total-chips">
+            <div class="stock-stat-pill">
+              <span>Items Shown</span>
+              <b>{{ stockTotals().items }}</b>
+            </div>
+            <div class="stock-stat-pill">
+              <span>Purchases</span>
+              <b>{{ stockTotals().purchases }}</b>
+            </div>
+            <div class="stock-stat-pill">
+              <span>Pieces Stocked</span>
+              <b>{{ stockTotals().pieces }}</b>
+            </div>
+          </div>
+        </div>
+        <div class="stock-total-amount">
+          <span>Grand Total</span>
+          <b>{{ fmtMoney(stockTotals().amount) }}</b>
+        </div>
+      </div>
 
       <section class="tracked-assets-section" *ngIf="inventoryPage() === 'STOCK' && inventoryViewMode() === 'tracked' && trackedAssetsInInventory().length > 0">
         <div class="tracked-assets-heading">
@@ -565,9 +599,9 @@
             <button type="button" class="quick-filter-chip" [class.active]="assignmentQuickFilter() === 'DUE_7'" (click)="setAssignmentQuickFilter('DUE_7')">Due in 7 days</button>
             <button type="button" class="quick-filter-chip quick-filter-warning" [class.active]="assignmentQuickFilter() === 'OVERDUE'" (click)="setAssignmentQuickFilter('OVERDUE')">Overdue</button>
           </div>
+          <button type="button" class="clear-table-filters clear-all-filters" (click)="clearAssignmentFilters(); assignmentQuery.set('')" *ngIf="assignmentQuery() || activeAssignmentFilterCount">Clear all</button>
         </div>
         <div class="assignment-toolbar-end">
-          <button type="button" class="clear-table-filters" (click)="clearAssignmentFilters(); assignmentQuery.set('')" *ngIf="assignmentQuery() || activeAssignmentFilterCount">Clear filters</button>
           <span class="assignment-table-count">{{ filteredAssignments().length }} shown · click a row for full details</span>
         </div>
       </div>
@@ -580,6 +614,34 @@
           <button class="btn btn-primary btn-sm" (click)="setTab('inventory')">
             <svg lucidePackage size="15"></svg>
             <span>Go to Inventory</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Point 6 (26 Nov 2026): what each person holds, by value. -->
+      <div class="held-value-panel" *ngIf="!assignmentsLoading() && heldValueByPerson().people.length">
+        <div class="held-value-bar-left">
+          <span class="held-value-icon"><svg lucideIndianRupee size="15"></svg></span>
+          <div class="held-value-copy">
+            <span class="held-value-title">Value Held Per Person</span>
+            <span class="held-value-sub"><b>{{ heldValueByPerson().people.length }}</b> {{ heldValueByPerson().people.length === 1 ? 'person' : 'people' }} holding <b>{{ heldValueByPerson().totalItems }}</b> active units</span>
+          </div>
+          <div class="held-value-list">
+            <button type="button" class="held-value-chip" *ngFor="let p of heldValueByPerson().people.slice(0, 5)"
+              (click)="assignmentQuery.set(p.name)" [title]="'Filter by ' + p.name">
+              <span class="held-name">{{ p.name }}</span>
+              <span class="held-meta">{{ p.items }} pcs · <b>{{ fmtMoney(p.value) }}</b></span>
+            </button>
+          </div>
+        </div>
+        <div class="held-value-bar-right">
+          <div class="held-value-total-badge">
+            <span>Total Value Held</span>
+            <b>{{ fmtMoney(heldValueByPerson().total) }}</b>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm held-value-table-btn" (click)="isHeldValueModalOpen.set(true)">
+            <svg lucideLayers size="14"></svg>
+            <span>View Breakdown Table ({{ heldValueByPerson().people.length }})</span>
           </button>
         </div>
       </div>
@@ -686,9 +748,9 @@
             </app-searchable-select>
           </div>
           <app-date-preset-filter label="Submitted" [preset]="requestDatePreset()" (presetChange)="requestDatePreset.set($event)" (rangeChange)="requestDateRange.set($event)"></app-date-preset-filter>
+          <button type="button" class="clear-table-filters clear-all-filters" *ngIf="reqQuery() || activeRequestFilterCount" (click)="clearRequestFilters(); reqQuery.set('')">Clear all</button>
         </div>
         <div class="assignment-toolbar-end request-search-actions">
-          <button type="button" class="clear-table-filters" *ngIf="reqQuery() || activeRequestFilterCount" (click)="clearRequestFilters(); reqQuery.set('')">Clear filters</button>
           <span class="assignment-table-count request-search-hint">{{ filteredRequests().length }} shown · click a row for full details</span>
         </div>
       </div>
@@ -750,6 +812,102 @@
   </div>
 </div>
 
+<!-- ========================================== -->
+<!-- MODAL: VALUE HELD PER PERSON TABLE         -->
+<!-- ========================================== -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="isHeldValueModalOpen()" (click)="isHeldValueModalOpen.set(false)">
+  <div class="modal-panel held-value-modal-panel" (click)="$event.stopPropagation()">
+    <div class="modal-panel-header assign-item-header">
+      <div class="assign-header-left">
+        <div class="assign-item-thumb is-empty" aria-hidden="true"><svg lucideIndianRupee size="20"></svg></div>
+        <div class="assign-header-copy">
+          <span class="assign-modal-eyebrow">Assignments valuation</span>
+          <div class="assign-title-row">
+            <h3>Value Held Per Person</h3>
+            <span class="type-chip">{{ heldValueByPerson().people.length }} {{ heldValueByPerson().people.length === 1 ? 'holder' : 'holders' }}</span>
+          </div>
+          <p class="restock-header-sub">Complete tabular breakdown of active assigned inventory units and held value per employee.</p>
+        </div>
+      </div>
+      <button type="button" class="btn-close" (click)="isHeldValueModalOpen.set(false)" aria-label="Close"><svg lucideX size="18"></svg></button>
+    </div>
+
+    <div class="modal-panel-body held-value-modal-body">
+      <div class="held-modal-toolbar">
+        <div class="search-box held-modal-search">
+          <svg lucideSearch size="16" class="search-icon"></svg>
+          <input type="text" placeholder="Search employee, department, code, or item..." [ngModel]="heldValueSearch()" (ngModelChange)="heldValueSearch.set($event)">
+        </div>
+        <div class="held-modal-summary-pills">
+          <span class="sd-summary-pill"><b>{{ heldValueByPerson().people.length }}</b> people</span>
+          <span class="sd-summary-pill"><b>{{ heldValueByPerson().totalItems }}</b> total units out</span>
+          <span class="sd-summary-pill is-total">Total Held: <b>{{ fmtMoney(heldValueByPerson().total) }}</b></span>
+        </div>
+      </div>
+
+      <div class="txn-table-wrap held-value-table-wrap">
+        <table class="txn-table held-value-table">
+          <thead>
+            <tr>
+              <th style="width: 44px">#</th>
+              <th>Employee / Holder</th>
+              <th>Department &amp; Role</th>
+              <th>Assigned Items</th>
+              <th class="ta-r">Assignments</th>
+              <th class="ta-r">Units Held</th>
+              <th class="ta-r">Total Value Held</th>
+              <th class="ta-c">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let p of filteredHeldValuePeople(); let i = index" class="txn-row" (click)="assignmentQuery.set(p.name); isHeldValueModalOpen.set(false)">
+              <td><span class="rv-idx-badge">{{ i + 1 }}</span></td>
+              <td>
+                <div class="txn-person">
+                  <img *ngIf="p.avatarUrl; else holderInitial" [src]="p.avatarUrl" alt="">
+                  <ng-template #holderInitial><span class="txn-person-initials">{{ (p.name || 'U')[0] }}</span></ng-template>
+                  <span class="txn-person-text">
+                    <a *ngIf="p.employeeId; else plainHolder" class="profile-name-link" [href]="'/employees/' + p.employeeId + '/profile'" target="_blank" rel="noopener" (click)="$event.stopPropagation()">{{ p.name }}</a>
+                    <ng-template #plainHolder><b>{{ p.name }}</b></ng-template>
+                    <small *ngIf="p.code">#{{ p.code }}</small>
+                  </span>
+                </div>
+              </td>
+              <td>
+                <span class="held-dept-cell">{{ p.department || p.role || '—' }}<small *ngIf="p.department && p.role">{{ p.role }}</small></span>
+              </td>
+              <td>
+                <div class="held-items-tags">
+                  <span class="cat-badge cat-default" *ngFor="let item of p.topItems.slice(0, 3)">{{ item }}</span>
+                  <span class="tag-mono" *ngIf="p.topItems.length > 3">+{{ p.topItems.length - 3 }} more</span>
+                </div>
+              </td>
+              <td class="ta-r"><b>{{ p.assignmentsCount }}</b></td>
+              <td class="ta-r"><span class="asg-qty-pill">{{ p.items }} pcs</span></td>
+              <td class="ta-r"><b class="held-table-amount">{{ fmtMoney(p.value) }}</b></td>
+              <td class="ta-c" (click)="$event.stopPropagation()">
+                <button type="button" class="btn btn-outline btn-xs" (click)="assignmentQuery.set(p.name); isHeldValueModalOpen.set(false)">Filter rows</button>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="5" class="sd-foot-label">Grand Total Across Displayed Assignments</td>
+              <td class="ta-r"><b>{{ heldValueByPerson().totalItems }} pcs</b></td>
+              <td class="ta-r"><span class="sd-total-pill">{{ fmtMoney(heldValueByPerson().total) }}</span></td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="modal-panel-footer">
+      <button type="button" class="btn btn-outline" (click)="isHeldValueModalOpen.set(false)">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- ASSIGNMENT DETAIL DRAWER -->
 <div class="assignment-detail-overlay" *ngIf="isAssignmentDetailOpen() && selectedAssignment() as assignment" (click)="closeAssignmentDetail()">
   <aside class="assignment-detail-drawer" (click)="$event.stopPropagation()" aria-label="Assignment details">
@@ -776,6 +934,7 @@
       <div class="assignment-status-line">
         <span class="status-round" [ngClass]="assignmentStatusClass(assignment)"><span class="status-dot"></span>{{ assignmentStatusLabel(assignment) }}</span>
         <span class="badge-condition" [ngClass]="'cond-' + (assignment.source === 'INVENTORY' ? (assignment.lastCondition || 'GOOD') : (assignment.conditionOnAssign || 'GOOD')).toLowerCase().replace('_', '-')">{{ (assignment.source === 'INVENTORY' ? assignment.lastCondition : assignment.conditionOnAssign) || 'GOOD' }}</span>
+        <span class="sd-summary-pill is-total" *ngIf="assignment.heldValue > 0">Value Held: <b>{{ fmtMoney(assignment.heldValue) }}</b></span>
       </div>
 
       <div class="assignment-person-card" *ngIf="assignment.employee as employee">
@@ -790,32 +949,60 @@
       </div>
 
       <section class="assignment-detail-section">
-        <span class="request-section-label">Assignment details</span>
-        <div class="request-meta-grid">
-          <div><span>Inventory number</span><b>{{ assignment.source === 'INVENTORY' ? (assignment.inventorySerial || 'Not recorded') : (assignment.itemAsset?.assetTag || 'Not recorded') }}</b></div>
-          <div><span>{{ assignment.source === 'INVENTORY' ? 'Item category' : 'Asset tag' }}</span><b>{{ assignment.source === 'INVENTORY' ? (catLabel(assignment.category) || '—') : (assignment.itemAsset?.assetTag || '—') }}</b></div>
-          <div *ngIf="assignment.versionNo"><span>Version</span><b>{{ assignment.versionNo }}</b></div>
-          <div><span>Quantity</span><b>{{ assignment.source === 'INVENTORY' ? ((assignment.outstanding || 0) + ' of ' + (assignment.quantity || 0)) : '1 device' }}</b></div>
-          <div><span>Assigned on</span><b>{{ fmtDate(assignment.assignedDate) }}</b></div>
-          <div><span>Condition on issue</span><b>{{ (assignment.source === 'INVENTORY' ? assignment.lastCondition : assignment.conditionOnAssign) || 'Not recorded' }}</b></div>
-          <div><span>Created by</span><b>{{ assignment.createdBy?.email || 'Not recorded' }}</b></div>
-          <div><span>{{ assignment.source === 'INVENTORY' ? 'Expected return' : 'Returned on' }}</span><b>{{ fmtDate(assignment.source === 'INVENTORY' ? assignment.expectedReturnDate : assignment.returnDate) }}</b></div>
-        </div>
-      </section>
-
-      <section class="assignment-detail-section">
-        <span class="request-section-label">Handover information</span>
-        <div class="request-meta-grid assignment-handover-grid">
-          <div><span>Assigned to / recipient</span><b>{{ assignment.assigneeText || (assignment.employee ? (assignment.employee.firstName + ' ' + assignment.employee.lastName) : 'Not recorded') }}</b></div>
-          <div><span>Assignment location</span><b>{{ assignmentLocation(assignment) || 'Not recorded' }}</b></div>
-        </div>
-      </section>
-
-      <section class="assignment-detail-section" *ngIf="assignment.source === 'ASSET' && assignment.itemAsset">
-        <span class="request-section-label">Device information</span>
-        <div class="request-meta-grid">
-          <div><span>Category</span><b>{{ assignment.itemAsset.category || '—' }}</b></div>
-          <div><span>Serial number</span><b>{{ assignment.itemAsset.serialNumber || '—' }}</b></div>
+        <span class="request-section-label">Assignment &amp; Handover Details</span>
+        <div class="assignment-detail-table-wrap">
+          <table class="assignment-kv-table">
+            <tbody>
+              <tr>
+                <th>Inventory / Asset No.</th>
+                <td><span class="tag-mono">{{ assignment.source === 'INVENTORY' ? (assignment.inventorySerial || 'Not recorded') : (assignment.itemAsset?.assetTag || 'Not recorded') }}</span></td>
+              </tr>
+              <tr>
+                <th>{{ assignment.source === 'INVENTORY' ? 'Item Category' : 'Asset Tag' }}</th>
+                <td>{{ assignment.source === 'INVENTORY' ? (catLabel(assignment.category) || '—') : (assignment.itemAsset?.assetTag || '—') }}</td>
+              </tr>
+              <tr *ngIf="assignment.versionNo">
+                <th>Tracked Version / Unit</th>
+                <td><span class="tag-mono">{{ assignment.versionNo }}</span></td>
+              </tr>
+              <tr>
+                <th>Quantity Issued</th>
+                <td><b>{{ assignment.source === 'INVENTORY' ? ((assignment.outstanding || 0) + ' of ' + (assignment.quantity || 0) + ' ' + (assignment.unit || 'units') + ' out') : '1 device' }}</b></td>
+              </tr>
+              <tr *ngIf="assignment.unitPrice > 0 || assignment.heldValue > 0">
+                <th>Valuation (Held / Rate)</th>
+                <td><b>{{ fmtMoney(assignment.heldValue || 0) }}</b> <small class="text-muted">({{ fmtMoney(assignment.unitPrice || 0) }} / unit)</small></td>
+              </tr>
+              <tr>
+                <th>Assigned On</th>
+                <td>{{ fmtDate(assignment.assignedDate) }}</td>
+              </tr>
+              <tr>
+                <th>{{ assignment.source === 'INVENTORY' ? 'Expected Return' : 'Returned On' }}</th>
+                <td>{{ fmtDate(assignment.source === 'INVENTORY' ? assignment.expectedReturnDate : assignment.returnDate) }}</td>
+              </tr>
+              <tr>
+                <th>Condition on Issue</th>
+                <td>{{ (assignment.source === 'INVENTORY' ? assignment.lastCondition : assignment.conditionOnAssign) || 'Not recorded' }}</td>
+              </tr>
+              <tr>
+                <th>Recipient / Handover To</th>
+                <td>{{ assignment.assigneeText || (assignment.employee ? (assignment.employee.firstName + ' ' + assignment.employee.lastName) : 'Not recorded') }}</td>
+              </tr>
+              <tr>
+                <th>Assignment Location</th>
+                <td>{{ assignmentLocation(assignment) || 'Not recorded' }}</td>
+              </tr>
+              <tr *ngIf="assignment.source === 'ASSET' && assignment.itemAsset">
+                <th>Device Serial Number</th>
+                <td><span class="font-mono">{{ assignment.itemAsset.serialNumber || '—' }}</span></td>
+              </tr>
+              <tr>
+                <th>Recorded By</th>
+                <td>{{ assignment.createdBy?.email || 'Not recorded' }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -1413,12 +1600,15 @@
                 <input type="file" accept="image/*" multiple hidden (change)="onItemImagesSelected($event)" [disabled]="(invItemForm.imageUrls?.length || 0) >= 10 || uploadingImages()">
               </label>
             </div>
-            <div class="inv-images-grid" *ngIf="invItemForm.imageUrls?.length; else noImgs">
+            <div class="inv-images-grid" *ngIf="invItemForm.imageUrls?.length || pendingItemUploads(); else noImgs">
               <div class="inv-image" *ngFor="let url of invItemForm.imageUrls; let i = index" [class.cover]="i === 0">
                 <img [src]="url" alt="Item image {{ i + 1 }}" (click)="openImage(url)">
                 <span class="inv-image-cover" *ngIf="i === 0">Cover</span>
                 <button type="button" class="inv-image-btn star" *ngIf="i > 0" (click)="makeCoverImage(i)" title="Make cover">★</button>
                 <button type="button" class="inv-image-btn del" (click)="removeItemImage(i)" title="Remove">✕</button>
+              </div>
+              <div class="inv-image upload-tile" *ngFor="let _ of [].constructor(pendingItemUploads())" role="status" aria-label="Uploading image">
+                <span class="upload-tile-spinner"></span><span class="upload-tile-text">Uploading…</span>
               </div>
             </div>
             <ng-template #noImgs><div class="inv-images-empty">No images yet — add photos of the item, box, or bill.</div></ng-template>
@@ -1476,31 +1666,26 @@
           <!-- Single-Entry Invoice Line-Item Table -->
           <div class="inv-line-table" [class.is-box-mode]="invItemForm.purchaseMode === 'BOX'">
             <div class="inv-line-thead">
-              <div class="inv-th">Packaging / Buy As <span class="text-danger">*</span></div>
-              <div class="inv-th" *ngIf="invItemForm.purchaseMode === 'BOX'">Units per Box <span class="text-danger">*</span></div>
-              <div class="inv-th">Ordered Qty <span class="th-opt">(optional)</span></div>
-              <div class="inv-th">Received Qty ({{ invItemForm.purchaseMode === 'BOX' ? 'boxes' : 'units' }}) <span class="text-danger">*</span></div>
-              <div class="inv-th">Rate per {{ invItemForm.purchaseMode === 'BOX' ? 'Box' : 'Unit' }} (&#8377;) <span class="text-danger">*</span></div>
+              <div class="inv-th">Bought as <span class="text-danger">*</span></div>
+              <div class="inv-th">Received Qty ({{ invItemForm.purchaseMode === 'BOX' ? 'boxes' : 'pieces' }}) <span class="text-danger">*</span></div>
+              <div class="inv-th" *ngIf="invItemForm.purchaseMode === 'BOX'">Pieces in each box <span class="text-danger">*</span></div>
+              <div class="inv-th inv-th-rate">
+                Rate per {{ invItemForm.purchaseMode === 'BOX' ? rateBasis : 'piece' }} (&#8377;) <span class="text-danger">*</span>
+                <span class="rate-basis-switch" *ngIf="invItemForm.purchaseMode === 'BOX'" role="group" aria-label="Enter rate per box or per piece">
+                  <button type="button" [class.on]="rateBasis === 'box'" (click)="setRateBasis('box')">Box</button>
+                  <button type="button" [class.on]="rateBasis === 'piece'" (click)="setRateBasis('piece')">Piece</button>
+                </span>
+              </div>
+              <div class="inv-th">Ordered Qty ({{ invItemForm.purchaseMode === 'BOX' ? 'boxes' : 'pieces' }}) <span class="th-opt">(optional)</span></div>
               <div class="inv-th inv-th-amount">Line Total (&#8377;)</div>
             </div>
 
             <div class="inv-line-tbody">
               <div class="inv-td">
                 <select class="form-control" [(ngModel)]="invItemForm.purchaseMode" [disabled]="invItemForm.id != null">
-                  <option value="UNIT">Per Unit</option>
-                  <option value="BOX">Per Box</option>
+                  <option value="UNIT">Single pieces</option>
+                  <option value="BOX">Box / carton</option>
                 </select>
-              </div>
-
-              <div class="inv-td" *ngIf="invItemForm.purchaseMode === 'BOX'" data-inv-field="itemsPerUnit">
-                <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['itemsPerUnit']" [(ngModel)]="invItemForm.itemsPerUnit" (ngModelChange)="clearInventoryError('itemsPerUnit')" [readonly]="invItemForm.id != null" placeholder="e.g. 10">
-                <span class="field-error" *ngIf="inventoryFormErrors['itemsPerUnit']">{{ inventoryFormErrors['itemsPerUnit'] }}</span>
-              </div>
-
-              <div class="inv-td" data-inv-field="orderedQty">
-                <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['orderedQty']" [(ngModel)]="invItemForm.orderedQty" (ngModelChange)="clearInventoryError('orderedQty')" [placeholder]="invItemForm.quantity ? 'Same (' + invItemForm.quantity + ')' : 'Same as received'">
-                <span class="field-error" *ngIf="inventoryFormErrors['orderedQty']">{{ inventoryFormErrors['orderedQty'] }}</span>
-                <span class="field-helper short-delivery" *ngIf="!inventoryFormErrors['orderedQty'] && invItemForm.orderedQty && invItemForm.quantity && +invItemForm.orderedQty > +invItemForm.quantity">Short: {{ +invItemForm.orderedQty - +invItemForm.quantity }} pending</span>
               </div>
 
               <div class="inv-td" data-inv-field="quantity">
@@ -1508,12 +1693,24 @@
                 <span class="field-error" *ngIf="inventoryFormErrors['quantity']">{{ inventoryFormErrors['quantity'] }}</span>
               </div>
 
+              <div class="inv-td" *ngIf="invItemForm.purchaseMode === 'BOX'" data-inv-field="itemsPerUnit">
+                <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['itemsPerUnit']" [(ngModel)]="invItemForm.itemsPerUnit" (ngModelChange)="clearInventoryError('itemsPerUnit')" [readonly]="invItemForm.id != null" placeholder="e.g. 12">
+                <span class="field-error" *ngIf="inventoryFormErrors['itemsPerUnit']">{{ inventoryFormErrors['itemsPerUnit'] }}</span>
+              </div>
+
               <div class="inv-td" data-inv-field="pricePerQty">
                 <div class="inv-rate-input-wrap">
                   <span class="inv-currency-prefix">&#8377;</span>
-                  <input type="number" min="0" step="0.01" class="form-control has-prefix" [class.input-error]="inventoryFormErrors['pricePerQty']" [(ngModel)]="invItemForm.pricePerQty" (ngModelChange)="clearInventoryError('pricePerQty')" placeholder="0.00">
+                  <input type="number" min="0" step="0.01" class="form-control has-prefix" [class.input-error]="inventoryFormErrors['pricePerQty']" [ngModel]="rateInput()" (ngModelChange)="onRateInput($event)" placeholder="0.00">
                 </div>
+                <span class="field-helper" *ngIf="invItemForm.purchaseMode === 'BOX' && rateBasis === 'piece' && invItemForm.pricePerQty">= {{ fmtMoney(+invItemForm.pricePerQty) }} per box</span>
                 <span class="field-error" *ngIf="inventoryFormErrors['pricePerQty']">{{ inventoryFormErrors['pricePerQty'] }}</span>
+              </div>
+
+              <div class="inv-td" data-inv-field="orderedQty">
+                <input type="number" min="1" step="1" class="form-control" [class.input-error]="inventoryFormErrors['orderedQty']" [(ngModel)]="invItemForm.orderedQty" (ngModelChange)="clearInventoryError('orderedQty')" [placeholder]="invItemForm.quantity ? 'Same (' + invItemForm.quantity + ')' : 'Same as received'">
+                <span class="field-error" *ngIf="inventoryFormErrors['orderedQty']">{{ inventoryFormErrors['orderedQty'] }}</span>
+                <span class="field-helper short-delivery" *ngIf="!inventoryFormErrors['orderedQty'] && invItemForm.orderedQty && invItemForm.quantity && +invItemForm.orderedQty > +invItemForm.quantity">Short: {{ +invItemForm.orderedQty - +invItemForm.quantity }} {{ invItemForm.purchaseMode === 'BOX' ? 'boxes (' + (+invItemForm.orderedQty - +invItemForm.quantity) * (+invItemForm.itemsPerUnit || 1) + ' pieces)' : 'pieces' }} pending</span>
               </div>
 
               <div class="inv-td inv-td-amount">
@@ -1529,24 +1726,24 @@
           <div class="inv-invoice-footer" aria-label="Purchase cost calculation">
             <div class="inv-footer-left">
               <span class="inv-conversion-pill">
-                <b>{{ invItemForm.quantity || 0 }}</b> {{ invItemForm.purchaseMode === 'BOX' ? 'boxes' : 'units' }}
-                <ng-container *ngIf="invItemForm.purchaseMode === 'BOX'"> × <b>{{ invItemForm.itemsPerUnit || 1 }}</b> per box</ng-container>
-                = <b>{{ invTotalQuantityPreview }}</b> stockable items
+                <b>{{ invItemForm.quantity || 0 }}</b> {{ invItemForm.purchaseMode === 'BOX' ? 'boxes' : 'pieces' }}
+                <ng-container *ngIf="invItemForm.purchaseMode === 'BOX'"> × <b>{{ invItemForm.itemsPerUnit || 1 }}</b> pieces each</ng-container>
+                = <b>{{ invTotalQuantityPreview }}</b> pieces in stock
               </span>
             </div>
             <div class="inv-footer-metrics">
               <div class="inv-footer-metric">
-                <span>Cost / {{ invItemForm.purchaseMode === 'BOX' ? 'Box' : 'Unit' }}</span>
+                <span>Cost / {{ invItemForm.purchaseMode === 'BOX' ? 'box' : 'piece' }}</span>
                 <strong>{{ fmtMoney(invCostPerUnitPreview) }}</strong>
               </div>
               <div class="inv-footer-divider"></div>
               <div class="inv-footer-metric">
-                <span>Total Stock Items</span>
-                <strong>{{ invTotalQuantityPreview }} items</strong>
+                <span>Total pieces</span>
+                <strong>{{ invTotalQuantityPreview }} pieces</strong>
               </div>
               <div class="inv-footer-divider"></div>
               <div class="inv-footer-metric is-accent">
-                <span>Cost / Individual Item</span>
+                <span>Cost / piece</span>
                 <strong>{{ fmtMoney(invCostPerItemPreview) }}</strong>
               </div>
               <div class="inv-footer-total">
@@ -1819,9 +2016,9 @@
     </div>
     <div class="modal-panel-footer">
       <button class="btn btn-outline" (click)="isInvItemFormOpen.set(false)">Cancel</button>
-      <button class="btn btn-outline save-add-another" *ngIf="invItemForm.id == null" (click)="saveInventoryItem(true)" [disabled]="savingItem()">Save &amp; Add Another</button>
-      <button class="btn btn-primary" (click)="saveInventoryItem()" [disabled]="savingItem()">
-        {{ savingItem() ? 'Saving...' : (invItemForm.id != null ? 'Save Changes' : 'Add Item') }}
+      <button class="btn btn-outline save-add-another" *ngIf="invItemForm.id == null" (click)="saveInventoryItem(true)" [disabled]="savingItem() || uploadingImages()">Save &amp; Add Another</button>
+      <button class="btn btn-primary" (click)="saveInventoryItem()" [disabled]="savingItem() || uploadingImages()">
+        {{ savingItem() ? 'Saving...' : uploadingImages() ? 'Uploading images…' : (invItemForm.id != null ? 'Save Changes' : 'Add Item') }}
       </button>
     </div>
   </div>
@@ -2074,7 +2271,7 @@
           <ng-container *ngIf="invAssignRemainingPreview !== null">
             <i></i>
             <span class="assign-remaining-chip" [class.is-over]="invAssignRemainingPreview < 0">
-              {{ invAssignRemainingPreview < 0 ? 'Exceeds stock by ' + (-invAssignRemainingPreview) : 'Remaining: ' + invAssignRemainingPreview }}
+              {{ invAssignRemainingPreview < 0 ? 'Exceeds stock by ' + (-invAssignRemainingPreview) : 'Left after this: ' + invAssignRemainingPreview }}
             </span>
           </ng-container>
         </div>
@@ -2184,10 +2381,13 @@
           <app-searchable-select class="inventory-modal-select" [fullWidth]="true" [options]="freeUnits(itemUnits())" [value]="invAssignForm.unitNo || null" (valueChange)="invAssignForm.unitNo = $event || ''; invAssignForm.quantity = 1" [placeholder]="freeUnits(itemUnits()).length ? 'Pick a free version' : 'No free versions'"></app-searchable-select>
         </div>
         <div class="form-group col-6" data-assign-field="quantity">
-          <label class="form-label">Quantity to Assign <span class="text-danger">*</span></label>
-          <div class="issue-by-toggle" *ngIf="assignUnitsPerBox(selectedItem()) > 1">
-            <label><input type="radio" name="invIssueBy" value="UNIT" [(ngModel)]="invAssignForm.issueBy" (ngModelChange)="clearAssignError('quantity')"> By unit</label>
-            <label><input type="radio" name="invIssueBy" value="BOX" [(ngModel)]="invAssignForm.issueBy" (ngModelChange)="clearAssignError('quantity')"> By box ({{ assignUnitsPerBox(selectedItem()) }} units)</label>
+          <div class="return-label-row">
+            <label class="form-label">Quantity to Assign <span class="text-danger">*</span></label>
+            <!-- Always shown (26 Nov 2026); By box is off, with the reason, for items not bought in boxes. -->
+            <div class="issue-by-toggle is-inline-label" *ngIf="!hasUnits(selectedItem())">
+              <label [class.is-active]="invAssignForm.issueBy !== 'BOX'"><input type="radio" name="invIssueBy" value="UNIT" [(ngModel)]="invAssignForm.issueBy" (ngModelChange)="clearAssignError('quantity')"> Pieces</label>
+              <label [class.is-active]="invAssignForm.issueBy === 'BOX'" [class.is-disabled]="assignUnitsPerBox(selectedItem()) <= 1" [title]="boxOffReason(selectedItem())"><input type="radio" name="invIssueBy" value="BOX" [disabled]="assignUnitsPerBox(selectedItem()) <= 1" [(ngModel)]="invAssignForm.issueBy" (ngModelChange)="clearAssignError('quantity')"> Boxes<ng-container *ngIf="assignUnitsPerBox(selectedItem()) > 1"> ({{ assignUnitsPerBox(selectedItem()) }} pcs)</ng-container></label>
+            </div>
           </div>
           <input
             type="number"
@@ -2200,7 +2400,11 @@
             (ngModelChange)="clearAssignError('quantity')"
             [placeholder]="invAssignForm.issueBy === 'BOX' ? 'Max ' + floor(selectedItem()!.available / assignUnitsPerBox(selectedItem())) + ' boxes' : 'Max ' + selectedItem()!.available">
           <span class="field-error" *ngIf="invAssignErrors['quantity']">{{ invAssignErrors['quantity'] }}</span>
-          <span class="field-helper" *ngIf="invAssignForm.issueBy === 'BOX' && invAssignForm.quantity">= {{ invAssignUnits }} units</span>
+          <span class="field-helper" *ngIf="invAssignForm.issueBy === 'BOX' && invAssignForm.quantity">= {{ invAssignUnits }} pieces</span>
+          <div class="box-off-reason" *ngIf="!hasUnits(selectedItem()) && assignUnitsPerBox(selectedItem()) <= 1">
+            <span class="box-off-dot"></span>
+            <span>{{ boxOffReason(selectedItem()) }}</span>
+          </div>
           <span class="field-helper short-delivery" *ngIf="invAssignOverLimit">Over this month's limit: {{ (selectedItem()!.monthIssued || 0) + invAssignUnits }} / {{ selectedItem()!.monthlyLimit }} used</span>
         </div>
         <div class="form-group col-6" data-assign-field="date">
@@ -2227,17 +2431,31 @@
             [(ngModel)]="invAssignForm.assignmentLocation"
             placeholder="e.g. Client site / Floor 2">
         </div>
-        <div class="form-group col-6" data-assign-field="expectedReturnDate">
-          <label class="form-label">Expected Return <span class="label-hint">(optional)</span></label>
-          <input
-            type="date"
-            class="form-control"
-            [class.input-error]="!!invAssignErrors['expectedReturnDate']"
-            [disabled]="invAssignSubmitting()"
-            [min]="invAssignForm.date || null"
-            [(ngModel)]="invAssignForm.expectedReturnDate"
-            (ngModelChange)="onExpectedReturnDateChange()">
+        <div class="form-group col-6" data-assign-field="expectedReturnDate" [class.is-no-expiry]="!!invAssignForm.noReturnDate">
+          <div class="return-label-row expiry-label-row">
+            <label class="form-label">Expected Return <span class="text-danger" *ngIf="!invAssignForm.noReturnDate">*</span></label>
+            <label class="no-return-check no-expiry-option" [class.is-checked]="!!invAssignForm.noReturnDate">
+              <input type="checkbox" [checked]="!!invAssignForm.noReturnDate" [disabled]="invAssignSubmitting()" (change)="onNoReturnDateChange(invAssignForm, invAssignErrors, $any($event.target).checked)">
+              <span>No return date</span>
+            </label>
+          </div>
+          <div class="inv-expiry-input-wrap" [class.is-disabled]="!!invAssignForm.noReturnDate">
+            <input
+              type="date"
+              class="form-control"
+              [class.input-error]="!!invAssignErrors['expectedReturnDate']"
+              [disabled]="invAssignSubmitting() || !!invAssignForm.noReturnDate"
+              [min]="invAssignForm.date || null"
+              [(ngModel)]="invAssignForm.expectedReturnDate"
+              (ngModelChange)="onExpectedReturnDateChange()">
+            <div class="inv-expiry-disabled-overlay" *ngIf="invAssignForm.noReturnDate" aria-hidden="true">
+              <span class="inv-expiry-disabled-dot"></span>
+              <span class="inv-expiry-disabled-text">Return date disabled</span>
+              <span class="inv-expiry-disabled-badge">Permanent / Open</span>
+            </div>
+          </div>
           <span class="field-error" *ngIf="invAssignErrors['expectedReturnDate']">{{ invAssignErrors['expectedReturnDate'] }}</span>
+          <span class="field-helper" *ngIf="invAssignForm.noReturnDate">Uncheck "No return date" above to set an expected return date.</span>
         </div>
       </div>
 
@@ -3023,21 +3241,25 @@
           </div>
         </div>
 
-        <div class="image-previews-grid" *ngIf="assetForm.images.length > 0">
+        <div class="image-previews-grid" *ngIf="assetForm.images.length > 0 || pendingAssetUploads()">
           <div class="image-preview-card" *ngFor="let img of assetForm.images; let i = index">
             <img [src]="img" alt="Asset Photo" class="preview-img">
             <button type="button" class="btn-remove-img" (click)="removeImage(i); $event.stopPropagation()">
               <svg lucideX size="14"></svg>
             </button>
           </div>
+          <div class="image-preview-card upload-tile" *ngFor="let _ of [].constructor(pendingAssetUploads())" role="status" aria-label="Uploading image">
+            <span class="upload-tile-spinner"></span><span class="upload-tile-text">Uploading…</span>
+          </div>
         </div>
       </div>
     </div>
     <div class="drawer-footer">
       <button class="btn btn-outline" (click)="isAssetDrawerOpen.set(false)">Cancel</button>
-      <button class="btn btn-primary" (click)="saveAsset()" [disabled]="isSaving">
+      <button class="btn btn-primary" (click)="saveAsset()" [disabled]="isSaving || pendingAssetUploads() > 0">
         <span *ngIf="isSaving" class="btn-spinner-light"></span>
-        <span *ngIf="!isSaving">Save Asset</span>
+        <span *ngIf="!isSaving && pendingAssetUploads() > 0">Uploading images…</span>
+        <span *ngIf="!isSaving && !pendingAssetUploads()">Save Asset</span>
         <span *ngIf="isSaving">Saving...</span>
       </button>
     </div>
@@ -3122,13 +3344,13 @@
           </ng-container>
           <ng-container *ngIf="assignForm.assignmentSource === 'INVENTORY'">
             <ng-container *ngIf="selectedDrawerInventoryItem() as inv; else noInvPick">
-              <span>Total <b>{{ inv.quantity }}</b></span>
+              <span>Available <b>{{ piecesLabel(inv, inv.available) }}</b></span>
               <i></i>
-              <span>Assigned <b>{{ inv.netAssigned }}</b></span>
+              <span>Assigned <b>{{ inv.netAssigned }} {{ unitWord(inv) }}</b></span>
               <ng-container *ngIf="drawerRemainingPreview !== null">
                 <i></i>
                 <span class="assign-remaining-chip" [class.is-over]="drawerRemainingPreview < 0">
-                  {{ drawerRemainingPreview < 0 ? 'Exceeds by ' + (-drawerRemainingPreview) : 'Remaining: ' + drawerRemainingPreview }}
+                  {{ drawerRemainingPreview < 0 ? 'Exceeds by ' + (-drawerRemainingPreview) : 'Left after this: ' + drawerRemainingPreview }}
                 </span>
               </ng-container>
             </ng-container>
@@ -3375,19 +3597,30 @@
           <span class="field-error" *ngIf="drawerAssignErrors['assignedDate']">{{ drawerAssignErrors['assignedDate'] }}</span>
         </div>
         <div class="form-group col-6" *ngIf="assignForm.assignmentSource === 'INVENTORY' && !editingAssignmentId()" data-drawer-assign-field="quantity">
-          <label class="form-label">Quantity to Assign <span class="text-danger">*</span></label>
+          <div class="return-label-row">
+            <label class="form-label">Quantity to Assign <span class="text-danger">*</span></label>
+            <span class="rate-basis-switch" *ngIf="selectedDrawerInventoryItem() && !hasUnits(selectedDrawerInventoryItem())" role="group" aria-label="Give by piece or by box">
+              <button type="button" [class.on]="assignForm.issueBy !== 'BOX'" (click)="assignForm.issueBy = 'UNIT'; clearDrawerAssignError('quantity')">Pieces</button>
+              <button type="button" [class.on]="assignForm.issueBy === 'BOX'" [disabled]="assignUnitsPerBox(selectedDrawerInventoryItem()) <= 1" [title]="boxOffReason(selectedDrawerInventoryItem())" (click)="assignForm.issueBy = 'BOX'; clearDrawerAssignError('quantity')">Boxes</button>
+            </span>
+          </div>
           <input
             type="number"
             min="1"
             step="1"
-            [max]="selectedDrawerInventoryItem()?.available || null"
+            [max]="assignForm.issueBy === 'BOX' ? null : (selectedDrawerInventoryItem()?.available || null)"
             class="form-control"
             [class.input-error]="!!drawerAssignErrors['quantity']"
             [disabled]="drawerAssignSubmitting()"
             [(ngModel)]="assignForm.quantity"
             (ngModelChange)="clearDrawerAssignError('quantity')"
-            [placeholder]="'Max ' + (selectedDrawerInventoryItem()?.available ?? 0)">
+            [placeholder]="assignForm.issueBy === 'BOX' ? 'Max ' + floor((selectedDrawerInventoryItem()?.available ?? 0) / assignUnitsPerBox(selectedDrawerInventoryItem())) + ' boxes' : 'Max ' + (selectedDrawerInventoryItem()?.available ?? 0) + ' pcs'">
+          <span class="field-helper" *ngIf="assignForm.issueBy === 'BOX' && assignForm.quantity && !drawerAssignErrors['quantity']">= {{ drawerAssignPieces }} pieces ({{ assignUnitsPerBox(selectedDrawerInventoryItem()) }} per box)</span>
           <span class="field-error" *ngIf="drawerAssignErrors['quantity']">{{ drawerAssignErrors['quantity'] }}</span>
+          <div class="box-off-reason" *ngIf="selectedDrawerInventoryItem() && !hasUnits(selectedDrawerInventoryItem()) && assignUnitsPerBox(selectedDrawerInventoryItem()) <= 1">
+            <span class="box-off-dot"></span>
+            <span>{{ boxOffReason(selectedDrawerInventoryItem()) }}</span>
+          </div>
         </div>
         <div class="form-group col-6" *ngIf="assignForm.assignmentSource === 'INVENTORY' && !editingAssignmentId() && hasUnits(selectedDrawerInventoryItem())">
           <label class="form-label">Version <span class="text-danger">*</span></label>
@@ -3414,17 +3647,31 @@
             [(ngModel)]="assignForm.assignmentLocation"
             placeholder="e.g. Office / Client site / Floor 2">
         </div>
-        <div class="form-group col-6" data-drawer-assign-field="expectedReturnDate">
-          <label class="form-label">Expected Return <span class="label-hint">(optional)</span></label>
-          <input
-            type="date"
-            class="form-control"
-            [class.input-error]="!!drawerAssignErrors['expectedReturnDate']"
-            [disabled]="drawerAssignSubmitting()"
-            [min]="assignForm.assignedDate || null"
-            [(ngModel)]="assignForm.expectedReturnDate"
-            (ngModelChange)="onDrawerExpectedReturnChange()">
+        <div class="form-group col-6" data-drawer-assign-field="expectedReturnDate" [class.is-no-expiry]="!!assignForm.noReturnDate">
+          <div class="return-label-row expiry-label-row">
+            <label class="form-label">Expected Return <span class="text-danger" *ngIf="!assignForm.noReturnDate">*</span></label>
+            <label class="no-return-check no-expiry-option" [class.is-checked]="!!assignForm.noReturnDate">
+              <input type="checkbox" [checked]="!!assignForm.noReturnDate" [disabled]="drawerAssignSubmitting()" (change)="onNoReturnDateChange(assignForm, drawerAssignErrors, $any($event.target).checked)">
+              <span>No return date</span>
+            </label>
+          </div>
+          <div class="inv-expiry-input-wrap" [class.is-disabled]="!!assignForm.noReturnDate">
+            <input
+              type="date"
+              class="form-control"
+              [class.input-error]="!!drawerAssignErrors['expectedReturnDate']"
+              [disabled]="drawerAssignSubmitting() || !!assignForm.noReturnDate"
+              [min]="assignForm.assignedDate || null"
+              [(ngModel)]="assignForm.expectedReturnDate"
+              (ngModelChange)="onDrawerExpectedReturnChange()">
+            <div class="inv-expiry-disabled-overlay" *ngIf="assignForm.noReturnDate" aria-hidden="true">
+              <span class="inv-expiry-disabled-dot"></span>
+              <span class="inv-expiry-disabled-text">Return date disabled</span>
+              <span class="inv-expiry-disabled-badge">Permanent / Open</span>
+            </div>
+          </div>
           <span class="field-error" *ngIf="drawerAssignErrors['expectedReturnDate']">{{ drawerAssignErrors['expectedReturnDate'] }}</span>
+          <span class="field-helper" *ngIf="assignForm.noReturnDate">Uncheck "No return date" above to set an expected return date.</span>
         </div>
       </div>
 
@@ -3665,3 +3912,59 @@
 
 <!-- Same "Add Storage Location" window as Inventory Setup (23 Nov 2026) -->
 <app-storage-locations #storageModal [modalOnly]="true" [options]="allInventoryOptions()" (savedOffice)="onStorageModalSaved($event)"></app-storage-locations>
+
+  <!-- Who holds an item (26 Nov 2026): opened from the Stock overview "Assigned to" avatars. -->
+  <div class="modal-overlay-blur modal-overlay-top" *ngIf="holdersItem() as hi" (click)="holdersItem.set(null)">
+    <div class="holders-modal" role="dialog" aria-modal="true" aria-label="Who has this item" (click)="$event.stopPropagation()">
+      <div class="holders-head">
+        <div>
+          <span class="holders-eyebrow">Assigned to</span>
+          <h3>{{ hi.name }} <span class="holders-code">{{ inventoryCode(hi.id) }}</span></h3>
+          <p>{{ itemHolders(hi.id).length }} holding now · {{ hi.netAssigned || 0 }} {{ unitWord(hi) }} out · {{ hi.available || 0 }} in stock</p>
+        </div>
+        <button type="button" class="btn-close" (click)="holdersItem.set(null)" aria-label="Close"><svg lucideX size="18"></svg></button>
+      </div>
+      <div class="holders-empty" *ngIf="!holderRows().length">This item has never been assigned.</div>
+      <ng-container *ngIf="holderRows().length">
+        <div class="holders-tools">
+          <input type="search" class="holders-search" placeholder="Search person or location" [ngModel]="holdersQuery()" (ngModelChange)="holdersQuery.set($event); holdersLimit.set(50)">
+          <div class="holders-chips">
+            <button type="button" *ngFor="let st of ['ALL', 'With them', 'Overdue', 'Part returned', 'Returned']"
+              [class.on]="holdersStatus() === st" [disabled]="st !== 'ALL' && !holderStatusCounts()[st]"
+              (click)="holdersStatus.set(st); holdersLimit.set(50)">
+              {{ st === 'ALL' ? 'All' : st }} <span>{{ holderStatusCounts()[st] || 0 }}</span>
+            </button>
+          </div>
+        </div>
+        <div class="holders-scroll">
+          <table class="holders-table">
+            <thead><tr><th>Person</th><th class="num">Qty</th><th>Assigned on</th><th>Return by</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let r of filteredHolderRows().slice(0, holdersLimit())">
+                <td>
+                  <div class="holders-person">
+                    <img *ngIf="r.avatar" [src]="r.avatar" alt="" class="holders-av" loading="lazy">
+                    <span *ngIf="!r.avatar" class="holders-av is-initials">{{ (r.name || '?')[0] }}</span>
+                    <div><b>{{ r.name }}</b><small>{{ r.sub }}</small></div>
+                  </div>
+                </td>
+                <td class="num"><b>{{ r.out }}</b><small *ngIf="r.out !== r.qty"> of {{ r.qty }}</small></td>
+                <td>{{ fmtDate(r.date) }}</td>
+                <td>{{ r.due ? fmtDate(r.due) : 'No return date' }}</td>
+                <td>
+                  <span class="holders-status" [ngClass]="'is-' + r.status.toLowerCase().replace(' ', '-')">{{ r.status }}</span>
+                  <small *ngIf="r.lastReturn" class="holders-returned">Returned {{ fmtDate(r.lastReturn) }}</small>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="holders-empty" *ngIf="!filteredHolderRows().length">No one matches.</div>
+        </div>
+        <div class="holders-foot" *ngIf="filteredHolderRows().length">
+          <span>Showing {{ (filteredHolderRows().length < holdersLimit() ? filteredHolderRows().length : holdersLimit()) }} of {{ filteredHolderRows().length }}</span>
+          <button type="button" *ngIf="filteredHolderRows().length > holdersLimit()" (click)="holdersLimit.set(holdersLimit() + 50)">Show 50 more</button>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+

@@ -40,6 +40,14 @@ export async function canCreateTask(
       select: { id: true },
     });
     if (managing) return true;
+
+    // A technical architect sees the whole plan but does not add to it
+    // (decided 26 Nov 2026), whatever their department flag says.
+    const architect = await prisma.projectMember.findFirst({
+      where: { projectId: project.id, employeeId: actorEmployeeId, role: 'TECHNICAL_ARCHITECT' },
+      select: { id: true },
+    });
+    if (architect) return false;
   }
 
   // Beyond those, it is a per-department flag.

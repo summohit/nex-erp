@@ -612,7 +612,9 @@
           <tr *ngFor="let row of employeeGridRows()" class="matrix-row" [class.row-no-match]="filterStatus && !hasMatchingDay(row)">
             <!-- Employee Header Cell (Sticky Left) -->
             <td class="col-employee-cell sticky-left">
-              <div class="emp-profile-lockup">
+              <!-- Point 20 (26 Nov 2026): name and photo open the profile in a new tab. -->
+              <a class="emp-profile-lockup emp-profile-link" [attr.href]="'/employees/' + row.employee?.id + '/profile'" target="_blank" rel="noopener"
+                 [title]="'Open ' + (row.employee?.firstName || '') + ' ' + (row.employee?.lastName || '') + '\'s profile in a new tab'">
                 <div class="avatar-circle-sm" *ngIf="!row.employee?.avatarUrl">
                   {{ (row.employee?.firstName || '?')[0] }}{{ (row.employee?.lastName || '')[0] }}
                 </div>
@@ -625,7 +627,7 @@
                     {{ row.employee?.designation?.name || row.employee?.department?.name || 'Staff' }}
                   </span>
                 </div>
-              </div>
+              </a>
             </td>
 
             <!-- Day Badges (1..31) -->

@@ -62,11 +62,12 @@ export class IssuesController {
   }
 
   @Put(':id/archive')
-  toggleArchive(
+  async toggleArchive(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     const actorEmployeeId = req.user.employeeId ?? req.user.sub;
     return this.issuesService.toggleArchive(req.user.companyId, actorEmployeeId, projectId, id, req.user.role);
   }
@@ -157,41 +158,45 @@ export class IssuesController {
   }
 
   @Post(':id/time-start')
-  startTimeTracking(
+  async startTimeTracking(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.startTimeTracking(req.user.companyId, req.user.sub, projectId, id);
   }
 
   @Post(':id/time-stop')
-  stopTimeTracking(
+  async stopTimeTracking(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.stopTimeTracking(req.user.companyId, req.user.sub, projectId, id);
   }
 
   @Post(':id/time-log')
-  addManualTimeLog(
+  async addManualTimeLog(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { durationMin: number }
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.addManualTimeLog(req.user.companyId, req.user.sub, projectId, id, body);
   }
 
   /** Sets the caller's total minutes for this issue on one day (timesheet grid). */
   @Put(':id/time-log/day')
-  setDayTimeTotal(
+  async setDayTimeTotal(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { date: string; durationMin: number }
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.setDayTimeTotal(req.user.companyId, req.user.sub, projectId, id, body);
   }
 
@@ -243,49 +248,53 @@ export class IssuesController {
   }
 
   @Post(':id/checklists')
-  createChecklist(
+  async createChecklist(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body('title') title: string
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.createChecklist(req.user.companyId, projectId, id, title, req.user.employeeId ?? req.user.sub, req.user.role);
   }
 
   @Put(':id/checklists/:checklistId')
-  updateChecklist(
+  async updateChecklist(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Param('checklistId', ParseIntPipe) checklistId: number,
     @Body('title') title: string
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.updateChecklist(req.user.companyId, projectId, id, checklistId, title, req.user.employeeId ?? req.user.sub, req.user.role);
   }
 
   @Delete(':id/checklists/:checklistId')
-  deleteChecklist(
+  async deleteChecklist(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Param('checklistId', ParseIntPipe) checklistId: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.deleteChecklist(req.user.companyId, projectId, id, checklistId, req.user.employeeId ?? req.user.sub, req.user.role);
   }
 
   @Post(':id/checklists/:checklistId/items')
-  addChecklistItem(
+  async addChecklistItem(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Param('checklistId', ParseIntPipe) checklistId: number,
     @Body('title') title: string
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.addChecklistItem(req.user.companyId, projectId, id, checklistId, title, req.user.employeeId ?? req.user.sub, req.user.role);
   }
 
   @Put(':id/checklists/:checklistId/items/:itemId')
-  updateChecklistItem(
+  async updateChecklistItem(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -293,26 +302,29 @@ export class IssuesController {
     @Param('itemId', ParseIntPipe) itemId: number,
     @Body() data: any
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.updateChecklistItem(req.user.companyId, projectId, id, checklistId, itemId, data, req.user.employeeId ?? req.user.sub, req.user.role);
   }
 
   @Delete(':id/checklists/:checklistId/items/:itemId')
-  deleteChecklistItem(
+  async deleteChecklistItem(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Param('checklistId', ParseIntPipe) checklistId: number,
     @Param('itemId', ParseIntPipe) itemId: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.deleteChecklistItem(req.user.companyId, projectId, id, checklistId, itemId, req.user.employeeId ?? req.user.sub, req.user.role);
   }
 
   @Post(':id/checklist/generate')
-  generateChecklist(
+  async generateChecklist(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.generateChecklist(req.user.companyId, projectId, id);
   }
 
@@ -322,12 +334,13 @@ export class IssuesController {
   }
 
   @Post(':id/members/toggle')
-  toggleMember(
+  async toggleMember(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body('employeeId', ParseIntPipe) employeeId: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     const actorEmployeeId = req.user.employeeId ?? req.user.sub;
     return this.issuesService.toggleIssueMember(req.user.companyId, projectId, id, employeeId, actorEmployeeId, req.user.role);
   }
@@ -357,6 +370,7 @@ export class IssuesController {
     // only one.
     @Body('names') names?: string | string[],
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     const incoming = [...(uploaded?.files || []), ...(uploaded?.file || [])];
     if (!incoming.length) throw new BadRequestException('No file provided');
 
@@ -378,47 +392,51 @@ export class IssuesController {
   }
 
   @Post(':id/attachments/link')
-  addLinkAttachment(
+  async addLinkAttachment(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body('linkUrl') linkUrl: string,
     @Body('linkName') linkName?: string
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.addLinkAttachment(req.user.companyId, this.actingEmployeeId(req), projectId, id, linkUrl, linkName);
   }
 
   /** §2: rename a task attachment. The stored file is untouched. */
   @Patch(':id/attachments/:attachmentId')
-  renameAttachment(
+  async renameAttachment(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Param('attachmentId', ParseIntPipe) attachmentId: number,
     @Body('name') name: string,
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.renameAttachment(
       req.user.companyId, projectId, id, attachmentId, name,
     );
   }
 
   @Delete(':id/attachments/:attachmentId')
-  deleteAttachment(
+  async deleteAttachment(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Param('attachmentId', ParseIntPipe) attachmentId: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.deleteAttachment(req.user.companyId, projectId, id, attachmentId);
   }
 
   @Post(':id/attachments/:attachmentId/toggle-cover')
-  toggleCoverAttachment(
+  async toggleCoverAttachment(
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Param('attachmentId', ParseIntPipe) attachmentId: number
   ) {
+    await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.toggleCoverAttachment(req.user.companyId, projectId, id, attachmentId);
   }
 }

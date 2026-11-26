@@ -45,20 +45,26 @@
 }
 
 .search-group input {
-  height: 36px;
+  height: 38px;
   padding: 0 12px 0 36px;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   font-size: 13px;
+  color: #1e293b;
   width: 250px;
   outline: none;
+  box-sizing: border-box;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  background: white;
+  background: #ffffff;
+}
+
+.search-group input:hover {
+  border-color: #cbd5e1;
 }
 
 .search-group input:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(19, 115, 229, 0.1);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .employee-search-dropdown {
@@ -392,12 +398,67 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   background: #ffffff;
   padding: 16px;
   border-radius: 12px;
   border: 1px solid #e2e8f0;
   margin-bottom: 16px;
+}
+
+:host ::ng-deep .filter-card app-searchable-select .select-trigger,
+:host ::ng-deep .filter-card app-multi-select .ms-trigger,
+:host ::ng-deep .filter-card app-date-preset-filter .dpf-btn,
+.filter-card .btn-more-filters,
+.filter-card .personal-email-chip {
+  height: 38px !important;
+  min-height: 38px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font-size: 13px !important;
+  box-sizing: border-box !important;
+}
+
+:host ::ng-deep .filter-card app-searchable-select .select-trigger:hover,
+:host ::ng-deep .filter-card app-multi-select .ms-trigger:hover,
+:host ::ng-deep .filter-card app-date-preset-filter .dpf-btn:hover,
+.filter-card .btn-more-filters:hover,
+.filter-card .personal-email-chip:hover {
+  border-color: #cbd5e1 !important;
+}
+
+:host ::ng-deep .filter-card app-searchable-select .searchable-select.open .select-trigger,
+:host ::ng-deep .filter-card app-multi-select .ms.open .ms-trigger,
+:host ::ng-deep .filter-card app-date-preset-filter .dpf-btn.on,
+.filter-card .btn-more-filters.on,
+.filter-card .personal-email-chip.on {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+}
+
+.filter-card .clear-all-filters {
+  margin-left: 0 !important;
+  height: 38px !important;
+  padding: 0 14px !important;
+  border-radius: 8px !important;
+  border: 1px solid #fecaca !important;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-card .clear-all-filters:hover {
+  background: #fee2e2 !important;
+  border-color: #f87171 !important;
+  color: #b91c1c !important;
 }
 
 .filter-group {
@@ -976,6 +1037,27 @@
   background: #e9edf2 !important;
 }
 
+
+/* Inactive and offboarded rows (26 Nov 2026): soft blur and fade so live staff
+   stand out; the Status cell stays sharp so the reason is readable. Hovering or
+   keyboard-focusing the row brings it back into focus. */
+:host ::ng-deep .grid-container .ag-row.deactivated-employee-row .ag-cell:not([col-id="user.status"]) > *,
+:host ::ng-deep .grid-container .ag-row.offboarded-employee-row .ag-cell:not([col-id="user.status"]) > * {
+  filter: blur(1.4px) grayscale(.6);
+  opacity: .6;
+  transition: filter .2s ease, opacity .2s ease;
+}
+:host ::ng-deep .grid-container .ag-row.deactivated-employee-row:hover .ag-cell > *,
+:host ::ng-deep .grid-container .ag-row.offboarded-employee-row:hover .ag-cell > *,
+:host ::ng-deep .grid-container .ag-row.deactivated-employee-row:focus-within .ag-cell > *,
+:host ::ng-deep .grid-container .ag-row.offboarded-employee-row:focus-within .ag-cell > * {
+  filter: none;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  :host ::ng-deep .grid-container .ag-row.deactivated-employee-row .ag-cell > *,
+  :host ::ng-deep .grid-container .ag-row.offboarded-employee-row .ag-cell > * { transition: none; }
+}
 
 /* Command-K Button Styles */
 .cmd-k-btn {

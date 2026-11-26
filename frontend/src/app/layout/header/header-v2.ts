@@ -1,3 +1,4 @@
+import { forkJoin } from 'rxjs';
 import { Component, inject, signal, effect, OnInit, ViewChild, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -93,7 +94,7 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
   clockInTime = signal<Date | null>(null);
   timerStr = signal<string>('00:00:00');
   totalHoursStr = signal<string>('');
-  activeTaskTimer = signal<{ projectId: number; issueId: number; taskKey: string; taskTitle: string } | null>(null);
+  activeTaskTimer = signal<{ projectId: number; issueId: number; taskKey: string; taskTitle: string; assignedMin?: number | null; loggedMin?: number; remainingMin?: number | null } | null>(null);
   isTaskTimerModalOpen = signal(false);
   private timerInterval: any;
 
@@ -256,15 +257,67 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
     this.activeTaskTimer.set(null);
   }
 
-  resolveTaskTimerAndClockOut(action: 'pause' | 'stop'): void {
-    const timer = this.activeTaskTimer();
+  /** Clock out without touching the task timer -- the prompt is a reminder, not a gate. */
+  skipTaskTimerAndClockOut(): void {
+    if (this.isClocking()) return;
+    this.isTaskTimerModalOpen.set(false);
+    this.activeTaskTimer.set(null);
+    this.isClocking.set(true);
+    this.executeClock('clockOut');
+  }
+
+  /** Every running task timer; a person can run several at once (26 Nov 2026). */
+  taskTimers(): any[] {
+    const t: any = this.activeTaskTimer();
+    if (!t) return [];
+    return t.timers?.length ? t.timers : [t];
+  }
+
+  /** Open a running task on its project board. */
+  viewTimerTask(timer: any): void {
+    if (!timer) return;
+    this.isTaskTimerModalOpen.set(false);
+    this.activeTaskTimer.set(null);
+    this.router.navigate(['/projects', timer.projectId], { queryParams: { task: timer.issueId } });
+  }
+
+  /** Stop one task's timer and keep the prompt open for the rest. */
+  stopOneTaskTimer(timer: any): void {
     if (!timer || this.isClocking()) return;
     this.isClocking.set(true);
     this.projectsService.stopTime(timer.projectId, timer.issueId).subscribe({
       next: () => {
+        this.isClocking.set(false);
+        this.toast.success(`Timer stopped on ${timer.taskKey}`);
+        const rest = this.taskTimers().filter((x: any) => x.issueId !== timer.issueId);
+        this.activeTaskTimer.set(rest.length ? { ...rest[0], timers: rest } as any : null);
+        if (!rest.length) this.isTaskTimerModalOpen.set(false);
+      },
+      error: (err) => {
+        this.toast.error(err?.error?.message || 'Could not stop the task timer.');
+        this.isClocking.set(false);
+      },
+    });
+  }
+
+  formatMinutes(min: number | null | undefined): string {
+    const m = Math.max(0, Math.round(min ?? 0));
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`;
+  }
+
+  /** Stop every running task timer, then clock out. */
+  resolveTaskTimerAndClockOut(action: 'pause' | 'stop'): void {
+    const timers = this.taskTimers();
+    if (!timers.length || this.isClocking()) return;
+    this.isClocking.set(true);
+    forkJoin(timers.map((x: any) => this.projectsService.stopTime(x.projectId, x.issueId))).subscribe({
+      next: () => {
         this.isTaskTimerModalOpen.set(false);
         this.activeTaskTimer.set(null);
-        this.toast.success(action === 'pause' ? 'Task timer paused' : 'Task timer stopped');
+        const what = timers.length > 1 ? `${timers.length} task timers` : 'Task timer';
+        this.toast.success(`${what} ${action === 'pause' ? 'paused' : 'stopped'}`);
         this.executeClock('clockOut');
       },
       error: (err) => {

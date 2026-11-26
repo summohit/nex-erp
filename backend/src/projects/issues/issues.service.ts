@@ -311,24 +311,31 @@ export class IssuesService {
   }
 
   /**
-   * Coordinators and technical architects read the whole board; they do not
-   * run it. Their visibility must not become a licence to edit every task.
-   * Moving their own card is handled by the separate movement guard below.
+   * Working on a task -- timer, time logs, checklists, attachments, members,
+   * moving or editing it -- is for the people on it. Owner, project manager
+   * and admins may work on any task. Everyone else, a technical architect
+   * included, only on tasks they are assigned to or a member of. Comments
+   * stay open to anyone who can see the task (decided 26 Nov 2026).
    */
-  private async assertMayChange(
-    companyId: number, projectId: number, employeeId: number | null, role?: string, data?: any,
+  async assertWorksOnTask(
+    companyId: number, projectId: number, issueId: number,
+    employeeId: number | null, userId: number, role?: string,
   ): Promise<void> {
-    const viewer = await resolveProjectViewer(
-      this.prisma as any, companyId, projectId, employeeId, role,
-    );
-    const isMove = data?.columnId !== undefined || data?.status !== undefined || data?.position !== undefined;
-    const isReadAllDeliveryRole = viewer.projectRole === PROJECT_ROLE.ARCHITECT
-      || viewer.projectRole === PROJECT_ROLE.COORDINATOR;
-    if (isReadAllDeliveryRole && !mayChangeAnyTask(viewer) && !isMove) {
-      throw new ForbiddenException(
-        'You can see the whole board, but changing a task is the project manager\'s call.',
-      );
-    }
+    const actor = employeeId ?? (await this.resolveEmployeeId(companyId, userId).catch(() => null));
+    const viewer = await resolveProjectViewer(this.prisma as any, companyId, projectId, actor, role);
+    if (mayChangeAnyTask(viewer)) return;
+    const issue = await this.prisma.issue.findFirst({
+      where: { id: issueId, companyId, projectId },
+      select: { assigneeId: true },
+    });
+    if (!issue) throw new NotFoundException('Issue not found');
+    if (actor != null && issue.assigneeId === actor) return;
+    const member = actor != null && await this.prisma.issueMember.findUnique({
+      where: { issueId_employeeId: { issueId, employeeId: actor } },
+      select: { issueId: true },
+    });
+    if (member) return;
+    throw new ForbiddenException('This task is not assigned to you, so you can only view it.');
   }
 
   /**
@@ -1150,7 +1157,7 @@ export class IssuesService {
     if (!oldIssue) throw new NotFoundException('Issue not found');
 
     await this.assertNotAwaitingApproval(issueId, 'changed');
-    await this.assertMayChange(companyId, projectId, employeeId, role, data);
+    await this.assertWorksOnTask(companyId, projectId, issueId, employeeId, employeeId, role);
     await this.assertDeliveryLeadMayMove(companyId, projectId, employeeId, oldIssue, data, role);
 
 

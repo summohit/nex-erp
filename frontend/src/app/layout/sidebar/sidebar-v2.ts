@@ -217,6 +217,16 @@ export class SidebarComponentV2 implements OnInit {
         this.modules = this.ordered(all.filter(m => m !== this.settingsModule), order);
         this.isLoading.set(false);
         this.updateActiveModuleFromUrl(this.router.url);
+        // 26 Nov 2026: a page opened in a new tab shows its menu open, so the
+        // sections around it are visible. Only on the tab's first load, and not
+        // saved, so the person's own open/closed choice is kept.
+        try {
+          if (!sessionStorage.getItem('sidebar_tab_seen')) {
+            sessionStorage.setItem('sidebar_tab_seen', '1');
+            const mod = [...this.modules, ...(this.settingsModule ? [this.settingsModule] : [])].find(m => m.id === this.activeModuleId());
+            if (mod && mod.items.length > 1 && window.innerWidth > 900) this.isDrawerCollapsed.set(false);
+          }
+        } catch { /* storage blocked: leave as is */ }
       },
       error: () => {
         this.toast.error('Failed to load menu');
@@ -377,6 +387,19 @@ export class SidebarComponentV2 implements OnInit {
   }
 
   /** A module with sub-pages opens the panel; one without just navigates. */
+  /** The page a module's rail icon opens: its first in-app page. */
+  moduleHref(mod: SidebarModule): string | null {
+    const first = mod.items.find(s => !s.external && s.route && s.route !== '/careers');
+    return first?.route || mod.route || null;
+  }
+  /** Plain click keeps the drawer behaviour; Cmd/Ctrl/Shift/middle-click opens a new tab. */
+  onModuleLinkClick(mod: SidebarModule, event: MouseEvent) {
+    if (this.arranging()) { event.preventDefault(); return; }
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return;
+    event.preventDefault();
+    this.onSelectModule(mod);
+  }
+
   onSelectModule(mod: SidebarModule | null) {
     if (!mod) return;
     if (!mod.items.length || (mod.items.length === 1 && !mod.items[0].external)) {

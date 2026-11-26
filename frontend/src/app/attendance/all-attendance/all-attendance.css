@@ -4920,3 +4920,7 @@
 .mco-sub-x:hover { color: #475569; }
 .reg-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .reg-act .mco-note { flex: 1; min-width: 160px; }
+
+/* Point 20: the name cell is a link to the profile (new tab). */
+a.emp-profile-link { text-decoration: none; color: inherit; cursor: pointer; }
+a.emp-profile-link:hover .emp-name { color: #2563eb; text-decoration: underline; }

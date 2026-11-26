@@ -160,7 +160,9 @@ export class EmployeeProfileComponent implements OnInit {
   employeeCodeBadge = computed(() => {
     const e = this.employeeData();
     if (!e) return 'EMP';
-    const raw = e.employeeCode || String(e.id || '').padStart(4, '0');
+    // Employee IDs are given when HR approves onboarding (26 Nov 2026).
+    if (!e.employeeCode) return 'ID pending approval';
+    const raw = e.employeeCode;
     if (/^EMP/i.test(raw)) return raw.toUpperCase();
     return `EMP-${raw}`;
   });

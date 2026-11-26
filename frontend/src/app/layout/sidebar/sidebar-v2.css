@@ -926,3 +926,6 @@
   margin: 18px 0 7px 20px;
   text-transform: uppercase;
 }
+
+/* Rail icons are links now (26 Nov 2026): keep them looking like the old buttons. */
+a.rail-icon-btn { text-decoration: none; }

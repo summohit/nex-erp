@@ -694,6 +694,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       COMMENT_ADDED: 'added a comment',
       WORK_STARTED: 'started the timer',
       WORK_STOPPED: 'stopped the timer',
+      WORK_AUTO_STOPPED: 'timer was auto-stopped (hours limit reached)',
       TIME_LOGGED: 'logged time',
       APPROVED: 'approved it',
       REJECTED: 'rejected it',
@@ -1350,6 +1351,18 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     if (h > 0) { text += `<span style="font-weight: 600; color: #172b4d;">${h}</span><span style="color: #6b778c; margin-right: 4px;">h</span> `; rawText += `${h}h `; }
     if (m > 0) { text += `<span style="font-weight: 600; color: #172b4d;">${m}</span><span style="color: #6b778c;">m</span>`; rawText += `${m}m`; }
     return { text: text.trim(), totalMin, rawText: rawText.trim() };
+  });
+
+  /**
+   * All hours on the task (estimate + approved additional hours) are logged.
+   * Start Timer and Log Work are hidden then, leaving only the request for
+   * more hours -- the server refuses both anyway (26 Nov 2026).
+   */
+  taskHoursUsedUp = computed(() => {
+    const issue = this.selectedIssue();
+    if (!issue || !issue.estimatedHours) return false;
+    const allowedMin = Math.round((Number(issue.estimatedHours) + Number(issue.additionalHours || 0)) * 60);
+    return this.selectedIssueTimeLogged().totalMin >= allowedMin;
   });
 
   timeTrackingProgressPercent = computed(() => {
@@ -2288,6 +2301,9 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     this.route.queryParamMap.subscribe(q => {
       const task = q.get('task');
       if (task && !isNaN(Number(task))) this.pendingTaskDeepLink = Number(task);
+      // Already on this board (e.g. "View task" from the clock-out prompt):
+      // the board will not reload, so open it now.
+      if (this.pendingTaskDeepLink && !this.isLoading() && this.allIssues()?.length) this.consumePendingTaskDeepLink();
     });
 
     this.route.paramMap.subscribe(params => {
@@ -5577,6 +5593,22 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     );
   }
 
+  /**
+   * Whether this person may work on this task: move it, edit it, run its
+   * timer, add checklists or attachments. Owner, PM and admins may on any
+   * task; everyone else, a technical architect included, only on tasks they
+   * are assigned to or a member of. Mirrors assertWorksOnTask on the server
+   * (decided 26 Nov 2026). Comments stay open to anyone who can see the task.
+   */
+  canWorkOnTask(issue: any): boolean {
+    if (!issue) return false;
+    if (this.isProjectOwner || this.isCurrentUserPM() || this.isAdminUser()) return true;
+    const me = this.currentEmployeeId();
+    if (!me) return false;
+    if (issue.assigneeId === me || issue.assignee?.id === me) return true;
+    return (issue.members || []).some((m: any) => m.employeeId === me || m.employee?.id === me);
+  }
+
   /** The milestone's name, for the read-only view of it. */
   selectedIssueMilestoneName(): string | null {
     const id = this.selectedIssue()?.milestoneId;
@@ -6928,6 +6960,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       case 'ASSIGNED': return 'assigned this card';
       case 'WORK_STARTED': return 'started the timer';
       case 'WORK_STOPPED': return 'stopped the timer';
+      case 'WORK_AUTO_STOPPED': return `timer was auto-stopped at the ${item.newValue || 'assigned hours'} limit`;
       case 'TIME_LOGGED': return 'logged time';
       case 'COMMENT_ADDED': return 'commented';
       case 'APPROVED':

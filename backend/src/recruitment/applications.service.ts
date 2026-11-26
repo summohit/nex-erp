@@ -264,8 +264,15 @@ export class ApplicationsService {
     const base = Array.isArray(parsed) ? { answers: parsed } : (parsed && typeof parsed === 'object' ? parsed : { answers: parsed });
     await this.prisma.jobApplication.update({
       where: { id: applicationId },
-      data: { answers: JSON.stringify({ ...base, __interviewScheduleMeta: { ...(base.__interviewScheduleMeta || {}), [String(interviewId)]: meta } }) },
+      data: { answers: JSON.stringify({ ...base, __interviewScheduleMeta: { ...(base.__interviewScheduleMeta || {}), [String(interviewId)]: { ...((base.__interviewScheduleMeta || {})[String(interviewId)] || {}), ...meta } } }) },
     });
+  }
+
+  /** Point 14 (26 Nov 2026): reminders as minutes before the start, several allowed. */
+  private reminderOffsets(value: any): number[] | undefined {
+    if (value === undefined) return undefined;
+    const list = (Array.isArray(value) ? value : [value]).map(Number).filter(n => Number.isFinite(n) && n > 0 && n <= 7 * 24 * 60);
+    return [...new Set(list.map(n => Math.round(n)))].sort((a, b) => b - a);
   }
 
   async getFollowUps(applicationId: number, companyId: number) {
@@ -417,6 +424,14 @@ export class ApplicationsService {
         approvalStatus
       },
       });
+      // 26 Nov 2026 (point 15): rejecting a candidate cancels the rounds they
+      // still had open, so every screen shows the same status and reason.
+      if (finalStatus === 'REJECTED') {
+        await tx.interview.updateMany({
+          where: { applicationId: application.id, status: 'SCHEDULED' },
+          data: { status: 'CANCELLED', feedback: `Candidate rejected${rejectionReason ? `: ${String(rejectionReason).trim()}` : ''}` },
+        });
+      }
       await closeFilledJobs(tx, companyId);
       return result;
     });
@@ -616,11 +631,9 @@ export class ApplicationsService {
         }
       });
 
-      const employeeCode = await this.employeesService.generateEmployeeCode(tx, companyId, application.job?.employmentType || 'FULL_TIME');
-
+      // The employee ID is given when HR approves onboarding (26 Nov 2026).
       const employee = await tx.employee.create({
         data: {
-          employeeCode,
           firstName,
           lastName,
           phone: application.phone,
@@ -1171,6 +1184,8 @@ export class ApplicationsService {
       candidateComments: data.candidateComments?.trim() || null,
       reminderAt: reminderAt?.toISOString() || null,
       reminderSentAt: null,
+      reminderOffsets: this.reminderOffsets(data.reminderOffsets) || [],
+      remindersSent: [],
     });
 
     const when = interview.scheduledAt.toLocaleString('en-IN', {
@@ -1223,6 +1238,13 @@ export class ApplicationsService {
       data = { feedback: data?.feedback, rating: data?.rating, status: data?.status };
     }
 
+    // Points 11 and 17 (26 Nov 2026): a reason to cancel, a remark to complete.
+    if (data.status && data.status !== interview.status) {
+      const note = typeof data.feedback === 'string' ? data.feedback.trim() : '';
+      if (data.status === 'CANCELLED' && !note) throw new BadRequestException('Give a reason for cancelling this interview.');
+      if (data.status === 'COMPLETED' && !note && !data.rating) throw new BadRequestException('Add a remark before marking this interview completed.');
+    }
+
     const updateData: any = {};
     if (data.status) updateData.status = data.status;
     if (data.rating !== undefined) updateData.rating = data.rating;
@@ -1243,6 +1265,18 @@ export class ApplicationsService {
         interviewer: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } }
       }
     });
+    if (data.reminderOffsets !== undefined) {
+      // Moving the interview re-arms its reminders; they are offsets from the new start.
+      await this.saveInterviewScheduleMeta(interview.applicationId, interview.application.answers, interviewId, {
+        reminderOffsets: this.reminderOffsets(data.reminderOffsets) || [], remindersSent: [],
+      });
+      const fresh = await this.prisma.jobApplication.findUnique({ where: { id: interview.applicationId }, select: { answers: true } });
+      interview.application.answers = fresh?.answers ?? interview.application.answers;
+    } else if (data.scheduledAt) {
+      await this.saveInterviewScheduleMeta(interview.applicationId, interview.application.answers, interviewId, { remindersSent: [] });
+      const fresh = await this.prisma.jobApplication.findUnique({ where: { id: interview.applicationId }, select: { answers: true } });
+      interview.application.answers = fresh?.answers ?? interview.application.answers;
+    }
     if (data.interviewType !== undefined || data.interviewerComments !== undefined || data.candidateComments !== undefined || data.reminderAt !== undefined) {
       const reminderAt = data.reminderAt ? parseIstDateTime(data.reminderAt) : null;
       if (data.reminderAt && !reminderAt) throw new BadRequestException('A valid reminder date and time is required');
