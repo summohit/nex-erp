@@ -610,6 +610,27 @@ export class MailService {
    */
   /** `body` is notice HTML, already cleaned by cleanNoticeHtml. */
   /** A website visitor is waiting and nobody has the chat inbox open. */
+  /** A short notice with one button (point 12, 29 Nov 2026: payslip review). */
+  async sendActionEmail(email: string, subject: string, title: string, message: string, linkPath: string, buttonLabel: string) {
+    const baseUrl = process.env.APP_URL || 'http://localhost:4200';
+    const escape = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 10px;">
+        <div style="text-align:center;margin-bottom:12px;"><img src="${baseUrl}/mira-small-logo.png" alt="MIRA" height="36"></div>
+        <h2 style="color: #0f172a; text-align: center; font-size: 20px;">${escape(title)}</h2>
+        <div style="background-color: #f8fafc; border-radius: 6px; padding: 16px; margin: 20px 0; color: #1e293b; font-size: 15px; line-height: 1.6; white-space: pre-line;">${escape(message)}</div>
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${baseUrl}${linkPath}" style="background-color: #2563EB; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; display: inline-block;">${escape(buttonLabel)}</a>
+        </div>
+      </div>`;
+    try {
+      if (this.brevoApiKey) { await this.sendBrevoEmail({ to: email, subject, html }); return; }
+      await this.sendWithRetry({ from: `"MIRA" <${this.fromEmail}>`, envelope: { from: this.fromEmail, to: email }, to: email, subject, html });
+    } catch (error) {
+      this.logger.error(`Failed to send "${subject}" to ${email}`, error as any);
+    }
+  }
+
   async sendWebsiteChatAlertEmail(email: string, title: string, message: string, linkPath: string) {
     const baseUrl = process.env.APP_URL || 'http://localhost:4200';
     const escape = (t: string) =>

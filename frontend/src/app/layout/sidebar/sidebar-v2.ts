@@ -332,6 +332,10 @@ export class SidebarComponentV2 implements OnInit {
     if (item.id === 'recruitment' && subs.some(s => s.route === '/recruitment/candidates') && !subs.some(s => s.route === '/recruitment/offer-letters')) {
       subs.push({ id: 'recruitment/offer-letters', title: 'Offer Letters', route: '/recruitment/offer-letters' });
     }
+    // Point 6 (29 Nov 2026): recruiters see Job Postings (their own jobs, read-only).
+    if (item.id === 'recruitment' && subs.some(s => s.route === '/recruitment/candidates') && !subs.some(s => s.route === '/recruitment/jobs')) {
+      subs.unshift({ id: 'recruitment/jobs', title: 'Job Postings', route: '/recruitment/jobs' });
+    }
     const leaves = subs.filter(s => LEAVE_MENU_ROUTES.has(s.route));
     if (leaves.length) {
       const at = subs.findIndex(s => LEAVE_MENU_ROUTES.has(s.route));

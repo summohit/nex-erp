@@ -16,7 +16,9 @@ export class AssetsService {
    * Runs in the background; a mail problem never blocks the assignment.
    */
   private notifyAssigned(companyId: number, employeeId: number | null | undefined, byUserId: number | null | undefined,
-    details: { itemName: string; inventoryNo?: string; category?: string | null; quantityLabel: string; date: Date; expectedReturn?: Date | null; location?: string | null; notes?: string | null; photoUrl?: string | null }) {
+    details: { itemName: string; inventoryNo?: string; category?: string | null; quantityLabel: string; date: Date; expectedReturn?: Date | null; location?: string | null; notes?: string | null; photoUrl?: string | null;
+      /** Several items in one email (27 Nov 2026, point 4). */
+      items?: { itemName: string; inventoryNo?: string; quantityLabel: string; expectedReturn?: Date | null; value?: number }[]; totalValue?: number }) {
     if (!employeeId) return;
     void (async () => {
       const [employee, admins, by, company] = await Promise.all([
@@ -28,6 +30,7 @@ export class AssetsService {
       const to = employee?.user?.email;
       if (!to) return;
       const fmt = (d?: Date | null) => (d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : null);
+      const money = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
       const byName = by?.employee ? `${by.employee.firstName} ${by.employee.lastName || ''}`.trim() : by?.email || null;
       await this.mailService.sendAssetAssignedEmail(to, admins.map(a => a.email), {
         companyName: company?.name,
@@ -42,6 +45,8 @@ export class AssetsService {
         notes: details.notes,
         photoUrl: details.photoUrl,
         assignedBy: byName,
+        items: details.items?.map(i => ({ itemName: i.itemName, inventoryNo: i.inventoryNo, quantityLabel: i.quantityLabel, returnBy: fmt(i.expectedReturn), value: i.value != null ? money(i.value) : null })),
+        totalValue: details.totalValue != null ? money(details.totalValue) : null,
       });
     })().catch(() => { /* logged by the mail service */ });
   }
@@ -914,7 +919,55 @@ export class AssetsService {
     return units.map((u) => ({ no: u.no, serial: u.serial || null, out: holder.get(u.no) || null }));
   }
 
-  async assignInventoryItem(companyId: number, userId: number, itemId: number, data: any) {
+  /**
+   * Point 4 (27 Nov 2026): several inventory items to one person in one go.
+   * Stock for every line is checked first, so nothing is assigned if any line
+   * is short; then each line is saved and ONE email lists them all.
+   */
+  async assignInventoryBatch(companyId: number, userId: number, data: any) {
+    const lines: any[] = Array.isArray(data?.lines) ? data.lines : [];
+    if (!lines.length) throw new BadRequestException('Add at least one item');
+    if (lines.length > 50) throw new BadRequestException('Assign at most 50 items at a time');
+    if (!data.employeeId && !data.assigneeText) throw new BadRequestException('Select an employee or enter a person/location');
+    // Stock check across all lines (the same item may appear twice).
+    const need = new Map<number, number>();
+    for (const l of lines) {
+      const q = this.toInt(l.quantity, 0);
+      if (!l.itemId || q < 1) throw new BadRequestException('Every line needs an item and a quantity of at least 1');
+      need.set(Number(l.itemId), (need.get(Number(l.itemId)) || 0) + q);
+    }
+    for (const [itemId, q] of need) {
+      const item = await this.prisma.inventoryItem.findFirst({ where: { id: itemId, companyId } });
+      if (!item) throw new NotFoundException('Inventory item not found');
+      const txns = await this.prisma.inventoryTransaction.findMany({
+        where: { itemId, type: { in: ['ASSIGNMENT', 'RETURN', 'CONSUMPTION', 'EXPIRED'] } }, select: { type: true, quantity: true },
+      });
+      const m = this.computeMetrics(item, txns);
+      if (q > m.available) throw new BadRequestException(`Not enough "${item.name}": ${q} asked, ${m.available} available`);
+    }
+    const shared = {
+      employeeId: data.employeeId, assigneeText: data.assigneeText, clientDetails: data.clientDetails,
+      date: data.date, assignmentLocation: data.assignmentLocation, purpose: data.purpose, assignmentImageUrl: data.assignmentImageUrl,
+    };
+    const results: any[] = [];
+    for (const l of lines) {
+      results.push(await this.assignInventoryItem(companyId, userId, Number(l.itemId), {
+        ...shared, quantity: l.quantity, issueBy: l.issueBy, unitNo: l.unitNo,
+        expectedReturnDate: l.noReturnDate ? null : l.expectedReturnDate,
+      }, { silent: true }));
+    }
+    const total = results.reduce((s, r) => s + (r._line?.value || 0), 0);
+    const first = results[0];
+    this.notifyAssigned(companyId, data.employeeId, userId, {
+      itemName: `${results.length} items`, quantityLabel: `${results.length} items`,
+      date: first.date, location: data.assignmentLocation?.trim() || null, notes: data.purpose?.trim() || null,
+      photoUrl: data.assignmentImageUrl?.trim() || null,
+      items: results.map(r => r._line), totalValue: total,
+    });
+    return { count: results.length, totalValue: total, assignments: results.map(({ _line, ...r }) => r) };
+  }
+
+  async assignInventoryItem(companyId: number, userId: number, itemId: number, data: any, opts?: { silent?: boolean }) {
     const qty = this.toInt(data.quantity, 0);
     if (qty < 1) throw new BadRequestException('Quantity to assign must be at least 1');
     if (!data.employeeId && !data.assigneeText) throw new BadRequestException('Select an employee or enter a person/location');
@@ -974,14 +1027,18 @@ export class AssetsService {
       const unit = String(item.unit || '').trim() || 'pcs';
       const perBox = Number(this.purchaseJson(item.notes)?.itemsPerUnit) || 1;
       const boxes = data.issueBy === 'BOX' && perBox > 1 && qty % perBox === 0 ? qty / perBox : 0;
-      this.notifyAssigned(companyId, data.employeeId, userId, {
-        itemName: item.name, inventoryNo: `INV-${String(item.id).padStart(4, '0')}`, category: item.category,
-        quantityLabel: boxes ? `${boxes} box${boxes === 1 ? '' : 'es'} (${qty} ${unit})` : `${qty} ${unit}`,
-        date: txn.date, expectedReturn: txn.expectedReturnDate,
-        location: data.assignmentLocation?.trim() || null, notes: data.purpose?.trim() || null,
-        photoUrl: data.assignmentImageUrl?.trim() || null,
-      });
-      return { ...txn, employeeName };
+      const quantityLabel = boxes ? `${boxes} box${boxes === 1 ? '' : 'es'} (${qty} ${unit})` : `${qty} ${unit}`;
+      const inventoryNo = `INV-${String(item.id).padStart(4, '0')}`;
+      if (!opts?.silent) {
+        this.notifyAssigned(companyId, data.employeeId, userId, {
+          itemName: item.name, inventoryNo, category: item.category, quantityLabel,
+          date: txn.date, expectedReturn: txn.expectedReturnDate,
+          location: data.assignmentLocation?.trim() || null, notes: data.purpose?.trim() || null,
+          photoUrl: data.assignmentImageUrl?.trim() || null,
+        });
+      }
+      const value = Math.round(qty * (Number(item.unitCost) || 0) * 100) / 100;
+      return { ...txn, employeeName, _line: { itemName: item.name, inventoryNo, quantityLabel, expectedReturn: txn.expectedReturnDate, value } };
     });
   }
 

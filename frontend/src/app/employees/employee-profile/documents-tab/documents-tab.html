@@ -6,10 +6,16 @@
       <h2 class="documents-main-title">Personal Verified Documents</h2>
       <p class="documents-sub-title">Confidential employee records, contracts, and certifications.</p>
     </div>
-    <button type="button" class="btn-add-documents" (click)="openModal()">
-      <svg lucideUpload size="15"></svg>
-      <span>Add Files</span>
-    </button>
+    <div class="documents-header-actions">
+      <button type="button" class="btn-zip-documents" *ngIf="isSuperAdmin && employeeData?.documents?.length" [disabled]="zipping" (click)="downloadAllZip()" title="Download every document of this person as one ZIP file">
+        <svg lucideDownload size="15"></svg>
+        <span>{{ zipping ? 'Preparing ZIP…' : 'Download all (ZIP)' }}</span>
+      </button>
+      <button type="button" class="btn-add-documents" (click)="openModal()">
+        <svg lucideUpload size="15"></svg>
+        <span>Add Files</span>
+      </button>
+    </div>
   </div>
 
   <!-- Required documents (self-service onboarding, 16 Nov 2026) -->
@@ -50,7 +56,12 @@
 
       <!-- Middle: File Name and Upload Date -->
       <div class="doc-card-body">
-        <h3 class="doc-file-name" [title]="doc.fileName">{{ doc.fileName }}</h3>
+        <h3 class="doc-file-name" [title]="doc.fileName" *ngIf="renamingId !== doc.id">{{ doc.fileName }}</h3>
+        <div class="doc-rename" *ngIf="renamingId === doc.id">
+          <input type="text" class="doc-rename-input" [(ngModel)]="renameText" maxlength="200" (keydown.enter)="saveRename(doc)" (keydown.escape)="cancelRename()" aria-label="New document name">
+          <button type="button" class="doc-rename-save" (click)="saveRename(doc)">Save</button>
+          <button type="button" class="doc-rename-cancel" (click)="cancelRename()">Cancel</button>
+        </div>
         <p class="doc-upload-time">Uploaded {{ timeAgo(doc.createdAt) }}</p>
       </div>
 
@@ -77,6 +88,9 @@
         </div>
 
         <div class="doc-footer-actions">
+          <button type="button" class="doc-action-btn" *ngIf="isSuperAdmin && renamingId !== doc.id" (click)="startRename(doc)" title="Rename">
+            <svg lucidePencil size="14"></svg>
+          </button>
           <button type="button" class="doc-action-btn view-btn" (click)="viewDocument(doc.fileUrl)" title="View File">
             <svg lucideEye size="14"></svg>
           </button>

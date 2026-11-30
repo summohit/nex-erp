@@ -769,6 +769,14 @@
             Led by me
             <span class="quick-filter-count" *ngIf="quickFilterCounts().ledByMe > 0">{{ quickFilterCounts().ledByMe }}</span>
           </button>
+          <!-- Point 17 (29 Nov 2026): health -->
+          <span class="health-chip-sep"></span>
+          <button type="button" class="quick-filter-chip health-chip" *ngFor="let h of healthOptions"
+            [class.active]="healthFilter() === h.key" [title]="h.tip" (click)="setHealthFilter(h.key)">
+            <span class="health-dot" [style.background]="h.color"></span>
+            {{ h.label }}
+            <span class="quick-filter-count" *ngIf="healthCounts()[h.key]">{{ healthCounts()[h.key] }}</span>
+          </button>
         </div>
 
         <!-- Filters stay out of the table. The drawer uses draft values, so the
@@ -3464,6 +3472,55 @@
             [(ngModel)]="projectForm.budgetNotes"
             placeholder="What the budget covers, delivery milestones, and exclusions...">
           </textarea>
+        </div>
+      </div>
+
+      <!-- Points 16/18 (30 Nov 2026): planned hours per person -->
+      <div class="cbm-form-section">
+        <div class="cbm-section-title">
+          <span>Planned hours per person</span>
+        </div>
+        <p class="plan-hint">Hours each person is expected to spend on this project. Split by month if you know when.{{ isSuperAdmin ? ' Cost uses each person\'s hourly cost.' : '' }}</p>
+        <div class="plan-empty" *ngIf="!planPeople().length">Add project managers and team members above first.</div>
+        <div class="plan-table" *ngIf="planPeople().length">
+          <div class="plan-row plan-head">
+            <span>Person</span><span>Hours</span><span *ngIf="isSuperAdmin">Cost</span><span></span>
+          </div>
+          <div class="plan-person" *ngFor="let id of planPeople()">
+            <div class="plan-row">
+              <span class="plan-name">{{ getPmName(id) }}</span>
+              <span>
+                <input *ngIf="!planRow(id).split" type="number" min="0" step="1" class="cbm-input plan-input" placeholder="0" [ngModel]="planRow(id).hours" (ngModelChange)="setPlanHours(id, $event)">
+                <strong *ngIf="planRow(id).split">{{ planRowHours(id) }}h</strong>
+              </span>
+              <span *ngIf="isSuperAdmin" class="plan-cost">
+                <ng-container *ngIf="planLine(id) as l">{{ l.cost == null ? 'No rate' : (l.cost | currency:'INR':'symbol':'1.0-0') }}<small *ngIf="l.hourlyCost != null"> · ₹{{ l.hourlyCost }}/h</small></ng-container>
+              </span>
+              <button type="button" class="plan-split" *ngIf="planMonths().length > 1" (click)="togglePlanSplit(id)">{{ planRow(id).split ? 'Use total' : 'Split by month' }}</button>
+            </div>
+            <div class="plan-months" *ngIf="planRow(id).split">
+              <label *ngFor="let k of planMonths()">{{ monthLabel(k) }}
+                <input type="number" min="0" step="1" class="cbm-input plan-input" [ngModel]="planRow(id).months[k]" (ngModelChange)="setPlanMonth(id, k, $event)">
+              </label>
+            </div>
+            <div class="plan-warn" *ngFor="let w of planWarningsFor(id)">⚠ {{ monthLabel(w.month) }}: {{ w.planned }}h planned (incl. {{ w.elsewhere }}h on other projects), about {{ w.available }}h available</div>
+          </div>
+          <div class="plan-row plan-total">
+            <span>Total</span><span>{{ planTotalHours() }}h</span>
+            <span *ngIf="isSuperAdmin">{{ (planCheck()?.totalCost || 0) | currency:'INR':'symbol':'1.0-0' }}</span><span></span>
+          </div>
+          <div class="plan-budget" *ngIf="isSuperAdmin && planCheck()?.budget" [class.over]="planCheck()?.overBudget">
+            Budget {{ planCheck().budget | currency:'INR':'symbol':'1.0-0' }} ·
+            {{ planCheck().overBudget ? 'Over by ' : 'Left ' }}{{ (planCheck().overBudget ? -planCheck().remaining : planCheck().remaining) | currency:'INR':'symbol':'1.0-0' }}
+            <span *ngIf="planCheck()?.overBudget"> — the plan costs more than the budget</span>
+          </div>
+          <div class="plan-months-total" *ngIf="planCheck()?.monthTotals && planMonths().length > 1">
+            <span *ngFor="let k of planMonths()">{{ monthLabel(k) }}: {{ planCheck().monthTotals[k] || 0 | number:'1.0-1' }}h<ng-container *ngIf="isSuperAdmin && planCheck()?.monthCost"> · {{ planCheck().monthCost[k] || 0 | currency:'INR':'symbol':'1.0-0' }}</ng-container></span>
+          </div>
+          <div class="cbm-field-group" *ngIf="editingProjectId() && planDirty()">
+            <label class="cbm-field-label">Why are the hours changing? <span class="cbm-required">*</span></label>
+            <input type="text" class="cbm-input" maxlength="300" placeholder="e.g. Client added two screens" [(ngModel)]="planReason">
+          </div>
         </div>
       </div>
 

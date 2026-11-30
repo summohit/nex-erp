@@ -976,11 +976,9 @@
         <div class="interview-form-body">
           <div class="form-group">
             <label>Round <span class="req-star">*</span></label>
-            <select class="form-control" [style.border]="attemptedInterviewSubmit() && !newInterview().title ? '1px solid #ef4444' : ''" [ngModel]="newInterview().title || ''" (ngModelChange)="newInterview.update(v => ({...v, title: $event}))">
-              <option value="">Select round</option>
-              <option *ngFor="let r of roundChoicesFor(newInterview().title)" [value]="r">{{ r }}</option>
-            </select>
-            <small class="form-hint">Rounds are managed in Settings → Master Data → Interview Rounds.</small>
+            <app-searchable-select [fullWidth]="true" [options]="roundSelectOptions(newInterview().title)" [value]="newInterview().title || null"
+              (valueChange)="newInterview.update(v => ({...v, title: $event || ''}))" placeholder="Search round…"></app-searchable-select>
+            <small class="form-hint">Rounds are managed in Settings → Master Data → Interview Rounds. Rounds this candidate already completed are hidden.</small>
           </div>
 
           <div class="form-row">

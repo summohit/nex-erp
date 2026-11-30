@@ -1715,3 +1715,11 @@
 .assign-iv-modal p { margin: 0; font-size: 13px; color: #64748b; }
 .assign-iv-modal select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
 .assign-iv-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* Point 8: candidate name link */
+:host ::ng-deep a.g-cand-link { color: #2563eb; text-decoration: none; }
+:host ::ng-deep a.g-cand-link strong { color: #2563eb; }
+:host ::ng-deep a.g-cand-link:hover strong { text-decoration: underline; }
+
+:host ::ng-deep .iv-grid .g-two a.g-cand-link strong { color: #2563eb; }
+:host ::ng-deep .iv-grid .g-two a.g-cand-link:hover strong { text-decoration: underline; }

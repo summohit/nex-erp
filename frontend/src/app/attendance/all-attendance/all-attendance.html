@@ -1420,8 +1420,20 @@
           (click)="setKpiQuickFilter('LATE')"
         >
           <span class="qdot"></span>
-          <span>Late In</span>
+          <span>Late</span>
           <b>{{ kpiBreakdown().late }}</b>
+        </button>
+
+        <button
+          type="button"
+          class="kpi-qchip halfday"
+          *ngIf="kpiBreakdown().halfDay > 0"
+          [class.active]="kpiQuickFilter() === 'HALF_DAY'"
+          (click)="setKpiQuickFilter('HALF_DAY')"
+        >
+          <span class="qdot"></span>
+          <span>Half day</span>
+          <b>{{ kpiBreakdown().halfDay }}</b>
         </button>
 
         <button

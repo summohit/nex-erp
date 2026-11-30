@@ -108,6 +108,7 @@ export class EmployeeListComponentV2 implements OnInit {
     { id: 'PERMANENT', name: 'Permanent' },
     { id: 'TRAINEE', name: 'Trainee' },
     { id: 'CONTRACT', name: 'Consultant' },
+    { id: 'INTERN', name: 'Intern' },
   ];
   /** Probation filter (26 Nov 2026): only the probation stages; the person's
       type (Employee / Trainee / Consultant) is the separate Type filter. */
@@ -133,12 +134,15 @@ export class EmployeeListComponentV2 implements OnInit {
    * with their status), so every employee ID in the sequence is accounted for.
    */
   filterType: string | null = null;
+  // Order agreed 27 Nov 2026: Employee, Consultant, Trainee, Intern.
   typeOptions = [
     { id: 'EMPLOYEE', name: 'Employee' },
-    { id: 'TRAINEE', name: 'Trainee' },
     { id: 'CONSULTANT', name: 'Consultant' },
+    { id: 'TRAINEE', name: 'Trainee' },
+    { id: 'INTERN', name: 'Intern' },
   ];
-  employeeType(e: any): 'EMPLOYEE' | 'TRAINEE' | 'CONSULTANT' {
+  employeeType(e: any): 'EMPLOYEE' | 'TRAINEE' | 'CONSULTANT' | 'INTERN' {
+    if (e?.employmentCategory === 'INTERN') return 'INTERN';
     if (e?.employmentCategory === 'TRAINEE') return 'TRAINEE';
     if (e?.employmentCategory === 'CONTRACT') return 'CONSULTANT';
     return 'EMPLOYEE';
@@ -147,7 +151,28 @@ export class EmployeeListComponentV2 implements OnInit {
     this.filterType = type;
     this.filterAccountStatus = type ? null : 'ACTIVE';
     this.applyFilters();
+    // 27 Nov 2026 (point 1): with a type picked, sort by Employee ID so the
+    // whole run shows, inactive people greyed in their place. No type: back to
+    // the usual newest-joiners-first order.
+    this.gridApi?.applyColumnState({
+      state: [{ colId: 'employeeCode', sort: type ? 'asc' : null }],
+      defaultState: { sort: null },
+    });
   }
+  /** Employee IDs in number order: prefix (T, C, I…) first, then the number; "Pending" last. */
+  private compareEmployeeCodes = (a: any, b: any): number => {
+    const parse = (v: any) => {
+      const m = String(v || '').trim().match(/^([A-Za-z]*)0*(\d*)$/);
+      return m ? { p: m[1].toUpperCase(), n: m[2] ? Number(m[2]) : NaN, raw: String(v || '') } : { p: '~', n: NaN, raw: String(v || '') };
+    };
+    if (!a && !b) return 0;
+    if (!a) return 1;
+    if (!b) return -1;
+    const x = parse(a), y = parse(b);
+    if (x.p !== y.p) return x.p.localeCompare(y.p);
+    if (!isNaN(x.n) && !isNaN(y.n) && x.n !== y.n) return x.n - y.n;
+    return x.raw.localeCompare(y.raw);
+  };
 
   accountStatus(e: any): 'ACTIVE' | 'DEACTIVATED' | 'OFFBOARDED' {
     if (e?.offboardingStatus === 'SEPARATED') return 'OFFBOARDED';
@@ -164,6 +189,7 @@ export class EmployeeListComponentV2 implements OnInit {
     OVERDUE: '#ef4444',
     TRAINEE: '#10b981',
     CONTRACT: '#8b5cf6',
+    INTERN: '#ec4899',
   };
 
   /** Headcount strip above the filters, from the full list (not the filtered one). */
@@ -203,12 +229,12 @@ export class EmployeeListComponentV2 implements OnInit {
     this.applyFilters();
   }
   private mixType(id: string): string | null {
-    return id === 'TRAINEE' ? 'TRAINEE' : id === 'CONTRACT' ? 'CONSULTANT' : null;
+    return id === 'TRAINEE' ? 'TRAINEE' : id === 'CONTRACT' ? 'CONSULTANT' : id === 'INTERN' ? 'INTERN' : null;
   }
   /** The headcount segment currently filtered on, from either filter. */
   mixSelected(): string | null {
     if (this.filterEmploymentStatus) return this.filterEmploymentStatus;
-    return this.filterType === 'TRAINEE' ? 'TRAINEE' : this.filterType === 'CONSULTANT' ? 'CONTRACT' : null;
+    return this.filterType === 'TRAINEE' ? 'TRAINEE' : this.filterType === 'CONSULTANT' ? 'CONTRACT' : this.filterType === 'INTERN' ? 'INTERN' : null;
   }
 
   employmentStatus(e: any): string {
@@ -218,6 +244,7 @@ export class EmployeeListComponentV2 implements OnInit {
     }
     if (e?.employmentCategory === 'TRAINEE') return 'TRAINEE';
     if (e?.employmentCategory === 'CONTRACT') return 'CONTRACT';
+    if (e?.employmentCategory === 'INTERN') return 'INTERN';
     return e?.probationConfirmedAt ? 'CONFIRMED' : 'PERMANENT';
   }
   employmentBadge(e: any): { label: string; cls: string; title: string } {
@@ -229,6 +256,7 @@ export class EmployeeListComponentV2 implements OnInit {
       case 'CONFIRMED': return { label: 'Confirmed', cls: 'emp-confirmed', title: `Confirmed on ${d(e.probationConfirmedAt)}` };
       case 'TRAINEE': return { label: 'Trainee', cls: 'emp-trainee', title: 'Trainee' };
       case 'CONTRACT': return { label: 'Consultant', cls: 'emp-contract', title: 'Consultant (contract)' };
+      case 'INTERN': return { label: 'Intern', cls: 'emp-contract', title: 'Intern' };
       default: return { label: 'Permanent', cls: 'emp-permanent', title: 'Permanent' };
     }
   }
@@ -395,6 +423,10 @@ export class EmployeeListComponentV2 implements OnInit {
     // Clicking anywhere in the row (or view profile) redirects to their profile page.
     onCellClicked: (e: any) => {
       if (!e.data?.id) return;
+      // 27 Nov 2026 (point 8): the name is a real link for right-click / Cmd-click.
+      const ev = e.event as MouseEvent | undefined;
+      // The name opens the profile in a new tab (27 Nov 2026); the link does it.
+      if ((ev?.target as HTMLElement | null)?.closest('a.emp-name-link')) return;
       // Skip actions column and selection checkbox column
       const colId = e.colDef?.colId || e.colDef?.field;
       if (colId === 'Actions' || colId === 'actions' || e.colDef?.headerName === 'Actions') return;
@@ -450,8 +482,9 @@ export class EmployeeListComponentV2 implements OnInit {
       // code / email) so "Akshara Shukla" finds Akshara Shukla (16 Nov 2026).
       getQuickFilterText: (params: any) => [params.data?.firstName, params.data?.lastName,
         params.data?.employeeCode, params.data?.user?.email].filter(Boolean).join(' '),
-      flex: 1.2,
-      minWidth: 280,
+      // Columns share extra width evenly on big screens (27 Nov 2026, point 15).
+      flex: 1.5,
+      minWidth: 260,
       width: 310,
       cellRenderer: (params: any) => {
         if (!params.data) return '';
@@ -490,7 +523,7 @@ export class EmployeeListComponentV2 implements OnInit {
           <div style="display: flex; align-items: center; gap: 12px; line-height: 1.25; padding: 2px 0; min-width: 0; width: 100%;">
             ${avatarHtml}
             <div style="min-width: 0; flex: 1;">
-              <div class="emp-name-text" title="Click to view full profile" style="font-weight: 600; color: #0F172A; font-size: 13.5px; white-space: normal; overflow-wrap: anywhere; transition: color 0.15s ease;">${fullName}</div>
+              <a class="emp-name-text emp-name-link" target="_blank" rel="noopener" draggable="false" href="/employees/${params.data.id}/profile" title="Open full profile in a new tab" style="display: block; text-decoration: none; font-weight: 600; color: #2563EB; font-size: 13.5px; white-space: normal; overflow-wrap: anywhere; transition: color 0.15s ease;">${fullName}</a>
               <div style="font-size: 12px; color: #64748B; margin-top: 1px; white-space: normal; overflow-wrap: anywhere;">${email}</div>
               <div style="font-size: 11.5px; font-weight: 600; color: ${onbColor}; margin-top: 3px; display: inline-flex; align-items: center; gap: 5px;">
                 <span style="width: 5px; height: 5px; border-radius: 50%; background: ${onbDotColor}; display: inline-block; flex-shrink: 0;"></span>
@@ -508,14 +541,15 @@ export class EmployeeListComponentV2 implements OnInit {
       minWidth: 85,
       flex: 0,
       cellClass: 'cell-mono',
+      comparator: (a: any, b: any) => this.compareEmployeeCodes(a, b),
       // Employee IDs are given when HR approves onboarding (26 Nov 2026).
       valueFormatter: (params) => params.value || 'Pending'
     },
     {
       colId: 'deptDesig',
       headerName: 'Department & Designation',
-      flex: 1.6,
-      minWidth: 320,
+      flex: 1.5,
+      minWidth: 280,
       width: 360,
       cellStyle: {
         display: 'flex',
@@ -572,8 +606,8 @@ export class EmployeeListComponentV2 implements OnInit {
       field: 'user.status',
       headerName: 'Status',
       width: 105,
-      minWidth: 95,
-      flex: 0,
+      minWidth: 100,
+      flex: 0.6,
       cellRenderer: (params: any) => {
         if (!params.value) return '';
         const statusStr = params.value;
@@ -593,8 +627,8 @@ export class EmployeeListComponentV2 implements OnInit {
       colId: 'employment',
       headerName: 'Employment',
       width: 140,
-      minWidth: 125,
-      flex: 0,
+      minWidth: 130,
+      flex: 0.8,
       filter: 'agTextColumnFilter',
       valueGetter: (params: any) => this.employmentStatus(params.data),
       cellRenderer: (params: any) => {
@@ -617,7 +651,7 @@ export class EmployeeListComponentV2 implements OnInit {
       headerName: 'Offboarding',
       width: 120,
       minWidth: 110,
-      flex: 0,
+      flex: 0.7,
       cellRenderer: (params: any) => {
         const status = params.value || 'NONE';
         if (status === 'NONE') return `<span style="font-size:13px; color:#94A3B8;">—</span>`;
@@ -1088,6 +1122,7 @@ export class EmployeeListComponentV2 implements OnInit {
     this.filterType = null;
     this.filterAccountStatus = 'ACTIVE';
     this.datePreset = 'ALL';
+    this.gridApi?.applyColumnState({ defaultState: { sort: null } });
     this.dateRange = null;
     this.onSearch();
     if (this.gridApi) {

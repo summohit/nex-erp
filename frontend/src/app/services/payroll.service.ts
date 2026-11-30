@@ -121,6 +121,9 @@ export interface PayslipItem {
 export interface Payslip {
   id: number;
   employeeId: number;
+  generatedIndividually?: boolean;
+  generationMode?: 'ATTENDANCE' | 'NO_ATTENDANCE' | null;
+  generationNote?: string | null;
   employee: {
     id: number;
     firstName: string;
@@ -223,8 +226,8 @@ export class PayrollService {
   }
 
   // Payslips
-  generatePayslips(month: number, year: number, skipLossOfPay = false): Observable<Payslip[]> {
-    return this.http.post<Payslip[]>(`${this.apiUrl}/payslips/generate`, { month, year, skipLossOfPay });
+  generatePayslips(month: number, year: number, skipLossOfPay = false, extra: { employeeIds?: number[]; overwriteIndividual?: boolean; note?: string } = {}): Observable<Payslip[]> {
+    return this.http.post<Payslip[]>(`${this.apiUrl}/payslips/generate`, { month, year, skipLossOfPay, ...extra });
   }
 
   /** What a run would pay, before it is run. Writes nothing. */
@@ -245,6 +248,27 @@ export class PayrollService {
     if (month) params = params.set('month', month.toString());
     if (year) params = params.set('year', year.toString());
     return this.http.get<Payslip[]>(`${this.apiUrl}/payslips`, { params });
+  }
+
+  // ── Point 12 (29 Nov 2026): draft review + salary queries ──
+  getReviewStatus(month: number, year: number): Observable<any> {
+    return this.http.get<any>(`${this.apiUrl}/review`, { params: { month, year } as any });
+  }
+  openReview(month: number, year: number, deadline: string): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/review/open`, { month, year, deadline });
+  }
+  updateReview(body: { month: number; year: number; deadline?: string; close?: boolean }): Observable<any> {
+    return this.http.put<any>(`${this.apiUrl}/review`, body);
+  }
+  getMyDraftReviews(): Observable<any[]> { return this.http.get<any[]>(`${this.apiUrl}/review/me`); }
+  raiseSalaryQuery(body: { payslipId: number; lineRef: string; lineLabel: string; message: string }): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/review/me/queries`, body);
+  }
+  getSalaryQueries(month: number, year: number): Observable<any[]> {
+    return this.http.get<any[]>(`${this.apiUrl}/review/queries`, { params: { month, year } as any });
+  }
+  answerSalaryQuery(id: number, body: { answer?: string; status?: string }): Observable<any> {
+    return this.http.put<any>(`${this.apiUrl}/review/queries/${id}`, body);
   }
 
   getMyPayslips(): Observable<Payslip[]> {

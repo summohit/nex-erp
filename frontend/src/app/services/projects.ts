@@ -101,6 +101,11 @@ export class ProjectsService {
     return this.http.get<any[]>(this.apiUrl, employeeId ? { params: { employeeId: String(employeeId) } } : {});
   }
 
+  // Points 16/18/21 (30 Nov 2026): planned hours per person
+  getAllocations(projectId: number) { return this.http.get<any>(`${this.apiUrl}/${projectId}/allocations`); }
+  saveAllocations(projectId: number, body: { rows: any[]; reason?: string; initial?: boolean }) { return this.http.put<any>(`${this.apiUrl}/${projectId}/allocations`, body); }
+  checkAllocations(body: any) { return this.http.post<any>(`${this.apiUrl}/allocations/check`, body); }
+
   getProject(id: number) {
     return this.http.get<any>(`${this.apiUrl}/${id}`);
   }

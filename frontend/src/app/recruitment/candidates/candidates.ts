@@ -98,6 +98,13 @@ export class CandidatesComponent implements OnInit {
   durationCustom = signal(false);
   remindersTouched = false;
   durationText(m: number) { return durationLabel(m); }
+  /** Searchable round list (27 Nov 2026, point 7): skips rounds this candidate already completed. */
+  roundSelectOptions(current?: string): SearchableSelectOption[] {
+    const done = new Set(this.interviews().filter(i => i.status === 'COMPLETED').map(i => String(i.title || '').trim().toLowerCase()));
+    return this.roundChoicesFor(current)
+      .filter(r => r === current || !done.has(r.trim().toLowerCase()))
+      .map(r => ({ id: r, name: r }));
+  }
   roundChoicesFor(current?: string): string[] {
     const list = this.scheduleRoundOptions();
     return current && !list.includes(current) ? [current, ...list] : list;

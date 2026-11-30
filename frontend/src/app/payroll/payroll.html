@@ -76,6 +76,9 @@
       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
       Generate Draft Payslips
     </button>
+    <button *ngIf="activeTab() === 'processing' && isAdmin()" type="button" class="mira-btn-secondary" (click)="openIndividualGenerate()">
+      Generate for selected people
+    </button>
 
     <button *ngIf="activeTab() === 'expenses'" type="button" class="mira-btn-primary" (click)="openExpenseModal()">
       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -353,6 +356,30 @@
           <button class="btn btn-override-lop" (click)="generatePayslips(false)">
             Generate Standard (With LOP)
           </button>
+        </div>
+      </div>
+
+      <!-- Point 12 (29 Nov 2026): draft review for employees -->
+      <div class="review-bar" *ngIf="isAdmin() && (hasDraftSlips() || reviewStatus()?.review)">
+        <div class="review-info">
+          <strong>Employee review</strong>
+          <ng-container *ngIf="reviewStatus()?.review as rv; else notOpened">
+            <span class="review-chip" [class.on]="reviewIsOpen()">{{ reviewIsOpen() ? 'Open' : 'Closed' }}</span>
+            <span class="review-sub">{{ reviewIsOpen() ? 'until' : 'deadline was' }} {{ rv.deadline | date:'d MMM, h:mm a':'+0530' }}</span>
+          </ng-container>
+          <ng-template #notOpened><span class="review-sub">Not opened yet — employees can't see their drafts.</span></ng-template>
+          <button type="button" class="review-link" *ngIf="reviewStatus()?.queries as qc" (click)="openQueries()">
+            Queries: {{ qc.open }} open · {{ qc.answered }} answered{{ qc.closed ? ' · ' + qc.closed + ' closed' : '' }}
+          </button>
+        </div>
+        <div class="review-actions">
+          <ng-container *ngIf="!reviewStatus()?.review || isSuperAdminUser()">
+            <label class="review-date">Deadline <input type="date" [min]="reviewMinDate()" [ngModel]="reviewDeadline()" (ngModelChange)="reviewDeadline.set($event)"></label>
+            <button type="button" class="mira-btn-primary" *ngIf="!reviewStatus()?.review" [disabled]="reviewBusy() || !hasDraftSlips()" (click)="openReview()">{{ reviewBusy() ? 'Opening…' : 'Open for review' }}</button>
+            <button type="button" class="mira-btn-secondary" *ngIf="reviewStatus()?.review && reviewIsOpen()" (click)="changeReviewDeadline()">Change deadline</button>
+            <button type="button" class="mira-btn-secondary" *ngIf="reviewStatus()?.review && !reviewIsOpen()" [disabled]="reviewBusy()" (click)="openReview()">Reopen</button>
+          </ng-container>
+          <button type="button" class="mira-btn-secondary" *ngIf="reviewIsOpen()" (click)="closeReview()">Close now</button>
         </div>
       </div>
 
@@ -686,6 +713,7 @@
                     {{ formatStatusLabel(p.status) }}
                   </span>
                   <div class="paid-on-note" *ngIf="p.status === 'PAID' && p.paidOn">{{ p.paidOn | date:'d MMM y':'+0530' }}</div>
+                  <div class="indiv-note" *ngIf="p.generatedIndividually" [title]="p.generationNote || ''">Generated individually{{ p.generationMode === 'NO_ATTENDANCE' ? ' · without attendance' : '' }}</div>
                 </td>
 
                 <!-- 10. Actions (32px Outlined Icon Buttons) -->
@@ -759,6 +787,60 @@
 
   <!-- ==================== TAB 2: PAYSLIPS ==================== -->
   <div class="tab-content" *ngIf="activeTab() === 'payslips'">
+    <!-- Point 12 (29 Nov 2026): my draft salary, open for review -->
+    <div class="widget-card draft-review" *ngFor="let d of myDrafts()">
+      <div class="widget-header">
+        <h3>Draft salary for {{ monthName(d.review.month) }} {{ d.review.year }} — please check</h3>
+        <p class="subtitle">This is a draft. Raise a query on anything that looks wrong before {{ d.review.deadline | date:'d MMM, h:mm a':'+0530' }}. Queries go to HR.</p>
+      </div>
+      <div class="dr-totals">
+        <div><span>Gross</span><strong>₹{{ (d.payslip.totalEarnings || 0) | number:'1.0-2' }}</strong></div>
+        <div><span>Deductions</span><strong>₹{{ (d.payslip.totalDeductions || 0) | number:'1.0-2' }}</strong></div>
+        <div><span>Loss of pay</span><strong>₹{{ (d.payslip.lossOfPay || 0) | number:'1.0-2' }}</strong></div>
+        <div class="dr-net"><span>Net pay</span><strong>₹{{ (d.payslip.netPay || 0) | number:'1.0-2' }}</strong></div>
+      </div>
+      <div class="dr-counts">Working days {{ d.payslip.workingDays }} · Present {{ d.payslip.presentDays }} · Half days {{ d.payslip.halfDays }} · Unpaid days {{ d.payslip.absentDays }}</div>
+
+      <div class="dr-cols">
+        <div *ngFor="let t of ['EARNING','DEDUCTION']">
+          <h4>{{ t === 'EARNING' ? 'Earnings' : 'Deductions' }}</h4>
+          <div class="dr-line" *ngFor="let l of draftLines(d, t)">
+            <span class="dr-name">{{ l.componentName }}</span>
+            <span class="dr-amt">₹{{ l.amount | number:'1.0-2' }}</span>
+            <button type="button" class="dr-ask" (click)="startAsk(d, 'LINE:' + l.componentName, l.componentName)">Ask</button>
+            <div class="dr-q" *ngFor="let q of queriesFor(d, 'LINE:' + l.componentName)">
+              <div><b>You:</b> {{ q.message }}</div>
+              <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
+              <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+            </div>
+          </div>
+          <div class="dr-empty" *ngIf="!draftLines(d, t).length">None</div>
+        </div>
+      </div>
+
+      <h4 class="dr-days-title">Days that affect your pay</h4>
+      <div class="dr-empty" *ngIf="!d.days.length">No absent, half or late days — full month counted.</div>
+      <div class="dr-day" *ngFor="let day of d.days">
+        <span class="dr-date">{{ day.date | date:'EEE, d MMM' }}</span>
+        <span class="dr-kind k-{{ day.kind.toLowerCase() }}">{{ dayKindLabel(day.kind) }}</span>
+        <span class="dr-reason">{{ day.reason }}<ng-container *ngIf="day.lop > 0"> · {{ day.lop === 1 ? '1 day' : day.lop + ' day' }} unpaid</ng-container></span>
+        <button type="button" class="dr-ask" (click)="startAsk(d, 'DAY:' + day.date, dayAskLabel(day))">Ask</button>
+        <div class="dr-q" *ngFor="let q of queriesFor(d, 'DAY:' + day.date)">
+          <div><b>You:</b> {{ q.message }}</div>
+          <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
+          <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+        </div>
+      </div>
+      <div class="dr-general">
+        <button type="button" class="mira-btn-secondary" (click)="startAsk(d, 'GENERAL', 'General question')">Ask a general question</button>
+        <div class="dr-q" *ngFor="let q of queriesFor(d, 'GENERAL')">
+          <div><b>You:</b> {{ q.message }}</div>
+          <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
+          <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+        </div>
+      </div>
+    </div>
+
     <!-- Employee View: My Payslips -->
     <div class="widget-card" *ngIf="!isAdmin()">
       <div class="widget-header">
@@ -3653,6 +3735,116 @@
       <button type="button" class="btn btn-success" (click)="confirmPaid()" [disabled]="paidBusy() || !paidOnDate">
         {{ paidBusy() ? 'Saving…' : 'Mark as Paid' }}
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- Point 13 (29 Nov 2026): generate salary for chosen people -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="indivOpen()" (click)="indivOpen.set(false)">
+  <div class="indiv-modal" (click)="$event.stopPropagation()">
+    <div class="indiv-head">
+      <h3>Generate salary for selected people</h3>
+      <button type="button" class="indiv-x" (click)="indivOpen.set(false)" aria-label="Close">✕</button>
+    </div>
+    <div class="indiv-body">
+      <div class="indiv-row">
+        <div class="indiv-field">
+          <label>Month</label>
+          <app-searchable-select [options]="monthOptions()" [value]="indivMonth()" [clearable]="false" (valueChange)="setIndivPeriod($event, null)"></app-searchable-select>
+        </div>
+        <div class="indiv-field">
+          <label>Year</label>
+          <app-searchable-select [options]="yearOptions" [value]="indivYear()" [clearable]="false" (valueChange)="setIndivPeriod(null, $event)"></app-searchable-select>
+        </div>
+      </div>
+
+      <div class="indiv-field">
+        <label>Salary based on</label>
+        <div class="indiv-modes">
+          <label class="indiv-mode" [class.on]="!indivNoAttendance()">
+            <input type="radio" name="indivMode" [checked]="!indivNoAttendance()" (change)="indivNoAttendance.set(false)">
+            <span><strong>Use attendance</strong><small>Loss of pay, half days and late marks from MIRA attendance</small></span>
+          </label>
+          <label class="indiv-mode" [class.on]="indivNoAttendance()" [class.disabled]="!isSuperAdminUser()" [title]="isSuperAdminUser() ? '' : 'Super Admin only'">
+            <input type="radio" name="indivMode" [disabled]="!isSuperAdminUser()" [checked]="indivNoAttendance()" (change)="indivNoAttendance.set(true)">
+            <span><strong>Don't use attendance</strong><small>Full month's salary, no attendance deductions{{ isSuperAdminUser() ? '' : ' (Super Admin only)' }}</small></span>
+          </label>
+        </div>
+      </div>
+      <div class="indiv-field" *ngIf="indivNoAttendance()">
+        <label>Reason <span class="req">*</span></label>
+        <textarea rows="2" maxlength="500" placeholder="e.g. Joined before MIRA attendance started" [ngModel]="indivNote()" (ngModelChange)="indivNote.set($event)"></textarea>
+      </div>
+
+      <div class="indiv-field">
+        <div class="indiv-list-head">
+          <label class="indiv-check"><input type="checkbox" [checked]="indivAllChecked()" (change)="toggleIndivAll()"> Select all</label>
+          <span class="indiv-count">{{ indivSelected().size }} selected</span>
+        </div>
+        <input class="indiv-search" type="text" placeholder="Search by name or employee ID" [ngModel]="indivSearch()" (ngModelChange)="indivSearch.set($event)">
+        <div class="indiv-list">
+          <label class="indiv-person" *ngFor="let p of indivPeople()" [class.locked]="isIndivLocked(p)">
+            <input type="checkbox" [disabled]="isIndivLocked(p)" [checked]="indivSelected().has(p.id)" (change)="toggleIndiv(p.id)">
+            <span class="indiv-name">{{ p.name }} <small *ngIf="p.code">{{ p.code }}</small></span>
+            <span class="indiv-tag" *ngIf="p.slip">{{ isIndivLocked(p) ? (formatStatusLabel(p.slip.status) + ' · locked') : (p.slip.generatedIndividually ? 'Draft · individual' : 'Draft') }}</span>
+          </label>
+          <div class="indiv-empty" *ngIf="!indivPeople().length">No one matches.</div>
+        </div>
+      </div>
+    </div>
+    <div class="indiv-foot">
+      <button type="button" class="mira-btn-secondary" (click)="indivOpen.set(false)">Cancel</button>
+      <button type="button" class="mira-btn-primary" [disabled]="indivBusy() || !indivSelected().size || (indivNoAttendance() && !indivNote().trim())" (click)="submitIndividualGenerate()">
+        {{ indivBusy() ? 'Generating…' : 'Generate for ' + indivSelected().size }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Point 12: ask about a line or day -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="askFor() as a" (click)="askFor.set(null)">
+  <div class="indiv-modal" (click)="$event.stopPropagation()">
+    <div class="indiv-head"><h3>Ask HR about: {{ a.lineLabel }}</h3><button type="button" class="indiv-x" (click)="askFor.set(null)">✕</button></div>
+    <div class="indiv-body">
+      <div class="indiv-field">
+        <label>Your question <span class="req">*</span></label>
+        <textarea rows="4" maxlength="1000" placeholder="e.g. I was on client site this day, why is it counted as absent?" [ngModel]="askText()" (ngModelChange)="askText.set($event)"></textarea>
+      </div>
+    </div>
+    <div class="indiv-foot">
+      <button type="button" class="mira-btn-secondary" (click)="askFor.set(null)">Cancel</button>
+      <button type="button" class="mira-btn-primary" [disabled]="askBusy() || !askText().trim()" (click)="sendAsk()">{{ askBusy() ? 'Sending…' : 'Send to HR' }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Point 12: HR / Super Admin answer queries -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="queriesOpen()" (click)="queriesOpen.set(false)">
+  <div class="indiv-modal q-modal" (click)="$event.stopPropagation()">
+    <div class="indiv-head"><h3>Salary queries — {{ monthName(selectedMonth()) }} {{ selectedYear() }}</h3><button type="button" class="indiv-x" (click)="queriesOpen.set(false)">✕</button></div>
+    <div class="q-filters">
+      <button type="button" *ngFor="let f of ['OPEN','ANSWERED','CLOSED','ALL']" [class.on]="queryFilter() === f" (click)="queryFilter.set($any(f))">{{ f === 'ALL' ? 'All' : f.charAt(0) + f.slice(1).toLowerCase() }}</button>
+    </div>
+    <div class="indiv-body">
+      <div class="indiv-empty" *ngIf="!shownQueries().length">No queries here.</div>
+      <div class="q-card" *ngFor="let q of shownQueries()">
+        <div class="q-top">
+          <strong>{{ queryEmpName(q) }}</strong> <small *ngIf="q.employee?.employeeCode">{{ q.employee.employeeCode }}</small>
+          <span class="q-status s-{{ q.status.toLowerCase() }}">{{ q.status.charAt(0) + q.status.slice(1).toLowerCase() }}</span>
+        </div>
+        <div class="q-line">{{ q.lineLabel }} · {{ q.createdAt | date:'d MMM, h:mm a':'+0530' }}</div>
+        <div class="q-msg">{{ q.message }}</div>
+        <div class="q-ans" *ngIf="q.answer"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} · {{ q.answeredByName }}:</b> {{ q.answer }}</div>
+        <ng-container *ngIf="canEditQuery(q); else qLocked">
+          <textarea rows="2" maxlength="1000" [placeholder]="q.answer ? 'Change the answer' : 'Write the answer'" [(ngModel)]="queryDrafts[q.id]"></textarea>
+          <div class="q-actions">
+            <button type="button" class="mira-btn-primary" *ngIf="q.status !== 'CLOSED'" (click)="saveQuery(q)">{{ q.answer ? 'Update answer' : 'Answer' }}</button>
+            <button type="button" class="mira-btn-secondary" *ngIf="q.status !== 'CLOSED'" (click)="saveQuery(q, 'CLOSED')">{{ (queryDrafts[q.id] || '').trim() ? 'Answer & close' : 'Close' }}</button>
+            <button type="button" class="mira-btn-secondary" *ngIf="q.status === 'CLOSED' && isSuperAdminUser()" (click)="saveQuery(q, 'OPEN')">Reopen</button>
+          </div>
+        </ng-container>
+        <ng-template #qLocked><div class="q-locked">{{ q.status === 'CLOSED' ? 'Closed — only the Super Admin can reopen it.' : 'Answered by the Super Admin — only they can change it.' }}</div></ng-template>
+      </div>
     </div>
   </div>
 </div>

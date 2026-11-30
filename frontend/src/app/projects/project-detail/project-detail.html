@@ -893,6 +893,57 @@
             </div>
           </div>
 
+          <!-- Point 18 (30 Nov 2026): resource allocation -->
+          <div class="summary-panel alloc-panel" *ngIf="alloc() as a">
+            <div class="summary-panel-header">
+              <div>
+                <h3><svg lucideUsers size="18" class="text-primary"></svg> Resource allocation</h3>
+                <p>Planned hours per person against hours logged on this project.</p>
+              </div>
+              <div class="alloc-head-actions">
+                <a href="javascript:void(0)" (click)="allocHistoryOpen.set(!allocHistoryOpen())">{{ allocHistoryOpen() ? 'Hide history' : 'Allocation history (' + a.history.length + ')' }}</a>
+                <button type="button" class="alloc-edit-btn" *ngIf="a.canEdit && !allocEditing() && a.rows.length" (click)="startAllocEdit()">Edit hours</button>
+              </div>
+            </div>
+            <div class="summary-empty-state" *ngIf="!a.rows.length">
+              <span>No planned hours yet. {{ a.canEdit ? 'Add them in Edit project → Planned hours per person.' : '' }}</span>
+            </div>
+            <div class="alloc-table" *ngIf="a.rows.length">
+              <div class="alloc-row alloc-th" [class.with-cost]="a.showCost">
+                <span>Person</span><span>Planned</span><span>Used</span><span>Left</span><span>% used</span><span *ngIf="a.showCost">Cost (used / planned)</span>
+              </div>
+              <div class="alloc-row" [class.with-cost]="a.showCost" *ngFor="let r of a.rows">
+                <span class="alloc-name">{{ r.name }}<small *ngIf="r.designation"> · {{ r.designation }}</small><small *ngIf="!r.planned" class="alloc-unplanned"> · not planned</small></span>
+                <span>
+                  <ng-container *ngIf="!allocEditing()">{{ r.planned ? (r.plannedHours | number:'1.0-1') + 'h' : '—' }}</ng-container>
+                  <input *ngIf="allocEditing()" type="number" min="0" class="alloc-input" [(ngModel)]="allocDraft[r.employeeId]" placeholder="0">
+                </span>
+                <span>{{ r.usedHours | number:'1.0-1' }}h</span>
+                <span [class.alloc-neg]="r.remainingHours < 0">{{ r.planned ? (r.remainingHours | number:'1.0-1') + 'h' : '—' }}</span>
+                <span><span class="alloc-pct p-{{ allocPctClass(r) }}">{{ r.pctUsed == null ? '—' : r.pctUsed + '%' }}</span></span>
+                <span *ngIf="a.showCost">{{ r.usedCost | currency:'INR':'symbol':'1.0-0' }} / {{ r.plannedCost == null ? 'no rate' : (r.plannedCost | currency:'INR':'symbol':'1.0-0') }}</span>
+              </div>
+              <div class="alloc-row alloc-tot" [class.with-cost]="a.showCost">
+                <span>Total</span><span>{{ a.totals.plannedHours | number:'1.0-1' }}h</span><span>{{ a.totals.usedHours | number:'1.0-1' }}h</span>
+                <span>{{ (a.totals.plannedHours - a.totals.usedHours) | number:'1.0-1' }}h</span><span></span>
+                <span *ngIf="a.showCost">{{ a.totals.usedCost | currency:'INR':'symbol':'1.0-0' }} / {{ a.totals.plannedCost | currency:'INR':'symbol':'1.0-0' }}<small *ngIf="a.totals.budget"> · budget {{ a.totals.budget | currency:'INR':'symbol':'1.0-0' }}</small></span>
+              </div>
+              <div class="alloc-warn" *ngFor="let w of a.warnings">⚠ {{ w.name }} — {{ w.month }}: {{ w.planned }}h planned across projects, about {{ w.available }}h available</div>
+              <div class="alloc-edit-bar" *ngIf="allocEditing()">
+                <input type="text" class="alloc-reason" maxlength="300" placeholder="Why are the hours changing? (required)" [(ngModel)]="allocReason">
+                <button type="button" class="alloc-cancel" (click)="allocEditing.set(false)">Cancel</button>
+                <button type="button" class="alloc-save" [disabled]="allocSaving() || !allocReason.trim()" (click)="saveAllocEdit()">{{ allocSaving() ? 'Saving…' : 'Save' }}</button>
+              </div>
+            </div>
+            <div class="alloc-history" *ngIf="allocHistoryOpen()">
+              <div class="summary-empty-state" *ngIf="!a.history.length"><span>No changes yet.</span></div>
+              <div class="alloc-log" *ngFor="let l of a.history">
+                <span class="alloc-log-when">{{ l.createdAt | date:'d MMM y, h:mm a':'Asia/Kolkata' }}</span>
+                <span><b>{{ l.changedByName || 'Someone' }}</b> {{ allocLogText(l) }}<span class="alloc-log-why" *ngIf="l.reason"> — “{{ l.reason }}”</span></span>
+              </div>
+            </div>
+          </div>
+
           <!-- Team workload -->
           <div class="summary-panel">
             <div class="summary-panel-header">
@@ -901,6 +952,12 @@
                 <p>Task capacity and workload balance among assignees.</p>
               </div>
               <a href="javascript:void(0)" (click)="setProjectTab('board')">Rebalance work &rarr;</a>
+            </div>
+            <div class="wl-mode" (click)="$event.stopPropagation()">
+              <button type="button" [class.on]="workloadMode() === 'tasks'" (click)="workloadMode.set('tasks')">Tasks</button>
+              <button type="button" [class.on]="workloadMode() === 'hours'" (click)="workloadMode.set('hours')">Hours</button>
+              <button type="button" *ngIf="alloc()?.showCost" [class.on]="workloadMode() === 'cost'" (click)="workloadMode.set('cost')">Cost</button>
+              <span class="wl-total" *ngIf="alloc()?.totals as t">Total {{ t.usedHours | number:'1.0-1' }}h<ng-container *ngIf="alloc()?.showCost"> · {{ t.usedCost | currency:'INR':'symbol':'1.0-0' }}</ng-container></span>
             </div>
             <div class="workload-list">
               <div class="workload-header-row">
@@ -916,15 +973,15 @@
                   <div class="workload-assignee-info">
                     <span class="workload-assignee-name" [title]="item.name">{{ item.name }}</span>
                     <span class="workload-task-pill">
-                      {{ item.count }} task{{ item.count !== 1 ? 's' : '' }}
+                      {{ item.count }} task{{ item.count !== 1 ? 's' : '' }}<ng-container *ngIf="workloadExtra(item.assigneeId) as x"> · {{ x.usedHours | number:'1.0-1' }}h<ng-container *ngIf="alloc()?.showCost && x.usedCost != null"> · {{ x.usedCost | currency:'INR':'symbol':'1.0-0' }}</ng-container></ng-container>
                     </span>
                   </div>
                 </div>
                 <div class="workload-bar-wrapper">
                   <div class="workload-bar">
-                    <div class="workload-bar-fill" [style.width.%]="(item.count / (summaryTotalItems || 1)) * 100" [style.background-color]="getAssigneeColor(i)"></div>
+                    <div class="workload-bar-fill" [style.width.%]="workloadShare(item)" [style.background-color]="getAssigneeColor(i)"></div>
                   </div>
-                  <span class="workload-pct">{{ ((item.count / (summaryTotalItems || 1)) * 100).toFixed(0) }}%</span>
+                  <span class="workload-pct">{{ workloadShare(item).toFixed(0) }}%</span>
                 </div>
               </div>
               <div class="summary-empty-state" *ngIf="!projectSummary()?.teamWorkload?.length">
@@ -4389,39 +4446,45 @@
                         </div>
                       </div>
 
-                      <!-- Inputs Grid -->
-                      <div class="grid grid-cols-2 gap-2 mb-3">
+                      <!-- When, what, evidence (29 Nov 2026, point 20) -->
+                      <div class="mb-2">
+                        <label class="tt-popover-label">Date</label>
+                        <input type="date" class="tt-popover-input tt-full" [min]="timeLogMinDate()" [max]="timeLogMaxDate()" [ngModel]="timeLogDate()" (ngModelChange)="timeLogDate.set($event)">
+                        <small class="tt-hint">Today or up to 7 days back.</small>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2 mb-1">
                         <div>
-                          <label class="tt-popover-label">Hours</label>
-                          <div class="tt-popover-input-wrapper">
-                            <input type="number" 
-                                   class="tt-popover-input" 
-                                   [ngModel]="timeLogHours()" 
-                                   (ngModelChange)="timeLogHours.set($event)" 
-                                   placeholder="0" 
-                                   min="0">
-                            <span class="tt-popover-unit">hr</span>
-                          </div>
+                          <label class="tt-popover-label">From</label>
+                          <input type="time" class="tt-popover-input tt-full" [ngModel]="timeLogFrom()" (ngModelChange)="timeLogFrom.set($event)">
                         </div>
                         <div>
-                          <label class="tt-popover-label">Minutes</label>
-                          <div class="tt-popover-input-wrapper">
-                            <input type="number" 
-                                   class="tt-popover-input" 
-                                   [ngModel]="timeLogMinutes()" 
-                                   (ngModelChange)="timeLogMinutes.set($event)" 
-                                   placeholder="0" 
-                                   min="0" 
-                                   max="59">
-                            <span class="tt-popover-unit">min</span>
-                          </div>
+                          <label class="tt-popover-label">To</label>
+                          <input type="time" class="tt-popover-input tt-full" [ngModel]="timeLogTo()" (ngModelChange)="timeLogTo.set($event)">
+                        </div>
+                      </div>
+                      <small class="tt-hint mb-2 block">{{ timeLogSpanMin() > 0 ? 'Duration: ' + formatDurationMin(timeLogSpanMin()) : 'Pick From and To, or a quick duration above.' }}</small>
+                      <div class="mb-2">
+                        <label class="tt-popover-label">What did you do? <span class="text-red-500">*</span></label>
+                        <textarea rows="2" class="tt-popover-input tt-full tt-textarea" maxlength="1000" placeholder="e.g. Prepared the project plan draft and shared it with Shaila for review" [ngModel]="timeLogNote()" (ngModelChange)="timeLogNote.set($event)"></textarea>
+                      </div>
+                      <div class="mb-3">
+                        <label class="tt-popover-label">Evidence <span class="tt-hint">(optional, up to 5 files)</span></label>
+                        <label class="tt-evidence-add" [class.disabled]="timeLogFiles().length >= 5">
+                          {{ timeLogUploading() ? 'Uploading…' : '+ Attach photos, screenshots or PDFs' }}
+                          <input type="file" multiple hidden accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx" [disabled]="timeLogFiles().length >= 5" (change)="onTimeLogFiles($event)">
+                        </label>
+                        <div class="tt-evidence-list" *ngIf="timeLogFiles().length">
+                          <span class="tt-evidence-chip" *ngFor="let f of timeLogFiles(); let i = index">
+                            <a [href]="f.url" target="_blank" rel="noopener">{{ f.name }}</a>
+                            <button type="button" (click)="removeTimeLogFile(i)" aria-label="Remove file">✕</button>
+                          </span>
                         </div>
                       </div>
 
                       <!-- Save Button -->
                       <button class="tt-btn-save-log" 
                               (click)="submitManualTimeLog()" 
-                              [disabled]="isTimerLoading() || ((timeLogHours() || 0) <= 0 && (timeLogMinutes() || 0) <= 0)" 
+                              [disabled]="isTimerLoading() || timeLogUploading() > 0 || timeLogSpanMin() <= 0 || !timeLogNote().trim() || !timeLogDate()" 
                               type="button">
                         <svg lucideCheck size="14"></svg>
                         <span>{{ isTimerLoading() ? 'Saving...' : 'Save Time Log' }}</span>
@@ -4456,7 +4519,12 @@
                     <span>{{ formatDurationMin(log.durationMin) }}</span>
                   </div>
                   <div class="tt-history-date">
-                    <span>{{ formatTimeLogDate(log.startedAt || log.createdAt) }}</span>
+                    <span>{{ formatTimeLogDate(log.startedAt || log.createdAt) }}<ng-container *ngIf="log.endedAt"> · {{ log.startedAt | date:'h:mm a':'Asia/Kolkata' }}–{{ log.endedAt | date:'h:mm a':'Asia/Kolkata' }}</ng-container></span>
+                    <span class="tt-history-who" *ngIf="log.employee">{{ log.employee.firstName }} {{ log.employee.lastName }}</span>
+                  </div>
+                  <div class="tt-history-note" *ngIf="log.note">{{ log.note }}</div>
+                  <div class="tt-evidence-list" *ngIf="log.evidenceFiles?.length">
+                    <a class="tt-evidence-chip" *ngFor="let f of log.evidenceFiles" [href]="f.url" target="_blank" rel="noopener">📎 {{ f.name || 'File' }}</a>
                   </div>
                 </div>
               </div>

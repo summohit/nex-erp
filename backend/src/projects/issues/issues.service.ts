@@ -1909,27 +1909,70 @@ export class IssuesService {
     return { success: true, completedAt: now };
   }
 
-  async addManualTimeLog(companyId: number, userId: number, projectId: number, issueId: number, data: { durationMin: number }) {
+  async addManualTimeLog(companyId: number, userId: number, projectId: number, issueId: number,
+    data: { durationMin?: number; date?: string; from?: string; to?: string; note?: string; evidenceFiles?: { url: string; name?: string }[] }) {
     await this.assertNotAwaitingApproval(issueId, 'logged against');
     const issue = await this.prisma.issue.findUnique({ where: { id: issueId, companyId, projectId } });
     if (!issue) throw new NotFoundException('Issue not found');
-    if (!data?.durationMin || data.durationMin <= 0) {
-      throw new BadRequestException('durationMin must be a positive number of minutes');
+
+    // Point 20 (29 Nov 2026): a log can say when the work was done (date + from–to),
+    // what was done, and carry evidence. Without a date it behaves as before
+    // (N minutes ending now), so older apps keep working.
+    const now = new Date();
+    let startedAt: Date;
+    let endedAt: Date;
+    if (data?.date || data?.from || data?.to) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date)) || !/^\d{2}:\d{2}$/.test(String(data.from)) || !/^\d{2}:\d{2}$/.test(String(data.to))) {
+        throw new BadRequestException('Give the date and the from and to times');
+      }
+      startedAt = new Date(`${data.date}T${data.from}:00+05:30`);
+      endedAt = new Date(`${data.date}T${data.to}:00+05:30`);
+      if (isNaN(startedAt.getTime()) || isNaN(endedAt.getTime())) throw new BadRequestException('Invalid date or time');
+      if (endedAt <= startedAt) throw new BadRequestException('"To" must be after "From"');
+      if (endedAt.getTime() > now.getTime() + 60000) throw new BadRequestException('You cannot log time in the future');
+      const todayIst = new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);
+      const oldest = new Date(new Date(`${todayIst}T00:00:00+05:30`).getTime() - 7 * 86400000);
+      if (startedAt < oldest) throw new BadRequestException('You can log work for today or the past 7 days only');
+      if (!String(data.note || '').trim()) throw new BadRequestException('Describe the work done');
+    } else {
+      if (!data?.durationMin || data.durationMin <= 0) {
+        throw new BadRequestException('durationMin must be a positive number of minutes');
+      }
+      endedAt = now;
+      startedAt = new Date(now.getTime() - data.durationMin * 60000);
     }
+    const durationMin = Math.round((endedAt.getTime() - startedAt.getTime()) / 60000);
+    const evidence = (Array.isArray(data?.evidenceFiles) ? data!.evidenceFiles : [])
+      .filter(f => f && typeof f.url === 'string' && /^https?:\/\//.test(f.url))
+      .slice(0, 5)
+      .map(f => ({ url: f.url, name: String(f.name || '').slice(0, 200) || undefined }));
+    if (Array.isArray(data?.evidenceFiles) && data!.evidenceFiles.length > 5) throw new BadRequestException('Attach at most 5 files');
+
     await this.assertManualLoggingAllowed(projectId);
-    await this.assertTaskHoursAvailable(issueId, data.durationMin);
+    await this.assertTaskHoursAvailable(issueId, durationMin);
     const employeeId = await this.resolveEmployeeId(companyId, userId);
 
-    const now = new Date();
-    const startedAt = new Date(now.getTime() - data.durationMin * 60000);
+    // No overlap with this person's other logs or a running timer (any task).
+    if (data?.date) {
+      const clash = await this.prisma.issueTimeLog.findFirst({
+        where: { employeeId, startedAt: { lt: endedAt }, OR: [{ endedAt: null }, { endedAt: { gt: startedAt } }] },
+        include: { issue: { select: { title: true } } },
+      });
+      if (clash) {
+        const t = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+        throw new BadRequestException(`This overlaps your time on "${clash.issue?.title || 'another task'}" (${t(clash.startedAt)}–${clash.endedAt ? t(clash.endedAt) : 'running'})`);
+      }
+    }
 
     const log = await this.prisma.issueTimeLog.create({
       data: {
         issueId,
         employeeId,
         startedAt,
-        endedAt: now,
-        durationMin: data.durationMin,
+        endedAt,
+        durationMin,
+        note: String(data?.note || '').trim() || null,
+        ...(evidence.length ? { evidenceFiles: evidence as any } : {}),
         // Log Work is manual by definition. It defaulted to TIMER, which made
         // the weekly timesheet treat hand-entered time as timer evidence and
         // refuse to correct it downwards ("you have 0.50h tracked by timer")

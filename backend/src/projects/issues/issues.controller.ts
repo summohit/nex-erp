@@ -182,7 +182,7 @@ export class IssuesController {
     @Req() req,
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { durationMin: number }
+    @Body() body: { durationMin?: number; date?: string; from?: string; to?: string; note?: string; evidenceFiles?: { url: string; name?: string }[] }
   ) {
     await this.issuesService.assertWorksOnTask(req.user.companyId, projectId, id, req.user.employeeId ?? null, req.user.sub, req.user.role);
     return this.issuesService.addManualTimeLog(req.user.companyId, req.user.sub, projectId, id, body);

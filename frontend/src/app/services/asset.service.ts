@@ -264,6 +264,11 @@ export class AssetService {
     return this.http.get<any[]>(`${this.apiUrl}/inventory/${itemId}/units`);
   }
 
+  /** Several items to one person in one go, one combined email (27 Nov 2026). */
+  assignInventoryBatch(data: any): Observable<{ count: number; totalValue: number }> {
+    return this.http.post<{ count: number; totalValue: number }>(`${this.apiUrl}/inventory/assign-batch`, data);
+  }
+
   assignInventoryItem(itemId: number, data: {
     quantity: number; employeeId?: number; assigneeText?: string;
     date?: string; expectedReturnDate?: string; purpose?: string; assignmentLocation?: string; clientDetails?: string; assignmentImageUrl?: string; unitNo?: string; issueBy?: 'UNIT' | 'BOX';

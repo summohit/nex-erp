@@ -207,6 +207,9 @@ export class SidebarComponent implements OnInit {
             subItems: (item.subItems || []).filter((sub: any) => !hiddenSetupRoutes.has(sub.route)),
           };
         }
+        if (item.id === 'recruitment' && item.subItems?.some((sub: any) => sub.route === '/recruitment/candidates') && !item.subItems.some((sub: any) => sub.route === '/recruitment/jobs')) {
+          item = { ...item, subItems: [{ id: 'recruitment/jobs', title: 'Job Postings', route: '/recruitment/jobs' }, ...item.subItems] };
+        }
         if (item.id === 'recruitment' && item.subItems?.some((sub: any) => sub.route === '/recruitment/candidates') && !item.subItems.some((sub: any) => sub.route === '/recruitment/offer-letters')) {
           return { ...item, subItems: [...item.subItems, { id: 'recruitment/offer-letters', title: 'Offer Letters', route: '/recruitment/offer-letters' }] };
         }

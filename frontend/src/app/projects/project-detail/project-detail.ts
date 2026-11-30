@@ -1306,6 +1306,43 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   isTimeLogModalOpen = signal<boolean>(false);
   timeLogHours = signal<number | null>(null);
   timeLogMinutes = signal<number | null>(null);
+  // Point 20 (29 Nov 2026): when the work was done, what was done, and evidence.
+  timeLogDate = signal<string>('');
+  timeLogFrom = signal<string>('');
+  timeLogTo = signal<string>('');
+  timeLogNote = signal<string>('');
+  timeLogFiles = signal<{ url: string; name: string }[]>([]);
+  timeLogUploading = signal(0);
+  private istToday(): string { return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); }
+  timeLogMinDate(): string { const d = new Date(`${this.istToday()}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10); }
+  timeLogMaxDate(): string { return this.istToday(); }
+  /** Minutes between From and To, or 0. */
+  timeLogSpanMin(): number {
+    const f = this.timeLogFrom(), t = this.timeLogTo();
+    if (!/^\d{2}:\d{2}$/.test(f) || !/^\d{2}:\d{2}$/.test(t)) return 0;
+    const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+    return Math.max(0, m(t) - m(f));
+  }
+  /** Reset the Log Work box: today, empty times, no files. */
+  resetTimeLogForm() {
+    this.timeLogDate.set(this.istToday()); this.timeLogFrom.set(''); this.timeLogTo.set('');
+    this.timeLogNote.set(''); this.timeLogFiles.set([]); this.timeLogHours.set(null); this.timeLogMinutes.set(null);
+  }
+  onTimeLogFiles(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const files = Array.from(input.files || []); input.value = '';
+    const room = 5 - this.timeLogFiles().length;
+    if (files.length > room) this.toast.error('Attach at most 5 files');
+    for (const file of files.slice(0, Math.max(0, room))) {
+      if (file.size > 20 * 1024 * 1024) { this.toast.error(`"${file.name}" is over 20 MB`); continue; }
+      this.timeLogUploading.update(n => n + 1);
+      this.uploadService.uploadFile(file).subscribe({
+        next: (res: any) => { if (res?.url) this.timeLogFiles.update(l => [...l, { url: res.url, name: file.name }]); },
+        error: () => this.toast.error(`Could not upload "${file.name}"`),
+      }).add(() => this.timeLogUploading.update(n => Math.max(0, n - 1)));
+    }
+  }
+  removeTimeLogFile(i: number) { this.timeLogFiles.update(l => l.filter((_, j) => j !== i)); }
   isTimerLoading = signal<boolean>(false);
   showTimeLogsHistory = signal<boolean>(false);
 
@@ -1605,14 +1642,11 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     const issue = this.selectedIssue();
     if (!issue) return;
     
-    const h = this.timeLogHours() || 0;
-    const m = this.timeLogMinutes() || 0;
-    const totalMin = (h * 60) + m;
-    
-    if (totalMin <= 0) {
-      this.toast.error('Please enter a valid duration');
-      return;
-    }
+    const totalMin = this.timeLogSpanMin();
+    if (!this.timeLogDate()) { this.toast.error('Pick the date the work was done'); return; }
+    if (totalMin <= 0) { this.toast.error('Set the From and To times ("To" after "From")'); return; }
+    if (!this.timeLogNote().trim()) { this.toast.error('Describe the work done'); return; }
+    if (this.timeLogUploading() > 0) { this.toast.error('Wait for the files to finish uploading'); return; }
     
     this.isTimerLoading.set(true);
     fetch(`${environment.apiUrl}/projects/${this.projectId}/issues/${issue.id}/time-log`, {
@@ -1621,13 +1655,15 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         'Authorization': `Bearer ${this.authService.getToken()}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ durationMin: totalMin })
+      body: JSON.stringify({
+        date: this.timeLogDate(), from: this.timeLogFrom(), to: this.timeLogTo(),
+        note: this.timeLogNote().trim(), evidenceFiles: this.timeLogFiles(),
+      })
     }).then(async res => {
       if (!res.ok) throw new Error(await this.serverMessage(res, 'Failed to log time'));
       this.toast.success('Time logged successfully');
       this.isTimeLogModalOpen.set(false);
-      this.timeLogHours.set(null);
-      this.timeLogMinutes.set(null);
+      this.resetTimeLogForm();
       
       // Update selected issue time logs optimistically or reload all
       this.loadBoardAndIssues(); // This ensures tree/roadmap is updated
@@ -1816,9 +1852,19 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Quick duration: ends now (or at the given To) and starts that long before. */
   setTimeLogPreset(hours: number, minutes: number) {
     this.timeLogHours.set(hours);
     this.timeLogMinutes.set(minutes);
+    const span = hours * 60 + minutes;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    let end: number;
+    if (/^\d{2}:\d{2}$/.test(this.timeLogTo())) end = Number(this.timeLogTo().slice(0, 2)) * 60 + Number(this.timeLogTo().slice(3, 5));
+    else { const now = new Date(Date.now() + 330 * 60000); end = now.getUTCHours() * 60 + now.getUTCMinutes(); }
+    const start = Math.max(0, end - span);
+    this.timeLogTo.set(`${pad(Math.floor(end / 60))}:${pad(end % 60)}`);
+    this.timeLogFrom.set(`${pad(Math.floor(start / 60))}:${pad(start % 60)}`);
+    if (!this.timeLogDate()) this.timeLogDate.set(this.istToday());
   }
 
   formatDurationMin(durationMin: number): string {
@@ -2444,7 +2490,59 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     this.loadTimesheetGraph();
   }
 
+  // ── Points 18/21 (30 Nov 2026): resource allocation + workload hours/cost ──
+  alloc = signal<any>(null);
+  allocEditing = signal(false);
+  allocDraft: Record<number, number | null> = {};
+  allocReason = '';
+  allocSaving = signal(false);
+  allocHistoryOpen = signal(false);
+  workloadMode = signal<'tasks' | 'hours' | 'cost'>('tasks');
+  loadAllocations() {
+    if (!this.projectId) return;
+    this.projectsService.getAllocations(Number(this.projectId)).subscribe({ next: r => this.alloc.set(r), error: () => this.alloc.set(null) });
+  }
+  allocPctClass(r: any) { return r.pctUsed == null ? 'na' : r.pctUsed > 100 ? 'over' : r.pctUsed >= 80 ? 'near' : 'ok'; }
+  startAllocEdit() {
+    this.allocDraft = Object.fromEntries((this.alloc()?.rows || []).map((r: any) => [r.employeeId, r.planned ? r.plannedHours : null]));
+    this.allocReason = ''; this.allocEditing.set(true);
+  }
+  saveAllocEdit() {
+    const a = this.alloc(); if (!a) return;
+    if (!this.allocReason.trim()) { this.toast.error('Say why the hours are changing'); return; }
+    const rows = (a.rows || []).map((r: any) => {
+      const v = this.allocDraft[r.employeeId];
+      const hours = v == null || (v as any) === '' ? 0 : Number(v);
+      // A changed total drops the month split; unchanged keeps it.
+      const keepMonths = r.planned && hours === r.plannedHours ? r.months : null;
+      return { employeeId: r.employeeId, plannedHours: hours, months: keepMonths };
+    }).filter((r: any) => r.plannedHours > 0);
+    this.allocSaving.set(true);
+    this.projectsService.saveAllocations(Number(this.projectId), { rows, reason: this.allocReason.trim() }).subscribe({
+      next: r => { this.allocSaving.set(false); this.alloc.set(r); this.allocEditing.set(false); this.toast.success('Planned hours saved'); },
+      error: e => { this.allocSaving.set(false); this.toast.error(e.error?.message || 'Could not save'); },
+    });
+  }
+  allocLogText(l: any) {
+    const h = (n: any) => (n == null ? '—' : `${n}h`);
+    if (l.action === 'ADDED') return `planned ${h(l.newHours)} for ${l.name}`;
+    if (l.action === 'REMOVED') return `removed ${l.name} (was ${h(l.oldHours)})`;
+    return `changed ${l.name}: ${h(l.oldHours)} → ${h(l.newHours)}`;
+  }
+  /** Team Workload row extras: hours logged and (Super Admin) cost from the allocation data. */
+  workloadExtra(assigneeId: number) { return (this.alloc()?.rows || []).find((r: any) => r.employeeId === assigneeId) || null; }
+  workloadShare(item: any): number {
+    const mode = this.workloadMode();
+    if (mode === 'tasks') return (item.count / (this.summaryTotalItems || 1)) * 100;
+    const rows = this.alloc()?.rows || [];
+    const key = mode === 'hours' ? 'usedHours' : 'usedCost';
+    const total = rows.reduce((s: number, r: any) => s + (Number(r[key]) || 0), 0);
+    const mine = Number(this.workloadExtra(item.assigneeId)?.[key]) || 0;
+    return total > 0 ? (mine / total) * 100 : 0;
+  }
+
   loadSummary() {
+    this.loadAllocations();
     this.projectsService.getProjectSummary(this.projectId).subscribe({
       next: (res) => this.projectSummary.set(res),
       error: (err) => console.error('Error loading project summary', err)

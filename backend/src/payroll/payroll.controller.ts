@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request, ParseIntPipe, Res, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request, ParseIntPipe, Res, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PayrollService } from './payroll.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { isPayrollRole } from '../common/company-roles';
@@ -209,12 +209,19 @@ export class PayrollController {
   @Post('payslips/generate')
   generatePayslips(
     @Request() req,
-    @Body() body: { month: number; year: number; skipLossOfPay?: boolean },
+    @Body() body: { month: number; year: number; skipLossOfPay?: boolean; employeeIds?: number[]; overwriteIndividual?: boolean; note?: string },
   ) {
     this.assertPayrollOperator(req, 'generate payslips');
+    const employeeIds = Array.isArray(body.employeeIds) ? body.employeeIds.map(Number).filter(n => n > 0) : undefined;
+    // Point 13 (29 Nov 2026): full month without attendance for chosen people
+    // is Super Admin only, with a reason kept on the slip.
+    if (employeeIds?.length && body.skipLossOfPay) {
+      if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can generate salary without attendance.');
+      if (!String(body.note || '').trim()) throw new BadRequestException('Give a reason for generating without attendance.');
+    }
     return this.payrollService.generatePayslips(
       req.user.companyId, Number(body.month), Number(body.year),
-      { skipLossOfPay: !!body.skipLossOfPay },
+      { skipLossOfPay: !!body.skipLossOfPay, employeeIds, overwriteIndividual: !!body.overwriteIndividual, note: body.note },
     );
   }
 

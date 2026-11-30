@@ -291,7 +291,7 @@ export class InterviewsComponent implements OnInit {
     };
     this.http.get<any[]>(`${environment.apiUrl}/recruitment/jobs`).subscribe({ next: rows => this.scheduleJobs.set(rows || []), error: fail('jobs') });
     this.http.get<any[]>(`${environment.apiUrl}/recruitment/applications`).subscribe({ next: rows => this.scheduleApplications.set(rows || []), error: fail('candidates') });
-    this.http.get<any[]>(`${environment.apiUrl}/employees`).subscribe({ next: rows => this.scheduleEmployees.set(rows || []), error: fail('interviewers') });
+    this.http.get<any[]>(`${environment.apiUrl}/employees/basic-list`).subscribe({ next: rows => this.scheduleEmployees.set(rows || []), error: fail('interviewers') });
   }
 
   scheduleJobCandidates = computed(() => {
@@ -300,6 +300,37 @@ export class InterviewsComponent implements OnInit {
   });
 
   scheduleInterviewers = computed(() => this.scheduleEmployees().filter(employee => employee?.user?.status !== 'SUSPENDED'));
+
+  // ── Point 7 (27 Nov 2026): Job → Candidate → Interviewer → Round, searchable and filtered ──
+  /** Open jobs first, then the rest. */
+  scheduleJobOptions = computed(() => [...this.scheduleJobs()]
+    .sort((a, b) => Number(String(b.status).toLowerCase() === 'open') - Number(String(a.status).toLowerCase() === 'open') || String(a.title).localeCompare(String(b.title)))
+    .map(j => ({ id: j.id, name: `${j.title}${j.status && String(j.status).toLowerCase() !== 'open' ? ` · ${j.status}` : ''}` })));
+  /** Only candidates of the picked job who are still in the process. */
+  scheduleCandidateOptions = computed(() => {
+    const jobId = this.scheduleForm().jobId;
+    if (!jobId) return [];
+    return this.scheduleApplications()
+      .filter(c => Number(c.jobId) === Number(jobId) && !['REJECTED', 'HIRED', 'ONBOARDED'].includes(String(c.status || '').toUpperCase()))
+      .map(c => ({ id: c.id, name: `${c.fullName}${c.email ? ` · ${c.email}` : ''}` }));
+  });
+  /** The job's recruiter first, then people from the job's department, then everyone else. */
+  scheduleInterviewerOptions = computed(() => {
+    const job = this.scheduleJobs().find(j => Number(j.id) === Number(this.scheduleForm().jobId));
+    const rank = (e: any) => (job?.recruiterId && e.id === job.recruiterId ? 0 : job?.departmentId && (e.departmentId ?? e.department?.id) === job.departmentId ? 1 : 2);
+    return [...this.scheduleInterviewers()]
+      .sort((a, b) => rank(a) - rank(b) || `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`))
+      .map(e => ({ id: e.id, name: `${e.firstName} ${e.lastName || ''}`.trim() + (rank(e) === 0 ? ' · Recruiter' : e.designation?.name ? ` · ${e.designation.name}` : '') }));
+  });
+  /** Rounds from Settings, minus the ones this candidate has already completed. */
+  scheduleRoundSelectOptions = computed(() => {
+    const appId = this.scheduleForm().applicationId;
+    const done = new Set(this.interviews()
+      .filter(i => Number(i.applicationId ?? i.application?.id) === Number(appId) && i.status === 'COMPLETED')
+      .map(i => String(i.title || '').trim().toLowerCase()));
+    return this.scheduleRoundOptions().filter(r => !done.has(r.trim().toLowerCase())).map(r => ({ id: r, name: r }));
+  });
+  setScheduleCandidate(id: any) { this.scheduleForm.update(f => ({ ...f, applicationId: id, interviewerId: f.interviewerId, title: '' })); }
 
   /** Point 13 (26 Nov 2026): length is picked; the end time is worked out. */
   scheduleDurationMins = computed(() => {
@@ -437,6 +468,13 @@ export class InterviewsComponent implements OnInit {
     suppressHorizontalScroll: false,
     onCellClicked: (e: any) => {
       const t = e.event?.target as HTMLElement | undefined;
+      // 27 Nov 2026 (point 8): the candidate name is a real link. Cmd/Ctrl/Shift/
+      // middle-click lets the browser open it in a new tab; a plain click keeps
+      // opening the side panel here.
+      const ev = e.event as MouseEvent | undefined;
+      // Clicking the name opens the candidate in a new tab (27 Nov 2026); the
+      // link does it, so nothing else happens here.
+      if (t?.closest('a.g-cand-link')) return;
       const action = t?.closest('[data-act]')?.getAttribute('data-act');
       if (action === 'feedback') { this.openFeedbackModal(e.data); return; }
       if (action === 'assign') { this.openAssignInterviewer(e.data); return; }
@@ -495,7 +533,7 @@ export class InterviewsComponent implements OnInit {
             + initials.replace('class="g-avatar"', 'class="g-avatar" hidden-fallback').replace('style="', 'style="display:none;')
           : initials;
         return `<div class="g-person">${face}`
-          + `<div class="g-two"><strong title="${this.esc(a.fullName || 'Candidate')}">${this.esc(a.fullName || 'Candidate')}</strong><span title="${this.esc(a.email || '')}">${this.esc(a.email || '')}</span></div></div>`;
+          + `<div class="g-two"><a class="g-cand-link" target="_blank" rel="noopener" draggable="false" href="/recruitment/candidates?applicationId=${encodeURIComponent(String(a.id ?? p.data?.applicationId ?? ''))}" title="${this.esc(a.fullName || 'Candidate')} · opens in a new tab"><strong style="color:#2563eb">${this.esc(a.fullName || 'Candidate')}</strong></a><span title="${this.esc(a.email || '')}">${this.esc(a.email || '')}</span></div></div>`;
       },
     },
     {

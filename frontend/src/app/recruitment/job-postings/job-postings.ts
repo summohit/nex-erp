@@ -1,3 +1,5 @@
+import { AuthService } from '../../services/auth.service';
+import { PermissionsService } from '../../services/permissions.service';
 import { Component, signal, computed, inject, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { jobPublicUrl, shareJobOnWhatsApp, copyText } from '../job-share';
 import { CommonModule, DatePipe } from '@angular/common';
@@ -69,6 +71,10 @@ export class JobPostingsComponent implements OnInit {
   private jobsService = inject(JobsService);
   private employeeService = inject(EmployeeService);
   private toast = inject(HotToastService);
+  private auth = inject(AuthService);
+  private perms = inject(PermissionsService);
+  /** Point 6 (29 Nov 2026): false for recruiters who only see their own jobs. */
+  canManageJobs = signal(false);
   
   @ViewChild('quillContainer') quillContainer!: ElementRef;
   private quillInstance: any = null;
@@ -239,7 +245,10 @@ export class JobPostingsComponent implements OnInit {
     this.masterDataService.getBranches().subscribe(res => {
       this.branches.set(res);
     });
-    this.employeeService.getEmployees().subscribe(res => {
+    const role = String(this.auth.currentUser()?.role || '').toUpperCase();
+    if (role === 'SUPERADMIN' || role === 'ADMIN') this.canManageJobs.set(true);
+    else this.perms.getAllPermissions(role).subscribe({ next: p => this.canManageJobs.set((p || []).some(x => x.module === 'recruitment/jobs')), error: () => {} });
+    this.employeeService.getEmployees().subscribe({ error: () => {}, next: res => {
       this.allStaff.set(res);
       this.hrEmployees.set(res.filter(e => this.isActiveStaff(e) && this.isHrPerson(e)));
       // Sync selected recruiter if editing (they may have left since — still show them)
@@ -247,7 +256,7 @@ export class JobPostingsComponent implements OnInit {
         const hr = this.allStaff().find(e => String(e.id) === String(this.jobForm.recruiterId));
         if (hr) this.selectedRecruiterEmployee = hr;
       }
-    });
+    } });
     this.loadJobs();
   }
 

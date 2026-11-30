@@ -1895,6 +1895,7 @@ export class PayrollComponent implements OnInit {
 
   loadTabContent() {
     const tab = this.activeTab();
+    if (tab === 'payslips') this.loadMyDrafts();
     if (tab === 'processing') {
       this.loadPayslips();
       this.loadPayrollPreview();
@@ -1910,6 +1911,7 @@ export class PayrollComponent implements OnInit {
   }
 
   loadPayslips() {
+    if (this.isAdmin()) this.loadReviewStatus();
     this.isLoadingPayslips.set(true);
     this.payrollService.getPayslips(this.selectedMonth(), this.selectedYear()).subscribe({
       next: (res) => {
@@ -1994,8 +1996,17 @@ export class PayrollComponent implements OnInit {
       )) return;
     }
 
+    // Point 13: individually generated drafts are kept unless the operator says otherwise.
+    const kept = this.payslips().filter(p => p.generatedIndividually && p.status === 'DRAFT').length;
+    let overwriteIndividual = false;
+    if (kept > 0) {
+      overwriteIndividual = confirm(
+        `${kept} payslip${kept === 1 ? ' was' : 's were'} generated individually.\n\n`
+        + `OK = regenerate them too.\nCancel = keep them as they are and generate everyone else.`,
+      );
+    }
     const toastRef = this.toast.loading('Generating payslips based on attendance...');
-    this.payrollService.generatePayslips(this.selectedMonth(), this.selectedYear(), skipLossOfPay).subscribe({
+    this.payrollService.generatePayslips(this.selectedMonth(), this.selectedYear(), skipLossOfPay, { overwriteIndividual }).subscribe({
       next: (res) => {
         toastRef.close();
         this.payslips.set(this.sortPayrollRows(res));
@@ -2008,7 +2019,164 @@ export class PayrollComponent implements OnInit {
     });
   }
 
+  // ── Point 12 (29 Nov 2026): draft review + salary queries ──
+  reviewStatus = signal<any>(null);
+  reviewDeadline = signal('');
+  reviewBusy = signal(false);
+  queriesOpen = signal(false);
+  salaryQueries = signal<any[]>([]);
+  queryFilter = signal<'ALL' | 'OPEN' | 'ANSWERED' | 'CLOSED'>('OPEN');
+  queryDrafts: Record<number, string> = {};
+  shownQueries = computed(() => this.queryFilter() === 'ALL' ? this.salaryQueries() : this.salaryQueries().filter(q => q.status === this.queryFilter()));
+  hasDraftSlips = computed(() => this.payslips().some(p => p.status === 'DRAFT'));
+  private istDatePlus(days: number) { return new Date(Date.now() + 330 * 60000 + days * 86400000).toISOString().slice(0, 10); }
+  reviewMinDate() { return this.istDatePlus(0); }
+  loadReviewStatus() {
+    const m = this.selectedMonth(), y = this.selectedYear();
+    this.payrollService.getReviewStatus(m, y).subscribe({
+      next: r => {
+        if (m !== this.selectedMonth() || y !== this.selectedYear()) return;
+        this.reviewStatus.set(r);
+        this.reviewDeadline.set(r?.review?.deadline ? new Date(new Date(r.review.deadline).getTime() + 330 * 60000).toISOString().slice(0, 10) : this.istDatePlus(3));
+      },
+      error: () => this.reviewStatus.set(null),
+    });
+  }
+  openReview() {
+    const d = this.reviewDeadline();
+    if (!d) { this.toast.error('Pick a deadline'); return; }
+    const again = !!this.reviewStatus()?.review;
+    if (!confirm(`${again ? 'Reopen' : 'Open'} the draft review until ${d} (11:59 PM)?\n\nEveryone with a draft payslip for this month gets an email and an app notice to check it.`)) return;
+    this.reviewBusy.set(true);
+    this.payrollService.openReview(this.selectedMonth(), this.selectedYear(), d).subscribe({
+      next: r => { this.reviewBusy.set(false); this.toast.success(`Review open — ${r.notified} people notified`); this.loadReviewStatus(); },
+      error: e => { this.reviewBusy.set(false); this.toast.error(e.error?.message || 'Could not open the review'); },
+    });
+  }
+  changeReviewDeadline() {
+    const d = this.reviewDeadline();
+    if (!d) { this.toast.error('Pick a deadline'); return; }
+    this.payrollService.updateReview({ month: this.selectedMonth(), year: this.selectedYear(), deadline: d }).subscribe({
+      next: () => { this.toast.success('Deadline changed'); this.loadReviewStatus(); },
+      error: e => this.toast.error(e.error?.message || 'Could not change the deadline'),
+    });
+  }
+  closeReview() {
+    if (!confirm('Close the review now? Employees will no longer see their draft or raise queries.')) return;
+    this.payrollService.updateReview({ month: this.selectedMonth(), year: this.selectedYear(), close: true }).subscribe({
+      next: () => { this.toast.success('Review closed'); this.loadReviewStatus(); },
+      error: e => this.toast.error(e.error?.message || 'Could not close the review'),
+    });
+  }
+  openQueries() {
+    this.queriesOpen.set(true);
+    this.payrollService.getSalaryQueries(this.selectedMonth(), this.selectedYear()).subscribe({
+      next: r => this.salaryQueries.set(r || []), error: e => this.toast.error(e.error?.message || 'Could not load queries'),
+    });
+  }
+  /** HR cannot change a Super Admin answer or touch a closed query. */
+  canEditQuery(q: any) { return this.isSuperAdminUser() || (q.status !== 'CLOSED' && q.answeredByRole !== 'SUPERADMIN'); }
+  saveQuery(q: any, status?: string) {
+    const text = (this.queryDrafts[q.id] ?? '').trim();
+    const body: any = {};
+    if (text) body.answer = text;
+    if (status) body.status = status;
+    if (!text && !status) { this.toast.error('Write an answer'); return; }
+    this.payrollService.answerSalaryQuery(q.id, body).subscribe({
+      next: () => { delete this.queryDrafts[q.id]; this.toast.success('Saved'); this.openQueries(); this.loadReviewStatus(); },
+      error: e => this.toast.error(e.error?.message || 'Could not save'),
+    });
+  }
+  queryEmpName(q: any) { return q.employee ? `${q.employee.firstName} ${q.employee.lastName || ''}`.trim() : `#${q.employeeId}`; }
+  reviewIsOpen = computed(() => !!this.reviewStatus()?.open);
+
+  // Employee side
+  myDrafts = signal<any[]>([]);
+  askFor = signal<{ payslipId: number; lineRef: string; lineLabel: string } | null>(null);
+  askText = signal('');
+  askBusy = signal(false);
+  loadMyDrafts() {
+    this.payrollService.getMyDraftReviews().subscribe({ next: r => this.myDrafts.set(r || []), error: () => this.myDrafts.set([]) });
+  }
+  draftLines(d: any, type: string) { return (d.payslip?.items || []).filter((i: any) => i.type === type); }
+  queriesFor(d: any, ref: string) { return (d.queries || []).filter((q: any) => q.lineRef === ref); }
+  startAsk(d: any, lineRef: string, lineLabel: string) { this.askFor.set({ payslipId: d.payslip.id, lineRef, lineLabel }); this.askText.set(''); }
+  sendAsk() {
+    const a = this.askFor(); const msg = this.askText().trim();
+    if (!a || !msg) { this.toast.error('Write your question'); return; }
+    this.askBusy.set(true);
+    this.payrollService.raiseSalaryQuery({ ...a, message: msg }).subscribe({
+      next: () => { this.askBusy.set(false); this.askFor.set(null); this.toast.success('Query sent to HR'); this.loadMyDrafts(); },
+      error: e => { this.askBusy.set(false); this.toast.error(e.error?.message || 'Could not send'); },
+    });
+  }
+  dayAskLabel(day: any) { const d = new Date(`${day.date}T00:00:00`); return `${d.getDate()} ${d.toLocaleString('en-IN', { month: 'short' })} — ${this.dayKindLabel(day.kind)}`; }
+  dayKindLabel(k: string) { return k === 'ABSENT' ? 'Absent' : k === 'HALF_DAY' ? 'Half day' : k === 'LATE' ? 'Late' : k; }
+  monthName(m: number) { return ['January','February','March','April','May','June','July','August','September','October','November','December'][m - 1] || ''; }
+
+  // ── Point 13 (29 Nov 2026): generate for chosen people ──
+  indivOpen = signal(false);
+  indivMonth = signal<number>(new Date().getMonth() + 1);
+  indivYear = signal<number>(new Date().getFullYear());
+  indivSearch = signal('');
+  indivSelected = signal<Set<number>>(new Set());
+  indivNoAttendance = signal(false);
+  indivNote = signal('');
+  indivBusy = signal(false);
+  /** Existing slips for the month picked in the window (may differ from the page's month). */
+  indivSlips = signal<Payslip[]>([]);
+  indivPeople = computed(() => {
+    const q = this.indivSearch().trim().toLowerCase();
+    const slips = new Map(this.indivSlips().map(p => [p.employeeId, p]));
+    return this.employees()
+      .filter((e: any) => e?.user?.status !== 'SUSPENDED' && e.allowPayrollGenerate !== false)
+      .map((e: any) => ({ id: e.id, name: `${e.firstName} ${e.lastName || ''}`.trim(), code: e.employeeCode || '', slip: slips.get(e.id) }))
+      .filter(p => !q || p.name.toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+  isIndivLocked(p: { slip?: Payslip }) { return p.slip?.status === 'FINALIZED' || p.slip?.status === 'PAID'; }
+  indivSelectable = computed(() => this.indivPeople().filter(p => !this.isIndivLocked(p)));
+  indivAllChecked = computed(() => { const s = this.indivSelected(); const l = this.indivSelectable(); return l.length > 0 && l.every(p => s.has(p.id)); });
+  openIndividualGenerate() {
+    this.indivMonth.set(this.selectedMonth()); this.indivYear.set(this.selectedYear());
+    this.indivSearch.set(''); this.indivSelected.set(new Set()); this.indivNoAttendance.set(false); this.indivNote.set('');
+    this.indivOpen.set(true); this.loadIndivSlips();
+  }
+  loadIndivSlips() {
+    this.payrollService.getPayslips(this.indivMonth(), this.indivYear()).subscribe({ next: r => this.indivSlips.set(r || []), error: () => this.indivSlips.set([]) });
+  }
+  setIndivPeriod(month: number | null, year: number | null) {
+    if (month) this.indivMonth.set(Number(month)); if (year) this.indivYear.set(Number(year));
+    this.indivSelected.set(new Set()); this.loadIndivSlips();
+  }
+  toggleIndiv(id: number) { this.indivSelected.update(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
+  toggleIndivAll() {
+    const all = this.indivAllChecked();
+    this.indivSelected.update(s => { const n = new Set(s); for (const p of this.indivSelectable()) all ? n.delete(p.id) : n.add(p.id); return n; });
+  }
+  submitIndividualGenerate() {
+    const ids = [...this.indivSelected()];
+    if (!ids.length) { this.toast.error('Pick at least one person'); return; }
+    const noAtt = this.indivNoAttendance();
+    if (noAtt && !this.indivNote().trim()) { this.toast.error('Give a reason for generating without attendance'); return; }
+    const label = `${ids.length} ${ids.length === 1 ? 'person' : 'people'}`;
+    if (!confirm(`Generate draft salary for ${label} ${noAtt ? 'WITHOUT attendance (full month, no loss of pay)' : 'using attendance'}?\n\nTheir current drafts for this month are replaced. A later company-wide Generate will keep these.`)) return;
+    this.indivBusy.set(true);
+    this.payrollService.generatePayslips(this.indivMonth(), this.indivYear(), noAtt, { employeeIds: ids, note: noAtt ? this.indivNote().trim() : undefined }).subscribe({
+      next: res => {
+        this.indivBusy.set(false); this.indivOpen.set(false);
+        this.selectedMonth.set(this.indivMonth()); this.selectedYear.set(this.indivYear());
+        this.payslips.set(this.sortPayrollRows(res));
+        const made = res.filter(p => ids.includes(p.employeeId) && p.generatedIndividually).length;
+        this.toast.success(`Draft salary generated for ${made} of ${label}`);
+      },
+      error: err => { this.indivBusy.set(false); this.toast.error(err.error?.message || 'Failed to generate'); },
+    });
+  }
+
   batchFinalize() {
+    const openQ = this.reviewStatus()?.queries?.open || 0;
+    if (openQ > 0 && !confirm(`${openQ} salary ${openQ === 1 ? 'query is' : 'queries are'} still open for this month.\n\nFinalize anyway?`)) return;
     if (!confirm('Are you sure you want to finalize all DRAFT payslips for this period? Employees will be able to view their finalized payslips.')) return;
     this.payrollService.batchFinalizePayslips(Number(this.selectedMonth()), Number(this.selectedYear())).subscribe({
       next: () => {
@@ -2052,11 +2220,11 @@ export class PayrollComponent implements OnInit {
       const p = d.payslip;
       const empName = p.employee ? `${p.employee.firstName} ${p.employee.lastName}` : 'employee';
       this.payrollService.updatePayslip(p.id, { status: 'PAID', paidOn: this.paidOnDate }).subscribe({
-        next: () => done(`Payslip for ${empName} marked as PAID`), error: fail,
+        next: () => done(`Payslip for ${empName} marked as PAID · emailed to them`), error: fail,
       });
     } else {
       this.payrollService.markPayslipsPaid(Number(this.selectedMonth()), Number(this.selectedYear()), this.paidOnDate).subscribe({
-        next: () => done('Payslips marked as PAID'), error: fail,
+        next: () => done('Payslips marked as PAID · emailing them to employees'), error: fail,
       });
     }
   }

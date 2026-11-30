@@ -172,7 +172,8 @@ export class EmployeeProfileComponent implements OnInit {
     const e = this.employeeData();
     if (!e) return 'Permanent';
     if (e.employmentCategory === 'TRAINEE') return 'Trainee';
-    if (e.employmentCategory === 'CONTRACT') return 'Contract';
+    if (e.employmentCategory === 'CONTRACT') return 'Consultant';
+    if (e.employmentCategory === 'INTERN') return 'Intern';
     return 'Permanent';
   });
 

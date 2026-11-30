@@ -1531,6 +1531,8 @@ export class DashboardComponentV2 implements OnInit, OnDestroy {
   }
 
   clockInOut() {
+    // A second tap before the button disables would send a second clock-in (27 Nov 2026).
+    if (this.isClocking()) return;
     this.isClocking.set(true);
     const attendance = this.todayAttendance();
     const action = !attendance || !attendance.clockIn ? 'clockIn' : 'clockOut';

@@ -46,10 +46,11 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
+import { DatePresetFilterComponent, DatePreset, DateRange } from '../../shared/components/date-preset-filter/date-preset-filter';
 @Component({
   selector: 'app-field-visit-requests-page',
   standalone: true,
-  imports: [PageHeaderComponent, 
+  imports: [PageHeaderComponent, DatePresetFilterComponent, 
     CommonModule, FormsModule, RouterModule, MyFieldVisitComponent, FieldVisitChangeRequestsComponent,
     FieldVisitRequestFormComponent, VisitLocationFormModalComponent,
     LucideMapPin, LucideRoute, LucidePlus, LucideSearch,
@@ -106,6 +107,9 @@ export class FieldVisitRequestsPageComponent implements OnInit {
   selectedProjectId = signal<number | null>(null);
   selectedEmployeeId = signal<number | null>(null);
   dateRangeFilter = signal<string>('');
+  /** Standard date filter on the visit's dates (27 Nov 2026, point 23). */
+  visitDatePreset = signal<DatePreset>('ALL');
+  visitDateRange = signal<DateRange>(null);
 
   // Multi-selection
   selectedIds = signal<Set<number>>(new Set());
@@ -219,6 +223,13 @@ export class FieldVisitRequestsPageComponent implements OnInit {
       rows = rows.filter((r) => r.members?.some((m) => m.employee?.id === Number(employeeId)));
     }
 
+    // A visit is in the picked range if any of its days fall inside it.
+    const vr = this.visitDateRange();
+    if (vr) {
+      const from = this.localDay(vr.from), to = this.localDay(vr.to);
+      rows = rows.filter((r) => this.localDay(r.startDate) <= to && this.localDay(r.endDate) >= from);
+    }
+
     const range = this.dateRangeFilter();
     if (range) {
       // Local calendar days, compared as YYYY-MM-DD. toISOString() turned
@@ -315,7 +326,7 @@ export class FieldVisitRequestsPageComponent implements OnInit {
       !!this.searchQuery().trim() ||
       this.selectedProjectId() !== null ||
       this.selectedEmployeeId() !== null ||
-      !!this.dateRangeFilter()
+      !!this.dateRangeFilter() || !!this.visitDateRange()
     );
   });
 
@@ -382,6 +393,8 @@ export class FieldVisitRequestsPageComponent implements OnInit {
     this.selectedProjectId.set(null);
     this.selectedEmployeeId.set(null);
     this.dateRangeFilter.set('');
+    this.visitDatePreset.set('ALL');
+    this.visitDateRange.set(null);
   }
 
   label(status: string): string {

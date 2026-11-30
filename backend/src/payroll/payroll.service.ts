@@ -4,7 +4,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { PrismaService } from '../prisma/prisma.service';
 import { PdfService } from './pdf.service';
 import { EmailService } from './email.service';
-import { payableDayStatus } from '../attendance/clock-out-approval';
+import { payableDayStatus, clockOutHalfDayReason } from '../attendance/clock-out-approval';
 import { isLopExempt } from './lop-exempt';
 import { lopDivisor } from './masters/payroll-masters.service';
 import { ModuleRef } from '@nestjs/core';
@@ -883,19 +883,39 @@ export class PayrollService {
     companyId: number,
     month: number,
     year: number,
-    opts: { skipLossOfPay?: boolean } = {},
+    opts: {
+      skipLossOfPay?: boolean;
+      /** Point 13: only these people ("generated individually"). */
+      employeeIds?: number[];
+      /** Company-wide run: also redo individually generated drafts. */
+      overwriteIndividual?: boolean;
+      note?: string;
+    } = {},
   ) {
+    const individual = Array.isArray(opts.employeeIds) && opts.employeeIds.length > 0;
     const existingPayslips = await this.prisma.payslip.findMany({
       where: { companyId, month: Number(month), year: Number(year) },
-      select: { status: true }
+      select: { employeeId: true, status: true, generatedIndividually: true }
     });
 
-    if (existingPayslips.length > 0) {
-      const hasFinalized = existingPayslips.some(p => p.status === 'FINALIZED' || p.status === 'PAID');
-      if (hasFinalized) {
-        throw new BadRequestException('Blocked or overrides existing DRAFT. Cannot override FINALIZED.');
-      }
+    // Chosen people: their finalized/paid slips stay locked, the rest go ahead.
+    // Company-wide: any finalized slip blocks the run, as before.
+    const locked = new Set(existingPayslips.filter(p => p.status === 'FINALIZED' || p.status === 'PAID').map(p => p.employeeId));
+    if (!individual && locked.size > 0) {
+      throw new BadRequestException('Blocked or overrides existing DRAFT. Cannot override FINALIZED.');
     }
+    const keepIndividual = new Set(
+      individual || opts.overwriteIndividual ? [] : existingPayslips.filter(p => p.generatedIndividually && p.status === 'DRAFT').map(p => p.employeeId),
+    );
+    const onlyIds = individual ? opts.employeeIds!.map(Number).filter(id => !locked.has(id)) : null;
+    if (individual && onlyIds!.length === 0) {
+      throw new BadRequestException('Every chosen person already has a finalized or paid payslip for this month.');
+    }
+    const genMeta = {
+      generatedIndividually: individual,
+      generationMode: opts.skipLossOfPay ? 'NO_ATTENDANCE' : 'ATTENDANCE',
+      generationNote: opts.note?.trim() || null,
+    };
 
     const employees = await this.prisma.employee.findMany({
       // Deactivated staff are off payroll — no draft is created for them.
@@ -906,6 +926,8 @@ export class PayrollService {
         companyId,
         user: { status: { not: 'SUSPENDED' } },
         allowPayrollGenerate: true,
+        ...(onlyIds ? { id: { in: onlyIds } } : {}),
+        ...(keepIndividual.size ? { id: { notIn: [...keepIndividual] } } : {}),
       },
       include: {
         salaryStructures: {
@@ -1169,7 +1191,8 @@ export class PayrollService {
           lossOfPay,
           expenseAmount,
           netPay,
-          status: 'DRAFT'
+          status: 'DRAFT',
+          ...genMeta,
         },
         create: {
           employeeId: emp.id,
@@ -1186,7 +1209,8 @@ export class PayrollService {
           lossOfPay,
           expenseAmount,
           netPay,
-          status: 'DRAFT'
+          status: 'DRAFT',
+          ...genMeta,
         }
       });
 
@@ -1455,6 +1479,56 @@ export class PayrollService {
     return { buffer, filename: `Salary-Register-${monthName}-${year}.xlsx` };
   }
 
+  /**
+   * Point 12 (29 Nov 2026): the days behind a draft's loss of pay, for the
+   * employee's review — each working day that was not a full paid day, with
+   * why. Late days are listed too (no pay cut by themselves).
+   */
+  async draftDayList(companyId: number, employeeId: number, month: number, year: number) {
+    const emp = await this.prisma.employee.findFirst({
+      where: { id: employeeId, companyId },
+      include: { branch: true, shift: { select: { workingDays: true } }, user: { select: { role: true } } },
+    });
+    if (!emp) return [];
+    const total = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const start = this.payrollDate(year, month, 1);
+    const end = this.payrollDate(year, month, total);
+    const holidays = await this.payrollHolidayKeys(companyId, start, end);
+    const restDay = await this.restDayCheck(emp as any, start, end);
+    const atts = await this.prisma.attendance.findMany({ where: { employeeId, date: { gte: start, lte: end } } });
+    const byDay = new Map(atts.map(a => [this.payrollDateKey(a.date), a]));
+    const leaves = await this.prisma.leaveRequest.findMany({
+      where: { employeeId, status: 'APPROVED', deletedAt: null, startDate: { lte: end }, endDate: { gte: start } },
+      include: { leaveType: true },
+    });
+    const exempt = isLopExempt(emp.user?.role);
+    const out: { date: string; kind: string; reason: string; lop: number }[] = [];
+    for (let d = 1; d <= total; d++) {
+      const date = this.payrollDate(year, month, d);
+      const key = this.payrollDateKey(date);
+      if (this.beforeJoining(emp as any, date) || restDay(date) || holidays.has(key)) continue;
+      const att: any = byDay.get(key);
+      const st = payableDayStatus(att);
+      const paidLeave = this.paidLeaveCredit(key, leaves.filter(l => l.leaveType?.isPaid) as any);
+      const unpaid = leaves.find(l => !l.leaveType?.isPaid && key >= this.payrollDateKey(l.startDate) && key <= this.payrollDateKey(l.endDate));
+      const credit = Math.min(1, this.attendanceCredit(st ?? undefined) + paidLeave);
+      const lop = exempt ? 0 : 1 - credit;
+      if (credit >= 1) {
+        if (att?.isLate) out.push({ date: key, kind: 'LATE', reason: 'Late clock-in (no pay cut by itself)', lop: 0 });
+        continue;
+      }
+      let kind = 'ABSENT', reason = 'No clock-in';
+      if (st === 'HALF_DAY') {
+        kind = 'HALF_DAY';
+        reason = clockOutHalfDayReason(att) || (att?.isEarlyLeave ? 'Left early' : 'Clocked in after the half-day time');
+      } else if (att && st === 'ABSENT') reason = 'Marked absent';
+      if (unpaid) reason = `Unpaid leave (${unpaid.leaveType?.name || 'leave'})`;
+      if (paidLeave > 0) reason += ` · ${paidLeave === 0.5 ? 'half day' : ''} paid leave counted`;
+      out.push({ date: key, kind, reason, lop });
+    }
+    return out;
+  }
+
   async getMyPayslips(companyId: number, userId: number) {
     const employee = await this.prisma.employee.findFirst({ where: { userId, companyId } });
     if (!employee) throw new NotFoundException('Employee profile not found');
@@ -1559,7 +1633,20 @@ export class PayrollService {
       },
       include: { items: true, employee: true }
     });
+    // 30 Nov 2026: paying a slip emails it to the employee.
+    if (status === 'PAID' && payslip.status !== 'PAID') this.emailPaidInBackground(companyId, [id]);
     return updated;
+  }
+
+  /** Email each newly paid payslip, one by one, without holding up the request. */
+  private emailPaidInBackground(companyId: number, ids: number[]) {
+    if (!ids.length) return;
+    void (async () => {
+      for (const id of ids) {
+        try { await this.sendOnePayslipEmail(companyId, id); }
+        catch (e: any) { console.warn(`[payroll] paid payslip ${id} not emailed: ${e?.message || e}`); }
+      }
+    })();
   }
 
   async batchFinalizePayslips(companyId: number, month: number, year: number) {
@@ -1590,10 +1677,14 @@ export class PayrollService {
 
   async markPayslipsPaid(companyId: number, month: number, year: number, paidOn?: string | null) {
     const where = { companyId, month: Number(month), year: Number(year), status: 'FINALIZED' };
-    return this.prisma.payslip.updateMany({
-      where,
+    const ids = (await this.prisma.payslip.findMany({ where, select: { id: true } })).map(p => p.id);
+    const res = await this.prisma.payslip.updateMany({
+      where: { ...where, id: { in: ids } },
       data: { status: 'PAID', paidOn: this.paidOnDate(paidOn) }
     });
+    // 30 Nov 2026: paying the month emails everyone their payslip.
+    this.emailPaidInBackground(companyId, ids);
+    return { ...res, emailing: ids.length };
   }
 
 

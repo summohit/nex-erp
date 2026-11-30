@@ -1187,3 +1187,7 @@ app-page-header .ghost-btn { display: inline-flex; align-items: center; gap: 7px
 .task-list { margin: 6px 0 2px; padding: 0 0 0 18px; list-style: disc; color: #94a3b8; }
 .task-list li { margin: 2px 0; }
 .task-list .project-task-link { padding: 0; border: 0; background: none; text-align: left; white-space: normal; cursor: pointer; }
+
+/* Point 23: Upcoming only toggle next to the date filter */
+.upcoming-chip { height: 38px; padding: 0 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #334155; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.upcoming-chip.on { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }

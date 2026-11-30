@@ -1637,7 +1637,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     rows: any[];
   } | null>(null);
   kpiQuery = signal('');
-  kpiQuickFilter = signal<'ALL' | 'OFFICE' | 'WFH' | 'ONSITE' | 'FIELD' | 'WORKING' | 'LATE'>('ALL');
+  kpiQuickFilter = signal<'ALL' | 'OFFICE' | 'WFH' | 'ONSITE' | 'FIELD' | 'WORKING' | 'LATE' | 'HALF_DAY'>('ALL');
   kpiDeptFilter = signal<string>('ALL');
   kpiVisibleLimit = signal<number>(60);
 
@@ -1651,6 +1651,11 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   });
 
+  /** Half day from either source: today's cards send `status`, the month view sets the flag. */
+  private isHalfDayRow(r: any): boolean {
+    return !!r?.isHalfDayStatus || String(r?.status || '').toUpperCase() === 'HALF_DAY';
+  }
+
   kpiBreakdown = computed(() => {
     const m = this.kpiModal();
     const rows = m?.rows || [];
@@ -1659,6 +1664,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     let onsite = 0;
     let working = 0;
     let late = 0;
+    let halfDay = 0;
     let field = 0;
     for (const r of rows) {
       if ((r as any).fieldVisit) field++;
@@ -1666,9 +1672,10 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       else if (r.where === 'WFH / outside') wfh++;
       else if (r.where === 'On site') onsite++;
       if (r.clockIn && !r.clockOut) working++;
-      if (r.isLate) late++;
+      if (this.isHalfDayRow(r)) halfDay++;
+      else if (r.isLate) late++;
     }
-    return { total: rows.length, office, wfh, onsite, field, working, late };
+    return { total: rows.length, office, wfh, onsite, field, working, late, halfDay };
   });
 
   kpiRows = computed(() => {
@@ -1685,7 +1692,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       if (qf === 'ONSITE' && r.where !== 'On site') return false;
       if (qf === 'FIELD' && !(r as any).fieldVisit) return false;
       if (qf === 'WORKING' && !(r.clockIn && !r.clockOut)) return false;
-      if (qf === 'LATE' && !r.isLate) return false;
+      if (qf === 'LATE' && (!r.isLate || this.isHalfDayRow(r))) return false;
+      if (qf === 'HALF_DAY' && !this.isHalfDayRow(r)) return false;
       if (q) {
         const hay = `${r.name} ${r.department ?? ''} ${r.designation ?? ''} ${r.employeeCode ?? ''} ${r.where ?? ''} ${r.dayStatus ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -1713,7 +1721,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     this.kpiVisibleLimit.set(60);
   }
 
-  setKpiQuickFilter(f: 'ALL' | 'OFFICE' | 'WFH' | 'ONSITE' | 'FIELD' | 'WORKING' | 'LATE') {
+  setKpiQuickFilter(f: 'ALL' | 'OFFICE' | 'WFH' | 'ONSITE' | 'FIELD' | 'WORKING' | 'LATE' | 'HALF_DAY') {
     this.kpiQuickFilter.set(this.kpiQuickFilter() === f && f !== 'ALL' ? 'ALL' : f);
     this.kpiVisibleLimit.set(60);
   }
@@ -1769,6 +1777,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       clockIn: r.clockIn ?? null,
       clockOut: r.clockOut ?? null,
       isLate: !!r.isLate,
+      // Half day kept apart from Late, as the cards above do (27 Nov 2026).
+      isHalfDayStatus: String(r.status || '').toUpperCase() === 'HALF_DAY',
       dayStatus: this.recordDayStatus(r),
       where: r.clockIn ? (r.isOnsite || r.fieldVisit ? 'On site' : r.clockInOutside || r.clockOutOutside ? 'WFH / outside' : 'Office') : null,
       leaveType: r.leaveType ?? null,

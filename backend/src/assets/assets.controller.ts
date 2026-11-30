@@ -169,6 +169,12 @@ export class AssetsController {
     return this.assetsService.getInventoryTransactions(req.user.companyId, id);
   }
 
+  @Post('inventory/assign-batch')
+  @Permissions('assets/inventory', 'assets/assignments')
+  assignInventoryBatch(@Request() req, @Body() data: any) {
+    return this.assetsService.assignInventoryBatch(req.user.companyId, req.user.sub, data);
+  }
+
   @Post('inventory/:id/assign')
   @Permissions('assets/inventory', 'assets/assignments')
   assignInventoryItem(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {

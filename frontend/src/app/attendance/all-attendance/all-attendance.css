@@ -4055,6 +4055,7 @@
 .kpi-qchip.onsite .qdot  { background: #0891b2; }
 .kpi-qchip.working .qdot { background: #10b981; }
 .kpi-qchip.late .qdot    { background: #d97706; }
+.kpi-qchip.halfday .qdot { background: #e11d48; }
 
 .kpi-qreset {
   margin-left: auto;

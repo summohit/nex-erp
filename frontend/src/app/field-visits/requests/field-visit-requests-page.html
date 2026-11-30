@@ -81,15 +81,9 @@
         </select>
       </div>
 
-      <!-- Date Range Filter -->
-      <div class="filter-select-wrap">
-        <svg lucideCalendarDays [size]="14" class="select-icon"></svg>
-        <select [ngModel]="dateRangeFilter()" (ngModelChange)="dateRangeFilter.set($event)">
-          @for (d of dateRangeOptions; track d.key) {
-            <option [value]="d.key">{{ d.label }}</option>
-          }
-        </select>
-      </div>
+      <!-- Date filter: the standard one (27 Nov 2026), plus "Upcoming only" -->
+      <app-date-preset-filter label="Visit dates" [preset]="visitDatePreset()" (presetChange)="visitDatePreset.set($event)" (rangeChange)="visitDateRange.set($event)"></app-date-preset-filter>
+      <button type="button" class="upcoming-chip" [class.on]="dateRangeFilter() === 'UPCOMING'" (click)="dateRangeFilter.set(dateRangeFilter() === 'UPCOMING' ? '' : 'UPCOMING')">Upcoming only</button>
     </div>
 
     @if (hasActiveFilters()) {
@@ -168,14 +162,14 @@
     <!-- Empty tab or no matching filters -->
     <div class="card empty-card">
       <div class="empty-icon-wrap">
-        @if (searchQuery() || selectedProjectId() !== null || selectedEmployeeId() !== null || dateRangeFilter()) {
+        @if (searchQuery() || selectedProjectId() !== null || selectedEmployeeId() !== null || dateRangeFilter() || visitDateRange()) {
           <svg lucideFilter [size]="28"></svg>
         } @else {
           <svg lucideRoute [size]="28"></svg>
         }
       </div>
 
-      @if (statusFilter() && !searchQuery() && selectedProjectId() === null && selectedEmployeeId() === null && !dateRangeFilter()) {
+      @if (statusFilter() && !searchQuery() && selectedProjectId() === null && selectedEmployeeId() === null && !dateRangeFilter() && !visitDateRange()) {
         <h2>No {{ label(statusFilter()).toLowerCase() }} requests</h2>
         <p>There are currently no field visit requests in "{{ label(statusFilter()) }}" status.</p>
         <button class="ghost-btn" type="button" (click)="setStatus('')">

@@ -1867,6 +1867,100 @@ export class AssetsComponent implements OnInit {
   }
 
   assignmentQuery = signal('');
+
+  // ── Point 5 (27 Nov 2026): per-person asset report with filters + export ──
+  isPersonReportOpen = signal(false);
+  personReportKey = signal<string | null>(null);
+  personReportStatus = signal<'ALL' | 'WITH' | 'RETURNED' | 'OVERDUE'>('ALL');
+  personReportCategory = signal<string | null>(null);
+  personReportQuery = signal('');
+  personReportPreset = signal<DatePreset>('ALL');
+  personReportRange = signal<DateRange>(null);
+  private personKeyOf(r: any): string {
+    return r.employee?.id ? `E${r.employee.id}` : `T${(r.assigneeText || 'Unassigned').trim()}`;
+  }
+  private personNameOf(r: any): string {
+    return r.employee ? `${r.employee.firstName || ''} ${r.employee.lastName || ''}`.trim() : (r.assigneeText || 'Unassigned');
+  }
+  /** Everyone who has ever been given something, with what they hold now. */
+  personReportPeople = computed(() => {
+    const map = new Map<string, { id: string; name: string; held: number }>();
+    for (const r of this.unifiedAssignments() as any[]) {
+      const id = this.personKeyOf(r);
+      const cur = map.get(id) || { id, name: this.personNameOf(r) + (r.employee?.employeeCode ? ` · ${r.employee.employeeCode}` : ''), held: 0 };
+      cur.held += r.heldValue || 0;
+      map.set(id, cur);
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  });
+  personReportCategories = computed(() => {
+    const set = new Set<string>();
+    for (const r of this.unifiedAssignments() as any[]) if (r.category) set.add(r.category);
+    return [...set].sort().map(c => ({ id: c, name: this.catLabel(c) }));
+  });
+  openPersonReport(personName?: string) {
+    this.personReportStatus.set('ALL'); this.personReportCategory.set(null); this.personReportQuery.set('');
+    this.personReportPreset.set('ALL'); this.personReportRange.set(null);
+    const match = personName ? this.personReportPeople().find(p => p.name.split(' · ')[0] === personName) : null;
+    this.personReportKey.set(match?.id ?? null);
+    this.isPersonReportOpen.set(true);
+  }
+  personReportRows = computed(() => {
+    const key = this.personReportKey();
+    if (!key) return [];
+    const st = this.personReportStatus(), cat = this.personReportCategory(), range = this.personReportRange();
+    const q = this.personReportQuery().trim().toLowerCase();
+    return (this.unifiedAssignments() as any[])
+      .filter(r => this.personKeyOf(r) === key)
+      .map(r => {
+        const qty = Number(r.quantity) || 1;
+        const held = r.source === 'INVENTORY' ? Number(r.outstanding || 0) : (r.status === 'ACTIVE' ? 1 : 0);
+        const returned = r.source === 'INVENTORY' ? Number(r.returnedQty || 0) : (r.status === 'ACTIVE' ? 0 : 1);
+        const overdue = this.isOverdueRow(r);
+        const status = overdue ? 'Overdue' : held <= 0 ? 'Returned' : returned > 0 ? 'Part returned' : 'With them';
+        const rate = Number(r.unitPrice) || 0;
+        return {
+          item: this.assignmentItemName(r), code: r.source === 'INVENTORY' ? r.inventorySerial : (r.itemAsset?.assetTag || ''),
+          category: this.catLabel(r.category), rawCategory: r.category || '',
+          qty, held, returned, assigned: r.assignedDate, due: r.expectedReturnDate || r.returnDate || null,
+          status, rate, valueGiven: Math.round(qty * rate * 100) / 100, valueHeld: Math.round(held * rate * 100) / 100,
+        };
+      })
+      .filter(x => st === 'ALL' || (st === 'WITH' && x.held > 0 && x.status !== 'Overdue') || (st === 'RETURNED' && x.status === 'Returned') || (st === 'OVERDUE' && x.status === 'Overdue'))
+      .filter(x => !cat || x.rawCategory === cat)
+      .filter(x => !range || inDateRange(x.assigned, range))
+      .filter(x => !q || `${x.item} ${x.code}`.toLowerCase().includes(q))
+      .sort((a, b) => String(b.assigned).localeCompare(String(a.assigned)));
+  });
+  personReportTotals = computed(() => {
+    const rows = this.personReportRows();
+    const sum = (f: (r: any) => number) => Math.round(rows.reduce((s, r) => s + f(r), 0) * 100) / 100;
+    return {
+      lines: rows.length, given: sum(r => r.valueGiven), held: sum(r => r.valueHeld),
+      returnedValue: sum(r => r.returned * r.rate), overdue: rows.filter(r => r.status === 'Overdue').length,
+      piecesHeld: rows.reduce((s, r) => s + r.held, 0),
+    };
+  });
+  exportPersonReport() {
+    const person = this.personReportPeople().find(p => p.id === this.personReportKey());
+    if (!person) return;
+    const t = this.personReportTotals();
+    const esc = (v: any) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const lines = [
+      ['Asset report', person.name].map(esc).join(','),
+      ['Generated', new Date().toLocaleString('en-IN')].map(esc).join(','),
+      ['Total value given', t.given, 'Still with them', t.held, 'Returned value', t.returnedValue, 'Overdue items', t.overdue].map(esc).join(','),
+      '',
+      ['Item', 'Inventory no / tag', 'Category', 'Qty given', 'Still held', 'Returned', 'Assigned on', 'Return by', 'Status', 'Rate (₹)', 'Value given (₹)', 'Value held (₹)'].map(esc).join(','),
+      ...this.personReportRows().map(r => [r.item, r.code, r.category, r.qty, r.held, r.returned, this.fmtDate(r.assigned), r.due ? this.fmtDate(r.due) : 'No return date', r.status, r.rate, r.valueGiven, r.valueHeld].map(esc).join(',')),
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Asset-report-${person.name.split(' · ')[0].replace(/[^\w]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
   assignmentQuickFilter = signal<'ALL' | 'ACTIVE' | 'DUE_7' | 'OVERDUE'>('ALL');
   reqQuery = signal('');
   isAssignmentFilterOpen = signal(false);
@@ -4642,7 +4736,91 @@ export class AssetsComponent implements OnInit {
     return Object.keys(errors).length === 0;
   }
 
+  // ── Point 4 (27 Nov 2026): several items to one person in one go ──
+  assignCart = signal<{ key: number; itemId: number; name: string; image: string | null; quantity: number; label: string; issueBy: 'UNIT' | 'BOX'; unitNo: string;
+    expectedReturnDate: string; noReturnDate: boolean; rate: number; value: number }[]>([]);
+  private cartKey = 0;
+  cartTotal = computed(() => Math.round(this.assignCart().reduce((s, l) => s + l.value, 0) * 100) / 100);
+  /** Pieces of an item already in the list, so stock is checked across lines. */
+  private cartPiecesOf(itemId: number): number {
+    return this.assignCart().filter(l => l.itemId === itemId).reduce((s, l) => s + l.quantity, 0);
+  }
+  /** Add the item, quantity and return date currently filled in as a line, then clear them for the next item. */
+  addCurrentToCart(): boolean {
+    this.drawerAssignError.set('');
+    if (!this.validateDrawerAssignForm(false)) { this.focusFirstDrawerAssignError(); return false; }
+    const item = this.selectedDrawerInventoryItem();
+    if (!item) return false;
+    const pieces = this.drawerAssignPieces;
+    if (this.cartPiecesOf(item.id) + pieces > item.available) {
+      this.drawerAssignErrors = { ...this.drawerAssignErrors, quantity: `Only ${item.available} ${this.unitWord(item)} available, ${this.cartPiecesOf(item.id)} already in the list.` };
+      return false;
+    }
+    const f = this.assignForm;
+    const rate = Number(item.unitCost) || this.txnUnitPrice({}, item) || 0;
+    const label = f.issueBy === 'BOX' ? `${f.quantity} box(es) (${pieces} ${this.unitWord(item)})` : `${pieces} ${this.unitWord(item)}`;
+    this.assignCart.update(c => [...c, {
+      key: ++this.cartKey, itemId: item.id, name: item.name, image: this.itemImagesOf(item)[0] || null,
+      quantity: pieces, label, issueBy: f.issueBy === 'BOX' ? 'BOX' : 'UNIT', unitNo: f.unitNo || '',
+      expectedReturnDate: f.noReturnDate ? '' : (f.expectedReturnDate || ''), noReturnDate: !!f.noReturnDate,
+      rate, value: Math.round(pieces * rate * 100) / 100,
+    }]);
+    // Ready for the next item; the person, date, location and notes stay.
+    f.inventoryItemId = 0; f.quantity = 1; f.issueBy = 'UNIT'; f.unitNo = ''; f.expectedReturnDate = ''; f.noReturnDate = false;
+    this.drawerAssignErrors = {};
+    // Back up to the item picker so the next item can be chosen straight away.
+    setTimeout(() => {
+      const el = document.querySelector('[data-drawer-assign-field="item"]') as HTMLElement | null;
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      (el?.querySelector('.assignment-picker-trigger') as HTMLElement | null)?.focus();
+    }, 40);
+    return true;
+  }
+  removeCartLine(key: number) { this.assignCart.update(c => c.filter(l => l.key !== key)); }
+
+  private submitAssignCart() {
+    // A filled-in current item is added too; an empty one is fine.
+    if (this.selectedDrawerInventoryItem() && !this.addCurrentToCart()) return;
+    const f = this.assignForm;
+    if (!this.validateDrawerAssignForm(false)) {
+      // Only the person, date and photo matter now; item fields belong to the list lines.
+      ['item', 'quantity', 'expectedReturnDate', 'unitNo'].forEach(k => delete this.drawerAssignErrors[k]);
+      if (Object.keys(this.drawerAssignErrors).length) { this.focusFirstDrawerAssignError(); return; }
+    }
+    const payload: any = {
+      date: f.assignedDate,
+      assignmentLocation: f.assignmentLocation.trim() || undefined,
+      purpose: f.notes.trim() || undefined,
+      assignmentImageUrl: f.assetImageUrl || undefined,
+      clientDetails: f.recipientType === 'CLIENT' ? [
+        `Client contact: ${f.clientName.trim()}`,
+        f.clientCompany.trim() ? `Company: ${f.clientCompany.trim()}` : '',
+        f.clientEmail.trim() ? `Email: ${f.clientEmail.trim()}` : '',
+        f.clientPhone.trim() ? `Phone: ${f.clientPhone.trim()}` : ''
+      ].filter(Boolean).join(' | ') : undefined,
+      lines: this.assignCart().map(l => ({ itemId: l.itemId, quantity: l.quantity, issueBy: l.issueBy, unitNo: l.unitNo || undefined, expectedReturnDate: l.expectedReturnDate || undefined, noReturnDate: l.noReturnDate })),
+    };
+    if (f.recipientType === 'EMPLOYEE') payload.employeeId = Number(f.employeeId);
+    else payload.assigneeText = f.recipientType === 'CLIENT' ? `Client: ${f.clientName.trim()}${f.clientCompany.trim() ? ` · ${f.clientCompany.trim()}` : ''}` : f.personOrLocation.trim();
+    this.drawerAssignSubmitting.set(true);
+    this.assetService.assignInventoryBatch(payload).subscribe({
+      next: (res) => {
+        this.toast.success(`${res.count} items assigned · ${this.fmtMoney(res.totalValue)}`);
+        this.drawerAssignSubmitting.set(false);
+        this.assignCart.set([]);
+        this.isAssignDrawerOpen.set(false);
+        this.refreshInventoryData();
+        this.loadAllData();
+      },
+      error: err => {
+        this.drawerAssignError.set(err.error?.message || 'Failed to assign the items');
+        this.drawerAssignSubmitting.set(false);
+      }
+    });
+  }
+
   openAssignDrawer(assetId?: number) {
+    this.assignCart.set([]);
     this.editingAssignmentId.set(null);
     this.editingAssignmentAsset.set(null);
     const firstInStockInv = this.inventoryItems().find(i => i.available > 0) || this.inventoryItems()[0];
@@ -4716,6 +4894,7 @@ export class AssetsComponent implements OnInit {
   submitAssign() {
     if (this.drawerAssignSubmitting() || this.drawerAssignImageUploading()) return;
     this.drawerAssignError.set('');
+    if (this.assignForm.assignmentSource === 'INVENTORY' && this.assignCart().length) { this.submitAssignCart(); return; }
 
     if (!this.validateDrawerAssignForm(false)) {
       this.focusFirstDrawerAssignError();

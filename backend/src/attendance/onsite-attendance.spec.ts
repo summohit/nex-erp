@@ -45,7 +45,10 @@ describe('clockIn / clockOut on an on-site day', () => {
         create: jest.fn(async ({ data }: any) => ({ id: 5, ...data, logs: [] })),
         update: jest.fn(async ({ data }: any) => ({ id: 5, ...data, logs: [] })),
       },
-      attendanceLog: { create: jest.fn(async () => ({})), update: jest.fn(async () => ({})) },
+      attendanceLog: { create: jest.fn(async () => ({})), update: jest.fn(async () => ({})), findFirst: jest.fn(async () => null) },
+      // clockIn opens its session inside a locked transaction (27 Nov 2026).
+      $executeRaw: jest.fn(async () => 0),
+      $transaction: jest.fn(async (fn: any) => fn(prisma)),
       holiday: { findFirst: jest.fn(async () => null) },
       // Every clock-in now asks whether the day belongs to an approved field
       // visit, which is clocked from its own screen against the site's radius.

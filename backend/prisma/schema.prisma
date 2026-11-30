@@ -1281,6 +1281,13 @@ model Payslip {
   netPay          Float             @default(0)
   status          String            @default("DRAFT") // DRAFT, FINALIZED, PAID
   paidOn          DateTime?
+  /// Point 13 (29 Nov 2026): drafted for chosen people, not the whole company.
+  /// A company-wide Generate leaves these alone unless told to overwrite.
+  generatedIndividually Boolean @default(false)
+  /// ATTENDANCE (LOP from attendance) or NO_ATTENDANCE (full month).
+  generationMode  String?
+  /// Why the slip was generated without attendance (required then).
+  generationNote  String?
   items           PayslipItem[]
   encashments     LeaveEncashment[]
   companyId       Int
@@ -1288,6 +1295,54 @@ model Payslip {
   updatedAt       DateTime          @updatedAt
 
   @@unique([employeeId, month, year])
+}
+
+/// Point 12 (29 Nov 2026): HR opens a month's drafts for employees to check
+/// until a deadline. One row per company and month.
+model PayrollReview {
+  id          Int       @id @default(autoincrement())
+  companyId   Int
+  month       Int
+  year        Int
+  openedAt    DateTime  @default(now())
+  openedById  Int?
+  deadline    DateTime
+  /// Set when someone closes the review early; reopening clears it.
+  closedAt    DateTime?
+  /// [{ at, byEmployeeId, byName, role, action, deadline? }] — every change.
+  history     Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([companyId, month, year])
+}
+
+/// Point 12: an employee's question on a line or a day of their draft payslip.
+model PayslipQuery {
+  id              Int       @id @default(autoincrement())
+  companyId       Int
+  payslipId       Int
+  employeeId      Int
+  month           Int
+  year            Int
+  /// "LINE:<component name>", "DAY:<yyyy-mm-dd>" or "GENERAL".
+  lineRef         String
+  lineLabel       String
+  message         String
+  /// OPEN, ANSWERED, CLOSED
+  status          String    @default("OPEN")
+  answer          String?
+  answeredById    Int?
+  answeredByName  String?
+  answeredByRole  String?
+  answeredAt      DateTime?
+  /// [{ at, byEmployeeId, byName, role, action, answer?, status? }]
+  history         Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([companyId, month, year])
+  @@index([payslipId])
 }
 
 model PayslipItem {
@@ -2386,6 +2441,42 @@ model ProjectKickoffReadiness {
   overallStatus      String // READY, READY_WITH_CONDITIONS, NOT_READY
 }
 
+/// Points 16/18 (30 Nov 2026): planned hours per person on a project. Total
+/// hours, optionally split by month [{ month: "2026-12", hours: 40 }].
+model ProjectAllocation {
+  id           Int      @id @default(autoincrement())
+  companyId    Int
+  projectId    Int
+  employeeId   Int
+  plannedHours Float    @default(0)
+  months       Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([projectId, employeeId])
+  @@index([companyId, employeeId])
+}
+
+/// Every change to a ProjectAllocation: who changed whose hours, old → new, why.
+model ProjectAllocationLog {
+  id             Int      @id @default(autoincrement())
+  companyId      Int
+  projectId      Int
+  employeeId     Int
+  /// ADDED, CHANGED, REMOVED
+  action         String
+  oldHours       Float?
+  newHours       Float?
+  oldMonths      Json?
+  newMonths      Json?
+  reason         String?
+  changedById    Int?
+  changedByName  String?
+  createdAt      DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}
+
 model ProjectMember {
   id         Int      @id @default(autoincrement())
   role       String   @default("MEMBER") // ADMIN, MEMBER, VIEWER
@@ -2666,6 +2757,9 @@ model IssueTimeLog {
   /// are a filter over these rows, never a second copy of them.
   issueLocationId Int?
   issueLocation   IssueLocation? @relation(fields: [issueLocationId], references: [id], onDelete: SetNull)
+  /// Evidence for a Log Work entry (29 Nov 2026): up to 5 files,
+  /// [{ url, name }]. Null for timer rows and older logs.
+  evidenceFiles Json?
   createdAt   DateTime  @default(now())
 
   @@index([employeeId, issueId, startedAt])

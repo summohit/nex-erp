@@ -628,7 +628,7 @@
           </div>
           <div class="held-value-list">
             <button type="button" class="held-value-chip" *ngFor="let p of heldValueByPerson().people.slice(0, 5)"
-              (click)="assignmentQuery.set(p.name)" [title]="'Filter by ' + p.name">
+              (click)="openPersonReport(p.name)" [title]="'Open ' + p.name + '\'s asset report'">
               <span class="held-name">{{ p.name }}</span>
               <span class="held-meta">{{ p.items }} pcs · <b>{{ fmtMoney(p.value) }}</b></span>
             </button>
@@ -639,6 +639,10 @@
             <span>Total Value Held</span>
             <b>{{ fmtMoney(heldValueByPerson().total) }}</b>
           </div>
+          <button type="button" class="btn btn-primary btn-sm held-value-table-btn" (click)="openPersonReport()">
+            <svg lucideUserCheck size="14"></svg>
+            <span>Person report</span>
+          </button>
           <button type="button" class="btn btn-outline btn-sm held-value-table-btn" (click)="isHeldValueModalOpen.set(true)">
             <svg lucideLayers size="14"></svg>
             <span>View Breakdown Table ({{ heldValueByPerson().people.length }})</span>
@@ -2405,7 +2409,7 @@
             <span class="box-off-dot"></span>
             <span>{{ boxOffReason(selectedItem()) }}</span>
           </div>
-          <span class="field-helper short-delivery" *ngIf="invAssignOverLimit">Over this month's limit: {{ (selectedItem()!.monthIssued || 0) + invAssignUnits }} / {{ selectedItem()!.monthlyLimit }} used</span>
+          <span class="field-helper short-delivery" *ngIf="invAssignOverLimit">This makes {{ (selectedItem()!.monthIssued || 0) + invAssignUnits }} {{ unitWord(selectedItem()) }} issued this month, above the monthly limit of {{ selectedItem()!.monthlyLimit }} ({{ (selectedItem()!.monthIssued || 0) + invAssignUnits - selectedItem()!.monthlyLimit! }} over). You can still assign.</span>
         </div>
         <div class="form-group col-6" data-assign-field="date">
           <label class="form-label">Assignment Date <span class="text-danger">*</span></label>
@@ -3323,134 +3327,7 @@
     </div>
 
     <div class="drawer-body assign-drawer-body">
-      <!-- Live Stock Summary Strip -->
-      <div class="assign-stock-summary" *ngIf="!editingAssignmentId()">
-        <div class="assign-stock-primary">
-          <span>Available to assign</span>
-          <b *ngIf="assignForm.assignmentSource === 'ASSET'">
-            {{ selectedDrawerAsset() ? '1' : '0' }} <small>device</small>
-          </b>
-          <b *ngIf="assignForm.assignmentSource === 'INVENTORY'">
-            {{ selectedDrawerInventoryItem()?.available ?? 0 }}
-            <small>{{ selectedDrawerInventoryItem()?.unit || 'units' }}</small>
-          </b>
-        </div>
-        <div class="assign-stock-meta">
-          <ng-container *ngIf="assignForm.assignmentSource === 'ASSET'">
-            <span *ngIf="selectedDrawerAsset() as a">
-              Tag <b>{{ a.assetTag }}</b> · Ready for handover
-            </span>
-            <span *ngIf="!selectedDrawerAsset()">Select an available device below</span>
-          </ng-container>
-          <ng-container *ngIf="assignForm.assignmentSource === 'INVENTORY'">
-            <ng-container *ngIf="selectedDrawerInventoryItem() as inv; else noInvPick">
-              <span>Available <b>{{ piecesLabel(inv, inv.available) }}</b></span>
-              <i></i>
-              <span>Assigned <b>{{ inv.netAssigned }} {{ unitWord(inv) }}</b></span>
-              <ng-container *ngIf="drawerRemainingPreview !== null">
-                <i></i>
-                <span class="assign-remaining-chip" [class.is-over]="drawerRemainingPreview < 0">
-                  {{ drawerRemainingPreview < 0 ? 'Exceeds by ' + (-drawerRemainingPreview) : 'Left after this: ' + drawerRemainingPreview }}
-                </span>
-              </ng-container>
-            </ng-container>
-            <ng-template #noInvPick><span>Select an inventory item below</span></ng-template>
-          </ng-container>
-        </div>
-      </div>
-
-      <!-- Searchable Inventory Item / Tracked Device Picker -->
-      <div class="form-group assign-picker-group" *ngIf="!editingAssignmentId()" data-drawer-assign-field="item">
-        <label class="form-label">Select inventory item or device <span class="text-danger">*</span></label>
-        <div class="assignment-item-picker">
-          <button
-            type="button"
-            class="assignment-picker-trigger"
-            [class.is-open]="isAssignmentItemPickerOpen()"
-            [class.input-error]="!!drawerAssignErrors['item']"
-            [disabled]="drawerAssignSubmitting()"
-            (click)="isAssignmentItemPickerOpen.set(!isAssignmentItemPickerOpen())"
-            [attr.aria-expanded]="isAssignmentItemPickerOpen()">
-            <div class="picker-trigger-main">
-              <img *ngIf="drawerHeaderImages().length" [src]="drawerHeaderImages()[0]" alt="" class="picker-mini-thumb" />
-              <span>{{ assignmentPickerLabel() }}</span>
-            </div>
-            <svg lucideChevronDown size="17" class="picker-chevron"></svg>
-          </button>
-
-          <div class="assignment-picker-menu" *ngIf="isAssignmentItemPickerOpen()">
-            <div class="assignment-picker-search">
-              <svg lucideSearch size="14"></svg>
-              <input
-                type="text"
-                [ngModel]="assignItemSearch()"
-                (ngModelChange)="assignItemSearch.set($event)"
-                placeholder="Search item, brand, tag or category…"
-                autofocus />
-              <button type="button" class="picker-search-clear" *ngIf="assignItemSearch()" (click)="assignItemSearch.set('')" aria-label="Clear search">
-                <svg lucideX size="13"></svg>
-              </button>
-            </div>
-
-            <div class="assignment-picker-scroll">
-              <ng-container *ngIf="filteredDrawerInventoryItems().length">
-                <span class="assignment-picker-heading">Inventory Items ({{ filteredDrawerInventoryItems().length }})</span>
-                <button
-                  type="button"
-                  class="assignment-picker-option"
-                  *ngFor="let item of filteredDrawerInventoryItems()"
-                  [class.is-selected]="assignForm.assignmentSource === 'INVENTORY' && assignForm.inventoryItemId === item.id"
-                  [class.is-out-of-stock]="item.available <= 0"
-                  [disabled]="item.available <= 0"
-                  (click)="selectAssignmentInventoryItem(item)">
-                  <div class="picker-option-left">
-                    <img *ngIf="itemImagesOf(item).length" [src]="itemImagesOf(item)[0]" alt="" class="picker-opt-thumb" loading="lazy" />
-                    <span *ngIf="!itemImagesOf(item).length" class="picker-opt-thumb is-empty"><svg lucidePackage size="14"></svg></span>
-                    <span class="picker-opt-copy">
-                      <b>{{ item.name }}</b>
-                      <small>{{ item.brand || catLabel(item.category) }} · {{ item.unit }}</small>
-                    </span>
-                  </div>
-                  <strong class="picker-stock-pill" [class.is-zero]="item.available <= 0">
-                    {{ item.available > 0 ? item.available + '/' + item.quantity + ' left' : 'Out of stock' }}
-                  </strong>
-                </button>
-              </ng-container>
-
-              <ng-container *ngIf="filteredDrawerAvailableAssets().length">
-                <span class="assignment-picker-heading">Tracked Devices ({{ filteredDrawerAvailableAssets().length }})</span>
-                <button
-                  type="button"
-                  class="assignment-picker-option"
-                  *ngFor="let asset of filteredDrawerAvailableAssets()"
-                  [class.is-selected]="assignForm.assignmentSource === 'ASSET' && assignForm.assetId === asset.id"
-                  (click)="selectAssignmentTrackedAsset(asset)">
-                  <div class="picker-option-left">
-                    <img *ngIf="itemImagesOf(asset).length" [src]="itemImagesOf(asset)[0]" alt="" class="picker-opt-thumb" loading="lazy" />
-                    <span *ngIf="!itemImagesOf(asset).length" class="picker-opt-thumb is-empty"><svg lucidePackage size="14"></svg></span>
-                    <span class="picker-opt-copy">
-                      <b>{{ asset.name }}</b>
-                      <small>{{ asset.assetTag }} · {{ asset.brand || catLabel(asset.category) }}</small>
-                    </span>
-                  </div>
-                  <strong class="picker-stock-pill">1/1 left</strong>
-                </button>
-              </ng-container>
-
-              <div class="picker-empty-state" *ngIf="!filteredDrawerInventoryItems().length && !filteredDrawerAvailableAssets().length">
-                No matching inventory items or devices found.
-              </div>
-            </div>
-          </div>
-        </div>
-        <span class="field-error" *ngIf="drawerAssignErrors['item']">{{ drawerAssignErrors['item'] }}</span>
-      </div>
-
-      <div class="form-group" *ngIf="editingAssignmentId()">
-        <label class="form-label">Assigned Asset</label>
-        <input class="form-control" [value]="'[' + (editingAssignmentAsset()?.assetTag || '') + '] ' + (editingAssignmentAsset()?.name || '')" disabled>
-      </div>
-
+      <!-- Person first (27 Nov 2026, point 4), then the items. -->
       <!-- Assign To Toggle -->
       <div class="form-row drawer-assign-to-row">
         <div class="form-group col-4" *ngIf="!editingAssignmentId()">
@@ -3582,6 +3459,134 @@
         </div>
       </div>
 
+      <!-- Live Stock Summary Strip -->
+      <div class="assign-stock-summary" *ngIf="!editingAssignmentId()">
+        <div class="assign-stock-primary">
+          <span>Available to assign</span>
+          <b *ngIf="assignForm.assignmentSource === 'ASSET'">
+            {{ selectedDrawerAsset() ? '1' : '0' }} <small>device</small>
+          </b>
+          <b *ngIf="assignForm.assignmentSource === 'INVENTORY'">
+            {{ selectedDrawerInventoryItem()?.available ?? 0 }}
+            <small>{{ selectedDrawerInventoryItem()?.unit || 'units' }}</small>
+          </b>
+        </div>
+        <div class="assign-stock-meta">
+          <ng-container *ngIf="assignForm.assignmentSource === 'ASSET'">
+            <span *ngIf="selectedDrawerAsset() as a">
+              Tag <b>{{ a.assetTag }}</b> · Ready for handover
+            </span>
+            <span *ngIf="!selectedDrawerAsset()">Select an available device below</span>
+          </ng-container>
+          <ng-container *ngIf="assignForm.assignmentSource === 'INVENTORY'">
+            <ng-container *ngIf="selectedDrawerInventoryItem() as inv; else noInvPick">
+              <span>Available <b>{{ piecesLabel(inv, inv.available) }}</b></span>
+              <i></i>
+              <span>Assigned <b>{{ inv.netAssigned }} {{ unitWord(inv) }}</b></span>
+              <ng-container *ngIf="drawerRemainingPreview !== null">
+                <i></i>
+                <span class="assign-remaining-chip" [class.is-over]="drawerRemainingPreview < 0">
+                  {{ drawerRemainingPreview < 0 ? 'Exceeds by ' + (-drawerRemainingPreview) : 'Left after this: ' + drawerRemainingPreview }}
+                </span>
+              </ng-container>
+            </ng-container>
+            <ng-template #noInvPick><span>Select an inventory item below</span></ng-template>
+          </ng-container>
+        </div>
+      </div>
+
+      <!-- Searchable Inventory Item / Tracked Device Picker -->
+      <div class="form-group assign-picker-group" *ngIf="!editingAssignmentId()" data-drawer-assign-field="item">
+        <label class="form-label">Select inventory item or device <span class="text-danger">*</span></label>
+        <div class="assignment-item-picker">
+          <button
+            type="button"
+            class="assignment-picker-trigger"
+            [class.is-open]="isAssignmentItemPickerOpen()"
+            [class.input-error]="!!drawerAssignErrors['item']"
+            [disabled]="drawerAssignSubmitting()"
+            (click)="isAssignmentItemPickerOpen.set(!isAssignmentItemPickerOpen())"
+            [attr.aria-expanded]="isAssignmentItemPickerOpen()">
+            <div class="picker-trigger-main">
+              <img *ngIf="drawerHeaderImages().length" [src]="drawerHeaderImages()[0]" alt="" class="picker-mini-thumb" />
+              <span>{{ assignmentPickerLabel() }}</span>
+            </div>
+            <svg lucideChevronDown size="17" class="picker-chevron"></svg>
+          </button>
+
+          <div class="assignment-picker-menu" *ngIf="isAssignmentItemPickerOpen()">
+            <div class="assignment-picker-search">
+              <svg lucideSearch size="14"></svg>
+              <input
+                type="text"
+                [ngModel]="assignItemSearch()"
+                (ngModelChange)="assignItemSearch.set($event)"
+                placeholder="Search item, brand, tag or category…"
+                autofocus />
+              <button type="button" class="picker-search-clear" *ngIf="assignItemSearch()" (click)="assignItemSearch.set('')" aria-label="Clear search">
+                <svg lucideX size="13"></svg>
+              </button>
+            </div>
+
+            <div class="assignment-picker-scroll">
+              <ng-container *ngIf="filteredDrawerInventoryItems().length">
+                <span class="assignment-picker-heading">Inventory Items ({{ filteredDrawerInventoryItems().length }})</span>
+                <button
+                  type="button"
+                  class="assignment-picker-option"
+                  *ngFor="let item of filteredDrawerInventoryItems()"
+                  [class.is-selected]="assignForm.assignmentSource === 'INVENTORY' && assignForm.inventoryItemId === item.id"
+                  [class.is-out-of-stock]="item.available <= 0"
+                  [disabled]="item.available <= 0"
+                  (click)="selectAssignmentInventoryItem(item)">
+                  <div class="picker-option-left">
+                    <img *ngIf="itemImagesOf(item).length" [src]="itemImagesOf(item)[0]" alt="" class="picker-opt-thumb" loading="lazy" />
+                    <span *ngIf="!itemImagesOf(item).length" class="picker-opt-thumb is-empty"><svg lucidePackage size="14"></svg></span>
+                    <span class="picker-opt-copy">
+                      <b>{{ item.name }}</b>
+                      <small>{{ item.brand || catLabel(item.category) }} · {{ item.unit }}</small>
+                    </span>
+                  </div>
+                  <strong class="picker-stock-pill" [class.is-zero]="item.available <= 0">
+                    {{ item.available > 0 ? item.available + '/' + item.quantity + ' left' : 'Out of stock' }}
+                  </strong>
+                </button>
+              </ng-container>
+
+              <ng-container *ngIf="filteredDrawerAvailableAssets().length">
+                <span class="assignment-picker-heading">Tracked Devices ({{ filteredDrawerAvailableAssets().length }})</span>
+                <button
+                  type="button"
+                  class="assignment-picker-option"
+                  *ngFor="let asset of filteredDrawerAvailableAssets()"
+                  [class.is-selected]="assignForm.assignmentSource === 'ASSET' && assignForm.assetId === asset.id"
+                  (click)="selectAssignmentTrackedAsset(asset)">
+                  <div class="picker-option-left">
+                    <img *ngIf="itemImagesOf(asset).length" [src]="itemImagesOf(asset)[0]" alt="" class="picker-opt-thumb" loading="lazy" />
+                    <span *ngIf="!itemImagesOf(asset).length" class="picker-opt-thumb is-empty"><svg lucidePackage size="14"></svg></span>
+                    <span class="picker-opt-copy">
+                      <b>{{ asset.name }}</b>
+                      <small>{{ asset.assetTag }} · {{ asset.brand || catLabel(asset.category) }}</small>
+                    </span>
+                  </div>
+                  <strong class="picker-stock-pill">1/1 left</strong>
+                </button>
+              </ng-container>
+
+              <div class="picker-empty-state" *ngIf="!filteredDrawerInventoryItems().length && !filteredDrawerAvailableAssets().length">
+                No matching inventory items or devices found.
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="field-error" *ngIf="drawerAssignErrors['item']">{{ drawerAssignErrors['item'] }}</span>
+      </div>
+
+      <div class="form-group" *ngIf="editingAssignmentId()">
+        <label class="form-label">Assigned Asset</label>
+        <input class="form-control" [value]="'[' + (editingAssignmentAsset()?.assetTag || '') + '] ' + (editingAssignmentAsset()?.name || '')" disabled>
+      </div>
+
       <!-- Date & Quantity / Condition Row -->
       <div class="form-row">
         <div class="form-group col-6" data-drawer-assign-field="assignedDate">
@@ -3708,6 +3713,28 @@
         </div>
       </div>
 
+      <!-- Point 4: several items to one person, with values and a total -->
+      <div class="assign-cart" *ngIf="assignForm.assignmentSource === 'INVENTORY' && !editingAssignmentId()">
+        <div class="assign-cart-head">
+          <span>Items to give <b *ngIf="assignCart().length">({{ assignCart().length }})</b></span>
+          <button type="button" class="btn btn-outline btn-sm" [disabled]="drawerAssignSubmitting() || !selectedDrawerInventoryItem()" (click)="addCurrentToCart()">+ Add to list</button>
+        </div>
+        <p class="assign-cart-hint" *ngIf="!assignCart().length">Giving several things to the same person? Pick an item, its quantity and return date, then <b>Add to list</b> and pick the next one.</p>
+        <table class="assign-cart-table" *ngIf="assignCart().length">
+          <thead><tr><th>Item</th><th>Quantity</th><th>Return by</th><th class="num">Value</th><th></th></tr></thead>
+          <tbody>
+            <tr *ngFor="let l of assignCart()">
+              <td><div class="cart-item"><img *ngIf="l.image" [src]="l.image" alt=""><span>{{ l.name }}</span></div></td>
+              <td>{{ l.label }}</td>
+              <td>{{ l.noReturnDate || !l.expectedReturnDate ? 'No return' : fmtDate(l.expectedReturnDate) }}</td>
+              <td class="num">{{ l.value ? fmtMoney(l.value) : '—' }}</td>
+              <td><button type="button" class="cart-remove" (click)="removeCartLine(l.key)" [disabled]="drawerAssignSubmitting()" aria-label="Remove">✕</button></td>
+            </tr>
+          </tbody>
+          <tfoot><tr><td colspan="3">Total value being given</td><td class="num"><b>{{ fmtMoney(cartTotal()) }}</b></td><td></td></tr></tfoot>
+        </table>
+      </div>
+
       <div class="assign-error-banner" *ngIf="drawerAssignError()">
         <svg lucideAlertTriangle size="15"></svg>
         <span>{{ drawerAssignError() }}</span>
@@ -3725,7 +3752,7 @@
         <span>
           {{ drawerAssignImageUploading() ? 'Uploading photo…'
             : drawerAssignSubmitting() ? (editingAssignmentId() ? 'Saving…' : 'Assigning…')
-            : (editingAssignmentId() ? 'Save Changes' : (assignForm.assignmentSource === 'INVENTORY' ? 'Assign Item' : 'Assign Device')) }}
+            : (editingAssignmentId() ? 'Save Changes' : (assignForm.assignmentSource === 'INVENTORY' ? (assignCart().length ? 'Assign ' + (assignCart().length + (selectedDrawerInventoryItem() ? 1 : 0)) + ((assignCart().length + (selectedDrawerInventoryItem() ? 1 : 0)) === 1 ? ' item' : ' items') : 'Assign Item') : 'Assign Device')) }}
         </span>
       </button>
     </div>
@@ -3968,3 +3995,65 @@
     </div>
   </div>
 
+<!-- Point 5 (27 Nov 2026): everything given to one person, with filters, totals and export. -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="isPersonReportOpen()" (click)="isPersonReportOpen.set(false)">
+  <div class="person-report-modal" role="dialog" aria-modal="true" aria-label="Person asset report" (click)="$event.stopPropagation()">
+    <div class="holders-head">
+      <div>
+        <span class="holders-eyebrow">Asset report</span>
+        <h3>What we have given one person</h3>
+        <p>Pick a person, filter, and export for finance, audit or exit recovery.</p>
+      </div>
+      <button type="button" class="btn-close" (click)="isPersonReportOpen.set(false)" aria-label="Close"><svg lucideX size="18"></svg></button>
+    </div>
+
+    <div class="pr-filters">
+      <div class="pr-person">
+        <app-searchable-select [fullWidth]="true" [options]="personReportPeople()" [value]="personReportKey()" (valueChange)="personReportKey.set($event)" placeholder="Select person or location"></app-searchable-select>
+      </div>
+      <app-date-preset-filter label="Given" [preset]="personReportPreset()" (presetChange)="personReportPreset.set($event)" (rangeChange)="personReportRange.set($event)"></app-date-preset-filter>
+      <app-searchable-select [options]="personReportCategories()" [value]="personReportCategory()" [clearable]="true" (valueChange)="personReportCategory.set($event)" placeholder="All categories"></app-searchable-select>
+      <input type="search" class="holders-search" placeholder="Search item" [ngModel]="personReportQuery()" (ngModelChange)="personReportQuery.set($event)">
+    </div>
+    <div class="holders-chips" *ngIf="personReportKey()">
+      <button type="button" [class.on]="personReportStatus() === 'ALL'" (click)="personReportStatus.set('ALL')">All</button>
+      <button type="button" [class.on]="personReportStatus() === 'WITH'" (click)="personReportStatus.set('WITH')">With them</button>
+      <button type="button" [class.on]="personReportStatus() === 'OVERDUE'" (click)="personReportStatus.set('OVERDUE')">Overdue</button>
+      <button type="button" [class.on]="personReportStatus() === 'RETURNED'" (click)="personReportStatus.set('RETURNED')">Returned</button>
+    </div>
+
+    <div class="holders-empty" *ngIf="!personReportKey()">Select a person to see their report.</div>
+
+    <ng-container *ngIf="personReportKey()">
+      <div class="pr-totals">
+        <div><span>Total value given</span><b>{{ fmtMoney(personReportTotals().given) }}</b></div>
+        <div><span>Still with them</span><b>{{ fmtMoney(personReportTotals().held) }}</b><small>{{ personReportTotals().piecesHeld }} pcs</small></div>
+        <div><span>Returned</span><b>{{ fmtMoney(personReportTotals().returnedValue) }}</b></div>
+        <div [class.is-alert]="personReportTotals().overdue > 0"><span>Overdue</span><b>{{ personReportTotals().overdue }}</b><small>items</small></div>
+      </div>
+      <div class="holders-scroll">
+        <table class="holders-table">
+          <thead><tr><th>Item</th><th>Category</th><th class="num">Given</th><th class="num">Held</th><th>Assigned on</th><th>Return by</th><th>Status</th><th class="num">Rate</th><th class="num">Value</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let r of personReportRows()">
+              <td><b>{{ r.item }}</b><small>{{ r.code }}</small></td>
+              <td>{{ r.category }}</td>
+              <td class="num">{{ r.qty }}</td>
+              <td class="num">{{ r.held }}</td>
+              <td>{{ fmtDate(r.assigned) }}</td>
+              <td>{{ r.due ? fmtDate(r.due) : 'No return date' }}</td>
+              <td><span class="holders-status" [ngClass]="'is-' + r.status.toLowerCase().replace(' ', '-')">{{ r.status }}</span></td>
+              <td class="num">{{ r.rate ? fmtMoney(r.rate) : '—' }}</td>
+              <td class="num"><b>{{ r.valueGiven ? fmtMoney(r.valueGiven) : '—' }}</b></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="holders-empty" *ngIf="!personReportRows().length">Nothing matches these filters.</div>
+      </div>
+      <div class="holders-foot">
+        <span>{{ personReportTotals().lines }} {{ personReportTotals().lines === 1 ? 'line' : 'lines' }}</span>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!personReportRows().length" (click)="exportPersonReport()"><svg lucideDownload size="14"></svg> Export to Excel</button>
+      </div>
+    </ng-container>
+  </div>
+</div>

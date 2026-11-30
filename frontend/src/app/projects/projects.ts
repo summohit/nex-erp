@@ -648,6 +648,42 @@ export class ProjectsComponent implements OnInit {
     });
   }
 
+  // ── Point 17 (29 Nov 2026): filter by health ──
+  static readonly HEALTH = [
+    { key: 'over-budget', label: 'Over budget', color: '#dc2626', tip: 'Spent more than the approved budget' },
+    { key: 'near-budget', label: 'Near budget', color: '#d97706', tip: '80% or more of the budget used' },
+    { key: 'overdue', label: 'Past deadline', color: '#b91c1c', tip: 'Deadline passed and not finished' },
+    { key: 'at-risk', label: 'At risk', color: '#ea580c', tip: 'More of the time used than of the work done' },
+    { key: 'on-track', label: 'On track', color: '#16a34a', tip: 'Within budget, on time, work keeping pace' },
+  ] as const;
+  healthOptions = ProjectsComponent.HEALTH;
+  healthFilter = signal<string>('none');
+  setHealthFilter(key: string) { this.healthFilter.set(this.healthFilter() === key ? 'none' : key); }
+  /** One health per open project, worst first; null for closed projects. */
+  projectHealthKey(p: any): string | null {
+    if (this.isProjectClosed(p) || ['COMPLETED', 'CLOSED', 'CANCELLED'].includes(String(p?.status || '').toUpperCase())) return null;
+    const total = Number(p?.budgetAmount) || 0;
+    const used = Number(p?.budgetUsed) || 0;
+    const money = !!p?.canViewFinancials && total > 0;
+    if (money && (used > total || Number(p?.budgetRemaining) < 0)) return 'over-budget';
+    const now = Date.now();
+    const end = p?.endDate ? new Date(p.endDate).getTime() : null;
+    if (end !== null && end < new Date().setHours(0, 0, 0, 0)) return 'overdue';
+    if (money && used / total >= 0.8) return 'near-budget';
+    const start = p?.startDate ? new Date(p.startDate).getTime() : null;
+    if (start !== null && end !== null && end > start && now > start) {
+      const timePct = Math.min(100, ((now - start) / (end - start)) * 100);
+      if (timePct > (Number(p?.progress) || 0) + 10) return 'at-risk';
+    }
+    return 'on-track';
+  }
+  projectHealthMeta(p: any) { const k = this.projectHealthKey(p); return ProjectsComponent.HEALTH.find(h => h.key === k) || null; }
+  healthCounts = computed(() => {
+    const out: Record<string, number> = {};
+    for (const p of this.myProjects()) { const k = this.projectHealthKey(p); if (k) out[k] = (out[k] || 0) + 1; }
+    return out;
+  });
+
   quickFilterCounts = computed(() => {
     const base = this.myProjects();
     const empId = this.currentUser()?.employeeId;
@@ -943,6 +979,17 @@ export class ProjectsComponent implements OnInit {
         field: 'category',
         width: 160,
         valueGetter: (params: any) => params.data?.category || '—'
+      },
+      {
+        headerName: 'Health',
+        colId: 'health',
+        width: 130,
+        valueGetter: (params: any) => this.projectHealthMeta(params.data)?.label || 'Closed',
+        cellRenderer: (params: any) => {
+          const h = this.projectHealthMeta(params.data);
+          if (!h) return '<span class="cell-muted">—</span>';
+          return `<span title="${h.tip}" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:${h.color};"><span style="width:8px;height:8px;border-radius:50%;background:${h.color};"></span>${h.label}</span>`;
+        }
       },
       {
         headerName: 'Status',
@@ -2171,6 +2218,7 @@ export class ProjectsComponent implements OnInit {
     }
 
     list = this.applyQuickFilter(list);
+    if (this.healthFilter() !== 'none') list = list.filter(p => this.projectHealthKey(p) === this.healthFilter());
     list = this.applyProjectFilters(list);
 
     // §3: name, code and client are all searchable from the one box.
@@ -4638,7 +4686,90 @@ export class ProjectsComponent implements OnInit {
     };
   }
 
+  // ── Points 16/18 (30 Nov 2026): planned hours per person ──
+  /** employeeId → { hours, split, months{ 'YYYY-MM': h } } */
+  plan = signal<Record<number, { hours: number | null; split: boolean; months: Record<string, number | null> }>>({});
+  planReason = '';
+  planCheck = signal<any>(null);
+  private planOriginal = '';
+  private planTimer: any = null;
+  planPeople(): number[] {
+    const f = this.projectForm;
+    return [...new Set([...(f.pmIds || []), ...(f.coordinatorIds || []), ...(f.architectIds || []), ...(f.leadEngineerIds || []), ...(f.memberIds || [])])];
+  }
+  planMonths(): string[] {
+    const s = this.projectForm.startDate, e = this.projectForm.endDate;
+    if (!s || !e || e < s) return [];
+    const out: string[] = []; let [y, m] = s.slice(0, 7).split('-').map(Number); const [ey, em] = e.slice(0, 7).split('-').map(Number);
+    while ((y < ey || (y === ey && m <= em)) && out.length < 36) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } }
+    return out;
+  }
+  monthLabel(k: string) { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' }); }
+  planRow(id: number) { return this.plan()[id] || { hours: null, split: false, months: {} }; }
+  planRowHours(id: number): number {
+    const r = this.planRow(id);
+    return r.split ? Object.values(r.months).reduce((s: number, h) => s + (Number(h) || 0), 0) : Number(r.hours) || 0;
+  }
+  setPlanHours(id: number, v: any) { this.plan.update(p => ({ ...p, [id]: { ...this.planRow(id), hours: v === '' || v == null ? null : Number(v) } })); this.planChanged(); }
+  setPlanMonth(id: number, k: string, v: any) { const r = this.planRow(id); this.plan.update(p => ({ ...p, [id]: { ...r, months: { ...r.months, [k]: v === '' || v == null ? null : Number(v) } } })); this.planChanged(); }
+  togglePlanSplit(id: number) {
+    const r = this.planRow(id); const months = this.planMonths();
+    const split = !r.split;
+    let m = r.months;
+    if (split && months.length && !Object.keys(m).length && Number(r.hours) > 0) { const each = Math.round((Number(r.hours) / months.length) * 10) / 10; m = Object.fromEntries(months.map(k => [k, each])); }
+    this.plan.update(p => ({ ...p, [id]: { ...r, split, months: m, hours: split ? r.hours : this.planRowHours(id) || r.hours } }));
+    this.planChanged();
+  }
+  planRowsPayload() {
+    return this.planPeople().map(id => {
+      const r = this.planRow(id);
+      const months = r.split ? Object.entries(r.months).filter(([k, h]) => Number(h) > 0 && this.planMonths().includes(k)).map(([month, h]) => ({ month, hours: Number(h) })) : null;
+      return { employeeId: id, plannedHours: this.planRowHours(id), months: months && months.length ? months : null };
+    }).filter(r => r.plannedHours > 0);
+  }
+  planTotalHours() { return Math.round(this.planPeople().reduce((s, id) => s + this.planRowHours(id), 0) * 10) / 10; }
+  planLine(id: number) { return (this.planCheck()?.lines || []).find((l: any) => l.employeeId === id); }
+  planWarningsFor(id: number) { return (this.planCheck()?.warnings || []).filter((w: any) => w.employeeId === id); }
+  planDirty() { return JSON.stringify(this.planRowsPayload()) !== this.planOriginal; }
+  planChanged() {
+    clearTimeout(this.planTimer);
+    this.planTimer = setTimeout(() => {
+      const rows = this.planRowsPayload();
+      this.projectsService.checkAllocations({ projectId: this.editingProjectId() || undefined, startDate: this.projectForm.startDate || undefined, endDate: this.projectForm.endDate || undefined, budgetAmount: this.projectForm.budgetAmount || undefined, rows })
+        .subscribe({ next: r => this.planCheck.set(r), error: () => this.planCheck.set(null) });
+    }, 400);
+  }
+  private resetPlan() { this.plan.set({}); this.planCheck.set(null); this.planReason = ''; this.planOriginal = JSON.stringify([]); }
+  private loadPlanFor(projectId: number) {
+    this.resetPlan();
+    this.projectsService.getAllocations(projectId).subscribe({
+      next: r => {
+        const map: Record<number, any> = {};
+        for (const row of r?.rows || []) if (row.planned) {
+          const months = Array.isArray(row.months) ? Object.fromEntries(row.months.map((x: any) => [x.month, x.hours])) : {};
+          map[row.employeeId] = { hours: row.plannedHours, split: Array.isArray(row.months) && row.months.length > 0, months };
+        }
+        this.plan.set(map);
+        this.planOriginal = JSON.stringify(this.planRowsPayload());
+        this.planChanged();
+      },
+      error: () => undefined,
+    });
+  }
+  /** After the project is saved: store the plan (logged). */
+  private async savePlan(projectId: number, initial: boolean) {
+    if (!initial && !this.planDirty()) return;
+    const rows = this.planRowsPayload();
+    if (initial && !rows.length) return;
+    try {
+      await firstValueFrom(this.projectsService.saveAllocations(projectId, { rows, reason: this.planReason.trim() || undefined, initial }));
+    } catch (err: any) {
+      this.toast.error(`Project saved, but planned hours were not: ${err?.error?.message || 'try again from Edit'}`);
+    }
+  }
+
   openCreateModal() {
+    this.resetPlan();
     this.loadProjectLocationForm(null);
     this.editingProjectId.set(null);
     this.projectForm = this.emptyProjectForm();
@@ -4660,6 +4791,7 @@ export class ProjectsComponent implements OnInit {
     this.stagedFiles.set([]);
     this.cancelRename();
     this.loadExistingDocuments(project.id);
+    this.loadPlanFor(project.id);
     this.editKey = project.key || '';
     this.originalKey = project.key || '';
     this.projectForm = {
@@ -4805,6 +4937,10 @@ export class ProjectsComponent implements OnInit {
     if (missing.length) {
       this.toast.error(`${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required`);
       this.focusFirstInvalidField();
+      return;
+    }
+    if (this.editingProjectId() && this.planDirty() && this.planOriginal !== '[]' && !this.planReason.trim()) {
+      this.toast.error('Say why the planned hours are changing');
       return;
     }
 
@@ -4990,7 +5126,8 @@ export class ProjectsComponent implements OnInit {
       }
     }
     this.projectsService.updateProject(id, payload).subscribe({
-        next: () => {
+        next: async () => {
+          await this.savePlan(id, false);
           // Files staged while editing were previously dropped on the floor —
           // only the create path uploaded them.
           this.uploadStagedFiles(this.editingProjectId()!, () => {
@@ -5010,6 +5147,7 @@ export class ProjectsComponent implements OnInit {
   private createFromForm(payload: any) {
       this.projectsService.createProject(payload).subscribe({
         next: async (res) => {
+          await this.savePlan(res.id, true);
           this.loadProjects();
           if (this.projLocCities().length) {
             try {

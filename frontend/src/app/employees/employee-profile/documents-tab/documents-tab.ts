@@ -9,7 +9,9 @@ import {
   LucideFolderOpen,
   LucideX,
   LucideImage,
-  LucideUpload
+  LucideUpload,
+  LucideDownload,
+  LucidePencil
 } from '@lucide/angular';
 import { DocumentRule, DocumentWaiver, EmployeeService } from '../../../services/employee.service';
 import { AuthService } from '../../../services/auth.service';
@@ -21,6 +23,8 @@ import { HotToastService } from '@ngneat/hot-toast';
   imports: [
     CommonModule,
     FormsModule,
+    LucideDownload,
+    LucidePencil,
     LucideEye,
     LucideFileText,
     LucideTrash2,
@@ -309,6 +313,64 @@ export class DocumentsTabComponent implements OnInit {
   }
 
   /** File a document saved as "Other" under its proper type. */
+  // ── Point 14 (27 Nov 2026): Super Admin can download everything as a ZIP and rename files ──
+  get isSuperAdmin(): boolean { return this.role === 'SUPERADMIN'; }
+  renamingId: number | null = null;
+  renameText = '';
+  zipping = false;
+  startRename(doc: any) { this.renamingId = doc.id; this.renameText = doc.fileName || ''; }
+  cancelRename() { this.renamingId = null; this.renameText = ''; }
+  saveRename(doc: any) {
+    const name = this.renameText.trim();
+    if (!name) { this.toast.error('Name cannot be empty'); return; }
+    if (name === doc.fileName) { this.cancelRename(); return; }
+    this.employeeService.renameDocument(this.employeeData.id, doc.id, name).subscribe({
+      next: () => { doc.fileName = name; this.cancelRename(); this.toast.success('Document renamed'); this.refreshProfile.emit(); },
+      error: (err: any) => this.toast.error(err?.error?.message || 'Could not rename the document'),
+    });
+  }
+  /** Every document of this person in one ZIP, named "<ID> <Name> - <Type> - <file>.<ext>". */
+  async downloadAllZip() {
+    const docs: any[] = this.employeeData?.documents || [];
+    if (!docs.length || this.zipping) return;
+    this.zipping = true;
+    try {
+      const JSZip = (await import('jszip')).default;
+      const zip = new JSZip();
+      const e = this.employeeData;
+      const person = `${e.employeeCode ? e.employeeCode + ' ' : ''}${e.firstName || ''} ${e.lastName || ''}`.trim();
+      const clean = (s: string) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const used = new Set<string>();
+      let failed = 0;
+      for (const d of docs) {
+        try {
+          const res = await fetch(d.fileUrl);
+          if (!res.ok) throw new Error(String(res.status));
+          const blob = await res.blob();
+          const urlExt = (String(d.fileUrl).split('?')[0].match(/\.([a-z0-9]{2,5})$/i) || [])[1];
+          const base = clean(String(d.fileName || 'Document').replace(/\.[a-z0-9]{2,5}$/i, ''));
+          let name = `${clean(person)} - ${clean(d.documentType || 'Other')} - ${base}${urlExt ? '.' + urlExt.toLowerCase() : ''}`;
+          let n = 2;
+          while (used.has(name.toLowerCase())) name = name.replace(/(\.[a-z0-9]+)?$/i, ` (${n++})$1`);
+          used.add(name.toLowerCase());
+          zip.file(name, blob);
+        } catch { failed++; }
+      }
+      const out = await zip.generateAsync({ type: 'blob' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(out);
+      a.download = `${clean(person) || 'Employee'} - Documents.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      if (failed) this.toast.error(`${failed} file(s) could not be downloaded and were left out`);
+      else this.toast.success(`${docs.length} documents downloaded`);
+    } catch (err: any) {
+      this.toast.error('Could not build the ZIP file');
+    } finally {
+      this.zipping = false;
+    }
+  }
+
   retype(doc: any, documentType: string) {
     if (!documentType || documentType === doc.documentType) return;
     this.employeeService.updateDocumentType(this.employeeData.id, doc.id, documentType).subscribe({

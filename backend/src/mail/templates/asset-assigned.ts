@@ -17,12 +17,16 @@ export interface AssetAssignedEmail {
   notes?: string | null;
   photoUrl?: string | null;
   assignedBy?: string | null;
+  /** Several items at once (27 Nov 2026): listed in a table with a total. */
+  items?: { itemName: string; inventoryNo?: string; quantityLabel: string; returnBy?: string | null; value?: string | null }[];
+  totalValue?: string | null;
 }
 
 const esc = (v: unknown) => String(v ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 export function assetAssignedEmailSubject(p: AssetAssignedEmail): string {
+  if (p.items && p.items.length > 1) return `${p.items.length} items assigned to you`;
   return `${p.itemName} assigned to you`;
 }
 
@@ -41,7 +45,38 @@ export function assetAssignedEmailHtml(p: AssetAssignedEmail): string {
   const ret = p.expectedReturn
     ? esc(p.expectedReturn)
     : '<span style="color:#64708a;font-weight:500;">No return date — this item is yours to keep</span>';
-  const rows = [
+  const many = !!p.items && p.items.length > 1;
+  const itemsTable = many ? `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;border:1px solid #dfe5f0;border-radius:12px;">
+          <tr><td style="padding:16px 18px 6px 18px;font-family:${font};font-size:15px;font-weight:700;color:#0f1e3d;">Items (${p.items!.length})</td></tr>
+          <tr><td style="padding:0 18px 12px 18px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              <tr>
+                <td style="padding:8px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:12px;color:#64708a;">Item</td>
+                <td style="padding:8px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:12px;color:#64708a;">Quantity</td>
+                <td style="padding:8px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:12px;color:#64708a;">Return by</td>
+                <td align="right" style="padding:8px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:12px;color:#64708a;">Value</td>
+              </tr>${p.items!.map(i => `
+              <tr>
+                <td style="padding:10px 8px 10px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:14px;font-weight:600;color:#0f1e3d;">${esc(i.itemName)}${i.inventoryNo ? `<br><span style="font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;font-weight:500;color:#64708a;">${esc(i.inventoryNo)}</span>` : ''}</td>
+                <td style="padding:10px 8px 10px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:14px;color:#0f1e3d;">${esc(i.quantityLabel)}</td>
+                <td style="padding:10px 8px 10px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:14px;color:#0f1e3d;">${i.returnBy ? esc(i.returnBy) : '<span style="color:#64708a;">No return</span>'}</td>
+                <td align="right" style="padding:10px 0;border-bottom:1px solid #edf0f6;font-family:${font};font-size:14px;color:#0f1e3d;">${i.value ? esc(i.value) : '—'}</td>
+              </tr>`).join('')}${p.totalValue ? `
+              <tr>
+                <td colspan="3" style="padding:12px 0 2px 0;font-family:${font};font-size:14px;font-weight:700;color:#0f1e3d;">Total value</td>
+                <td align="right" style="padding:12px 0 2px 0;font-family:${font};font-size:15px;font-weight:700;color:#0f1e3d;">${esc(p.totalValue)}</td>
+              </tr>` : ''}
+            </table>
+          </td></tr>
+        </table>` : '';
+  const rows = many ? [
+    row('Items', `${p.items!.length} items`),
+    row('Assigned on', esc(p.assignedOn)),
+    p.location ? row('Location', esc(p.location)) : '',
+    p.assignedBy ? row('Assigned by', esc(p.assignedBy)) : '',
+    p.notes ? row('Notes', esc(p.notes).replace(/\n/g, '<br>'), true) : '',
+  ].filter(Boolean).join('') : [
     row('Item', `${esc(p.itemName)}${p.inventoryNo ? ` <span style="font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:12px;color:#64708a;background:#f1f4f9;border-radius:6px;padding:2px 6px;">${esc(p.inventoryNo)}</span>` : ''}`),
     p.category ? row('Category', esc(p.category)) : '',
     row('Quantity', esc(p.quantityLabel)),
@@ -51,12 +86,17 @@ export function assetAssignedEmailHtml(p: AssetAssignedEmail): string {
     p.assignedBy ? row('Assigned by', esc(p.assignedBy)) : '',
     p.notes ? row('Notes', esc(p.notes).replace(/\n/g, '<br>'), true) : '',
   ].filter(Boolean).join('');
+  const anyReturn = many ? p.items!.some(i => i.returnBy) : !!p.expectedReturn;
   const photo = p.photoUrl ? `
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;">
           <tr><td style="font-family:${font};font-size:14px;font-weight:700;color:#0f1e3d;padding-bottom:10px;">Handover photo</td></tr>
           <tr><td><a href="${esc(p.photoUrl)}"><img src="${esc(p.photoUrl)}" width="520" alt="Handover photo" style="display:block;width:100%;max-width:520px;height:auto;border-radius:10px;border:1px solid #dfe5f0;"></a></td></tr>
         </table>` : '';
-  const returnNote = p.expectedReturn
+  const returnNote = many
+    ? (anyReturn
+        ? `<strong>Please return the returnable items by the dates shown.</strong> You are responsible for these items until they are handed back. Report any damage or loss to the admin team straight away.`
+        : `<strong>You are responsible for these items.</strong> Report any damage or loss to the admin team straight away.`)
+    : p.expectedReturn
     ? `<strong>Please return it by ${esc(p.expectedReturn)}.</strong> You are responsible for this item until it is handed back. Report any damage or loss to the admin team straight away.`
     : `<strong>You are responsible for this item.</strong> Report any damage or loss to the admin team straight away.`;
 
@@ -91,7 +131,7 @@ export function assetAssignedEmailHtml(p: AssetAssignedEmail): string {
           <td style="padding-left:12px;font-family:${font};font-size:18px;font-weight:700;color:#ffffff;letter-spacing:0.3px;">MIRA</td>
           <td style="padding-left:12px;font-family:${font};font-size:13px;color:#9fb0d3;">by ${company}</td>
         </tr></table>
-        <h1 class="h1" style="margin:28px 0 0 0;font-family:${font};font-size:30px;line-height:38px;font-weight:700;color:#ffffff;">Hi ${firstName}, an item has been assigned to you.</h1>
+        <h1 class="h1" style="margin:28px 0 0 0;font-family:${font};font-size:30px;line-height:38px;font-weight:700;color:#ffffff;">Hi ${firstName}, ${many ? `${p.items!.length} items have` : 'an item has'} been assigned to you.</h1>
         <p style="margin:10px 0 0 0;font-family:${font};font-size:16px;line-height:24px;color:#c4d0ea;">Please check the details below and keep this email for your records.</p>
       </td></tr>
 
@@ -103,7 +143,7 @@ export function assetAssignedEmailHtml(p: AssetAssignedEmail): string {
             </table>
           </td></tr>
         </table>
-${photo}
+${itemsTable}${photo}
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           <tr><td align="center" class="btn" style="padding:30px 0 6px 0;">
             <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="${link}" style="height:52px;v-text-anchor:middle;width:260px;" arcsize="20%" stroke="f" fillcolor="#2563EB"><w:anchorlock/><center style="color:#ffffff;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;">View my assets in MIRA</center></v:roundrect><![endif]-->

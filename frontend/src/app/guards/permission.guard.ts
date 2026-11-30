@@ -70,7 +70,11 @@ export const permissionGuard: CanActivateFn = (route: ActivatedRouteSnapshot) =>
               .includes(p.module)
             && (p.action === targetAction || p.action === 'VIEW'),
           );
-        const hasAccess = hasLeaveAccess
+        // Point 6 (29 Nov 2026): recruiters (candidates access) open Job
+        // Postings read-only; the server lists only the jobs they recruit for.
+        const hasOwnJobsAccess = targetModule === 'recruitment/jobs'
+          && perms?.some(p => p.module === 'recruitment/candidates');
+        const hasAccess = hasLeaveAccess || hasOwnJobsAccess
           || (perms && perms.some(p => p.module === targetModule && (p.action === targetAction || p.action === 'VIEW')));
 
         if (hasAccess) {

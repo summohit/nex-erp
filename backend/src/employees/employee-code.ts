@@ -6,8 +6,9 @@
  * sequence follows who actually joined and pending joiners leave no gaps.
  */
 export async function generateEmployeeCode(prisma: any, companyId: number, employmentCategory: string): Promise<string> {
-  const prefix = employmentCategory === 'TRAINEE' ? 'T' : employmentCategory === 'CONTRACT' ? 'C' : '';
-  const defaultWidth = prefix === 'C' ? 3 : prefix === 'T' ? 4 : 5;
+  // Interns get their own I-series (27 Nov 2026), e.g. I005.
+  const prefix = employmentCategory === 'TRAINEE' ? 'T' : employmentCategory === 'CONTRACT' ? 'C' : employmentCategory === 'INTERN' ? 'I' : '';
+  const defaultWidth = prefix === 'C' || prefix === 'I' ? 3 : prefix === 'T' ? 4 : 5;
 
   const existing = await prisma.employee.findMany({
     where: { companyId, employeeCode: { startsWith: prefix || undefined, not: null } },

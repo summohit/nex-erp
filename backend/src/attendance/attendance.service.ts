@@ -620,24 +620,33 @@ export class AttendanceService {
     const returning = !!existing;
 
     if (!existing) {
-      existing = await this.prisma.attendance.create({
-        data: {
-          employeeId: employee.id,
-          date: todayKey,
-          clockIn: now,
-          clockInLat: data.lat,
-          clockInLng: data.lng,
-          // An out-of-geo clock-in is a visit claim; it becomes present only
-          // after a Super Admin has approved it.
-          status: outsideIn.geofenceApproval === 'PENDING' ? 'ABSENT' : (approvedVisitClock ? 'PRESENT' : (isHalfDay ? 'HALF_DAY' : 'PRESENT')),
-          isLate: approvedVisitClock ? false : isLate,
-          shiftId: effective.shift?.id ?? null,
-          projectId: effective.onsite?.projectId ?? options?.fieldVisit?.projectId ?? null,
-          isOnsite: onsite,
-          ...outsideIn,
-        },
-        include: { logs: true }
-      });
+      try {
+        existing = await this.prisma.attendance.create({
+          data: {
+            employeeId: employee.id,
+            date: todayKey,
+            clockIn: now,
+            clockInLat: data.lat,
+            clockInLng: data.lng,
+            // An out-of-geo clock-in is a visit claim; it becomes present only
+            // after a Super Admin has approved it.
+            status: outsideIn.geofenceApproval === 'PENDING' ? 'ABSENT' : (approvedVisitClock ? 'PRESENT' : (isHalfDay ? 'HALF_DAY' : 'PRESENT')),
+            isLate: approvedVisitClock ? false : isLate,
+            shiftId: effective.shift?.id ?? null,
+            projectId: effective.onsite?.projectId ?? options?.fieldVisit?.projectId ?? null,
+            isOnsite: onsite,
+            ...outsideIn,
+          },
+          include: { logs: true }
+        });
+      } catch (e: any) {
+        // Two first clock-ins at once (27 Nov 2026): the other request made the
+        // day's record a moment earlier. Use it; the session lock below stops a
+        // second open session.
+        if (e?.code !== 'P2002') throw e;
+        existing = await this.prisma.attendance.findUnique({ where: { employeeId_date: { employeeId: employee.id, date: todayKey } }, include: { logs: true } });
+        if (!existing) throw e;
+      }
     }
 
     if (unopenedVisitDay) {
@@ -656,13 +665,21 @@ export class AttendanceService {
       });
     }
 
-    await this.prisma.attendanceLog.create({
-      data: {
-        attendanceId: existing.id,
-        clockIn: now,
-        clockInLat: data.lat,
-        clockInLng: data.lng
-      }
+    // 27 Nov 2026: a double tap sent two clock-ins 0.1 s apart and both opened
+    // a session (one was then left "Ongoing" forever). Clock-ins for one person
+    // now queue on a lock, and a second one finds the open session and stops.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7001, ${employee.id})`;
+      const open = await tx.attendanceLog.findFirst({ where: { attendanceId: existing!.id, clockOut: null }, select: { id: true } });
+      if (open) throw new BadRequestException('You are already clocked in.');
+      await tx.attendanceLog.create({
+        data: {
+          attendanceId: existing!.id,
+          clockIn: now,
+          clockInLat: data.lat,
+          clockInLng: data.lng
+        }
+      });
     });
 
     const updated = await this.prisma.attendance.update({
@@ -1090,6 +1107,15 @@ export class AttendanceService {
         : null;
       if (now < expectedEnd && !released) {
         isEarlyLeave = true;
+        status = 'HALF_DAY';
+      }
+      // 27 Nov 2026: a day that started past the shift's half-day time stays a
+      // half day, however late the person stays. Clock-out used to restart from
+      // PRESENT and only check leaving early, so e.g. a 15:11 start on an 11:00
+      // shift (half day from 11:01) was saved as Present + Late.
+      // Keep what clock-in decided rather than re-checking the time here, so the
+      // clock-in exemptions (approved visit, Work From Client…) still apply.
+      if (existing.status === 'HALF_DAY' && !existing.isEarlyLeave) {
         status = 'HALF_DAY';
       }
     } else if (isPreviousDay) {

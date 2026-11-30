@@ -7885,3 +7885,27 @@ a.team-avatar-circle:hover {
 .boards-page.in-profile .section-container,
 .boards-page.in-profile .boards-container { max-width: none; }
 .boards-page.in-profile .boards-container { padding-bottom: 0; }
+
+/* Point 17: health filter */
+.health-chip-sep { width: 1px; height: 20px; background: #dcdfe4; margin: 0 2px; align-self: center; }
+.health-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+/* Points 16/18: planned hours */
+.plan-hint { font-size: 12px; color: #64748b; margin: -4px 0 10px; }
+.plan-empty { font-size: 12.5px; color: #64748b; padding: 8px 0; }
+.plan-table { display: flex; flex-direction: column; gap: 4px; }
+.plan-row { display: grid; grid-template-columns: minmax(120px, 1.6fr) 110px minmax(90px, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
+.plan-head { font-size: 11.5px; font-weight: 600; color: #64748b; text-transform: none; }
+.plan-person { padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+.plan-name { color: #0f172a; font-weight: 500; }
+.plan-input { height: 32px !important; padding: 4px 8px !important; width: 100%; }
+.plan-cost { color: #334155; } .plan-cost small { color: #94a3b8; }
+.plan-split { border: 0; background: transparent; color: #2563eb; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.plan-months { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+.plan-months label { display: flex; flex-direction: column; font-size: 11px; color: #64748b; width: 74px; gap: 2px; }
+.plan-warn { font-size: 11.5px; color: #b45309; margin-top: 4px; }
+.plan-total { font-weight: 700; color: #0f172a; padding-top: 6px; }
+.plan-budget { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: #f0fdf4; color: #15803d; margin-top: 4px; }
+.plan-budget.over { background: #fef2f2; color: #b91c1c; font-weight: 600; }
+.plan-months-total { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: #64748b; margin-top: 4px; }
+@media (max-width: 640px) { .plan-row { grid-template-columns: 1fr 90px; } }
