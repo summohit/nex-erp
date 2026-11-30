@@ -3547,6 +3547,7 @@
         <span class="status-dot" [ngClass]="getStatusDotClass(issueForm.columnId)"></span>
         <span>{{ getColumnName(issueForm.columnId) }}</span>
       </span>
+      <span class="tw-key" *ngIf="selectedIssue()?.key && !selectedIssue()?.parent">{{ selectedIssue()?.key }}</span>
 
       <!-- Status Popover -->
       <div class="trello-popover status-popover" *ngIf="activePopover() === 'status'" (click)="$event.stopPropagation()">
@@ -3573,6 +3574,16 @@
         <svg lucidePlus size="15"></svg>
         <span>Create Task</span>
       </button>
+      <!-- Task window redesign (30 Nov 2026): rare actions in one menu -->
+      <div class="tw-more" *ngIf="selectedIssue()">
+        <button class="modal-icon-btn" type="button" title="More actions" (click)="taskMoreOpen.set(!taskMoreOpen()); $event.stopPropagation()">⋯</button>
+        <div class="tw-more-menu" *ngIf="taskMoreOpen()" (click)="$event.stopPropagation()">
+          <button type="button" (click)="taskMoreOpen.set(false); copyTaskLink()">🔗 Copy link</button>
+          <button type="button" *ngIf="canManageTask" (click)="taskMoreOpen.set(false); openDuplicateTask()">⧉ Duplicate</button>
+          <button type="button" *ngIf="canManageTask" (click)="taskMoreOpen.set(false); toggleIssueArchive(selectedIssue()!.id)">🗄 {{ selectedIssue()?.isArchived ? 'Unarchive' : 'Archive' }}</button>
+          <button type="button" class="danger" *ngIf="canDeleteTasks" (click)="taskMoreOpen.set(false); deleteSelectedIssue()">🗑 Delete task</button>
+        </div>
+      </div>
       <button class="modal-icon-btn" (click)="closeDrawer()" title="Close"><svg lucideX size="18"></svg></button>
     </div>
   </div>
@@ -3625,27 +3636,6 @@
             <span>Reject Task</span>
           </button>
         </ng-container>
-
-        <!-- §Tasks2: copy this task, with a few things changed. Offered to
-             anybody who may create a task here — a copy is a new task, and the
-             server applies the same permission and the same approval. -->
-        <button class="modal-action-btn"
-                style="background-color: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;"
-                (click)="openDuplicateTask()"
-                title="Create a copy of this task">
-          <svg lucideCopy size="14" class="btn-icon-svg"></svg>
-          <span>Duplicate</span>
-        </button>
-
-        <!-- Delete, Super Admin only (§PB4). The board archives otherwise. -->
-        <button class="modal-action-btn"
-                *ngIf="canDeleteTasks"
-                style="background-color: #fef2f2; color: #dc2626; border: 1px solid #fecaca;"
-                (click)="deleteSelectedIssue()"
-                title="Delete this task permanently">
-          <svg lucideTrash2 size="14" class="btn-icon-svg"></svg>
-          <span>Delete Task</span>
-        </button>
 
         <!-- Priority -->
         <div class="popover-container">
@@ -3942,10 +3932,6 @@
           </div>
         </div>
 
-        <button class="modal-action-btn" *ngIf="canManageTask" (click)="toggleIssueArchive(selectedIssue()!.id)">
-          <svg lucideArchive size="14" class="btn-icon-svg"></svg>
-          <span>{{ selectedIssue()?.isArchived ? 'Unarchive' : 'Archive' }}</span>
-        </button>
       </div>
 
       <!-- Task Properties & Attributes Grid Layout -->
@@ -4185,6 +4171,71 @@
         </div>
       </div>
 
+      <!-- Task window redesign (30 Nov 2026): hours at a glance, the rest in tabs -->
+      <div class="tw-hours-line" *ngIf="selectedIssue()">
+        <span>Estimate <b>{{ selectedIssue()?.estimatedHours ? selectedIssue()?.estimatedHours + 'h' : '—' }}</b></span>
+        <span>Logged <b>{{ formatDurationMin(selectedIssueTimeLogged().totalMin) || '0m' }}</b></span>
+        <span>{{ remainingTimeFormatted().text }}</span>
+        <div class="tw-hours-bar"><div [style.width.%]="twLoggedPct()"></div></div>
+        <button type="button" class="tw-link" (click)="taskTab.set('time')">Log work →</button>
+      </div>
+      <div class="tw-tabs" role="tablist">
+        <button type="button" *ngFor="let t of taskTabs()" role="tab" [class.on]="taskTab() === t.id" (click)="taskTab.set(t.id)">
+          {{ t.label }}<span class="tw-count" *ngIf="t.count">{{ t.count }}</span>
+        </button>
+      </div>
+      <div class="tw-pane" [hidden]="taskTab() !== 'details'">
+      <!-- Description Section -->
+      <div class="modal-description-section mb-4" id="task-field-description">
+        <div class="section-header">
+          <svg lucideAlignLeft size="20" class="header-icon"></svg>
+          <h3>Description <span class="required-star">*</span></h3>
+          <button class="btn-edit-desc" *ngIf="canManageTask && !isEditingDescription() && issueForm.description" (click)="startDescriptionEdit()">Edit</button>
+        </div>
+
+        <div class="description-body">
+          <!-- State 1: Collapsed / Preview Box (1st Screenshot) -->
+          <!-- Click-to-edit is gated on canManageTask, like the cursor above and
+               the editor below. It used to be gated on isProjectOwner, which is
+               the narrower of the two: a project manager who is not the owner
+               got the pointer cursor and no response. That mattered most on an
+               empty description, where the Edit button is not rendered at all
+               and clicking this box is the only way in -- so a PM could not
+               write a first description. -->
+          <div class="description-preview-box" *ngIf="!isEditingDescription()" [style.cursor]="canManageTask ? 'pointer' : 'default'" (click)="canManageTask && startDescriptionEdit()" [class.has-field-error]="showValidationErrors() && isFieldInvalid('description')">
+            <div *ngIf="issueForm.description" [innerHTML]="getSafeHtml(issueForm.description)" class="desc-content-html"></div>
+            <div *ngIf="!issueForm.description" class="desc-placeholder-text">
+              Add a more detailed description...
+            </div>
+          </div>
+          <div class="field-error-message mt-2" *ngIf="!isEditingDescription() && showValidationErrors() && isFieldInvalid('description')">
+            <svg lucideAlertCircle size="13"></svg>
+            <span>Description is required</span>
+          </div>
+
+          <!-- State 2: Expanded Quill Rich Text Editor (2nd Screenshot) — management only -->
+          <div class="description-editor-container" *ngIf="isEditingDescription() && (canManageTask || !selectedIssue())">
+            <div class="quill-wrapper focus-blue-border" [class.has-quill-error]="showValidationErrors() && isFieldInvalid('description')">
+              <div class="quill-container" #quillContainer></div>
+            </div>
+            
+            <div class="field-error-message mt-2" *ngIf="showValidationErrors() && isFieldInvalid('description')">
+              <svg lucideAlertCircle size="13"></svg>
+              <span>Description is required</span>
+            </div>
+
+            <div class="description-action-bar">
+              <button [class]="selectedIssue() ? 'btn-trello-save' : 'btn-create-task-primary'" (click)="saveIssue()" type="button">
+                <svg *ngIf="!selectedIssue()" lucidePlus size="14"></svg>
+                <span>{{ selectedIssue() ? 'Save' : 'Create Task' }}</span>
+              </button>
+              <button class="btn-trello-cancel" (click)="cancelDescriptionEdit()" type="button">Cancel</button>
+              <button class="btn-trello-cancel" (click)="clearDescription()" type="button">Clear</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Pre-Requisite & SME / Govern (from the task import template) -->
       <div class="tp-extra">
         <div class="tp-extra-field" id="task-field-prerequisites">
@@ -4241,6 +4292,112 @@
       <app-task-locations-simple *ngIf="!locationTracking && selectedIssue()?.id"
         [projectId]="projectId" [issueId]="selectedIssue().id" (changed)="loadBoardAndIssues()" />
 
+      <!-- §6: where this task came from, and who asked for it. -->
+      <div class="ticket-origin-banner" *ngIf="selectedIssue()?.projectTicket as tkt">
+        <svg lucideTicket size="15"></svg>
+        <div>
+          <strong>Raised from ticket {{ tkt.ticketNumber }}</strong>
+          <p>
+            {{ tkt.title }}<span *ngIf="tkt.raisedBy"> — asked for by
+            {{ tkt.raisedBy.firstName }} {{ tkt.raisedBy.lastName }}</span>
+          </p>
+        </div>
+      </div>
+
+      </div>
+      <div class="tw-pane" [hidden]="taskTab() !== 'subtasks'">
+      <!-- Child Issues (Subtasks) Section -->
+      <div class="modal-child-issues-section mb-6" *ngIf="(selectedIssue()?.children && selectedIssue()?.children.length > 0) || (selectedIssue()?.type === 'EPIC' || selectedIssue()?.type === 'STORY' || selectedIssue()?.type === 'TASK')">
+        <div class="section-header">
+          <svg lucideListTree size="20" class="header-icon"></svg>
+          <h3>Child Issues</h3>
+          <div style="flex: 1;"></div>
+          <!-- Progress Bar -->
+          <div *ngIf="selectedIssue()?.children && selectedIssue()?.children.length > 0" style="display: flex; align-items: center; gap: 8px; width: 140px;">
+            <div style="flex: 1; height: 6px; background: #dfe1e6; border-radius: 3px; overflow: hidden;">
+              <div [style.width.%]="getSubtaskProgress()" style="height: 100%; background: #10b981; transition: width 0.3s ease;"></div>
+            </div>
+            <span style="font-size: 12px; font-weight: 600; color: #5e6c84;">{{ getSubtaskProgress() }}%</span>
+          </div>
+        </div>
+
+        <div class="description-body">
+          <div class="child-issues-list" style="display: flex; flex-direction: column; gap: 6px;">
+          <!-- Existing Subtasks -->
+          <div *ngFor="let child of selectedIssue()?.children" class="child-issue-item" (click)="openIssueDetails(child)" style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #dfe1e6; border-radius: 6px; background: white; cursor: pointer; transition: all 0.2s;" class="hover:bg-slate-50 hover:border-indigo-300">
+            <span class="type-pill" [ngClass]="child.type?.toLowerCase()">{{ child.type }}</span>
+            <span style="font-weight: 600; color: #172b4d; font-size: 13px;">{{ child.key }}</span>
+            <span style="flex: 1; font-size: 14px; color: #172b4d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ child.title }}</span>
+            <span class="status-dot" [ngClass]="getStatusDotClassFromStatus(child.status)"></span>
+            <span style="font-size: 12px; font-weight: 500; color: #5e6c84;">{{ child.status?.replace('_', ' ') }}</span>
+            
+            <div class="member-popover-avatar ml-2" *ngIf="child.assignee" style="width: 24px; height: 24px; font-size: 10px; background-color: #0c66e4;">
+              <img *ngIf="child.assignee.avatarUrl" [src]="child.assignee.avatarUrl" class="avatar-img" [alt]="child.assignee.firstName">
+            </div>
+          </div>
+
+          <!-- Create inline subtask -->
+          <div class="create-subtask-row" style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+            <input type="text" [(ngModel)]="newSubtaskTitle" (keyup.enter)="createSubtask()" placeholder="What needs to be done?" style="flex: 1; padding: 8px 12px; border: 1px solid #dfe1e6; border-radius: 4px; font-size: 14px; outline: none; transition: border-color 0.2s;" class="focus:border-blue-500">
+            <button (click)="createSubtask()" [disabled]="!newSubtaskTitle.trim()" style="padding: 8px 16px; background: #0c66e4; color: white; border: none; border-radius: 4px; font-size: 14px; font-weight: 500; cursor: pointer; opacity: {{ newSubtaskTitle.trim() ? '1' : '0.5' }}; transition: background 0.2s;" class="hover:bg-blue-700">Add</button>
+          </div>
+          </div>
+        </div>
+      </div>
+
+      </div>
+      <div class="tw-pane" [hidden]="taskTab() !== 'checklist'">
+        <div class="tw-empty" *ngIf="!checklists().length">No checklist yet. Use the Checklist button above to add one.</div>
+      <!-- Checklists Section -->
+      <ng-container *ngFor="let checklist of checklists()">
+        <div class="modal-checklist-section">
+          <div class="section-header checklist-section-header">
+            <div class="checklist-header-left">
+              <svg lucideCheckSquare size="18" class="header-icon"></svg>
+              <h3 *ngIf="editingChecklistId() !== checklist.id" style="font-weight: 600; cursor: pointer;" (click)="startEditingChecklistTitle(checklist)" title="Click to rename">{{ checklist.title }}</h3>
+              <input *ngIf="editingChecklistId() === checklist.id" type="text" class="form-control" style="font-weight: 600; font-size: 16px; height: 32px; padding: 2px 8px; width: 220px;" [(ngModel)]="editingChecklistTitle" (keyup.enter)="saveChecklistTitle(checklist)" (blur)="saveChecklistTitle(checklist)" (keyup.escape)="cancelEditingChecklistTitle()" autofocus>
+            </div>
+            <div class="checklist-header-right">
+              <button class="btn-default-outline" (click)="deleteChecklist(checklist.id)">Delete</button>
+            </div>
+          </div>
+          
+          <div class="checklist-body">
+            <div class="checklist-progress-bar-container">
+              <span class="checklist-progress-text">{{ getChecklistProgress(checklist) }}%</span>
+              <div class="checklist-progress-bar">
+                <div class="progress-bar-fill" [style.width.%]="getChecklistProgress(checklist)"></div>
+              </div>
+            </div>
+
+            <div class="checklist-items">
+              <div class="checklist-item-row" *ngFor="let item of checklist.items">
+                <button class="custom-title-checkbox" [class.completed]="item.isCompleted" (click)="toggleCheckitem(checklist.id, item)" type="button">
+                  <span class="checkbox-inner">
+                    <svg *ngIf="item.isCompleted" lucideCheck size="12"></svg>
+                  </span>
+                </button>
+                <span class="checklist-item-text" [class.completed-text]="item.isCompleted">{{ item.title }}</span>
+                <button class="btn-item-delete" (click)="removeCheckitem(checklist.id, item.id)" title="Delete item">
+                  <svg lucideTrash2 size="14"></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="checklist-add-item-box">
+              <input type="text" class="form-control mb-2" [(ngModel)]="checklistInputs[checklist.id]" (keyup.enter)="addCheckitem(checklist.id)" placeholder="Add an item">
+              <div class="add-item-actions-row">
+                <div class="add-actions-left">
+                  <button class="btn-trello-save m-0" (click)="addCheckitem(checklist.id)" [disabled]="!checklistInputs[checklist.id]?.trim()" type="button">Add</button>
+                  <button class="btn-trello-cancel" (click)="checklistInputs[checklist.id] = ''" type="button">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+          </div>
+      <div class="tw-pane" [hidden]="taskTab() !== 'time'">
       <!-- Time Tracking Section -->
       <div class="modal-time-tracking-section mb-6" id="task-field-estimated-hours">
         <div class="section-header time-tracking-header">
@@ -4534,18 +4691,6 @@
         </div>
       </div>
 
-      <!-- §6: where this task came from, and who asked for it. -->
-      <div class="ticket-origin-banner" *ngIf="selectedIssue()?.projectTicket as tkt">
-        <svg lucideTicket size="15"></svg>
-        <div>
-          <strong>Raised from ticket {{ tkt.ticketNumber }}</strong>
-          <p>
-            {{ tkt.title }}<span *ngIf="tkt.raisedBy"> — asked for by
-            {{ tkt.raisedBy.firstName }} {{ tkt.raisedBy.lastName }}</span>
-          </p>
-        </div>
-      </div>
-
       <!-- §3: additional-hours requests, directly under the time tracking they
            constrain. The refusal message tells people to request more hours;
            this is where they do it. -->
@@ -4553,96 +4698,9 @@
         *ngIf="selectedIssue()?.id"
         [issueId]="selectedIssue().id" />
 
-      <!-- Description Section -->
-      <div class="modal-description-section mb-4" id="task-field-description">
-        <div class="section-header">
-          <svg lucideAlignLeft size="20" class="header-icon"></svg>
-          <h3>Description <span class="required-star">*</span></h3>
-          <button class="btn-edit-desc" *ngIf="canManageTask && !isEditingDescription() && issueForm.description" (click)="startDescriptionEdit()">Edit</button>
-        </div>
-
-        <div class="description-body">
-          <!-- State 1: Collapsed / Preview Box (1st Screenshot) -->
-          <!-- Click-to-edit is gated on canManageTask, like the cursor above and
-               the editor below. It used to be gated on isProjectOwner, which is
-               the narrower of the two: a project manager who is not the owner
-               got the pointer cursor and no response. That mattered most on an
-               empty description, where the Edit button is not rendered at all
-               and clicking this box is the only way in -- so a PM could not
-               write a first description. -->
-          <div class="description-preview-box" *ngIf="!isEditingDescription()" [style.cursor]="canManageTask ? 'pointer' : 'default'" (click)="canManageTask && startDescriptionEdit()" [class.has-field-error]="showValidationErrors() && isFieldInvalid('description')">
-            <div *ngIf="issueForm.description" [innerHTML]="getSafeHtml(issueForm.description)" class="desc-content-html"></div>
-            <div *ngIf="!issueForm.description" class="desc-placeholder-text">
-              Add a more detailed description...
-            </div>
-          </div>
-          <div class="field-error-message mt-2" *ngIf="!isEditingDescription() && showValidationErrors() && isFieldInvalid('description')">
-            <svg lucideAlertCircle size="13"></svg>
-            <span>Description is required</span>
-          </div>
-
-          <!-- State 2: Expanded Quill Rich Text Editor (2nd Screenshot) — management only -->
-          <div class="description-editor-container" *ngIf="isEditingDescription() && (canManageTask || !selectedIssue())">
-            <div class="quill-wrapper focus-blue-border" [class.has-quill-error]="showValidationErrors() && isFieldInvalid('description')">
-              <div class="quill-container" #quillContainer></div>
-            </div>
-            
-            <div class="field-error-message mt-2" *ngIf="showValidationErrors() && isFieldInvalid('description')">
-              <svg lucideAlertCircle size="13"></svg>
-              <span>Description is required</span>
-            </div>
-
-            <div class="description-action-bar">
-              <button [class]="selectedIssue() ? 'btn-trello-save' : 'btn-create-task-primary'" (click)="saveIssue()" type="button">
-                <svg *ngIf="!selectedIssue()" lucidePlus size="14"></svg>
-                <span>{{ selectedIssue() ? 'Save' : 'Create Task' }}</span>
-              </button>
-              <button class="btn-trello-cancel" (click)="cancelDescriptionEdit()" type="button">Cancel</button>
-              <button class="btn-trello-cancel" (click)="clearDescription()" type="button">Clear</button>
-            </div>
-          </div>
-        </div>
       </div>
-
-      <!-- Child Issues (Subtasks) Section -->
-      <div class="modal-child-issues-section mb-6" *ngIf="(selectedIssue()?.children && selectedIssue()?.children.length > 0) || (selectedIssue()?.type === 'EPIC' || selectedIssue()?.type === 'STORY' || selectedIssue()?.type === 'TASK')">
-        <div class="section-header">
-          <svg lucideListTree size="20" class="header-icon"></svg>
-          <h3>Child Issues</h3>
-          <div style="flex: 1;"></div>
-          <!-- Progress Bar -->
-          <div *ngIf="selectedIssue()?.children && selectedIssue()?.children.length > 0" style="display: flex; align-items: center; gap: 8px; width: 140px;">
-            <div style="flex: 1; height: 6px; background: #dfe1e6; border-radius: 3px; overflow: hidden;">
-              <div [style.width.%]="getSubtaskProgress()" style="height: 100%; background: #10b981; transition: width 0.3s ease;"></div>
-            </div>
-            <span style="font-size: 12px; font-weight: 600; color: #5e6c84;">{{ getSubtaskProgress() }}%</span>
-          </div>
-        </div>
-
-        <div class="description-body">
-          <div class="child-issues-list" style="display: flex; flex-direction: column; gap: 6px;">
-          <!-- Existing Subtasks -->
-          <div *ngFor="let child of selectedIssue()?.children" class="child-issue-item" (click)="openIssueDetails(child)" style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #dfe1e6; border-radius: 6px; background: white; cursor: pointer; transition: all 0.2s;" class="hover:bg-slate-50 hover:border-indigo-300">
-            <span class="type-pill" [ngClass]="child.type?.toLowerCase()">{{ child.type }}</span>
-            <span style="font-weight: 600; color: #172b4d; font-size: 13px;">{{ child.key }}</span>
-            <span style="flex: 1; font-size: 14px; color: #172b4d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ child.title }}</span>
-            <span class="status-dot" [ngClass]="getStatusDotClassFromStatus(child.status)"></span>
-            <span style="font-size: 12px; font-weight: 500; color: #5e6c84;">{{ child.status?.replace('_', ' ') }}</span>
-            
-            <div class="member-popover-avatar ml-2" *ngIf="child.assignee" style="width: 24px; height: 24px; font-size: 10px; background-color: #0c66e4;">
-              <img *ngIf="child.assignee.avatarUrl" [src]="child.assignee.avatarUrl" class="avatar-img" [alt]="child.assignee.firstName">
-            </div>
-          </div>
-
-          <!-- Create inline subtask -->
-          <div class="create-subtask-row" style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-            <input type="text" [(ngModel)]="newSubtaskTitle" (keyup.enter)="createSubtask()" placeholder="What needs to be done?" style="flex: 1; padding: 8px 12px; border: 1px solid #dfe1e6; border-radius: 4px; font-size: 14px; outline: none; transition: border-color 0.2s;" class="focus:border-blue-500">
-            <button (click)="createSubtask()" [disabled]="!newSubtaskTitle.trim()" style="padding: 8px 16px; background: #0c66e4; color: white; border: none; border-radius: 4px; font-size: 14px; font-weight: 500; cursor: pointer; opacity: {{ newSubtaskTitle.trim() ? '1' : '0.5' }}; transition: background 0.2s;" class="hover:bg-blue-700">Add</button>
-          </div>
-          </div>
-        </div>
-      </div>
-
+      <div class="tw-pane" [hidden]="taskTab() !== 'attachments'">
+        <div class="tw-empty" *ngIf="!selectedIssue()?.attachments?.length">No attachments yet. Use the Attachment button above to add files or links.</div>
       <!-- Attachments Section -->
       <div class="modal-attachments-section" *ngIf="selectedIssue()?.attachments && selectedIssue()?.attachments.length > 0">
         <div class="section-header">
@@ -4709,55 +4767,8 @@
         </div>
       </div>
 
-      <!-- Checklists Section -->
-      <ng-container *ngFor="let checklist of checklists()">
-        <div class="modal-checklist-section">
-          <div class="section-header checklist-section-header">
-            <div class="checklist-header-left">
-              <svg lucideCheckSquare size="18" class="header-icon"></svg>
-              <h3 *ngIf="editingChecklistId() !== checklist.id" style="font-weight: 600; cursor: pointer;" (click)="startEditingChecklistTitle(checklist)" title="Click to rename">{{ checklist.title }}</h3>
-              <input *ngIf="editingChecklistId() === checklist.id" type="text" class="form-control" style="font-weight: 600; font-size: 16px; height: 32px; padding: 2px 8px; width: 220px;" [(ngModel)]="editingChecklistTitle" (keyup.enter)="saveChecklistTitle(checklist)" (blur)="saveChecklistTitle(checklist)" (keyup.escape)="cancelEditingChecklistTitle()" autofocus>
-            </div>
-            <div class="checklist-header-right">
-              <button class="btn-default-outline" (click)="deleteChecklist(checklist.id)">Delete</button>
-            </div>
-          </div>
-          
-          <div class="checklist-body">
-            <div class="checklist-progress-bar-container">
-              <span class="checklist-progress-text">{{ getChecklistProgress(checklist) }}%</span>
-              <div class="checklist-progress-bar">
-                <div class="progress-bar-fill" [style.width.%]="getChecklistProgress(checklist)"></div>
-              </div>
-            </div>
-
-            <div class="checklist-items">
-              <div class="checklist-item-row" *ngFor="let item of checklist.items">
-                <button class="custom-title-checkbox" [class.completed]="item.isCompleted" (click)="toggleCheckitem(checklist.id, item)" type="button">
-                  <span class="checkbox-inner">
-                    <svg *ngIf="item.isCompleted" lucideCheck size="12"></svg>
-                  </span>
-                </button>
-                <span class="checklist-item-text" [class.completed-text]="item.isCompleted">{{ item.title }}</span>
-                <button class="btn-item-delete" (click)="removeCheckitem(checklist.id, item.id)" title="Delete item">
-                  <svg lucideTrash2 size="14"></svg>
-                </button>
-              </div>
-            </div>
-
-            <div class="checklist-add-item-box">
-              <input type="text" class="form-control mb-2" [(ngModel)]="checklistInputs[checklist.id]" (keyup.enter)="addCheckitem(checklist.id)" placeholder="Add an item">
-              <div class="add-item-actions-row">
-                <div class="add-actions-left">
-                  <button class="btn-trello-save m-0" (click)="addCheckitem(checklist.id)" [disabled]="!checklistInputs[checklist.id]?.trim()" type="button">Add</button>
-                  <button class="btn-trello-cancel" (click)="checklistInputs[checklist.id] = ''" type="button">Cancel</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </ng-container>
-    </div>
+      </div>
+</div>
 
     <!-- Side Right Column -->
     <div class="modal-side-col">
@@ -4792,10 +4803,16 @@
         </div>
       </div>
 
+      <!-- 30 Nov 2026: filter the feed -->
+      <div class="tw-feed-filter">
+        <button type="button" [class.on]="feedFilter() === 'ALL'" (click)="feedFilter.set('ALL')">All</button>
+        <button type="button" [class.on]="feedFilter() === 'COMMENT'" (click)="feedFilter.set('COMMENT')">Comments</button>
+        <button type="button" [class.on]="feedFilter() === 'ACTIVITY'" (click)="feedFilter.set('ACTIVITY')">History</button>
+      </div>
       <!-- Activity & Comments Feed -->
       <div class="activity-feed">
         <!-- Live Comments & Activities List -->
-        <ng-container *ngFor="let item of feedItems()">
+        <ng-container *ngFor="let item of filteredFeed()">
           
           <!-- Comment Item -->
           <div class="activity-item comment-card-item" *ngIf="item.feedType === 'COMMENT'">

@@ -1754,7 +1754,40 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     return 'Due date is required';
   }
 
+  // ── Task window redesign (30 Nov 2026) ──
+  taskTab = signal<'details' | 'subtasks' | 'checklist' | 'time' | 'attachments'>('details');
+  taskMoreOpen = signal(false);
+  feedFilter = signal<'ALL' | 'COMMENT' | 'ACTIVITY'>('ALL');
+  filteredFeed = computed(() => { const f = this.feedFilter(); return f === 'ALL' ? this.feedItems() : this.feedItems().filter((i: any) => i.feedType === f); });
+  taskTabs() {
+    const i: any = this.selectedIssue();
+    const checks = this.checklists().reduce((n: number, c: any) => n + (c.items?.length || 0), 0);
+    const done = this.checklists().reduce((n: number, c: any) => n + (c.items || []).filter((x: any) => x.isCompleted || x.completed).length, 0);
+    return [
+      { id: 'details' as const, label: 'Details', count: '' },
+      { id: 'subtasks' as const, label: 'Sub-tasks', count: i?.children?.length ? String(i.children.length) : '' },
+      { id: 'checklist' as const, label: 'Checklist', count: checks ? `${done}/${checks}` : '' },
+      { id: 'time' as const, label: 'Time', count: i?.timeLogs?.length ? this.formatDurationMin(this.selectedIssueTimeLogged().totalMin) : '' },
+      { id: 'attachments' as const, label: 'Attachments', count: i?.attachments?.length ? String(i.attachments.length) : '' },
+    ];
+  }
+  twLoggedPct(): number {
+    const est = Number(this.selectedIssue()?.estimatedHours) || 0;
+    return est > 0 ? Math.min(100, (this.selectedIssueTimeLogged().totalMin / (est * 60)) * 100) : 0;
+  }
+  copyTaskLink() {
+    const i: any = this.selectedIssue(); if (!i) return;
+    const url = `${location.origin}/projects/${this.projectId}?task=${i.id}`;
+    navigator.clipboard?.writeText(url).then(() => this.toast.success('Task link copied'), () => this.toast.error('Could not copy'));
+  }
+  /** A required field in a hidden tab: open that tab first. */
+  private tabForField(fieldId: string) {
+    if (/estimated-hours/.test(fieldId)) this.taskTab.set('time');
+    else if (/prerequisites|sme|description|locations/.test(fieldId)) this.taskTab.set('details');
+  }
+
   scrollToField(fieldId: string) {
+    this.tabForField(fieldId);
     setTimeout(() => {
       const el = document.getElementById(fieldId);
       if (!el) return;
@@ -3617,6 +3650,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   isEditingDescription = signal(false);
 
   openCreateIssue(columnId?: number, initialTitle?: string, initialHours?: any, initialPhaseId?: number | null) {
+    this.taskTab.set('details'); this.taskMoreOpen.set(false);
     this.selectedIssue.set(null);
     this.newLocationIds.set([]);
     this.locationDrafts.set([]);
@@ -4150,6 +4184,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   socketSubscriptions: any[] = [];
 
   openIssueDetails(issue: any) {
+    if (this.selectedIssue()?.id !== issue?.id) { this.taskTab.set('details'); this.feedFilter.set('ALL'); }
+    this.taskMoreOpen.set(false);
     this.selectedIssue.set(issue);
     this.draftMembers.set([]);
     this.loadingMemberIds.set(new Set());
