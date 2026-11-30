@@ -163,6 +163,16 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
 
   viewMode = signal<'grid' | 'table'>('grid');
   records = signal<AttendanceRecord[]>([]);
+  /** 30 Nov 2026: inactive (switched-off) people are hidden unless asked for. */
+  private allRecords: AttendanceRecord[] = [];
+  showInactive = signal(false);
+  inactiveCount = signal(0);
+  private applyInactive() {
+    const isOff = (r: any) => r?.employee?.user?.status === 'SUSPENDED';
+    this.inactiveCount.set(new Set(this.allRecords.filter(isOff).map((r: any) => r.employeeId ?? r.employee?.id)).size);
+    this.records.set(this.showInactive() ? this.allRecords : this.allRecords.filter(r => !isOff(r)));
+  }
+  toggleInactive() { this.showInactive.update(v => !v); this.applyInactive(); }
   employees = signal<Employee[]>([]);
   departments = signal<Department[]>([]);
   holidays = signal<any[]>([]);
@@ -544,7 +554,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       all: this.filterAllDates(),
     }).subscribe({
       next: (res) => {
-        this.records.set(res || []);
+        this.allRecords = res || [];
+        this.applyInactive();
         this.isLoading.set(false);
         loadYearAfter();
       },

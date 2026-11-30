@@ -527,6 +527,11 @@
           <div class="dropdown-backdrop-transparent" *ngIf="showDeptDropdown" (click)="showDeptDropdown = false"></div>
         </div>
 
+        <!-- 30 Nov 2026: inactive people hidden by default -->
+        <button type="button" class="inactive-toggle" *ngIf="inactiveCount() > 0" [class.on]="showInactive()" (click)="toggleInactive()"
+          [title]="showInactive() ? 'Hide people who are no longer active' : 'Show people who are no longer active (their history)'">
+          {{ showInactive() ? 'Hide' : 'Show' }} inactive ({{ inactiveCount() }})
+        </button>
         <!-- 19 Nov 2026 (#21): Status and Flags dropdowns removed. Status filters via the legend chips; flags via the Filters panel. -->
 
       </div>
