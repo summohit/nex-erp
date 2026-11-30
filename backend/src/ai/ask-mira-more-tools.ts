@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { STANDARD_MONTH_HOURS } from '../projects/projects.service';
 
 /**
  * Ask MIRA — extra read-only data tools (17 Nov 2026):
@@ -80,6 +82,34 @@ export const MORE_TOOLS = [
       },
     },
   },
+  // ---- 30 Nov 2026: projects + recruitment ----
+  {
+    type: 'function',
+    function: {
+      name: 'projects',
+      description: 'Delivery projects: health (over budget, near budget, past deadline, at risk, on track), budget vs spent (employee cost of logged hours), planned vs logged hours per person, overdue tasks, and who is overloaded. Use for "which projects are over budget / late / at risk", "project X status", "who is overloaded", "planned vs actual hours".',
+      parameters: { type: 'object', properties: {
+        project: { type: 'string', description: 'Project name or code to focus on one project' },
+        health: { type: 'string', enum: ['over-budget', 'near-budget', 'overdue', 'at-risk', 'on-track', 'any'], description: 'Only projects with this health' },
+        person: { type: 'string', description: 'Employee name: their planned vs logged hours across projects' },
+        include_closed: { type: 'boolean', description: 'Include finished/archived projects' },
+      } },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'recruitment',
+      description: 'Hiring: open jobs with openings and candidates per stage, candidates in a stage, interviews on a date or range (scheduled / completed / cancelled, with interviewer), offers pending approval, and recruiter workload. Use for "open positions", "interviews today/this week", "candidates for job X", "pending offers", "hiring funnel".',
+      parameters: { type: 'object', properties: {
+        job: { type: 'string', description: 'Job title to focus on' },
+        stage: { type: 'string', description: 'Candidate status, e.g. APPLIED, SHORTLISTED, INTERVIEW, OFFERED, HIRED, REJECTED' },
+        from: { type: 'string', description: 'Interviews from YYYY-MM-DD' },
+        to: { type: 'string', description: 'Interviews to YYYY-MM-DD' },
+        show: { type: 'string', enum: ['overview', 'interviews', 'candidates', 'offers'], description: 'What to list; default overview' },
+      } },
+    },
+  },
 ];
 
 export class AskMiraMoreTools {
@@ -96,6 +126,8 @@ export class AskMiraMoreTools {
       case 'assets': return this.assets(companyId, args);
       case 'probation': return this.probation(companyId, args);
       case 'compare_periods': return this.compare(companyId, args);
+      case 'projects': return this.projects(companyId, args);
+      case 'recruitment': return this.recruitment(companyId, args);
     }
     return Promise.resolve({ summary: 'Unknown tool', blocks: [], source: '' });
   }
@@ -411,6 +443,165 @@ export class AskMiraMoreTools {
           employeeIds: people.map((p) => p.id) },
       ],
       source: `${label} ${aF}–${aT} vs ${bF}–${bT}`,
+    };
+  }
+
+  // ---------- projects (30 Nov 2026) ----------
+  /** Logged hours and employee cost per project and per person (rejected timesheet days excluded). */
+  private async projectCost(projectIds: number[]) {
+    if (!projectIds.length) return [] as { projectId: number; employeeId: number; minutes: number; cost: number }[];
+    const rows = await this.prisma.$queryRaw<{ projectId: number; employeeId: number; minutes: bigint | null; cost: number | null }[]>`
+      WITH salary AS (
+        SELECT ss."employeeId", SUM(ss.amount) AS monthly FROM "SalaryStructure" ss JOIN "SalaryComponent" sc ON sc.id = ss."componentId"
+         WHERE sc.type = 'EARNING' GROUP BY ss."employeeId"
+      ), person AS (
+        SELECT e.id, e."companyId", e."hourlyCostRate" AS own,
+               CASE WHEN s.monthly > 0 THEN s.monthly / ${Prisma.raw(String(STANDARD_MONTH_HOURS) + '.0')} END AS fromSalary,
+               CASE WHEN e."payType" = 'EMPLOYEE' AND s.monthly > 0 THEN (
+                 SELECT g.name FROM "SalaryGrade" g WHERE g."companyId" = e."companyId" AND s.monthly >= g."minGross" AND (g."maxGross" IS NULL OR s.monthly <= g."maxGross")
+                  ORDER BY g.position, g."minGross" LIMIT 1) END AS grade
+          FROM "Employee" e LEFT JOIN salary s ON s."employeeId" = e.id
+      )
+      SELECT i."projectId" AS "projectId", t."employeeId" AS "employeeId", SUM(COALESCE(t."durationMin",0)) AS minutes,
+             SUM(COALESCE(t."durationMin",0) / 60.0 * COALESCE(rt.r, 0)) AS cost
+        FROM "IssueTimeLog" t JOIN "Issue" i ON i.id = t."issueId" JOIN person pe ON pe.id = t."employeeId"
+        CROSS JOIN LATERAL (SELECT COALESCE(pe.own,
+          (SELECT gr.rate FROM "GradeCostRate" gr WHERE gr."companyId" = pe."companyId" AND gr."gradeName" IS NOT DISTINCT FROM pe.grade
+             AND gr."effectiveFrom" <= (t."startedAt")::date ORDER BY gr."effectiveFrom" DESC, gr.id DESC LIMIT 1), pe.fromSalary) AS r) rt
+        LEFT JOIN "TimesheetDay" d ON d."employeeId" = t."employeeId" AND d."date" = (t."startedAt")::date
+       WHERE i."projectId" IN (${Prisma.join(projectIds)}) AND (d."status" IS NULL OR d."status" <> 'REJECTED')
+       GROUP BY i."projectId", t."employeeId"`;
+    return rows.map((r) => ({ projectId: Number(r.projectId), employeeId: Number(r.employeeId), minutes: Number(r.minutes ?? 0), cost: Number(r.cost ?? 0) }));
+  }
+
+  private healthOf(p: any, spent: number, doneShare: number): string | null {
+    const closed = p.workStatus === 'FINISHED' || p.status === 'ARCHIVED' || ['COMPLETED', 'CLOSED', 'CANCELLED'].includes(String(p.status));
+    if (closed) return null;
+    const budget = Number(p.budgetAmount) || 0;
+    if (budget > 0 && spent > budget) return 'over-budget';
+    const today = this.d(this.today()).getTime();
+    if (p.endDate && p.endDate.getTime() < today) return 'overdue';
+    if (budget > 0 && spent / budget >= 0.8) return 'near-budget';
+    if (p.startDate && p.endDate && p.endDate > p.startDate && Date.now() > p.startDate.getTime()) {
+      const timePct = Math.min(100, ((Date.now() - p.startDate.getTime()) / (p.endDate.getTime() - p.startDate.getTime())) * 100);
+      if (timePct > doneShare * 100 + 10) return 'at-risk';
+    }
+    return 'on-track';
+  }
+
+  private async projects(companyId: number, args: any): Promise<MoreToolResult> {
+    const LABEL: Record<string, string> = { 'over-budget': 'Over budget', 'near-budget': 'Near budget', overdue: 'Past deadline', 'at-risk': 'At risk', 'on-track': 'On track' };
+    const where: any = { companyId };
+    if (!args?.include_closed) where.NOT = [{ status: 'ARCHIVED' }, { workStatus: 'FINISHED' }];
+    if (args?.project) where.OR = [{ name: { contains: args.project, mode: 'insensitive' } }, { key: { equals: String(args.project).toUpperCase() } }];
+    const projects = await this.prisma.project.findMany({
+      where, take: 300, orderBy: { endDate: 'asc' },
+      select: { id: true, name: true, key: true, status: true, workStatus: true, startDate: true, endDate: true, budgetAmount: true, lead: { select: { firstName: true, lastName: true } } },
+    });
+    const ids = projects.map((p) => p.id);
+    const [cost, issues, allocs] = await Promise.all([
+      this.projectCost(ids),
+      ids.length ? this.prisma.issue.groupBy({ by: ['projectId', 'status'], where: { projectId: { in: ids }, isArchived: false }, _count: { _all: true } }) : Promise.resolve([] as any[]),
+      ids.length ? this.prisma.projectAllocation.findMany({ where: { projectId: { in: ids } } }) : Promise.resolve([] as any[]),
+    ]);
+    const overdueTasks = ids.length ? await this.prisma.issue.groupBy({ by: ['projectId'], where: { projectId: { in: ids }, isArchived: false, status: { notIn: ['DONE', 'CANCELLED'] }, dueDate: { lt: this.d(this.today()) } }, _count: { _all: true } }) : [];
+    const rows = projects.map((p) => {
+      const c = cost.filter((x) => x.projectId === p.id);
+      const spent = c.reduce((s, x) => s + x.cost, 0), hours = c.reduce((s, x) => s + x.minutes, 0) / 60;
+      const iss = (issues as any[]).filter((x) => x.projectId === p.id);
+      const total = iss.reduce((s, x) => s + x._count._all, 0), done = iss.filter((x) => x.status === 'DONE').reduce((s, x) => s + x._count._all, 0);
+      const planned = (allocs as any[]).filter((a) => a.projectId === p.id).reduce((s, a) => s + a.plannedHours, 0);
+      const od = (overdueTasks as any[]).find((x) => x.projectId === p.id)?._count._all ?? 0;
+      return { p, spent, hours, planned, total, done, overdue: od, health: this.healthOf(p, spent, total ? done / total : 0) };
+    });
+    const wanted = args?.health && args.health !== 'any' ? rows.filter((r) => r.health === args.health) : rows;
+    const count = (h: string) => rows.filter((r) => r.health === h).length;
+    const blocks: Block[] = [{ type: 'kpis', title: 'Projects', items: [
+      { label: 'Open projects', value: rows.filter((r) => r.health).length },
+      { label: 'Over budget', value: count('over-budget'), tone: 'red', ask: 'Which projects are over budget?' },
+      { label: 'Past deadline', value: count('overdue'), tone: 'red', ask: 'Which projects are past their deadline?' },
+      { label: 'At risk', value: count('at-risk'), tone: 'amber', ask: 'Which projects are at risk?' },
+      { label: 'On track', value: count('on-track'), tone: 'green' },
+    ] }];
+    if (wanted.length) blocks.push({
+      type: 'table', title: args?.health && args.health !== 'any' ? `${LABEL[args.health]} projects` : 'Projects',
+      columns: ['Project', 'Health', 'Lead', 'Deadline', 'Budget', 'Spent', 'Hours planned / logged', 'Tasks done', 'Overdue tasks'],
+      rows: wanted.slice(0, 100).map((r) => [`${r.p.name} (${r.p.key})`, r.health ? LABEL[r.health] : 'Closed', this.nm(r.p.lead), this.iso(r.p.endDate),
+        r.p.budgetAmount ? this.money(r.p.budgetAmount) : '—', this.money(r.spent), `${Math.round(r.planned)} / ${Math.round(r.hours)}`, r.total ? `${r.done}/${r.total}` : '—', r.overdue]),
+    });
+    // One project or one person: per-person planned vs logged.
+    let personNote = '';
+    if (args?.project && rows.length === 1 || args?.person) {
+      const pid = rows.length === 1 && args?.project ? rows[0].p.id : null;
+      const empWhere: any = { companyId, ...(args?.person ? this.nameWhere(args.person) : {}) };
+      const emps = await this.prisma.employee.findMany({ where: empWhere, select: { id: true, firstName: true, lastName: true }, take: 300 });
+      const eids = new Set(emps.map((e) => e.id));
+      const lines: any[] = [];
+      for (const r of rows) {
+        if (pid && r.p.id !== pid) continue;
+        const people = new Set<number>([...(allocs as any[]).filter((a) => a.projectId === r.p.id).map((a) => a.employeeId), ...cost.filter((c) => c.projectId === r.p.id).map((c) => c.employeeId)]);
+        for (const id of people) {
+          if (!eids.has(id)) continue;
+          const plan = (allocs as any[]).find((a) => a.projectId === r.p.id && a.employeeId === id)?.plannedHours ?? 0;
+          const used = cost.filter((c) => c.projectId === r.p.id && c.employeeId === id).reduce((s, c) => s + c.minutes, 0) / 60;
+          const c = cost.filter((x) => x.projectId === r.p.id && x.employeeId === id).reduce((s, x) => s + x.cost, 0);
+          lines.push({ id, name: this.nm(emps.find((e) => e.id === id)), project: r.p.name, plan, used, c });
+        }
+      }
+      lines.sort((a, b) => b.used - a.used);
+      if (lines.length) {
+        blocks.push({ type: 'table', title: 'Planned vs logged hours', columns: ['Employee', 'Project', 'Planned h', 'Logged h', '% used', 'Cost'],
+          rows: lines.slice(0, 150).map((l) => [l.name, l.project, Math.round(l.plan), Math.round(l.used * 10) / 10, l.plan ? `${Math.round((l.used / l.plan) * 100)}%` : '—', this.money(l.c)]),
+          employeeIds: lines.slice(0, 150).map((l) => l.id) });
+        personNote = ` Per person: ${lines.slice(0, 10).map((l) => `${l.name} on ${l.project} ${Math.round(l.used)}/${Math.round(l.plan)}h`).join('; ')}`;
+      }
+    }
+    return {
+      summary: `Projects: ${rows.filter((r) => r.health).length} open — over budget ${count('over-budget')}, past deadline ${count('overdue')}, near budget ${count('near-budget')}, at risk ${count('at-risk')}, on track ${count('on-track')}. Listed: ${wanted.slice(0, 12).map((r) => `${r.p.name} [${r.health ? LABEL[r.health] : 'closed'}] spent ${this.money(r.spent)} of ${r.p.budgetAmount ? this.money(r.p.budgetAmount) : 'no budget'}, deadline ${this.iso(r.p.endDate)}, ${r.overdue} overdue tasks`).join('; ')}.${personNote}`,
+      blocks, source: 'Projects, tasks, time logs (rejected timesheet days excluded), planned hours',
+    };
+  }
+
+  // ---------- recruitment (30 Nov 2026) ----------
+  private async recruitment(companyId: number, args: any): Promise<MoreToolResult> {
+    const show = args?.show ?? 'overview';
+    const jobWhere: any = { companyId, ...(args?.job ? { title: { contains: args.job, mode: 'insensitive' } } : {}) };
+    const jobs = await this.prisma.job.findMany({ where: jobWhere, select: { id: true, title: true, status: true, totalOpenings: true, recruiter: { select: { firstName: true, lastName: true } }, applications: { select: { status: true } } }, take: 200 });
+    const open = jobs.filter((j) => String(j.status).toLowerCase() === 'open');
+    const stageCount = new Map<string, number>();
+    for (const j of jobs) for (const a of j.applications) stageCount.set(a.status, (stageCount.get(a.status) ?? 0) + 1);
+    const { from, to } = this.range({ from: args?.from ?? this.today(), to: args?.to ?? args?.from ?? new Date(this.d(this.today()).getTime() + 6 * DAY).toISOString().slice(0, 10) });
+    const interviews = await this.prisma.interview.findMany({
+      where: { scheduledAt: { gte: new Date(this.d(from).getTime() - IST_OFFSET), lte: new Date(this.end(to).getTime() - IST_OFFSET) }, application: { companyId, ...(args?.job ? { job: { title: { contains: args.job, mode: 'insensitive' } } } : {}) } },
+      orderBy: { scheduledAt: 'asc' }, take: 300,
+      select: { scheduledAt: true, durationMins: true, title: true, status: true, interviewer: { select: { firstName: true, lastName: true } }, application: { select: { fullName: true, job: { select: { title: true } } } } },
+    });
+    const offers = await this.prisma.jobApplication.findMany({ where: { companyId, approvalStatus: 'PENDING' }, select: { fullName: true, offeredSalary: true, approvalBudget: true, approvalRequestedAt: true, job: { select: { title: true } } }, take: 100 });
+    const blocks: Block[] = [{ type: 'kpis', title: 'Recruitment', items: [
+      { label: 'Open jobs', value: open.length, ask: 'Show open jobs with candidates per stage' },
+      { label: 'Openings', value: open.reduce((s, j) => s + (j.totalOpenings || 0), 0) },
+      { label: `Interviews ${from === to ? from : from + ' → ' + to}`, value: interviews.filter((i) => i.status !== 'CANCELLED').length, tone: 'blue', ask: 'Show interviews this week' },
+      { label: 'Offers pending approval', value: offers.length, tone: 'amber', ask: 'Show pending offers' },
+    ] }];
+    if (show === 'overview' || show === 'candidates') {
+      const stages = [...stageCount.entries()].sort((a, b) => b[1] - a[1]);
+      if (stages.length) blocks.push({ type: 'chart', kind: 'bar', title: 'Candidates by stage', labels: stages.map((s) => s[0]), values: stages.map((s) => s[1]) });
+      const list = (show === 'candidates' ? jobs : open);
+      if (list.length) blocks.push({ type: 'table', title: show === 'candidates' ? 'Jobs' : 'Open jobs', columns: ['Job', 'Status', 'Openings', 'Recruiter', 'Candidates', 'In process', 'Hired', 'Rejected'],
+        rows: list.slice(0, 100).map((j) => { const by = (f: (s: string) => boolean) => j.applications.filter((a) => f(String(a.status))).length;
+          return [j.title, j.status, j.totalOpenings, this.nm(j.recruiter), j.applications.length, by((s) => !['HIRED', 'ONBOARDED', 'REJECTED'].includes(s)), by((s) => ['HIRED', 'ONBOARDED'].includes(s)), by((s) => s === 'REJECTED')]; }) });
+    }
+    if (show === 'candidates' && args?.stage) {
+      const cands = await this.prisma.jobApplication.findMany({ where: { companyId, status: String(args.stage).toUpperCase(), ...(args?.job ? { job: { title: { contains: args.job, mode: 'insensitive' } } } : {}) }, select: { fullName: true, experienceYears: true, expectedCtc: true, createdAt: true, job: { select: { title: true } } }, take: 150, orderBy: { createdAt: 'desc' } });
+      blocks.push({ type: 'table', title: `Candidates: ${String(args.stage).toUpperCase()}`, columns: ['Candidate', 'Job', 'Experience', 'Expected CTC', 'Applied'], rows: cands.map((c) => [c.fullName, c.job?.title ?? '—', c.experienceYears ?? '—', c.expectedCtc ? this.money(c.expectedCtc) : '—', this.iso(c.createdAt)]) });
+    }
+    if ((show === 'overview' || show === 'interviews') && interviews.length) blocks.push({ type: 'table', title: `Interviews ${from} → ${to}`, columns: ['When', 'Candidate', 'Job', 'Round', 'Interviewer', 'Status'],
+      rows: interviews.map((i) => [`${this.iso(new Date(i.scheduledAt.getTime() + IST_OFFSET))} ${this.time(i.scheduledAt)}`, i.application?.fullName ?? '—', i.application?.job?.title ?? '—', i.title, i.interviewer ? this.nm(i.interviewer) : 'Not assigned', i.status]) });
+    if ((show === 'overview' || show === 'offers') && offers.length) blocks.push({ type: 'table', title: 'Offers waiting for approval', columns: ['Candidate', 'Job', 'Offered', 'Budget', 'Requested'],
+      rows: offers.map((o) => [o.fullName, o.job?.title ?? '—', o.offeredSalary ? this.money(o.offeredSalary) : '—', o.approvalBudget ? this.money(o.approvalBudget) : '—', this.iso(o.approvalRequestedAt)]) });
+    return {
+      summary: `Recruitment: ${open.length} open jobs (${open.reduce((s, j) => s + (j.totalOpenings || 0), 0)} openings). Candidates by stage: ${[...stageCount.entries()].map(([k, v]) => `${k} ${v}`).join(', ')}. Interviews ${from}..${to}: ${interviews.length} (${interviews.filter((i) => i.status === 'CANCELLED').length} cancelled, ${interviews.filter((i) => !i.interviewer).length} without interviewer). Offers pending approval: ${offers.length}${offers.length ? ' — ' + offers.slice(0, 8).map((o) => `${o.fullName} (${o.job?.title})`).join('; ') : ''}.`,
+      blocks, source: 'Jobs, candidates, interviews and offer approvals',
     };
   }
 }

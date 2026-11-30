@@ -577,6 +577,9 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
     return (fn + ln) || 'U';
   }
 
+  isMiraAllowed(): boolean { return ['SUPERADMIN', 'SUPER_ADMIN'].includes(this.currentUser()?.role); }
+  openAskMira() { window.dispatchEvent(new Event('ask-mira-toggle')); }
+
   getUserRoleLabel(): string {
     const u = this.currentUser();
     if (!u) return 'Employee';

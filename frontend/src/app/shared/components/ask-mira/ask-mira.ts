@@ -151,6 +151,10 @@ export class AskMiraComponent implements OnDestroy {
     return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
+  /** 30 Nov 2026: the header's Ask MIRA button opens the panel. */
+  @HostListener('window:ask-mira-toggle')
+  onHeaderToggle() { if (this.allowed()) this.toggle(); }
+
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
     if (!this.allowed()) return;

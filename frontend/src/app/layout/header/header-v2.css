@@ -1593,3 +1593,8 @@ button.menu-link {
     text-align: center;
   }
 }
+
+/* Ask MIRA header button (30 Nov 2026) */
+.btn-ask-mira { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; margin-left: 8px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #6542f5, #8438ed); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 8px rgba(101, 66, 245, .3); }
+.btn-ask-mira:hover { filter: brightness(1.08); }
+@media (max-width: 1024px) { .btn-ask-mira .btn-arrange-label { display: none; } }
