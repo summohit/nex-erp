@@ -71,7 +71,9 @@ export class TicketsService {
     if (setting?.attendanceTicketAssigneeId) {
       // Guard against a stale setting pointing at someone who has left.
       const configured = await this.prisma.employee.findFirst({
-        where: { id: setting.attendanceTicketAssigneeId, companyId },
+        // 30 Nov 2026: must still be active — a switched-off HR person kept
+        // receiving every attendance ticket.
+        where: { id: setting.attendanceTicketAssigneeId, companyId, user: { status: 'ACTIVE' } },
         select: { id: true },
       });
       if (configured) return configured.id;
@@ -111,7 +113,13 @@ export class TicketsService {
       where: { companyId },
       select: { defaultTicketAssigneeId: true },
     });
-    return setting?.defaultTicketAssigneeId ?? null;
+    if (!setting?.defaultTicketAssigneeId) return null;
+    // 30 Nov 2026: skip a default assignee who is no longer active.
+    const active = await this.prisma.employee.findFirst({
+      where: { id: setting.defaultTicketAssigneeId, companyId, user: { status: 'ACTIVE' } },
+      select: { id: true },
+    });
+    return active?.id ?? null;
   }
 
   /**
@@ -293,7 +301,7 @@ export class TicketsService {
   async teams(companyId: number) {
     const depts = await this.prisma.department.findMany({
       where: { companyId, isActive: true },
-      select: { id: true, name: true, _count: { select: { employees: { where: { offboardingStatus: { not: 'SEPARATED' } } } } } },
+      select: { id: true, name: true, _count: { select: { employees: { where: { offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } } } } } },
       orderBy: { name: 'asc' },
     });
     return depts.map((d) => ({ id: d.id, name: d.name, members: d._count.employees }));
@@ -307,7 +315,7 @@ export class TicketsService {
     if (!ticket) throw new NotFoundException('Ticket not found');
 
     const members = await this.prisma.employee.findMany({
-      where: { companyId, departmentId: ticket.departmentId, offboardingStatus: { not: 'SEPARATED' } },
+      where: { companyId, departmentId: ticket.departmentId, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
       select: EMPLOYEE_SELECT,
       orderBy: { firstName: 'asc' },
     });
@@ -320,7 +328,7 @@ export class TicketsService {
     if (devDeptId === ticket.departmentId) return members;
 
     return this.prisma.employee.findMany({
-      where: { companyId, departmentId: devDeptId, offboardingStatus: { not: 'SEPARATED' } },
+      where: { companyId, departmentId: devDeptId, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
       select: EMPLOYEE_SELECT,
       orderBy: { firstName: 'asc' },
     });
@@ -775,7 +783,7 @@ export class TicketsService {
 
       if (candidate.departmentId !== ticket.departmentId) {
         const currentDeptHasMembers = await this.prisma.employee.count({
-          where: { companyId, departmentId: ticket.departmentId, offboardingStatus: { not: 'SEPARATED' } },
+          where: { companyId, departmentId: ticket.departmentId, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
         });
         const devDeptId = await this.devDepartmentId(companyId, null);
 
@@ -817,7 +825,7 @@ export class TicketsService {
       });
       if (!target) throw new NotFoundException('Team not found');
       const staff = await this.prisma.employee.count({
-        where: { companyId, departmentId: target.id, offboardingStatus: { not: 'SEPARATED' } },
+        where: { companyId, departmentId: target.id, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
       });
       if (!staff) throw new BadRequestException(`${target.name} has no members, so nobody could pick this ticket up. Choose another team.`);
       const from = ticket.departmentId
@@ -983,7 +991,7 @@ export class TicketsService {
 
     if (movingTeam) {
       const newTeam = await this.prisma.employee.findMany({
-        where: { companyId, departmentId: updateData.departmentId, offboardingStatus: { not: 'SEPARATED' } },
+        where: { companyId, departmentId: updateData.departmentId, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
         select: { id: true },
       });
       await this.notifyTicketParticipants(
