@@ -49,6 +49,30 @@ const LEAVE_ENCASHMENT_PREFIX = 'Leave Encashment';
 
 @Injectable()
 export class PayrollService {
+  // ── 1 Dec 2026 (#17): live progress for generate / email runs (one per company) ──
+  private progress = new Map<number, any>();
+  getProgress(companyId: number) { return this.progress.get(companyId) || null; }
+  private progressStart(companyId: number, userId: number | undefined, kind: 'GENERATE' | 'EMAIL', month: number, year: number, total: number) {
+    const cur = this.progress.get(companyId);
+    if (cur?.running) throw new BadRequestException(`Payroll is already ${cur.kind === 'EMAIL' ? 'sending emails' : 'generating payslips'} (${cur.done} of ${cur.total}). Wait for it to finish.`);
+    const p = { kind, month, year, total, done: 0, ok: 0, failed: 0, current: null as string | null, failures: [] as { name: string; reason: string }[], running: true, userId, startedAt: new Date().toISOString(), finishedAt: null as string | null, lastEmployeeId: null as number | null };
+    this.progress.set(companyId, p); this.progressEmit(p); return p;
+  }
+  private progressEmit(p: any) {
+    if (!p.userId) return;
+    try {
+      const { NotificationsGateway } = require('../notifications/notifications.gateway');
+      this.moduleRef.get(NotificationsGateway, { strict: false })?.sendPayrollProgress(p.userId, p);
+    } catch { /* progress is a nicety; never break the run */ }
+  }
+  private progressStep(p: any, name: string, employeeId: number | null, ok: boolean, reason?: string) {
+    p.done++; if (ok) p.ok++; else { p.failed++; p.failures.push({ name, reason: reason || 'Failed' }); }
+    p.current = name; p.lastEmployeeId = employeeId; this.progressEmit(p);
+  }
+  private progressEnd(p: any, error?: string) {
+    p.running = false; p.current = null; p.finishedAt = new Date().toISOString(); if (error) p.error = error; this.progressEmit(p);
+  }
+
   constructor(
     private prisma: PrismaService,
     private pdfService: PdfService,
@@ -946,6 +970,8 @@ export class PayrollService {
       /** Company-wide run: also redo individually generated drafts. */
       overwriteIndividual?: boolean;
       note?: string;
+      /** #17: who to send live progress to. */
+      actorUserId?: number;
     } = {},
   ) {
     const individual = Array.isArray(opts.employeeIds) && opts.employeeIds.length > 0;
@@ -1003,7 +1029,11 @@ export class PayrollService {
     const engine = await this.engineRows(companyId, month, year, !!opts.skipLossOfPay);
     const basis = await this.lopBasis(companyId);
 
+    const prog = this.progressStart(companyId, opts.actorUserId, 'GENERATE', Number(month), Number(year), employees.length);
+    try {
     for (const emp of employees) {
+      const progName = [emp.firstName, emp.lastName].filter(Boolean).join(' ');
+      try {
       // Rest days: the roster, else the shift, else the branch weekly offs.
       const restDay = await this.restDayCheck(emp, startDate, endDate);
 
@@ -1168,7 +1198,7 @@ export class PayrollService {
         }
       }
       // No pay profile and no old salary set-up: nothing to pay, so no ₹0 draft.
-      if (!fromEngine && totalEarnings <= 0) continue;
+      if (!fromEngine && totalEarnings <= 0) { this.progressStep(prog, progName, emp.id, false, 'Skipped: no salary set up'); continue; }
 
       // Loss of Pay (LOP) calculation based on actual unexcused working day absences
       const divisor = lopDivisor(basis, totalDaysInMonth, workingDaysInMonth);
@@ -1318,6 +1348,14 @@ export class PayrollService {
         });
       }
 
+      this.progressStep(prog, progName, emp.id, true);
+      } catch (e: any) {
+        // #17: one person's failure no longer stops everyone else's payslip.
+        this.progressStep(prog, progName, emp.id, false, e?.message || 'Failed');
+      }
+    }
+    } finally {
+      this.progressEnd(prog);
     }
 
     return this.getPayslips(companyId, month, year);
@@ -1575,7 +1613,7 @@ export class PayrollService {
       const extra = this.doubleLopExtra(key, this.attendanceCredit(st ?? undefined), credit, dbl);
       const lop = exempt ? 0 : 1 - credit + extra;
       if (credit >= 1) {
-        if (att?.isLate) out.push({ date: key, kind: 'LATE', reason: 'Late clock-in (no pay cut by itself)', lop: 0 });
+        // 1 Dec 2026: late days are not listed — they don't cut pay.
         continue;
       }
       let kind = 'ABSENT', reason = 'No clock-in';
@@ -2216,7 +2254,7 @@ export class PayrollService {
     return { sent: true, email };
   }
 
-  async batchSendPayslipEmails(companyId: number, month: number, year: number) {
+  async batchSendPayslipEmails(companyId: number, month: number, year: number, actorUserId?: number) {
     // 1 Dec 2026 (list #1): only paid payslips are emailed — never drafts.
     const paidCount = await this.prisma.payslip.count({ where: { companyId, month, year, status: 'PAID' } });
     if (!paidCount) throw new BadRequestException('Mark the payslips as paid before emailing them.');
@@ -2242,17 +2280,18 @@ export class PayrollService {
 
     let successCount = 0;
     let failedCount = 0;
-
+    const prog = this.progressStart(companyId, actorUserId, 'EMAIL', month, year, payslips.length);
+    try {
     for (const payslip of payslips) {
       const email = payslip.employee?.user?.email;
-      if (!email) {
-        failedCount++;
-        continue;
-      }
-
       const empName = payslip.employee.lastName 
         ? `${payslip.employee.firstName} ${payslip.employee.lastName}` 
         : payslip.employee.firstName;
+      if (!email) {
+        failedCount++;
+        this.progressStep(prog, empName, payslip.employeeId, false, 'No email address');
+        continue;
+      }
 
       try {
         const { buffer } = await this.pdfService.generatePayslipPdf(payslip);
@@ -2263,11 +2302,15 @@ export class PayrollService {
           year,
           buffer
         );
-        if (sent) successCount++;
-        else failedCount++;
-      } catch (e) {
+        if (sent) { successCount++; this.progressStep(prog, empName, payslip.employeeId, true); }
+        else { failedCount++; this.progressStep(prog, empName, payslip.employeeId, false, 'Mail server refused it'); }
+      } catch (e: any) {
         failedCount++;
+        this.progressStep(prog, empName, payslip.employeeId, false, e?.message || 'Could not send');
       }
+    }
+    } finally {
+      this.progressEnd(prog);
     }
 
     return {

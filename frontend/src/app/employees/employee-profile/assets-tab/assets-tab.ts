@@ -88,4 +88,5 @@ export class EmployeeAssetsTabComponent implements OnChanges {
 
   money(n: any) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
   statusClass(s: string) { return s === 'Overdue' ? 'st-red' : s === 'Returned' ? 'st-grey' : s === 'Part returned' ? 'st-amber' : 'st-green'; }
+  metaLine(x: any): string { return [x.brand, x.serial ? 'S/N ' + x.serial : null, x.specs].filter(Boolean).join(' · ') || x.category || ''; }
 }

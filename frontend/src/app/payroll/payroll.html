@@ -361,26 +361,64 @@
       </div>
 
       <!-- Point 12 (29 Nov 2026): draft review for employees -->
-      <div class="review-bar" *ngIf="isAdmin() && (hasDraftSlips() || reviewStatus()?.review)">
-        <div class="review-info">
-          <strong>Employee review</strong>
-          <ng-container *ngIf="reviewStatus()?.review as rv; else notOpened">
-            <span class="review-chip" [class.on]="reviewIsOpen()">{{ reviewIsOpen() ? 'Open' : 'Closed' }}</span>
-            <span class="review-sub">{{ reviewIsOpen() ? 'until' : 'deadline was' }} {{ rv.deadline | date:'d MMM, h:mm a':'+0530' }}</span>
-          </ng-container>
-          <ng-template #notOpened><span class="review-sub">Not opened yet — employees can't see their drafts.</span></ng-template>
-          <button type="button" class="review-link" *ngIf="reviewStatus()?.queries as qc" (click)="openQueries()">
-            Queries: {{ qc.open }} open · {{ qc.answered }} answered{{ qc.closed ? ' · ' + qc.closed + ' closed' : '' }}
-          </button>
+      <div class="review-bar" [class.is-open]="reviewIsOpen()" *ngIf="isAdmin() && (hasDraftSlips() || reviewStatus()?.review)">
+        <div class="review-left">
+          <div class="review-icon" [class.is-open]="reviewIsOpen()" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <div class="review-copy">
+            <div class="review-title-row">
+              <strong>Employee review</strong>
+              <ng-container *ngIf="reviewStatus()?.review as rv; else notOpened">
+                <span class="review-chip" [class.on]="reviewIsOpen()">
+                  <i class="review-dot" aria-hidden="true"></i>
+                  {{ reviewIsOpen() ? 'Open' : 'Closed' }}
+                </span>
+                <span class="review-sub">{{ reviewIsOpen() ? 'until' : 'deadline was' }} <b>{{ rv.deadline | date:'d MMM, h:mm a':'+0530' }}</b></span>
+              </ng-container>
+              <ng-template #notOpened>
+                <span class="review-chip">Not opened</span>
+                <span class="review-sub">Employees can't see their draft payslips yet</span>
+              </ng-template>
+            </div>
+
+            <button
+              type="button"
+              class="review-queries-btn"
+              [class.has-open]="(reviewStatus()?.queries?.open || 0) > 0"
+              *ngIf="reviewStatus()?.queries as qc"
+              (click)="openQueries()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span class="rq-open" *ngIf="qc.open > 0">{{ qc.open }} open</span>
+              <span *ngIf="qc.open === 0">0 open</span>
+              <span class="rq-sep" aria-hidden="true">·</span>
+              <span>{{ qc.answered }} answered</span>
+              <ng-container *ngIf="qc.closed">
+                <span class="rq-sep" aria-hidden="true">·</span>
+                <span>{{ qc.closed }} closed</span>
+              </ng-container>
+              <svg lucideChevronRight size="14" class="rq-chev" aria-hidden="true"></svg>
+            </button>
+          </div>
         </div>
+
         <div class="review-actions">
-          <ng-container *ngIf="!reviewStatus()?.review || isSuperAdminUser()">
-            <label class="review-date">Deadline <input type="date" [min]="reviewMinDate()" [ngModel]="reviewDeadline()" (ngModelChange)="reviewDeadline.set($event)"></label>
-            <button type="button" class="mira-btn-primary" *ngIf="!reviewStatus()?.review" [disabled]="reviewBusy() || !hasDraftSlips()" (click)="openReview()">{{ reviewBusy() ? 'Opening…' : 'Open for review' }}</button>
-            <button type="button" class="mira-btn-secondary" *ngIf="reviewStatus()?.review && reviewIsOpen()" (click)="changeReviewDeadline()">Change deadline</button>
-            <button type="button" class="mira-btn-secondary" *ngIf="reviewStatus()?.review && !reviewIsOpen()" [disabled]="reviewBusy()" (click)="openReview()">Reopen</button>
-          </ng-container>
-          <button type="button" class="mira-btn-secondary" *ngIf="reviewIsOpen()" (click)="closeReview()">Close now</button>
+          <div class="review-deadline-group" *ngIf="!reviewStatus()?.review || isSuperAdminUser()">
+            <label class="review-date">
+              <span>Deadline</span>
+              <input type="date" [min]="reviewMinDate()" [ngModel]="reviewDeadline()" (ngModelChange)="reviewDeadline.set($event)">
+            </label>
+            <button type="button" class="review-btn-primary" *ngIf="!reviewStatus()?.review" [disabled]="reviewBusy() || !hasDraftSlips()" (click)="openReview()">
+              {{ reviewBusy() ? 'Opening…' : 'Open for review' }}
+            </button>
+            <button type="button" class="review-btn-update" *ngIf="reviewStatus()?.review && reviewIsOpen()" (click)="changeReviewDeadline()">
+              Update
+            </button>
+            <button type="button" class="review-btn-update" *ngIf="reviewStatus()?.review && !reviewIsOpen()" [disabled]="reviewBusy()" (click)="openReview()">
+              Reopen
+            </button>
+          </div>
+          <button type="button" class="review-btn-close" *ngIf="reviewIsOpen()" (click)="closeReview()">Close now</button>
         </div>
       </div>
 
@@ -513,7 +551,8 @@
       </div>
 
       <!-- Enhanced Employee Salary Processing Table -->
-      <div class="table-responsive salary-table-wrapper">
+      <div class="table-responsive salary-table-wrapper" [class.pg-loading]="generatingNow()">
+        <div class="pg-shimmer" *ngIf="generatingNow()"><span>Generating payslips… {{ progress()?.done }} of {{ progress()?.total }}</span></div>
         <table class="table salary-data-table processing-table">
           <thead>
             <tr>
@@ -790,54 +829,107 @@
   <div class="tab-content" *ngIf="activeTab() === 'payslips'">
     <!-- Point 12 (29 Nov 2026): my draft salary, open for review -->
     <div class="widget-card draft-review" *ngFor="let d of myDrafts()">
-      <div class="widget-header">
-        <h3>Draft salary for {{ monthName(d.review.month) }} {{ d.review.year }} — please check</h3>
-        <p class="subtitle">This is a draft. Raise a query on anything that looks wrong before {{ d.review.deadline | date:'d MMM, h:mm a':'+0530' }}. Queries go to HR.</p>
+      <div class="dr-card-head">
+        <div class="dr-head-left">
+          <div class="dr-eyebrow-row">
+            <span class="dr-draft-badge">Draft review</span>
+            <span class="dr-deadline-chip">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>Raise queries before {{ d.review.deadline | date:'d MMM, h:mm a':'+0530' }}</span>
+            </span>
+          </div>
+          <h3>Draft salary for {{ monthName(d.review.month) }} {{ d.review.year }}</h3>
+          <p class="subtitle">Please review your earnings, deductions, and attendance below. Any query goes directly to HR.</p>
+        </div>
       </div>
-      <div class="dr-totals">
-        <div><span>Gross</span><strong>₹{{ (d.payslip.totalEarnings || 0) | number:'1.0-2' }}</strong></div>
-        <div><span>Deductions</span><strong>₹{{ (d.payslip.totalDeductions || 0) | number:'1.0-2' }}</strong></div>
-        <div><span>Loss of pay</span><strong>₹{{ (d.payslip.lossOfPay || 0) | number:'1.0-2' }}</strong></div>
-        <div class="dr-net"><span>Net pay</span><strong>₹{{ (d.payslip.netPay || 0) | number:'1.0-2' }}</strong></div>
-      </div>
-      <div class="dr-counts">Working days {{ d.payslip.workingDays }} · Present {{ d.payslip.presentDays }} · Half days {{ d.payslip.halfDays }} · Unpaid days {{ d.payslip.absentDays }}</div>
 
-      <div class="dr-cols">
-        <div *ngFor="let t of ['EARNING','DEDUCTION']">
-          <h4>{{ t === 'EARNING' ? 'Earnings' : 'Deductions' }}</h4>
-          <div class="dr-line" *ngFor="let l of draftLines(d, t)">
-            <span class="dr-name">{{ l.componentName }}</span>
-            <span class="dr-amt">₹{{ l.amount | number:'1.0-2' }}</span>
-            <button type="button" class="dr-ask" (click)="startAsk(d, 'LINE:' + l.componentName, l.componentName)">Ask</button>
-            <div class="dr-q" *ngFor="let q of queriesFor(d, 'LINE:' + l.componentName)">
-              <div><b>You:</b> {{ q.message }}</div>
-              <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
-              <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+      <div class="dr-card-body">
+        <div class="dr-totals">
+          <div class="dr-stat is-green">
+            <span>Gross earnings</span>
+            <strong>₹{{ (d.payslip.totalEarnings || 0) | number:'1.0-2' }}</strong>
+          </div>
+          <div class="dr-stat is-rose">
+            <span>Deductions</span>
+            <strong>₹{{ (d.payslip.totalDeductions || 0) | number:'1.0-2' }}</strong>
+          </div>
+          <div class="dr-stat" [class.is-amber]="(d.payslip.lossOfPay || 0) > 0">
+            <span>Loss of pay</span>
+            <strong>₹{{ (d.payslip.lossOfPay || 0) | number:'1.0-2' }}</strong>
+          </div>
+          <div class="dr-stat dr-net">
+            <span>Estimated net pay</span>
+            <strong>₹{{ (d.payslip.netPay || 0) | number:'1.0-2' }}</strong>
+          </div>
+        </div>
+
+        <div class="dr-counts">
+          <span class="dr-count-chip">Working days <b>{{ d.payslip.workingDays }}</b></span>
+          <span class="dr-count-chip is-green">Present <b>{{ d.payslip.presentDays }}</b></span>
+          <span class="dr-count-chip" [class.is-amber]="d.payslip.halfDays > 0">Half days <b>{{ d.payslip.halfDays }}</b></span>
+          <span class="dr-count-chip" [class.is-red]="d.payslip.absentDays > 0">Unpaid days <b>{{ d.payslip.absentDays }}</b></span>
+        </div>
+
+        <div class="dr-cols">
+          <div class="dr-panel" *ngFor="let t of ['EARNING','DEDUCTION']">
+            <div class="dr-panel-head">
+              <h4>{{ t === 'EARNING' ? 'Earnings' : 'Deductions' }}</h4>
+              <span class="dr-panel-total" [class.is-green]="t === 'EARNING'" [class.is-rose]="t === 'DEDUCTION'">
+                ₹{{ (t === 'EARNING' ? (d.payslip.totalEarnings || 0) : (d.payslip.totalDeductions || 0)) | number:'1.0-2' }}
+              </span>
+            </div>
+            <div class="dr-panel-body">
+              <div class="dr-line" *ngFor="let l of draftLines(d, t)">
+                <span class="dr-name">{{ l.componentName }}</span>
+                <span class="dr-amt">₹{{ l.amount | number:'1.0-2' }}</span>
+                <button type="button" class="dr-ask" (click)="startAsk(d, 'LINE:' + l.componentName, l.componentName)">Ask</button>
+                <div class="dr-q" *ngFor="let q of queriesFor(d, 'LINE:' + l.componentName)">
+                  <div><b>You:</b> {{ q.message }}</div>
+                  <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
+                  <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+                </div>
+              </div>
+              <div class="dr-empty" *ngIf="!draftLines(d, t).length">No {{ t === 'EARNING' ? 'earnings' : 'deductions' }} listed.</div>
             </div>
           </div>
-          <div class="dr-empty" *ngIf="!draftLines(d, t).length">None</div>
         </div>
-      </div>
 
-      <h4 class="dr-days-title">Days that affect your pay</h4>
-      <div class="dr-empty" *ngIf="!d.days.length">No absent, half or late days — full month counted.</div>
-      <div class="dr-day" *ngFor="let day of d.days">
-        <span class="dr-date">{{ day.date | date:'EEE, d MMM' }}</span>
-        <span class="dr-kind k-{{ day.kind.toLowerCase() }}">{{ dayKindLabel(day.kind) }}</span>
-        <span class="dr-reason">{{ day.reason }}<ng-container *ngIf="day.lop > 0"> · {{ day.lop === 1 ? '1 day' : day.lop + ' day' }} unpaid</ng-container></span>
-        <button type="button" class="dr-ask" (click)="startAsk(d, 'DAY:' + day.date, dayAskLabel(day))">Ask</button>
-        <div class="dr-q" *ngFor="let q of queriesFor(d, 'DAY:' + day.date)">
-          <div><b>You:</b> {{ q.message }}</div>
-          <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
-          <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+        <div class="dr-panel dr-days-panel">
+          <div class="dr-panel-head">
+            <div class="dr-panel-title-wrap">
+              <h4>Days that affect your pay</h4>
+              <span class="dr-count-badge">{{ d.days.length }}</span>
+            </div>
+          </div>
+          <div class="dr-panel-body">
+            <div class="dr-empty" *ngIf="!d.days.length">No absent, half, or late days — full month counted.</div>
+            <div class="dr-day" *ngFor="let day of d.days">
+              <span class="dr-date">{{ day.date | date:'EEE, d MMM' }}</span>
+              <span class="dr-kind k-{{ day.kind.toLowerCase() }}">{{ dayKindLabel(day.kind) }}</span>
+              <span class="dr-reason">{{ day.reason }}<ng-container *ngIf="day.lop > 0"> · {{ day.lop === 1 ? '1 day' : day.lop + ' day' }} unpaid</ng-container></span>
+              <button type="button" class="dr-ask" (click)="startAsk(d, 'DAY:' + day.date, dayAskLabel(day))">Ask</button>
+              <div class="dr-q" *ngFor="let q of queriesFor(d, 'DAY:' + day.date)">
+                <div><b>You:</b> {{ q.message }}</div>
+                <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
+                <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="dr-general">
-        <button type="button" class="mira-btn-secondary" (click)="startAsk(d, 'GENERAL', 'General question')">Ask a general question</button>
-        <div class="dr-q" *ngFor="let q of queriesFor(d, 'GENERAL')">
-          <div><b>You:</b> {{ q.message }}</div>
-          <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
-          <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+
+        <div class="dr-general">
+          <div class="dr-general-bar">
+            <span class="dr-general-copy">Have a question not tied to a specific line or day?</span>
+            <button type="button" class="dr-general-btn" (click)="startAsk(d, 'GENERAL', 'General question')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>Ask a general question</span>
+            </button>
+          </div>
+          <div class="dr-q" *ngFor="let q of queriesFor(d, 'GENERAL')">
+            <div><b>You:</b> {{ q.message }}</div>
+            <div *ngIf="q.answer" class="dr-ans"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} ({{ q.answeredByName }}):</b> {{ q.answer }}</div>
+            <div *ngIf="!q.answer" class="dr-wait">Waiting for HR</div>
+          </div>
         </div>
       </div>
     </div>
@@ -3804,48 +3896,252 @@
 
 <!-- Point 12: ask about a line or day -->
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="askFor() as a" (click)="askFor.set(null)">
-  <div class="indiv-modal" (click)="$event.stopPropagation()">
-    <div class="indiv-head"><h3>Ask HR about: {{ a.lineLabel }}</h3><button type="button" class="indiv-x" (click)="askFor.set(null)">✕</button></div>
-    <div class="indiv-body">
+  <div class="indiv-modal ask-hr-modal" role="dialog" aria-modal="true" aria-labelledby="ask-hr-title" (click)="$event.stopPropagation()">
+    <div class="ask-hr-head">
+      <div class="ask-hr-head-left">
+        <div class="ask-hr-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div class="ask-hr-copy">
+          <span class="ask-hr-eyebrow">Salary query</span>
+          <div class="ask-hr-title-row">
+            <h3 id="ask-hr-title">Ask HR</h3>
+            <span class="ask-hr-topic">{{ a.lineLabel }}</span>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="ask-hr-close" (click)="askFor.set(null)" aria-label="Close">
+        <svg lucideX size="16"></svg>
+      </button>
+    </div>
+
+    <div class="ask-hr-body">
+      <p class="ask-hr-hint">Describe what looks off or share supporting details. HR will review and reply directly on this draft payslip.</p>
       <div class="indiv-field">
-        <label>Your question <span class="req">*</span></label>
-        <textarea rows="4" maxlength="1000" placeholder="e.g. I was on client site this day, why is it counted as absent?" [ngModel]="askText()" (ngModelChange)="askText.set($event)"></textarea>
+        <div class="ask-hr-label-row">
+          <label for="ask-hr-textarea">Your question <span class="req">*</span></label>
+          <span class="ask-hr-chars">{{ askText().length }} / 1000</span>
+        </div>
+        <textarea
+          id="ask-hr-textarea"
+          class="ask-hr-textarea"
+          rows="4"
+          maxlength="1000"
+          placeholder="e.g. I was on client site this day, why is it counted as absent?"
+          [ngModel]="askText()"
+          (ngModelChange)="askText.set($event)"></textarea>
       </div>
     </div>
-    <div class="indiv-foot">
+
+    <div class="ask-hr-foot">
       <button type="button" class="mira-btn-secondary" (click)="askFor.set(null)">Cancel</button>
-      <button type="button" class="mira-btn-primary" [disabled]="askBusy() || !askText().trim()" (click)="sendAsk()">{{ askBusy() ? 'Sending…' : 'Send to HR' }}</button>
+      <button type="button" class="mira-btn-primary" [disabled]="askBusy() || !askText().trim()" (click)="sendAsk()">
+        {{ askBusy() ? 'Sending…' : 'Send to HR' }}
+      </button>
     </div>
   </div>
 </div>
 
-<!-- Point 12: HR / Super Admin answer queries -->
-<div class="modal-overlay-blur modal-overlay-top" *ngIf="queriesOpen()" (click)="queriesOpen.set(false)">
-  <div class="indiv-modal q-modal" (click)="$event.stopPropagation()">
-    <div class="indiv-head"><h3>Salary queries — {{ monthName(selectedMonth()) }} {{ selectedYear() }}</h3><button type="button" class="indiv-x" (click)="queriesOpen.set(false)">✕</button></div>
-    <div class="q-filters">
-      <button type="button" *ngFor="let f of ['OPEN','ANSWERED','CLOSED','ALL']" [class.on]="queryFilter() === f" (click)="queryFilter.set($any(f))">{{ f === 'ALL' ? 'All' : f.charAt(0) + f.slice(1).toLowerCase() }}</button>
-    </div>
-    <div class="indiv-body">
-      <div class="indiv-empty" *ngIf="!shownQueries().length">No queries here.</div>
-      <div class="q-card" *ngFor="let q of shownQueries()">
-        <div class="q-top">
-          <strong>{{ queryEmpName(q) }}</strong> <small *ngIf="q.employee?.employeeCode">{{ q.employee.employeeCode }}</small>
-          <span class="q-status s-{{ q.status.toLowerCase() }}">{{ q.status.charAt(0) + q.status.slice(1).toLowerCase() }}</span>
+<!-- Point 12: HR / Super Admin salary queries — Modal 1: Employees listing -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="queriesOpen()" (click)="closeAllQueriesModals()">
+  <div class="indiv-modal q-modal" role="dialog" aria-modal="true" aria-labelledby="sq-list-title" (click)="$event.stopPropagation()">
+    <div class="ask-hr-head">
+      <div class="ask-hr-head-left">
+        <div class="ask-hr-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         </div>
-        <div class="q-line">{{ q.lineLabel }} · {{ q.createdAt | date:'d MMM, h:mm a':'+0530' }}</div>
-        <div class="q-msg">{{ q.message }}</div>
-        <div class="q-ans" *ngIf="q.answer"><b>{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} · {{ q.answeredByName }}:</b> {{ q.answer }}</div>
-        <ng-container *ngIf="canEditQuery(q); else qLocked">
-          <textarea rows="2" maxlength="1000" [placeholder]="q.answer ? 'Change the answer' : 'Write the answer'" [(ngModel)]="queryDrafts[q.id]"></textarea>
-          <div class="q-actions">
-            <button type="button" class="mira-btn-primary" *ngIf="q.status !== 'CLOSED'" (click)="saveQuery(q)">{{ q.answer ? 'Update answer' : 'Answer' }}</button>
-            <button type="button" class="mira-btn-secondary" *ngIf="q.status !== 'CLOSED'" (click)="saveQuery(q, 'CLOSED')">{{ (queryDrafts[q.id] || '').trim() ? 'Answer & close' : 'Close' }}</button>
-            <button type="button" class="mira-btn-secondary" *ngIf="q.status === 'CLOSED' && isSuperAdminUser()" (click)="saveQuery(q, 'OPEN')">Reopen</button>
+        <div class="ask-hr-copy">
+          <span class="ask-hr-eyebrow">Payroll review</span>
+          <div class="ask-hr-title-row">
+            <h3 id="sq-list-title">Salary queries</h3>
+            <span class="ask-hr-topic">{{ monthName(selectedMonth()) }} {{ selectedYear() }}</span>
           </div>
-        </ng-container>
-        <ng-template #qLocked><div class="q-locked">{{ q.status === 'CLOSED' ? 'Closed — only the Super Admin can reopen it.' : 'Answered by the Super Admin — only they can change it.' }}</div></ng-template>
+        </div>
       </div>
+      <button type="button" class="ask-hr-close" (click)="closeAllQueriesModals()" aria-label="Close">
+        <svg lucideX size="16"></svg>
+      </button>
+    </div>
+
+    <div class="q-toolbar">
+      <div class="q-seg" role="group" aria-label="Filter queries by status">
+        <button type="button" [class.on]="queryFilter() === 'OPEN'" (click)="queryFilter.set('OPEN')">
+          <span>Open</span><b class="q-seg-cnt is-amber">{{ queryStatusCounts().OPEN }}</b>
+        </button>
+        <button type="button" [class.on]="queryFilter() === 'ANSWERED'" (click)="queryFilter.set('ANSWERED')">
+          <span>Answered</span><b class="q-seg-cnt is-green">{{ queryStatusCounts().ANSWERED }}</b>
+        </button>
+        <button type="button" [class.on]="queryFilter() === 'CLOSED'" (click)="queryFilter.set('CLOSED')">
+          <span>Closed</span><b class="q-seg-cnt">{{ queryStatusCounts().CLOSED }}</b>
+        </button>
+        <button type="button" [class.on]="queryFilter() === 'ALL'" (click)="queryFilter.set('ALL')">
+          <span>All</span><b class="q-seg-cnt">{{ queryStatusCounts().ALL }}</b>
+        </button>
+      </div>
+
+      <div class="q-search-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="q-search-icon" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input
+          type="search"
+          class="q-search-input"
+          placeholder="Search employee or code…"
+          aria-label="Search employee or code"
+          [ngModel]="querySearch()"
+          (ngModelChange)="querySearch.set($event)">
+      </div>
+    </div>
+
+    <div class="indiv-body q-list-body">
+      <div class="q-empty-box" *ngIf="!groupedQueryUsers().length">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <p>No {{ queryFilter() === 'ALL' ? '' : queryFilter().toLowerCase() + ' ' }}queries found.</p>
+      </div>
+
+      <div class="q-user-list" *ngIf="groupedQueryUsers().length">
+        <button
+          type="button"
+          class="q-user-row"
+          *ngFor="let u of groupedQueryUsers()"
+          (click)="openUserQueries(u.employeeId)">
+          <img *ngIf="u.avatarUrl" [src]="u.avatarUrl" alt="" class="q-u-av-img" (error)="u.avatarUrl = null">
+          <span *ngIf="!u.avatarUrl" class="q-u-av">{{ u.initials }}</span>
+
+          <div class="q-u-info">
+            <div class="q-u-top">
+              <strong class="q-u-name">{{ u.name }}</strong>
+              <code class="q-u-code" *ngIf="u.code">{{ u.code }}</code>
+            </div>
+            <span class="q-u-sub">Latest: {{ u.latestLabel }} · {{ u.latestAt | date:'d MMM, h:mm a':'+0530' }}</span>
+          </div>
+
+          <div class="q-u-badges">
+            <span class="q-u-pill is-open" *ngIf="u.open > 0">{{ u.open }} Open</span>
+            <span class="q-u-pill is-ans" *ngIf="u.answered > 0 && queryFilter() !== 'OPEN'">{{ u.answered }} Answered</span>
+            <span class="q-u-pill is-closed" *ngIf="u.closed > 0 && queryFilter() !== 'OPEN'">{{ u.closed }} Closed</span>
+            <span class="q-u-total">{{ u.total }} {{ u.total === 1 ? 'query' : 'queries' }}</span>
+          </div>
+          <svg lucideChevronRight size="16" class="q-u-chev" aria-hidden="true"></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="ask-hr-foot q-list-foot">
+      <span class="q-foot-meta"><b>{{ groupedQueryUsers().length }}</b> {{ groupedQueryUsers().length === 1 ? 'employee' : 'employees' }} · Click an employee to view &amp; reply</span>
+      <button type="button" class="mira-btn-secondary" (click)="closeAllQueriesModals()">Close</button>
     </div>
   </div>
 </div>
+
+<!-- Point 12: Modal 2 — Selected Employee's Queries (Answer & Close) -->
+<div class="modal-overlay-blur modal-overlay-top q-detail-overlay" *ngIf="queriesOpen() && selectedQueryUser() as su" (click)="closeUserQueries()">
+  <div class="indiv-modal q-detail-modal" role="dialog" aria-modal="true" aria-labelledby="sq-detail-title" (click)="$event.stopPropagation()">
+    <div class="ask-hr-head">
+      <div class="ask-hr-head-left">
+        <img *ngIf="su.avatarUrl" [src]="su.avatarUrl" alt="" class="q-u-av-img big" (error)="su.avatarUrl = null">
+        <span *ngIf="!su.avatarUrl" class="q-u-av big">{{ su.initials }}</span>
+        <div class="ask-hr-copy">
+          <span class="ask-hr-eyebrow">Employee queries · {{ monthName(selectedMonth()) }} {{ selectedYear() }}</span>
+          <div class="ask-hr-title-row">
+            <h3 id="sq-detail-title">{{ su.name }}</h3>
+            <code class="q-u-code" *ngIf="su.code">{{ su.code }}</code>
+          </div>
+        </div>
+      </div>
+      <div class="q-detail-head-actions">
+        <button type="button" class="q-back-btn" (click)="closeUserQueries()">← All employees</button>
+        <button type="button" class="ask-hr-close" (click)="closeUserQueries()" aria-label="Close">
+          <svg lucideX size="16"></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="q-toolbar">
+      <div class="q-seg" role="group" aria-label="Filter employee queries by status">
+        <button type="button" [class.on]="selectedUserQueryFilter() === 'OPEN'" (click)="selectedUserQueryFilter.set('OPEN')">
+          <span>Open</span><b class="q-seg-cnt is-amber">{{ su.open }}</b>
+        </button>
+        <button type="button" [class.on]="selectedUserQueryFilter() === 'ANSWERED'" (click)="selectedUserQueryFilter.set('ANSWERED')">
+          <span>Answered</span><b class="q-seg-cnt is-green">{{ su.answered }}</b>
+        </button>
+        <button type="button" [class.on]="selectedUserQueryFilter() === 'CLOSED'" (click)="selectedUserQueryFilter.set('CLOSED')">
+          <span>Closed</span><b class="q-seg-cnt">{{ su.closed }}</b>
+        </button>
+        <button type="button" [class.on]="selectedUserQueryFilter() === 'ALL'" (click)="selectedUserQueryFilter.set('ALL')">
+          <span>All</span><b class="q-seg-cnt">{{ su.total }}</b>
+        </button>
+      </div>
+    </div>
+
+    <div class="indiv-body q-detail-body">
+      <div class="q-empty-box" *ngIf="!su.queries.length">
+        <p>No {{ selectedUserQueryFilter() === 'ALL' ? '' : selectedUserQueryFilter().toLowerCase() + ' ' }}queries for {{ su.name }}.</p>
+      </div>
+
+      <div class="q-card" *ngFor="let q of su.queries; let qi = index">
+        <div class="q-card-head">
+          <div class="q-card-meta">
+            <span class="q-topic-pill">{{ q.lineLabel }}</span>
+            <span class="q-time">{{ q.createdAt | date:'d MMM, h:mm a':'+0530' }}</span>
+          </div>
+          <span class="q-status s-{{ q.status.toLowerCase() }}">{{ q.status.charAt(0) + q.status.slice(1).toLowerCase() }}</span>
+        </div>
+
+        <div class="q-msg">{{ q.message }}</div>
+
+        <div class="q-ans" *ngIf="q.answer">
+          <span class="q-ans-by">{{ q.answeredByRole === 'SUPERADMIN' ? 'Super Admin' : 'HR' }} · {{ q.answeredByName }}</span>
+          <p>{{ q.answer }}</p>
+        </div>
+
+        <ng-container *ngIf="canEditQuery(q); else qLocked">
+          <div class="q-reply-box">
+            <textarea
+              rows="2"
+              maxlength="1000"
+              [placeholder]="q.answer ? 'Update your answer…' : 'Write your answer to the employee…'"
+              [(ngModel)]="queryDrafts[q.id]"></textarea>
+            <div class="q-actions">
+              <button type="button" class="mira-btn-secondary" *ngIf="q.status !== 'CLOSED'" (click)="saveQuery(q, 'CLOSED')">
+                {{ (queryDrafts[q.id] || '').trim() ? 'Answer & close' : 'Close query' }}
+              </button>
+              <button type="button" class="mira-btn-primary" *ngIf="q.status !== 'CLOSED'" [disabled]="!(queryDrafts[q.id] || '').trim()" (click)="saveQuery(q)">
+                {{ q.answer ? 'Update answer' : 'Send answer' }}
+              </button>
+              <button type="button" class="mira-btn-secondary" *ngIf="q.status === 'CLOSED' && isSuperAdminUser()" (click)="saveQuery(q, 'OPEN')">Reopen query</button>
+            </div>
+          </div>
+        </ng-container>
+        <ng-template #qLocked>
+          <div class="q-locked">{{ q.status === 'CLOSED' ? 'Closed — only the Super Admin can reopen it.' : 'Answered by the Super Admin — only they can change it.' }}</div>
+        </ng-template>
+      </div>
+    </div>
+
+    <div class="ask-hr-foot">
+      <button type="button" class="mira-btn-secondary" (click)="closeUserQueries()">Back to employees</button>
+    </div>
+  </div>
+</div>
+
+<!-- 1 Dec 2026 (#17): live progress for generate / email -->
+<div class="pg-panel" *ngIf="progress() && progressOpen()" [class.pg-done]="!progress().running" [class.pg-bad]="!progress().running && progress().failed">
+  <div class="pg-head">
+    <strong>{{ progress().kind === 'EMAIL' ? 'Emailing payslips' : 'Generating payslips' }} · {{ pgMonthName(progress().month) }} {{ progress().year }}</strong>
+    <button type="button" class="pg-x" (click)="closeProgress()" [title]="progress().running ? 'Hide (it keeps running)' : 'Close'">✕</button>
+  </div>
+  <ng-container *ngIf="progress().running; else pgDone">
+    <div class="pg-line">{{ progress().kind === 'EMAIL' ? 'Sent' : 'Done' }} {{ progress().done }} of {{ progress().total }}<span *ngIf="progress().current"> · {{ progress().current }}</span></div>
+    <div class="pg-bar"><i [style.width.%]="progressPct()"></i></div>
+    <small class="pg-note">You can close this — it keeps going on the server.</small>
+  </ng-container>
+  <ng-template #pgDone>
+    <div class="pg-line">Finished: <b class="ok">{{ progress().ok }} {{ progress().kind === 'EMAIL' ? 'sent' : 'created' }}</b><ng-container *ngIf="progress().failed"> · <b class="bad">{{ progress().failed }} failed</b></ng-container></div>
+    <div class="pg-bar"><i [style.width.%]="100"></i></div>
+    <ul class="pg-fails" *ngIf="progress().failures?.length">
+      <li *ngFor="let f of progress().failures"><b>{{ f.name }}</b> — {{ f.reason }}</li>
+    </ul>
+  </ng-template>
+</div>
+<button type="button" class="pg-reopen" *ngIf="progress()?.running && !progressOpen()" (click)="progressOpen.set(true)">
+  {{ progress().kind === 'EMAIL' ? 'Emailing' : 'Generating' }} {{ progress().done }}/{{ progress().total }}
+</button>

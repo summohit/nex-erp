@@ -229,14 +229,21 @@ export class PayrollController {
     }
     return this.payrollService.generatePayslips(
       req.user.companyId, Number(body.month), Number(body.year),
-      { skipLossOfPay: !!body.skipLossOfPay, employeeIds, overwriteIndividual: !!body.overwriteIndividual, note: body.note },
+      { skipLossOfPay: !!body.skipLossOfPay, employeeIds, overwriteIndividual: !!body.overwriteIndividual, note: body.note, actorUserId: req.user.sub },
     );
+  }
+
+  /** #17: the running (or last) generate / email run, for a page opened mid-way. */
+  @Get('progress')
+  getProgress(@Request() req) {
+    this.assertPayrollOperator(req, 'see payroll progress');
+    return this.payrollService.getProgress(req.user.companyId);
   }
 
   @Post('payslips/send-emails')
   batchSendEmails(@Request() req, @Body() body: { month: number; year: number }) {
     this.assertPayrollOperator(req, 'send payslips');
-    return this.payrollService.batchSendPayslipEmails(req.user.companyId, Number(body.month), Number(body.year));
+    return this.payrollService.batchSendPayslipEmails(req.user.companyId, Number(body.month), Number(body.year), req.user.sub);
   }
 
   @Get('payslips/me')

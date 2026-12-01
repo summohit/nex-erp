@@ -236,6 +236,9 @@ export class PayrollService {
     return this.http.get<PayrollPreview>(`${this.apiUrl}/payslips/preview`, { params });
   }
 
+  /** #17: the running (or last) generate / email run. */
+  getProgress(): Observable<any> { return this.http.get<any>(`${this.apiUrl}/progress`); }
+
   sendPayslipEmails(month: number, year: number): Observable<{ message: string; sentCount: number; failedCount: number; totalCount: number }> {
     return this.http.post<{ message: string; sentCount: number; failedCount: number; totalCount: number }>(
       `${this.apiUrl}/payslips/send-emails`,

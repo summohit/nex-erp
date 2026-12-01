@@ -10,6 +10,7 @@ import { HotToastService } from '@ngneat/hot-toast';
 import { PayrollService, Payslip, ExpenseClaim, SalaryComponent, SalaryStructureItem, EmployeeSalaryRow, PayrollPreview, SalaryGrade, SalaryTemplateRules, TemplatePreview } from '../services/payroll.service';
 import { EmployeeService } from '../services/employee.service';
 import { AuthService } from '../services/auth.service';
+import { NotificationsService } from '../services/notifications.service';
 import { ProjectsService } from '../services/projects';
 import { ActionCellRendererComponent } from '../shared/components/action-cell-renderer.component';
 import { ExpenseActionCellRendererComponent } from '../shared/components/expense-action-cell-renderer.component';
@@ -214,6 +215,33 @@ export class PayrollComponent implements OnInit {
   payslipSortDirection = signal<'asc' | 'desc'>('asc');
 
   private uploadService = inject(UploadService);
+
+  // ── 1 Dec 2026 (#17): live progress for generate / email ──
+  private notifSvc = inject(NotificationsService);
+  progress = signal<any>(null);
+  progressOpen = signal(true);
+  progressPct = computed(() => { const p = this.progress(); return p?.total ? Math.round((p.done / p.total) * 100) : 0; });
+  generatingNow = computed(() => !!this.progress()?.running && this.progress()?.kind === 'GENERATE');
+  private progressRefreshAt = 0;
+  private onProgress(p: any) {
+    const was = this.progress();
+    this.progress.set(p);
+    if (!p) return;
+    if (p.running && !was?.running) this.progressOpen.set(true);
+    // Rows tick to Draft as people finish: refresh the table every few people, and at the end.
+    const sameMonth = p.month === this.selectedMonth() && p.year === this.selectedYear();
+    if (p.kind === 'GENERATE' && sameMonth && (!p.running || Date.now() - this.progressRefreshAt > 2500)) {
+      this.progressRefreshAt = Date.now(); this.loadPayslips();
+    }
+  }
+  private watchProgress() {
+    if (!this.isAdmin()) return;
+    this.notifSvc.payrollProgress.subscribe((p) => this.onProgress(p));
+    this.payrollService.getProgress().subscribe({ next: (p) => { if (p?.running) { this.progressOpen.set(true); this.progress.set(p); } else if (p) { this.progress.set(p); this.progressOpen.set(false); } }, error: () => undefined });
+  }
+  closeProgress() { this.progressOpen.set(false); if (!this.progress()?.running) this.progress.set(null); }
+  pgMonthName(m: number) { return ['January','February','March','April','May','June','July','August','September','October','November','December'][m - 1] || ''; }
+
 
 
   isExpenseModalOpen = signal<boolean>(false);
@@ -1859,6 +1887,7 @@ export class PayrollComponent implements OnInit {
   ) {}
 
   ngOnInit() {
+    this.watchProgress();
     this.route.paramMap.subscribe(params => {
       const tab = params.get('tab');
       if (tab) {
@@ -2029,8 +2058,110 @@ export class PayrollComponent implements OnInit {
   queriesOpen = signal(false);
   salaryQueries = signal<any[]>([]);
   queryFilter = signal<'ALL' | 'OPEN' | 'ANSWERED' | 'CLOSED'>('OPEN');
+  querySearch = signal('');
+  selectedQueryEmployeeId = signal<number | null>(null);
+  selectedUserQueryFilter = signal<'ALL' | 'OPEN' | 'ANSWERED' | 'CLOSED'>('ALL');
   queryDrafts: Record<number, string> = {};
   shownQueries = computed(() => this.queryFilter() === 'ALL' ? this.salaryQueries() : this.salaryQueries().filter(q => q.status === this.queryFilter()));
+  queryStatusCounts = computed(() => {
+    const all = this.salaryQueries();
+    return {
+      OPEN: all.filter(q => q.status === 'OPEN').length,
+      ANSWERED: all.filter(q => q.status === 'ANSWERED').length,
+      CLOSED: all.filter(q => q.status === 'CLOSED').length,
+      ALL: all.length,
+    };
+  });
+  groupedQueryUsers = computed(() => {
+    const qStr = this.querySearch().trim().toLowerCase();
+    const avatarByEmp = new Map<number, string>();
+    for (const p of this.payslips()) {
+      const av = p?.employee?.avatarUrl;
+      if (p?.employeeId && av) avatarByEmp.set(Number(p.employeeId), av);
+    }
+    const map = new Map<number, {
+      employeeId: number;
+      name: string;
+      code: string;
+      avatarUrl: string | null;
+      initials: string;
+      total: number;
+      open: number;
+      answered: number;
+      closed: number;
+      latestLabel: string;
+      latestAt: string;
+      queries: any[];
+    }>();
+    for (const q of this.shownQueries()) {
+      const empId = Number(q.employeeId || q.employee?.id || 0);
+      const name = this.queryEmpName(q);
+      const code = q.employee?.employeeCode || '';
+      if (qStr && !`${name} ${code} ${q.lineLabel || ''} ${q.message || ''}`.toLowerCase().includes(qStr)) continue;
+      let g = map.get(empId);
+      if (!g) {
+        g = {
+          employeeId: empId,
+          name,
+          code,
+          avatarUrl: q.employee?.avatarUrl || avatarByEmp.get(empId) || null,
+          initials: name.split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() || '?',
+          total: 0,
+          open: 0,
+          answered: 0,
+          closed: 0,
+          latestLabel: q.lineLabel || 'General question',
+          latestAt: q.createdAt,
+          queries: [],
+        };
+        map.set(empId, g);
+      }
+      g.queries.push(q);
+      g.total++;
+      if (q.status === 'OPEN') g.open++;
+      else if (q.status === 'ANSWERED') g.answered++;
+      else if (q.status === 'CLOSED') g.closed++;
+      if (q.createdAt && (!g.latestAt || new Date(q.createdAt).getTime() > new Date(g.latestAt).getTime())) {
+        g.latestAt = q.createdAt;
+        g.latestLabel = q.lineLabel || 'General question';
+      }
+    }
+    return [...map.values()].sort((a, b) => b.open - a.open || b.total - a.total || a.name.localeCompare(b.name));
+  });
+  selectedQueryUser = computed(() => {
+    const empId = this.selectedQueryEmployeeId();
+    if (empId == null) return null;
+    const allForUser = this.salaryQueries().filter(q => Number(q.employeeId || q.employee?.id || 0) === empId);
+    if (!allForUser.length) return null;
+    const first = allForUser[0];
+    const name = this.queryEmpName(first);
+    const slip = this.payslips().find(p => Number(p?.employeeId) === empId);
+    const f = this.selectedUserQueryFilter();
+    const filtered = f === 'ALL' ? allForUser : allForUser.filter(q => q.status === f);
+    return {
+      employeeId: empId,
+      name,
+      code: first.employee?.employeeCode || '',
+      avatarUrl: first.employee?.avatarUrl || slip?.employee?.avatarUrl || null,
+      initials: name.split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() || '?',
+      total: allForUser.length,
+      open: allForUser.filter(q => q.status === 'OPEN').length,
+      answered: allForUser.filter(q => q.status === 'ANSWERED').length,
+      closed: allForUser.filter(q => q.status === 'CLOSED').length,
+      queries: filtered,
+    };
+  });
+  openUserQueries(empId: number) {
+    this.selectedQueryEmployeeId.set(empId);
+    this.selectedUserQueryFilter.set(this.queryFilter());
+  }
+  closeUserQueries() {
+    this.selectedQueryEmployeeId.set(null);
+  }
+  closeAllQueriesModals() {
+    this.selectedQueryEmployeeId.set(null);
+    this.queriesOpen.set(false);
+  }
   hasDraftSlips = computed(() => this.payslips().some(p => p.status === 'DRAFT'));
   private istDatePlus(days: number) { return new Date(Date.now() + 330 * 60000 + days * 86400000).toISOString().slice(0, 10); }
   reviewMinDate() { return this.istDatePlus(0); }

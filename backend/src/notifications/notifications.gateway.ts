@@ -58,6 +58,11 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
     }
   }
 
+  /** 1 Dec 2026 (#17): payroll generate / email progress for the person who started it. */
+  sendPayrollProgress(userId: number, payload: any) {
+    if (this.server) this.server.to(`user_${userId}`).emit('payroll-progress', payload);
+  }
+
   sendToCompany(companyId: number, payload: any) {
     if (this.server) {
       this.server.to(`company_${companyId}`).emit('notification', payload);

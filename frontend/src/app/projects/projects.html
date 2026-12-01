@@ -3490,8 +3490,8 @@
             <span class="ph-quick-label">Quick fill</span>
             <input type="number" min="0" class="ph-quick-input" placeholder="Hours" aria-label="Quick fill hours" [(ngModel)]="phQuickHours">
             <div class="ph-quick-actions">
-              <button type="button" (click)="phFillEach()" [disabled]="!(phQuickHours > 0)" title="Give every person this many hours">Same for everyone</button>
-              <button type="button" (click)="phSplitTotal()" [disabled]="!(phQuickHours > 0)" title="Share this total equally across everyone">Split as total</button>
+              <button type="button" (click)="phFillEach()" [disabled]="!((phQuickHours ?? 0) > 0)" title="Give every person this many hours">Same for everyone</button>
+              <button type="button" (click)="phSplitTotal()" [disabled]="!((phQuickHours ?? 0) > 0)" title="Share this total equally across everyone">Split as total</button>
               <button type="button" class="ghost" (click)="phClear()">Clear</button>
             </div>
           </div>

@@ -54,6 +54,8 @@ export class NotificationsService {
   /** A notice has just been posted to this person. Its popup decides what to show. */
   readonly noticePosted = new Subject<{ id: number }>();
   /** Website Chat activity in this company (ids only) — the inbox refetches on it. */
+  /** #17: payroll generate / email progress. */
+  readonly payrollProgress = new Subject<any>();
   readonly websiteChat = new Subject<{ conversationId: number; kind: 'message' | 'typing' | 'read' }>();
   unreadCount = signal<number>(0);
 
@@ -96,6 +98,7 @@ export class NotificationsService {
     });
 
     this.socket.on('notice', (n: { id: number }) => this.noticePosted.next(n));
+    this.socket.on('payroll-progress', (p: any) => this.payrollProgress.next(p));
     this.socket.on('website-chat', (e: { conversationId: number; kind: 'message' | 'typing' | 'read' }) => this.websiteChat.next(e));
 
     this.socket.on('notification', (newNotif: NotificationItem) => {
