@@ -151,23 +151,24 @@ export class EmployeeListComponentV2 implements OnInit {
     this.filterType = type;
     this.filterAccountStatus = type ? null : 'ACTIVE';
     this.applyFilters();
-    // 27 Nov 2026 (point 1): with a type picked, sort by Employee ID so the
+    // 27 Nov 2026 (point 1): with a type picked, sort by Employee ID (newest first since 1 Dec) so the
     // whole run shows, inactive people greyed in their place. No type: back to
     // the usual newest-joiners-first order.
     this.gridApi?.applyColumnState({
-      state: [{ colId: 'employeeCode', sort: type ? 'asc' : null }],
+      state: [{ colId: 'employeeCode', sort: type ? 'desc' : null }], // 1 Dec 2026 (#2): newest ID first
       defaultState: { sort: null },
     });
   }
   /** Employee IDs in number order: prefix (T, C, I…) first, then the number; "Pending" last. */
-  private compareEmployeeCodes = (a: any, b: any): number => {
+  private compareEmployeeCodes = (a: any, b: any, isDesc = false): number => {
     const parse = (v: any) => {
       const m = String(v || '').trim().match(/^([A-Za-z]*)0*(\d*)$/);
       return m ? { p: m[1].toUpperCase(), n: m[2] ? Number(m[2]) : NaN, raw: String(v || '') } : { p: '~', n: NaN, raw: String(v || '') };
     };
     if (!a && !b) return 0;
-    if (!a) return 1;
-    if (!b) return -1;
+    // No ID yet ("Pending") stays at the bottom whichever way the column sorts.
+    if (!a) return isDesc ? -1 : 1;
+    if (!b) return isDesc ? 1 : -1;
     const x = parse(a), y = parse(b);
     if (x.p !== y.p) return x.p.localeCompare(y.p);
     if (!isNaN(x.n) && !isNaN(y.n) && x.n !== y.n) return x.n - y.n;
@@ -541,7 +542,7 @@ export class EmployeeListComponentV2 implements OnInit {
       minWidth: 85,
       flex: 0,
       cellClass: 'cell-mono',
-      comparator: (a: any, b: any) => this.compareEmployeeCodes(a, b),
+      comparator: (a: any, b: any, _na: any, _nb: any, isDesc: boolean) => this.compareEmployeeCodes(a, b, isDesc),
       // Employee IDs are given when HR approves onboarding (26 Nov 2026).
       valueFormatter: (params) => params.value || 'Pending'
     },

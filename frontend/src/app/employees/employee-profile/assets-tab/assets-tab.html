@@ -1,0 +1,202 @@
+<div class="eat">
+  <!-- Loading Skeleton -->
+  <div class="eat-skeleton-wrap" *ngIf="loading()" aria-label="Loading assets">
+    <div class="eat-kpis">
+      <div class="eat-sk-card" *ngFor="let i of [1, 2, 3, 4]"></div>
+    </div>
+    <div class="eat-sk-panel"></div>
+  </div>
+
+  <!-- Error Banner -->
+  <div class="eat-error" *ngIf="error()" role="alert">
+    <svg lucideAlertTriangle size="16" aria-hidden="true"></svg>
+    <span>{{ error() }}</span>
+  </div>
+
+  <ng-container *ngIf="!loading() && data() as d">
+    <!-- KPI Summary Row -->
+    <div class="eat-kpis">
+      <div class="eat-kpi">
+        <div class="eat-kpi-icon is-indigo" aria-hidden="true"><svg lucideLaptop size="18"></svg></div>
+        <div class="eat-kpi-copy">
+          <span class="eat-kpi-label">Devices with them</span>
+          <div class="eat-kpi-val"><b>{{ d.totals.devicesHeld }}</b><small>{{ d.totals.devicesHeld === 1 ? 'device' : 'devices' }}</small></div>
+        </div>
+      </div>
+
+      <div class="eat-kpi">
+        <div class="eat-kpi-icon is-blue" aria-hidden="true"><svg lucidePackage size="18"></svg></div>
+        <div class="eat-kpi-copy">
+          <span class="eat-kpi-label">Items with them</span>
+          <div class="eat-kpi-val"><b>{{ d.totals.itemsHeld }}</b><small>{{ d.totals.itemsHeld === 1 ? 'piece' : 'pieces' }}</small></div>
+        </div>
+      </div>
+
+      <div class="eat-kpi">
+        <div class="eat-kpi-icon is-emerald" aria-hidden="true"><svg lucideIndianRupee size="18"></svg></div>
+        <div class="eat-kpi-copy">
+          <span class="eat-kpi-label">Value held</span>
+          <div class="eat-kpi-val"><b>{{ money(d.totals.valueHeld) }}</b></div>
+        </div>
+      </div>
+
+      <div class="eat-kpi" [class.is-alert]="d.totals.overdue > 0">
+        <div class="eat-kpi-icon" [class.is-red]="d.totals.overdue > 0" [class.is-slate]="!d.totals.overdue" aria-hidden="true">
+          <svg lucideAlertTriangle size="18"></svg>
+        </div>
+        <div class="eat-kpi-copy">
+          <span class="eat-kpi-label">Overdue returns</span>
+          <div class="eat-kpi-val"><b>{{ d.totals.overdue }}</b><small>{{ d.totals.overdue === 1 ? 'item' : 'items' }}</small></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filter & Search Toolbar -->
+    <div class="eat-toolbar">
+      <div class="eat-seg" role="group" aria-label="Filter assets by status">
+        <button type="button" [class.on]="filter() === 'HELD'" (click)="filter.set('HELD')">
+          <span>With them</span>
+          <span class="eat-seg-count">{{ filterCounts().HELD }}</span>
+        </button>
+        <button type="button" [class.on]="filter() === 'OVERDUE'" [class.has-warn]="filterCounts().OVERDUE > 0" (click)="filter.set('OVERDUE')">
+          <span>Overdue</span>
+          <span class="eat-seg-count">{{ filterCounts().OVERDUE }}</span>
+        </button>
+        <button type="button" [class.on]="filter() === 'RETURNED'" (click)="filter.set('RETURNED')">
+          <span>Returned</span>
+          <span class="eat-seg-count">{{ filterCounts().RETURNED }}</span>
+        </button>
+        <button type="button" [class.on]="filter() === 'ALL'" (click)="filter.set('ALL')">
+          <span>All history</span>
+          <span class="eat-seg-count">{{ filterCounts().ALL }}</span>
+        </button>
+      </div>
+
+      <div class="eat-search">
+        <svg lucideSearch size="14" class="eat-search-icon" aria-hidden="true"></svg>
+        <input
+          type="search"
+          placeholder="Search devices or items…"
+          aria-label="Search devices or items"
+          [ngModel]="query()"
+          (ngModelChange)="query.set($event)">
+        <button *ngIf="query()" type="button" class="eat-search-clear" (click)="query.set('')" aria-label="Clear search">
+          <svg lucideX size="12"></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Tracked Devices Card -->
+    <section class="eat-card">
+      <div class="eat-card-head">
+        <div class="eat-card-title">
+          <span class="eat-section-icon is-indigo" aria-hidden="true"><svg lucideLaptop size="15"></svg></span>
+          <h3>Devices</h3>
+          <span class="eat-count-pill">{{ devices().length }}</span>
+        </div>
+      </div>
+
+      <div class="eat-empty" *ngIf="!devices().length">
+        <span class="eat-empty-icon" aria-hidden="true"><svg lucideLaptop size="18"></svg></span>
+        <span>No devices {{ query() ? 'matching "' + query() + '"' : (filter() === 'HELD' ? 'assigned to them right now' : 'in this view') }}.</span>
+      </div>
+
+      <div class="eat-device-list" *ngIf="devices().length">
+        <div class="eat-row" *ngFor="let x of devices()">
+          <img *ngIf="x.image" [src]="x.image" alt="" class="eat-dev-img" (click)="viewer.set(x.image)">
+          <span class="eat-ph" *ngIf="!x.image" aria-hidden="true"><svg lucideLaptop size="20"></svg></span>
+          <div class="eat-main">
+            <div class="eat-main-top">
+              <b>{{ x.name }}</b>
+              <code *ngIf="x.code">{{ x.code }}</code>
+            </div>
+            <small class="eat-meta-line">{{ [x.brand, x.serial ? 'S/N ' + x.serial : null, x.specs].filter(Boolean).join(' · ') || x.category }}</small>
+            <small class="eat-meta-line">
+              Given {{ x.assignedDate | date:'d MMM y' }}{{ x.returnDate ? ' · Returned ' + (x.returnDate | date:'d MMM y') : '' }}{{ x.condition ? ' · Condition ' + x.condition.toLowerCase().replace('_', ' ') : '' }}{{ x.warrantyExpiry ? ' · Warranty till ' + (x.warrantyExpiry | date:'MMM y') : '' }}
+            </small>
+            <small class="eat-notes" *ngIf="x.notes">{{ x.notes }}</small>
+          </div>
+          <div class="eat-side">
+            <span class="st" [ngClass]="statusClass(x.status)">{{ x.status }}</span>
+            <b>{{ x.value ? money(x.value) : '—' }}</b>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Inventory Items Card -->
+    <section class="eat-card">
+      <div class="eat-card-head">
+        <div class="eat-card-title">
+          <span class="eat-section-icon is-blue" aria-hidden="true"><svg lucidePackage size="15"></svg></span>
+          <h3>Inventory items</h3>
+          <span class="eat-count-pill">{{ items().length }}</span>
+        </div>
+      </div>
+
+      <div class="eat-empty" *ngIf="!items().length">
+        <span class="eat-empty-icon" aria-hidden="true"><svg lucidePackage size="18"></svg></span>
+        <span>No inventory items {{ query() ? 'matching "' + query() + '"' : (filter() === 'HELD' ? 'assigned to them right now' : 'in this view') }}.</span>
+      </div>
+
+      <div tabindex="0" role="region" aria-label="Employee inventory items" class="eat-table-wrap" *ngIf="items().length">
+        <table class="eat-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="num">Given</th>
+              <th class="num">With them</th>
+              <th>Given on</th>
+              <th>Return by</th>
+              <th>Location</th>
+              <th>Status</th>
+              <th class="num">Value held</th>
+              <th>Photo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let x of items()">
+              <th scope="row">
+                <div class="eat-item">
+                  <img *ngIf="x.image" [src]="x.image" alt="" class="eat-item-img" (click)="viewer.set(x.image)">
+                  <span *ngIf="!x.image" class="eat-item-ph" aria-hidden="true"><svg lucidePackage size="16"></svg></span>
+                  <div class="eat-item-copy">
+                    <b>{{ x.name }}</b>
+                    <div class="eat-item-sub">
+                      <code *ngIf="x.code">{{ x.code }}</code>
+                      <span *ngIf="x.version">{{ x.version }}</span>
+                      <span *ngIf="x.category" class="eat-cat-tag">{{ x.category }}</span>
+                    </div>
+                    <small class="eat-notes" *ngIf="x.notes">{{ x.notes }}</small>
+                  </div>
+                </div>
+              </th>
+              <td class="num">{{ x.quantity }} {{ x.unit }}</td>
+              <td class="num"><b class="eat-held-num">{{ x.held }}</b></td>
+              <td class="nowrap">{{ x.assignedDate | date:'d MMM y' }}</td>
+              <td class="nowrap">
+                <span *ngIf="x.returnBy">{{ x.returnBy | date:'d MMM y' }}</span>
+                <span *ngIf="!x.returnBy" class="eat-open-pill">No return</span>
+              </td>
+              <td>{{ x.location || '—' }}</td>
+              <td><span class="st" [ngClass]="statusClass(x.status)">{{ x.status }}</span></td>
+              <td class="num"><b class="eat-val-num">{{ x.valueHeld ? money(x.valueHeld) : '—' }}</b></td>
+              <td>
+                <img *ngIf="x.photo" class="eat-photo" [src]="x.photo" alt="Handover photo" (click)="viewer.set(x.photo)">
+                <span *ngIf="!x.photo" class="muted">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </ng-container>
+
+  <!-- Image Lightbox -->
+  <div class="eat-viewer" *ngIf="viewer() as v" (click)="viewer.set(null)" role="dialog" aria-modal="true" aria-label="Asset photo preview">
+    <button type="button" class="eat-viewer-close" (click)="viewer.set(null)" aria-label="Close preview">
+      <svg lucideX size="18"></svg>
+    </button>
+    <img [src]="v" alt="Asset preview" (click)="$event.stopPropagation()">
+  </div>
+</div>

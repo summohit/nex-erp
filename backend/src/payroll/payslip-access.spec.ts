@@ -37,12 +37,12 @@ describe('who may act on a payslip', () => {
 
     it('cannot rewrite its line items', () => {
       expect(() => controller.updatePayslipItems(as('EMPLOYEE'), 9, { items: [] }))
-        .toThrow(/Only payroll administrators/);
+        .toThrow(/Only the Super Admin/);
     });
 
     it('cannot send it again', () => {
       expect(() => controller.sendOnePayslipEmail(as('EMPLOYEE'), 9))
-        .toThrow(/Only payroll administrators can send a payslip/);
+        .toThrow(/Only the Super Admin can send a payslip/);
     });
 
     it('cannot mark payslips paid, finalise them, or run a batch send', () => {
@@ -75,13 +75,13 @@ describe('who may act on a payslip', () => {
   });
 
   describe('the people who run payroll', () => {
-    it.each(['SUPERADMIN', 'ADMIN', 'HR', 'FINANCE'])('lets %s edit', (role) => {
+    it.each(['SUPERADMIN'])('lets %s edit', (role) => {
       expect(() => controller.updatePayslip(as(role), 9, { lossOfPay: 0 })).not.toThrow();
       expect(service.updatePayslip).toHaveBeenCalled();
     });
 
     it('reads anybody\'s payslip without a scope', async () => {
-      await controller.getPayslipDetail(as('HR'), 9);
+      await controller.getPayslipDetail(as('SUPERADMIN'), 9);
       expect(service.getPayslipDetail).toHaveBeenCalledWith(1, 9, null);
     });
   });

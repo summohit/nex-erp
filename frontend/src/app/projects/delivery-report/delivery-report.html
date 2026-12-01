@@ -1,68 +1,285 @@
 <div class="dr-page">
   <div class="dr-head no-print-hide">
-    <div>
+    <div class="dr-head-copy">
+      <span class="dr-eyebrow">{{ report() ? 'Project Delivery Report' : 'Portfolio Delivery Report' }}</span>
       <h1>{{ report() ? report().project.name : 'Delivery report' }}</h1>
-      <p class="dr-sub">{{ report() ? (report().project.key + ' · Lead ' + report().project.lead + (report().project.client ? ' · Client ' + report().project.client : '')) : 'All projects · internal, Super Admin only' }} · {{ periodLabel() }}</p>
+      <p class="dr-sub">
+        {{ report() ? (report().project.key + ' · Lead ' + report().project.lead + (report().project.client ? ' · Client ' + report().project.client : '')) : 'All projects · Internal, Super Admin only' }}
+        <span class="dr-period-pill">{{ periodLabel() }}</span>
+      </p>
     </div>
     <div class="dr-head-actions no-print">
-      <button type="button" class="dr-btn" *ngIf="projectId()" (click)="pickProject(null)">← All projects</button>
-      <a class="dr-btn" *ngIf="projectId()" [routerLink]="['/projects', projectId()]">Open board</a>
-      <button type="button" class="dr-btn primary" (click)="print()">Print / Save PDF</button>
+      <button type="button" class="dr-btn" *ngIf="projectId()" (click)="pickProject(null)">
+        <svg lucideArrowLeft size="14"></svg>
+        <span>All projects</span>
+      </button>
+      <a class="dr-btn" *ngIf="projectId()" [routerLink]="['/projects', projectId()]">
+        <svg lucideExternalLink size="14"></svg>
+        <span>Open board</span>
+      </a>
+      <button type="button" class="dr-btn primary" (click)="print()">
+        <svg lucidePrinter size="14"></svg>
+        <span>Print / Save PDF</span>
+      </button>
     </div>
   </div>
 
+  <!-- Filters Card -->
   <div class="dr-filters no-print">
-    <select class="dr-select" [ngModel]="projectId() || ''" (ngModelChange)="pickProject($event)">
+    <select class="dr-select" aria-label="Filter by project" [ngModel]="projectId() || ''" (ngModelChange)="pickProject($event)">
       <option value="">All projects</option>
       <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.key }})</option>
     </select>
-    <div class="dr-chips">
-      <button type="button" *ngFor="let p of presets" [class.on]="preset() === p.id" (click)="applyPreset(p.id)">{{ p.label }}</button>
+
+    <!-- Dropdown Date Preset Filter (matching app-date-preset-filter) -->
+    <div class="dr-dpf" (keydown.escape)="dateMenuOpen.set(false)">
+      <button
+        type="button"
+        class="dr-dpf-btn"
+        [class.is-open]="dateMenuOpen()"
+        [class.on]="preset() === 'CUSTOM'"
+        (click)="dateMenuOpen.set(!dateMenuOpen())"
+        [attr.aria-expanded]="dateMenuOpen()"
+        aria-haspopup="menu">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+        <span>Period: <b>{{ presetSummary() }}</b></span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+
+      <div class="dr-dpf-backdrop" *ngIf="dateMenuOpen()" (click)="dateMenuOpen.set(false)"></div>
+      <div class="dr-dpf-menu" *ngIf="dateMenuOpen()" role="menu">
+        <button
+          type="button"
+          role="menuitemradio"
+          *ngFor="let p of presets"
+          [class.active]="preset() === p.id"
+          [attr.aria-checked]="preset() === p.id"
+          (click)="selectPreset(p.id)">
+          <span>{{ p.label }}</span>
+          <svg *ngIf="preset() === p.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <path d="M20 6L9 17l-5-5" />
+          </svg>
+        </button>
+
+        <div class="dr-dpf-custom" *ngIf="preset() === 'CUSTOM'">
+          <label>
+            <span>From</span>
+            <input type="date" [ngModel]="from()" (ngModelChange)="from.set($event)">
+          </label>
+          <label>
+            <span>To</span>
+            <input type="date" [ngModel]="to()" (ngModelChange)="to.set($event)">
+          </label>
+          <button type="button" class="dr-dpf-done" (click)="applyCustomRange()">Done</button>
+        </div>
+      </div>
     </div>
-    <ng-container *ngIf="preset() === 'CUSTOM'">
-      <input type="date" class="dr-date" [ngModel]="from()" (ngModelChange)="from.set($event)">
-      <span>to</span>
-      <input type="date" class="dr-date" [ngModel]="to()" (ngModelChange)="to.set($event)">
-      <button type="button" class="dr-btn primary" (click)="go()">Show</button>
-    </ng-container>
   </div>
 
-  <div class="dr-loading" *ngIf="loading()">Building the report…</div>
-  <div class="dr-error" *ngIf="error()">{{ error() }}</div>
+  <!-- Loading Skeleton -->
+  <div class="dr-loading-wrap" *ngIf="loading()" aria-label="Building delivery report">
+    <div class="dr-kpis">
+      <div class="dr-sk-kpi" *ngFor="let i of [1, 2, 3, 4]"></div>
+    </div>
+    <div class="dr-sk-card"></div>
+  </div>
+
+  <div class="dr-error" *ngIf="error()" role="alert">
+    <svg lucideAlertTriangle size="16"></svg>
+    <span>{{ error() }}</span>
+  </div>
 
   <!-- ===== All projects ===== -->
   <ng-container *ngIf="!loading() && summary() as s">
-    <div class="dr-kpis">
-      <div class="kpi"><span>Projects</span><strong>{{ s.totals.projects }}</strong></div>
-      <div class="kpi red"><span>Over budget</span><strong>{{ s.totals.byHealth['over-budget'] || 0 }}</strong></div>
-      <div class="kpi red"><span>Past deadline</span><strong>{{ s.totals.byHealth['overdue'] || 0 }}</strong></div>
-      <div class="kpi amber"><span>At risk</span><strong>{{ (s.totals.byHealth['at-risk'] || 0) + (s.totals.byHealth['near-budget'] || 0) }}</strong></div>
-      <div class="kpi green"><span>On track</span><strong>{{ s.totals.byHealth['on-track'] || 0 }}</strong></div>
-      <div class="kpi"><span>Hours in period</span><strong>{{ hrs(s.totals.hoursInPeriod) }}</strong></div>
-      <div class="kpi"><span>Cost in period</span><strong>{{ money(s.totals.spentInPeriod) }}</strong></div>
-      <div class="kpi"><span>Tasks done in period</span><strong>{{ s.totals.doneInPeriod }}</strong></div>
+    <!-- Interactive KPI Filter Cards -->
+    <div class="dr-kpis" role="group" aria-label="Filter projects by KPI">
+      <button
+        type="button"
+        class="kpi kpi-f"
+        [class.f-on]="card() === 'hours'"
+        [attr.aria-pressed]="card() === 'hours'"
+        (click)="setCard('hours')"
+        title="Filter to projects with hours logged in this period">
+        <div class="kpi-top">
+          <span class="kpi-icon is-blue" aria-hidden="true"><svg lucideClock size="17"></svg></span>
+          <span class="kpi-pill" *ngIf="card() === 'hours'">Filtered ✕</span>
+          <span class="kpi-hint" *ngIf="card() !== 'hours'">Filter</span>
+        </div>
+        <span class="kpi-label">Hours in period</span>
+        <strong>{{ hrs(s.totals.hoursInPeriod) }}</strong>
+        <small>{{ cardCount('hours') }} {{ cardCount('hours') === 1 ? 'project' : 'projects' }} active</small>
+      </button>
+
+      <button
+        type="button"
+        class="kpi kpi-f"
+        [class.f-on]="card() === 'cost'"
+        [attr.aria-pressed]="card() === 'cost'"
+        (click)="setCard('cost')"
+        title="Filter to projects with cost incurred in this period">
+        <div class="kpi-top">
+          <span class="kpi-icon is-indigo" aria-hidden="true"><svg lucideIndianRupee size="17"></svg></span>
+          <span class="kpi-pill" *ngIf="card() === 'cost'">Filtered ✕</span>
+          <span class="kpi-hint" *ngIf="card() !== 'cost'">Filter</span>
+        </div>
+        <span class="kpi-label">Cost in period</span>
+        <strong>{{ money(s.totals.spentInPeriod) }}</strong>
+        <small>{{ cardCount('cost') }} {{ cardCount('cost') === 1 ? 'project' : 'projects' }} with cost</small>
+      </button>
+
+      <button
+        type="button"
+        class="kpi kpi-f"
+        [class.f-on]="card() === 'done'"
+        [attr.aria-pressed]="card() === 'done'"
+        (click)="setCard('done')"
+        title="Filter to projects that finished tasks in this period">
+        <div class="kpi-top">
+          <span class="kpi-icon is-emerald" aria-hidden="true"><svg lucideCheckCircle size="17"></svg></span>
+          <span class="kpi-pill" *ngIf="card() === 'done'">Filtered ✕</span>
+          <span class="kpi-hint" *ngIf="card() !== 'done'">Filter</span>
+        </div>
+        <span class="kpi-label">Tasks done in period</span>
+        <strong>{{ s.totals.doneInPeriod }}</strong>
+        <small>{{ cardCount('done') }} {{ cardCount('done') === 1 ? 'project' : 'projects' }} delivered</small>
+      </button>
+
+      <button
+        type="button"
+        class="kpi kpi-f"
+        [class.red]="s.totals.overdue > 0"
+        [class.f-on]="card() === 'overdue'"
+        [attr.aria-pressed]="card() === 'overdue'"
+        (click)="setCard('overdue')"
+        title="Filter to projects with overdue tasks">
+        <div class="kpi-top">
+          <span class="kpi-icon" [class.is-red]="s.totals.overdue > 0" [class.is-slate]="!s.totals.overdue" aria-hidden="true"><svg lucideAlertTriangle size="17"></svg></span>
+          <span class="kpi-pill is-red" *ngIf="card() === 'overdue'">Filtered ✕</span>
+          <span class="kpi-hint" *ngIf="card() !== 'overdue'">Filter</span>
+        </div>
+        <span class="kpi-label">Overdue tasks</span>
+        <strong>{{ s.totals.overdue }}</strong>
+        <small>{{ cardCount('overdue') }} {{ cardCount('overdue') === 1 ? 'project' : 'projects' }} impacted</small>
+      </button>
     </div>
-    <div class="dr-card">
-      <h2>All projects <small>problem projects first · click a project for its full report</small></h2>
-      <div class="dr-table-wrap">
+
+    <div class="dr-unrated" *ngIf="s.totals.unratedHoursInPeriod > 0">
+      <svg lucideAlertTriangle size="15" aria-hidden="true"></svg>
+      <span>{{ hrs(s.totals.unratedHoursInPeriod) }} logged in this period by people with no hourly rate, so it is not included in the cost. Add their rate (or grade rate) to cost it.</span>
+    </div>
+
+    <div class="dr-card dr-table-card">
+      <div class="dr-tabs-bar no-print">
+        <div class="dr-tabs" role="group" aria-label="Filter projects by health">
+          <button type="button" [class.on]="tab() === 'all'" (click)="setTab('all')">All <b>{{ tabCount('all') }}</b></button>
+          <button type="button" class="t-red" [class.on]="tab() === 'over'" (click)="setTab('over')">Over budget <b>{{ tabCount('over') }}</b></button>
+          <button type="button" class="t-red" [class.on]="tab() === 'late'" (click)="setTab('late')">Past deadline <b>{{ tabCount('late') }}</b></button>
+          <button type="button" class="t-amber" [class.on]="tab() === 'risk'" (click)="setTab('risk')">At risk <b>{{ tabCount('risk') }}</b></button>
+          <button type="button" class="t-green" [class.on]="tab() === 'ok'" (click)="setTab('ok')">On track <b>{{ tabCount('ok') }}</b></button>
+        </div>
+        <div class="dr-search-box">
+          <svg lucideSearch size="14" class="dr-search-icon" aria-hidden="true"></svg>
+          <input
+            type="search"
+            placeholder="Search project, key or lead…"
+            aria-label="Search project, key or lead"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)">
+          <button *ngIf="searchQuery()" type="button" class="dr-search-clear" (click)="searchQuery.set('')" aria-label="Clear search">
+            <svg lucideX size="12"></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="dr-showing" *ngIf="tab() !== 'all' || card() || searchQuery().trim()">
+        <div class="dr-showing-copy">
+          Showing <b>{{ shownRows().length }}</b> {{ shownRows().length === 1 ? 'project' : 'projects' }}
+          <span class="dr-filter-tag" *ngIf="tab() !== 'all'">{{ tabLabel[tab()] }}</span>
+          <span class="dr-filter-tag" *ngIf="card()">{{ cardLabel[card()!] }}</span>
+          <span class="dr-filter-tag" *ngIf="searchQuery().trim()">"{{ searchQuery().trim() }}"</span>
+        </div>
+        <button type="button" class="no-print" (click)="clearFilters()">Clear all filters</button>
+      </div>
+
+      <div tabindex="0" role="region" aria-label="Projects delivery table" class="dr-table-wrap sticky">
         <table class="dr-table">
-          <thead><tr><th>Project</th><th>Health</th><th>Lead</th><th>Deadline</th><th class="r">Budget</th><th class="r">Spent</th><th>Used</th><th class="r">Hours (period)</th><th class="r">Cost (period)</th><th class="r">Done (period)</th><th class="r">Tasks</th><th class="r">Overdue</th></tr></thead>
+          <thead>
+            <tr>
+              <th class="s" (click)="sortBy('name')">Project {{ arrow('name') }}</th>
+              <th>Health</th>
+              <th class="s" (click)="sortBy('lead')">Lead {{ arrow('lead') }}</th>
+              <th class="s" (click)="sortBy('slipDays')">Deadline {{ arrow('slipDays') }}</th>
+              <th class="r s" (click)="sortBy('budget')">Budget {{ arrow('budget') }}</th>
+              <th class="r s" (click)="sortBy('spent')">Spent {{ arrow('spent') }}</th>
+              <th class="s" (click)="sortBy('used')">Used {{ arrow('used') }}</th>
+              <th class="r s" (click)="sortBy('hoursInPeriod')">Hours (period) {{ arrow('hoursInPeriod') }}</th>
+              <th class="r s" (click)="sortBy('spentInPeriod')">Cost (period) {{ arrow('spentInPeriod') }}</th>
+              <th class="r s" (click)="sortBy('doneInPeriod')">Done {{ arrow('doneInPeriod') }}</th>
+              <th class="r">Tasks</th>
+              <th class="r s" (click)="sortBy('overdue')">Overdue {{ arrow('overdue') }}</th>
+            </tr>
+          </thead>
           <tbody>
-            <tr *ngFor="let r of s.rows" class="clickable" (click)="openProject(r.id)">
-              <td><b>{{ r.name }}</b><small>{{ r.key }}</small></td>
+            <tr *ngFor="let r of shownRows()" class="clickable" (click)="openProject(r.id)">
+              <td class="dr-proj-cell">
+                <b>{{ r.name }}</b>
+                <span class="dr-key-pill">{{ r.key }}</span>
+              </td>
               <td><span class="hb {{ health(r.health).cls }}">{{ health(r.health).label }}</span></td>
-              <td>{{ r.lead }}</td>
-              <td>{{ r.deadline ? (r.deadline | date:'d MMM y') : '—' }}<small class="red-t" *ngIf="r.slipDays">{{ r.slipDays }}d late</small></td>
-              <td class="r">{{ r.budget ? money(r.budget) : '—' }}</td>
-              <td class="r">{{ money(r.spent) }}</td>
-              <td><div class="bar" *ngIf="r.budget"><div [style.width.%]="pct(r.spent, r.budget)" [class.over]="r.spent > r.budget"></div></div><span *ngIf="!r.budget" class="muted">no budget</span></td>
+              <td class="nowrap">
+                <span class="dr-person-inline" *ngIf="r.lead && r.lead !== '—'; else noLead">
+                  <img *ngIf="r.leadAvatar" [src]="r.leadAvatar" alt="" class="av-img sm" (error)="r.leadAvatar = null">
+                  <span *ngIf="!r.leadAvatar" class="av sm">{{ initials(r.lead) }}</span>
+                  <span>{{ r.lead }}</span>
+                </span>
+                <ng-template #noLead>—</ng-template>
+              </td>
+              <td class="nowrap">
+                <span>{{ r.deadline ? (r.deadline | date:'d MMM y') : '—' }}</span>
+                <span class="slip" *ngIf="r.slipDays">{{ r.slipDays }}d late</span>
+              </td>
+              <td class="r nowrap">{{ r.budget ? money(r.budget) : '—' }}</td>
+              <td class="r nowrap"><b>{{ money(r.spent) }}</b></td>
+              <td class="nowrap">
+                <ng-container *ngIf="r.budget; else nob">
+                  <div class="used-cell">
+                    <span class="ubar {{ usedTone(r.spent, r.budget) }}"><i [style.width.%]="pct(r.spent, r.budget)"></i></span>
+                    <small class="upct">{{ r.budget ? (r.spent / r.budget * 100 | number:'1.0-0') : 0 }}%</small>
+                  </div>
+                </ng-container>
+                <ng-template #nob><span class="muted">No budget</span></ng-template>
+              </td>
               <td class="r">{{ hrs(r.hoursInPeriod) }}</td>
-              <td class="r">{{ money(r.spentInPeriod) }}</td>
+              <td class="r nowrap">
+                {{ money(r.spentInPeriod) }}
+                <small class="amber-t" *ngIf="r.unratedHoursInPeriod > 0" [title]="hrs(r.unratedHoursInPeriod) + ' by people with no hourly rate'">+{{ hrs(r.unratedHoursInPeriod) }} unrated</small>
+              </td>
               <td class="r">{{ r.doneInPeriod }}</td>
-              <td class="r">{{ r.tasksDone }}/{{ r.tasksTotal }}</td>
+              <td class="r nowrap">{{ r.tasksDone }}/{{ r.tasksTotal }}</td>
               <td class="r" [class.red-t]="r.overdue">{{ r.overdue }}</td>
             </tr>
+            <tr *ngIf="!shownRows().length">
+              <td colspan="12" class="muted center">No projects match the active filters.</td>
+            </tr>
           </tbody>
+          <tfoot *ngIf="shownRows().length">
+            <tr>
+              <td colspan="4">Total · {{ shownRows().length }} {{ shownRows().length === 1 ? 'project' : 'projects' }}</td>
+              <td class="r">{{ money(shownTotals().budget) }}</td>
+              <td class="r">{{ money(shownTotals().spent) }}</td>
+              <td></td>
+              <td class="r">{{ hrs(shownTotals().hours) }}</td>
+              <td class="r">{{ money(shownTotals().cost) }}</td>
+              <td class="r">{{ shownTotals().done }}</td>
+              <td class="r">{{ shownTotals().tasksDone }}/{{ shownTotals().tasks }}</td>
+              <td class="r">{{ shownTotals().overdue }}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
@@ -70,58 +287,147 @@
 
   <!-- ===== One project ===== -->
   <ng-container *ngIf="!loading() && report() as r">
-    <!-- 1. Summary -->
-    <div class="dr-card">
-      <h2>1 · Summary</h2>
-      <div class="dr-kpis in-card">
-        <div class="kpi"><span>Health</span><strong><span class="hb {{ health(r.summary.health).cls }}">{{ health(r.summary.health).label }}</span></strong></div>
-        <div class="kpi" [class.red]="r.summary.slipDays"><span>Deadline</span><strong>{{ r.project.deadline ? (r.project.deadline | date:'d MMM y') : '—' }}</strong><small *ngIf="r.summary.slipDays">{{ r.summary.slipDays }} days late</small></div>
-        <div class="kpi"><span>Budget</span><strong>{{ r.summary.budget ? money(r.summary.budget) : '—' }}</strong></div>
-        <div class="kpi"><span>Spent (all time)</span><strong>{{ money(r.summary.spent) }}</strong></div>
-        <div class="kpi" [class.red]="r.summary.remaining !== null && r.summary.remaining < 0"><span>Remaining</span><strong>{{ r.summary.remaining === null ? '—' : money(r.summary.remaining) }}</strong></div>
-        <div class="kpi"><span>Cost in period</span><strong>{{ money(r.summary.spentInPeriod) }}</strong></div>
-        <div class="kpi"><span>Hours planned / logged</span><strong>{{ hrs(r.summary.plannedHours) }} / {{ hrs(r.summary.loggedHours) }}</strong></div>
-        <div class="kpi"><span>Tasks done</span><strong>{{ r.summary.tasksDone }}/{{ r.summary.tasksTotal }}</strong><small>{{ r.summary.doneInPeriod }} in period</small></div>
+    <div class="dr-hero print-cover">
+      <div class="dr-hero-main">
+        <span class="hb big {{ health(r.summary.health).cls }}">{{ health(r.summary.health).label }}</span>
+        <div class="dr-hero-nums">
+          <div class="dr-hero-stat"><span>Budget</span><b>{{ r.summary.budget ? money(r.summary.budget) : '—' }}</b></div>
+          <div class="dr-hero-stat"><span>Spent (all time)</span><b>{{ money(r.summary.spent) }}</b></div>
+          <div class="dr-hero-stat" [class.red-t]="r.summary.remaining !== null && r.summary.remaining < 0">
+            <span>Remaining</span><b>{{ r.summary.remaining === null ? '—' : money(r.summary.remaining) }}</b>
+          </div>
+          <div class="dr-hero-stat"><span>Cost in period</span><b>{{ money(r.summary.spentInPeriod) }}</b></div>
+          <div class="dr-hero-stat"><span>Hours planned / logged</span><b>{{ hrs(r.summary.plannedHours) }} / {{ hrs(r.summary.loggedHours) }}</b></div>
+          <div class="dr-hero-stat" [class.red-t]="r.summary.slipDays">
+            <span>Deadline</span>
+            <div class="dr-deadline-val">
+              <b>{{ r.project.deadline ? (r.project.deadline | date:'d MMM y') : '—' }}</b>
+              <small *ngIf="r.summary.slipDays" class="slip">{{ r.summary.slipDays }}d late</small>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="bar big" *ngIf="r.summary.budget"><div [style.width.%]="pct(r.summary.spent, r.summary.budget)" [class.over]="r.summary.spent > r.summary.budget"></div></div>
-      <p class="muted" *ngIf="r.summary.budget">{{ pct(r.summary.spent, r.summary.budget) }}% of the budget used{{ r.summary.spent > r.summary.budget ? ' — over budget by ' + money(r.summary.spent - r.summary.budget) : '' }}.</p>
-      <div *ngIf="r.milestones.length" class="dr-ms">
-        <span *ngFor="let m of r.milestones" class="ms" [class.done]="m.status === 'COMPLETED' || m.completedAt">{{ m.name }}<small>{{ m.dueDate ? (m.dueDate | date:'d MMM') : '' }} · {{ m.status }}</small></span>
+
+      <div class="dr-gauge-card" *ngIf="r.summary.budget">
+        <div class="g-arc" [style.background]="gauge(r.summary.spent, r.summary.budget)">
+          <div class="g-hole"></div>
+        </div>
+        <b class="dr-gauge-pct" [class.red-t]="r.summary.spent > r.summary.budget">{{ (r.summary.spent / r.summary.budget * 100) | number:'1.0-0' }}%</b>
+        <small>of budget used</small>
+        <small class="red-t" *ngIf="r.summary.spent > r.summary.budget">Over by {{ money(r.summary.spent - r.summary.budget) }}</small>
+      </div>
+      <div class="dr-gauge-card is-empty" *ngIf="!r.summary.budget"><small class="muted">No budget set</small></div>
+    </div>
+
+    <div class="dr-unrated" *ngIf="r.summary.unratedHoursAll > 0">
+      <svg lucideAlertTriangle size="15" aria-hidden="true"></svg>
+      <span>{{ hrs(r.summary.unratedHoursAll) }} logged ({{ hrs(r.summary.unratedHoursInPeriod) }} in this period) by people with no hourly rate, so it is not in the cost: <b>{{ unratedPeopleNames() }}</b>. Add their rate (or grade rate) to cost it.</span>
+    </div>
+
+    <!-- Charts -->
+    <div class="dr-grid">
+      <div class="dr-card">
+        <h2 class="fold" (click)="toggle('chart-h')">Hours by person <small>planned vs logged</small><i>{{ isOpen('chart-h') ? '−' : '+' }}</i></h2>
+        <ng-container *ngIf="isOpen('chart-h')">
+          <div class="muted" *ngIf="!r.hours.length">No planned or logged hours yet.</div>
+          <div class="hb-row" *ngFor="let h of r.hours">
+            <span class="hb-name">
+              <img *ngIf="h.avatarUrl" [src]="h.avatarUrl" alt="" class="av-img" (error)="h.avatarUrl = null">
+              <span *ngIf="!h.avatarUrl" class="av">{{ initials(h.name) }}</span>
+              <span class="hb-name-txt">{{ h.name }}</span>
+            </span>
+            <span class="hb-bars">
+              <i class="pl" [style.width.%]="(h.planned || 0) / maxHours() * 100" [title]="'Planned ' + hrs(h.planned)"></i>
+              <i class="lg" [class.over]="h.pctUsed > 100" [style.width.%]="h.loggedAll / maxHours() * 100" [title]="'Logged ' + hrs(h.loggedAll)"></i>
+            </span>
+            <small>{{ hrs(h.loggedAll) }}<ng-container *ngIf="h.planned"> / {{ hrs(h.planned) }}</ng-container></small>
+          </div>
+          <div class="legend" *ngIf="r.hours.length"><span><i class="pl"></i>Planned</span><span><i class="lg"></i>Logged</span></div>
+        </ng-container>
+      </div>
+
+      <div class="dr-card">
+        <h2 class="fold" (click)="toggle('chart-t')">Tasks done vs total<i>{{ isOpen('chart-t') ? '−' : '+' }}</i></h2>
+        <div class="dr-donut-wrap" *ngIf="isOpen('chart-t')">
+          <div class="dr-donut" [style.background]="donut(r.summary.tasksDone, r.summary.tasksTotal)">
+            <div><b>{{ pct(r.summary.tasksDone, r.summary.tasksTotal) }}%</b><small>done</small></div>
+          </div>
+          <ul class="dr-donut-legend">
+            <li><i class="c-blue"></i><span>Done</span><b>{{ r.summary.tasksDone }}</b></li>
+            <li><i class="c-grey"></i><span>Not done</span><b>{{ r.summary.tasksTotal - r.summary.tasksDone }}</b></li>
+            <li class="is-link" (click)="jumpToSection('sec-done', 'done')" title="Jump to Work done in period">
+              <span>Done in period</span><b>{{ r.summary.doneInPeriod }}</b>
+            </li>
+            <li class="is-link" [class.red-t]="r.summary.overdue" (click)="jumpToSection('sec-overdue')" title="Jump to Overdue tasks">
+              <span>Overdue</span><b>{{ r.summary.overdue }}</b>
+            </li>
+            <li class="is-link" (click)="jumpToSection('sec-blocked')" title="Jump to Blocked tasks">
+              <span>Blocked</span><b>{{ r.summary.blocked }}</b>
+            </li>
+          </ul>
+        </div>
+        <div *ngIf="r.milestones.length && isOpen('chart-t')" class="dr-ms">
+          <span *ngFor="let m of r.milestones" class="ms" [class.done]="m.status === 'COMPLETED' || m.completedAt">{{ m.name }}<small>{{ m.dueDate ? (m.dueDate | date:'d MMM') : '' }} · {{ m.status }}</small></span>
+        </div>
       </div>
     </div>
 
     <!-- 2. Work done + next -->
     <div class="dr-grid">
-      <div class="dr-card">
-        <h2>2 · Work done in period <small>{{ r.done.length }} tasks</small></h2>
-        <div class="muted" *ngIf="!r.done.length">No tasks completed in this period.</div>
-        <div *ngFor="let g of groupBy(r.done, 'phase')" class="dr-group">
-          <h3>{{ g.name }} <small>{{ g.items.length }}</small></h3>
-          <div class="dr-task" *ngFor="let t of g.items"><b>{{ t.key }}</b> {{ t.title }}<small>{{ t.assignee || 'Unassigned' }} · {{ t.completed | date:'d MMM' }}</small></div>
-        </div>
+      <div class="dr-card" id="sec-done">
+        <h2 class="fold" (click)="toggle('done')">Work done in period <small>{{ r.done.length }} tasks</small><i>{{ isOpen('done') ? '−' : '+' }}</i></h2>
+        <ng-container *ngIf="isOpen('done')">
+          <div class="muted" *ngIf="!r.done.length">No tasks completed in this period.</div>
+          <div *ngFor="let g of groupBy(r.done, 'phase')" class="dr-group">
+            <h3>{{ g.name }} <small>{{ g.items.length }}</small></h3>
+            <div class="dr-trow" *ngFor="let t of g.items">
+              <img *ngIf="t.assigneeAvatar" [src]="t.assigneeAvatar" alt="" class="av-img" [title]="t.assignee || 'Unassigned'" (error)="t.assigneeAvatar = null">
+              <span *ngIf="!t.assigneeAvatar" class="av" [title]="t.assignee || 'Unassigned'">{{ initials(t.assignee) }}</span>
+              <span class="tt"><b>{{ t.key }}</b> {{ t.title }}<small>{{ t.assignee || 'Unassigned' }} · done {{ t.completed | date:'d MMM' }}</small></span>
+              <span class="st st-DONE">Done</span>
+            </div>
+          </div>
+        </ng-container>
       </div>
       <div class="dr-card">
         <h2>Planned next <small>due {{ r.period.nextFrom }} → {{ r.period.nextTo }} · {{ r.next.length }}</small></h2>
         <div class="muted" *ngIf="!r.next.length">Nothing due in the next period.</div>
-        <div class="dr-task" *ngFor="let t of r.next"><b>{{ t.key }}</b> {{ t.title }}<small>{{ t.assignee || 'Unassigned' }} · due {{ t.due | date:'d MMM' }}{{ t.estimate ? ' · ' + t.estimate + 'h' : '' }}</small></div>
+        <div class="dr-trow" *ngFor="let t of r.next">
+          <img *ngIf="t.assigneeAvatar" [src]="t.assigneeAvatar" alt="" class="av-img" [title]="t.assignee || 'Unassigned'" (error)="t.assigneeAvatar = null">
+          <span *ngIf="!t.assigneeAvatar" class="av" [title]="t.assignee || 'Unassigned'">{{ initials(t.assignee) }}</span>
+          <span class="tt"><b>{{ t.key }}</b> {{ t.title }}<small>{{ t.assignee || 'Unassigned' }} · due {{ t.due | date:'d MMM' }}{{ t.estimate ? ' · ' + t.estimate + 'h' : '' }}</small></span>
+          <span class="st st-{{ t.status }}">{{ (t.status || '').replace('_', ' ') | titlecase }}</span>
+        </div>
       </div>
     </div>
 
     <!-- 3. Hours -->
     <div class="dr-grid">
       <div class="dr-card">
-        <h2>3 · Hours by person</h2>
+        <h2>Hours and cost by person</h2>
         <div class="muted" *ngIf="!r.hours.length">No planned or logged hours yet.</div>
-        <table class="dr-table" *ngIf="r.hours.length">
-          <thead><tr><th>Person</th><th class="r">Planned</th><th class="r">Logged (all)</th><th>% used</th><th class="r">In period</th><th class="r">Cost (all)</th><th class="r">Cost (period)</th></tr></thead>
-          <tbody>
-            <tr *ngFor="let h of r.hours">
-              <td>{{ h.name }}</td><td class="r">{{ h.planned ? hrs(h.planned) : '—' }}</td><td class="r">{{ hrs(h.loggedAll) }}</td>
-              <td><span *ngIf="h.pctUsed !== null" class="pc" [class.over]="h.pctUsed > 100" [class.near]="h.pctUsed >= 80 && h.pctUsed <= 100">{{ h.pctUsed }}%</span><span *ngIf="h.pctUsed === null" class="muted">not planned</span></td>
-              <td class="r">{{ hrs(h.loggedInPeriod) }}</td><td class="r">{{ money(h.costAll) }}</td><td class="r">{{ money(h.costInPeriod) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="dr-table-wrap" *ngIf="r.hours.length">
+          <table class="dr-table">
+            <thead><tr><th>Person</th><th class="r">Planned</th><th class="r">Logged (all)</th><th>% used</th><th class="r">In period</th><th class="r">Cost (all)</th><th class="r">Cost (period)</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let h of r.hours">
+                <td>
+                  <span class="dr-person-inline">
+                    <img *ngIf="h.avatarUrl" [src]="h.avatarUrl" alt="" class="av-img sm" (error)="h.avatarUrl = null">
+                    <span *ngIf="!h.avatarUrl" class="av sm">{{ initials(h.name) }}</span>
+                    <span>{{ h.name }}</span>
+                  </span>
+                </td>
+                <td class="r">{{ h.planned ? hrs(h.planned) : '—' }}</td>
+                <td class="r">{{ hrs(h.loggedAll) }}</td>
+                <td><span *ngIf="h.pctUsed !== null" class="pc" [class.over]="h.pctUsed > 100" [class.near]="h.pctUsed >= 80 && h.pctUsed <= 100">{{ h.pctUsed }}%</span><span *ngIf="h.pctUsed === null" class="muted">not planned</span></td>
+                <td class="r">{{ hrs(h.loggedInPeriod) }}</td>
+                <td class="r">{{ money(h.costAll) }}<small class="amber-t" *ngIf="h.unratedAll > 0">no rate</small></td>
+                <td class="r">{{ money(h.costInPeriod) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       <div class="dr-card">
         <h2>Most hours in period</h2>
@@ -132,13 +438,17 @@
 
     <!-- 4. Problems -->
     <div class="dr-grid">
-      <div class="dr-card">
-        <h2>4 · Overdue tasks <small class="red-t">{{ r.overdue.length }}</small></h2>
+      <div class="dr-card" id="sec-overdue">
+        <h2>Overdue tasks <small class="red-t">{{ r.overdue.length }}</small></h2>
         <div class="muted" *ngIf="!r.overdue.length">Nothing overdue.</div>
-        <div class="dr-task" *ngFor="let t of r.overdue.slice(0, 60)"><b>{{ t.key }}</b> {{ t.title }}<small class="red-t">{{ t.assignee || 'Unassigned' }} · due {{ t.due | date:'d MMM y' }}</small></div>
+        <div class="dr-trow" *ngFor="let t of r.overdue.slice(0, 60)">
+          <img *ngIf="t.assigneeAvatar" [src]="t.assigneeAvatar" alt="" class="av-img sm" [title]="t.assignee || 'Unassigned'" (error)="t.assigneeAvatar = null">
+          <span *ngIf="!t.assigneeAvatar" class="av sm" [title]="t.assignee || 'Unassigned'">{{ initials(t.assignee) }}</span>
+          <span class="tt"><b>{{ t.key }}</b> {{ t.title }}<small class="red-t">{{ t.assignee || 'Unassigned' }} · due {{ t.due | date:'d MMM y' }}</small></span>
+        </div>
         <p class="muted" *ngIf="r.overdue.length > 60">…and {{ r.overdue.length - 60 }} more.</p>
       </div>
-      <div class="dr-card">
+      <div class="dr-card" id="sec-blocked">
         <h2>Blocked <small>{{ r.blocked.length }}</small></h2>
         <div class="muted" *ngIf="!r.blocked.length">No blocked tasks.</div>
         <div class="dr-task" *ngFor="let t of r.blocked"><b>{{ t.key }}</b> {{ t.title }}<small>waiting on {{ t.waitingOn.join(', ') }}</small></div>

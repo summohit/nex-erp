@@ -985,7 +985,9 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
         } else if (record && record.fieldVisit && !record.clockIn) {
           // A scheduled field visit is Absent until the person clocks in (12 Nov 2026).
           status = 'Absent';
-          tooltip = `Field visit at ${record.fieldVisit.location || 'site'} — not clocked in`;
+          tooltip = this.fvNotAttended(record)
+            ? `Field visit at ${record.fieldVisit.location || 'site'} — NOT ATTENDED (no clock-in) · 1 day loss of pay`
+            : `Field visit at ${record.fieldVisit.location || 'site'} — not clocked in`;
           countsWorking = !isDayOff && !holiday;
         } else if (record?.status === 'PRESENT' && !record.clockIn) {
           status = 'Present';
@@ -1953,6 +1955,13 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
   }
 
   /** Whether this record represents a field visit or on-site work. */
+  /** 1 Dec 2026: an approved field visit day that has passed with no clock-in. */
+  fvNotAttended(r?: AttendanceRecord | null): boolean {
+    const fv: any = (r as any)?.fieldVisit;
+    if (!fv || !fv.requestId || r?.clockIn) return false;
+    const day = String((r as any).date || '').slice(0, 10);
+    return fv.status === 'NOT_ATTENDED' || (!!day && day < new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10));
+  }
   isFieldVisit(r?: AttendanceRecord | null): boolean {
     return !!r && (!!(r as any).fieldVisit || !!r.isOnsite);
   }

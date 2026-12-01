@@ -7,16 +7,17 @@ describe('PayProfilesService helpers', () => {
 
   describe('who may do what', () => {
     it('lets Finance and admins edit, but not HR', () => {
-      expect(isPayrollEditor('FINANCE')).toBe(true);
-      expect(isPayrollEditor('ADMIN')).toBe(true);
+      expect(isPayrollEditor('FINANCE')).toBe(false);
+      expect(isPayrollEditor('ADMIN')).toBe(false);
       expect(isPayrollEditor('SUPERADMIN')).toBe(true);
       expect(isPayrollEditor('SUPER_ADMIN')).toBe(true);
       expect(isPayrollEditor('HR')).toBe(false);
       expect(() => assertPayrollEditor('HR')).toThrow(ForbiddenException);
     });
 
-    it('lets HR view but not an ordinary employee', () => {
-      expect(() => assertPayrollViewer('HR')).not.toThrow();
+    it('lets only the Super Admin view (1 Dec 2026)', () => {
+      expect(() => assertPayrollViewer('SUPERADMIN')).not.toThrow();
+      expect(() => assertPayrollViewer('HR')).toThrow(ForbiddenException);
       expect(() => assertPayrollViewer('EMPLOYEE')).toThrow(ForbiddenException);
     });
   });

@@ -204,7 +204,7 @@ export class ApplicationsController {
 
   @Post(':id/interviews')
   scheduleInterview(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
-    return this.applicationsService.scheduleInterview(id, req.user.companyId, body);
+    return this.applicationsService.scheduleInterview(id, req.user.companyId, body, { userId: req.user.sub, role: req.user.role });
   }
 
   @Delete(':id')

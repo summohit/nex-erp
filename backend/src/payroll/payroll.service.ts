@@ -676,7 +676,7 @@ export class PayrollService {
    */
   static readonly DOUBLE_LOP_FROM = '2026-11-01';
   private async doubleLopContext(employeeId: number, start: Date, end: Date) {
-    const [approved, recs] = await Promise.all([
+    const [approved, recs, visits] = await Promise.all([
       this.prisma.leaveRequest.findMany({
         where: { employeeId, status: 'APPROVED', deletedAt: null, startDate: { lte: end }, endDate: { gte: start } },
         select: { startDate: true, endDate: true },
@@ -686,7 +686,14 @@ export class PayrollService {
         where: { employeeId, clockIn: { not: null }, date: { gte: new Date(start.getTime() - 31 * 86400000), lte: end } },
         select: { date: true, clockOut: true }, orderBy: { date: 'asc' },
       }),
+      // 1 Dec 2026: an approved field visit day without clock-in is absent,
+      // but only 1 day — the person had approval to be away.
+      this.prisma.fieldVisitAttendance.findMany({
+        where: { employeeId, visitDate: { gte: start, lte: end }, request: { status: { in: ['APPROVED', 'COMPLETED'] } } },
+        select: { visitDate: true },
+      }),
     ]);
+    const fieldVisitDays = new Set(visits.map((v) => this.payrollDateKey(v.visitDate)));
     const clockedIn = new Set(recs.map((r) => this.payrollDateKey(r.date)));
     const stuck = new Set<string>();
     recs.forEach((a, i) => {
@@ -696,15 +703,18 @@ export class PayrollService {
       if (!untilKey) return;
       for (let d = new Date(a.date.getTime() + 86400000); this.payrollDateKey(d) < untilKey; d = new Date(d.getTime() + 86400000)) stuck.add(this.payrollDateKey(d));
     });
-    return { approved: approved.map((l) => ({ from: this.payrollDateKey(l.startDate), to: this.payrollDateKey(l.endDate) })), stuck, clockedIn };
+    return { approved: approved.map((l) => ({ from: this.payrollDateKey(l.startDate), to: this.payrollDateKey(l.endDate) })), stuck, clockedIn, fieldVisitDays };
   }
   /** 1 when this day costs an extra day under the rule above, else 0. */
-  private doubleLopExtra(key: string, attendanceCredit: number, payableCredit: number, ctx: { approved: { from: string; to: string }[]; stuck: Set<string>; clockedIn: Set<string> }): number {
+  private doubleLopExtra(key: string, attendanceCredit: number, payableCredit: number, ctx: { approved: { from: string; to: string }[]; stuck: Set<string>; clockedIn: Set<string>; fieldVisitDays?: Set<string> }): number {
     if (key < PayrollService.DOUBLE_LOP_FROM) return 0;
+    // A day that has not happened yet is not an absence without leave (yet).
+    if (key > new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)) return 0;
     if (attendanceCredit > 0 || payableCredit > 0) return 0;
     // Clocked in but the day reads Absent (e.g. outside-office clock-in not
     // approved): they were there, so never doubled.
     if (ctx.clockedIn.has(key)) return 0;
+    if (ctx.fieldVisitDays?.has(key)) return 0;
     if (ctx.stuck.has(key)) return 0;
     if (ctx.approved.some((l) => key >= l.from && key <= l.to)) return 0;
     return 1;
@@ -1577,6 +1587,7 @@ export class PayrollService {
       if (paidLeave > 0) reason += ` · ${paidLeave === 0.5 ? 'half day' : ''} paid leave counted`;
       if (extra) reason += ' · no approved leave: 2 days loss of pay';
       else if (dbl.stuck.has(key) && kind === 'ABSENT' && !att) reason = 'Could not clock in: an earlier session was still open';
+      else if (dbl.fieldVisitDays.has(key) && kind === 'ABSENT' && !att) reason = 'Approved field visit, but not attended (no clock-in)';
       out.push({ date: key, kind, reason, lop });
     }
     return out;
@@ -2187,6 +2198,7 @@ export class PayrollService {
    */
   async sendOnePayslipEmail(companyId: number, id: number) {
     const payslip = await this.getPayslipDetail(companyId, id);
+    if ((payslip as any).status !== 'PAID') throw new BadRequestException('Only a paid payslip can be emailed.');
     const email = payslip.employee?.user?.email;
     if (!email) throw new BadRequestException('That employee has no email address on file');
 
@@ -2205,8 +2217,11 @@ export class PayrollService {
   }
 
   async batchSendPayslipEmails(companyId: number, month: number, year: number) {
+    // 1 Dec 2026 (list #1): only paid payslips are emailed — never drafts.
+    const paidCount = await this.prisma.payslip.count({ where: { companyId, month, year, status: 'PAID' } });
+    if (!paidCount) throw new BadRequestException('Mark the payslips as paid before emailing them.');
     const payslips = await this.prisma.payslip.findMany({
-      where: { companyId, month, year },
+      where: { companyId, month, year, status: 'PAID' },
       include: {
         employee: {
           include: {

@@ -678,7 +678,7 @@
                   <svg *ngIf="day.status === 'Missed Clock Out'" lucideTimerOff class="status-clockoff-full status-icon" title="Clock-out approval pending"></svg>
                   </ng-container>
                   <!-- Field Visit / Onsite badge (Top-Right) -->
-                  <span *ngIf="isFieldVisit(day.record)" class="day-badge-corner day-badge-onsite" title="Field Visit / On-site">
+                  <span *ngIf="isFieldVisit(day.record)" class="day-badge-corner day-badge-onsite" [class.day-badge-fvmiss]="fvNotAttended(day.record)" [title]="fvNotAttended(day.record) ? 'Approved field visit — not attended (no clock-in). Counts as 1 day loss of pay.' : 'Field Visit / On-site'">
                     <svg lucideCar class="day-badge-icon"></svg>
                   </span>
 
@@ -1420,7 +1420,7 @@
         <button
           type="button"
           class="kpi-qchip late"
-          *ngIf="kpiBreakdown().late > 0"
+          title="Clocked in after the shift's grace time, but before the half-day time"
           [class.active]="kpiQuickFilter() === 'LATE'"
           (click)="setKpiQuickFilter('LATE')"
         >
@@ -1432,7 +1432,7 @@
         <button
           type="button"
           class="kpi-qchip halfday"
-          *ngIf="kpiBreakdown().halfDay > 0"
+          title="Clocked in after the shift's half-day time, left early, or clock-out not settled"
           [class.active]="kpiQuickFilter() === 'HALF_DAY'"
           (click)="setKpiQuickFilter('HALF_DAY')"
         >

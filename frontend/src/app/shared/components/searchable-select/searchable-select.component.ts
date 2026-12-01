@@ -36,6 +36,7 @@ export class SearchableSelectComponent implements OnInit, OnDestroy {
   @Input() clearable = false;
   @Input() disabled = false;
   @Input() fullWidth = false;
+  @Input() floating = false;
   @Input() loading = false;
   @Input() set isLoading(val: boolean) { this.loading = !!val; }
   @Input() loadingText = 'Loading options...';
@@ -43,6 +44,8 @@ export class SearchableSelectComponent implements OnInit, OnDestroy {
 
   isOpen = false;
   searchText = '';
+  floatingStyle: Record<string, string> = {};
+  floatingAbove = false;
 
   get selectedOption(): SearchableSelectOption | undefined {
     return this.options.find(o => o.id === this.value);
@@ -80,17 +83,54 @@ export class SearchableSelectComponent implements OnInit, OnDestroy {
   toggle() {
     if (this.disabled) return;
     this.isOpen = !this.isOpen;
-    if (this.isOpen && !this.loading) {
-      // A picker should never compete with another open picker. This is a
-      // document event so separate component instances stay in sync.
-      document.dispatchEvent(new CustomEvent('app-select-open', { detail: this.instanceId }));
-      this.searchText = '';
-      setTimeout(() => {
-        const inputEl = this.elementRef.nativeElement.querySelector('.select-search input') as HTMLInputElement;
-        if (inputEl) inputEl.focus();
-      }, 50);
+    if (this.isOpen) {
+      if (this.floating) this.updateFloatingPosition();
+      if (!this.loading) {
+        // A picker should never compete with another open picker. This is a
+        // document event so separate component instances stay in sync.
+        document.dispatchEvent(new CustomEvent('app-select-open', { detail: this.instanceId }));
+        this.searchText = '';
+        setTimeout(() => {
+          const inputEl = this.elementRef.nativeElement.querySelector('.select-search input') as HTMLInputElement;
+          if (inputEl) inputEl.focus();
+        }, 50);
+      }
     }
   }
+
+  private updateFloatingPosition() {
+    const trigger = this.elementRef.nativeElement.querySelector('.select-trigger') as HTMLElement | null;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = 12;
+    const gap = 4;
+    const preferredHeight = 330;
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openAbove = spaceBelow < 240 && spaceAbove > spaceBelow;
+    const width = Math.min(Math.max(rect.width, 280), window.innerWidth - margin * 2);
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+    const maxHeight = Math.max(160, Math.min(preferredHeight, openAbove ? spaceAbove : spaceBelow));
+
+    this.floatingAbove = openAbove;
+    this.floatingStyle = {
+      left: `${left}px`,
+      width: `${width}px`,
+      maxHeight: `${maxHeight}px`,
+      ...(openAbove
+        ? { bottom: `${window.innerHeight - rect.top + gap}px`, top: 'auto' }
+        : { top: `${rect.bottom + gap}px`, bottom: 'auto' })
+    };
+  }
+
+  private readonly onViewportChange = (event: Event) => {
+    if (!this.isOpen || !this.floating) return;
+    const target = event.target as Node | null;
+    if (event.type === 'scroll' && target && this.elementRef.nativeElement.contains(target)) {
+      return;
+    }
+    this.updateFloatingPosition();
+  };
 
   select(opt: SearchableSelectOption | null) {
     this.value = opt ? opt.id : null;
@@ -114,10 +154,23 @@ export class SearchableSelectComponent implements OnInit, OnDestroy {
   ngOnInit() {
     // Capture phase ensures clicks inside modals with stopPropagation() still close the dropdown.
     document.addEventListener('pointerdown', this.onDocumentPointerDown, true);
+    window.addEventListener('scroll', this.onViewportChange, true);
+    window.addEventListener('resize', this.onViewportChange);
   }
 
   ngOnDestroy() {
     document.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
+    window.removeEventListener('scroll', this.onViewportChange, true);
+    window.removeEventListener('resize', this.onViewportChange);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape() {
+    if (this.isOpen) {
+      this.isOpen = false;
+      const trigger = this.elementRef.nativeElement.querySelector('.select-trigger') as HTMLElement | null;
+      trigger?.focus();
+    }
   }
 
   @HostListener('document:click', ['$event'])

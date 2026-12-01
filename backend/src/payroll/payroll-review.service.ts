@@ -3,7 +3,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MailService } from '../mail/mail.service';
 import { PayrollService } from './payroll.service';
-import { isPayrollRole } from '../common/company-roles';
 
 /**
  * Point 12 (29 Nov 2026): draft payslip review + salary queries.
@@ -31,7 +30,7 @@ export class PayrollReviewService {
 
   private isSuper(a: Actor) { return a.role === 'SUPERADMIN'; }
   private assertOperator(a: Actor) {
-    if (!isPayrollRole(a.role)) throw new ForbiddenException('Only HR and payroll administrators can do this.');
+    if (!this.isSuper(a)) throw new ForbiddenException('Only the Super Admin can do this.');
   }
   private period(month: number, year: number) {
     const m = Number(month), y = Number(year);
@@ -58,7 +57,7 @@ export class PayrollReviewService {
     const { m, y } = this.period(month, year);
     const review = await this.prisma.payrollReview.findUnique({ where: { companyId_month_year: { companyId: a.companyId, month: m, year: y } } });
     const base = { review, open: this.isOpen(review) };
-    if (!isPayrollRole(a.role)) return base;
+    if (!this.isSuper(a)) return base;
     const grouped = await this.prisma.payslipQuery.groupBy({ by: ['status'], where: { companyId: a.companyId, month: m, year: y }, _count: { _all: true } });
     const count = (s: string) => grouped.find(g => g.status === s)?._count._all ?? 0;
     return { ...base, queries: { open: count('OPEN'), answered: count('ANSWERED'), closed: count('CLOSED') } };

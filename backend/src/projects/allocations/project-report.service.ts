@@ -37,9 +37,9 @@ export class ProjectReportService {
 
   /** Minutes and cost per project and person; optional time window. */
   private async cost(projectIds: number[], start?: Date, end?: Date) {
-    if (!projectIds.length) return [] as { projectId: number; employeeId: number; minutes: number; cost: number }[];
+    if (!projectIds.length) return [] as { projectId: number; employeeId: number; minutes: number; cost: number; unratedMin: number }[];
     const win = start && end ? Prisma.sql`AND t."startedAt" >= ${start} AND t."startedAt" <= ${end}` : Prisma.empty;
-    const rows = await this.prisma.$queryRaw<{ projectId: number; employeeId: number; minutes: bigint | null; cost: number | null }[]>`
+    const rows = await this.prisma.$queryRaw<{ projectId: number; employeeId: number; minutes: bigint | null; cost: number | null; unrated: number | null }[]>`
       WITH salary AS (
         SELECT ss."employeeId", SUM(ss.amount) AS monthly FROM "SalaryStructure" ss JOIN "SalaryComponent" sc ON sc.id = ss."componentId"
          WHERE sc.type = 'EARNING' GROUP BY ss."employeeId"
@@ -52,7 +52,8 @@ export class ProjectReportService {
           FROM "Employee" e LEFT JOIN salary s ON s."employeeId" = e.id
       )
       SELECT i."projectId" AS "projectId", t."employeeId" AS "employeeId", SUM(COALESCE(t."durationMin",0)) AS minutes,
-             SUM(COALESCE(t."durationMin",0) / 60.0 * COALESCE(rt.r, 0)) AS cost
+             SUM(COALESCE(t."durationMin",0) / 60.0 * COALESCE(rt.r, 0)) AS cost,
+             SUM(CASE WHEN rt.r IS NULL OR rt.r = 0 THEN COALESCE(t."durationMin",0) ELSE 0 END) AS unrated
         FROM "IssueTimeLog" t JOIN "Issue" i ON i.id = t."issueId" JOIN person pe ON pe.id = t."employeeId"
         CROSS JOIN LATERAL (SELECT COALESCE(pe.own,
           (SELECT gr.rate FROM "GradeCostRate" gr WHERE gr."companyId" = pe."companyId" AND gr."gradeName" IS NOT DISTINCT FROM pe.grade
@@ -60,7 +61,7 @@ export class ProjectReportService {
         LEFT JOIN "TimesheetDay" d ON d."employeeId" = t."employeeId" AND d."date" = (t."startedAt")::date
        WHERE i."projectId" IN (${Prisma.join(projectIds)}) AND (d."status" IS NULL OR d."status" <> 'REJECTED') ${win}
        GROUP BY i."projectId", t."employeeId"`;
-    return rows.map((r) => ({ projectId: Number(r.projectId), employeeId: Number(r.employeeId), minutes: Number(r.minutes ?? 0), cost: Number(r.cost ?? 0) }));
+    return rows.map((r) => ({ projectId: Number(r.projectId), employeeId: Number(r.employeeId), minutes: Number(r.minutes ?? 0), cost: Number(r.cost ?? 0), unratedMin: Number(r.unrated ?? 0) }));
   }
 
   private health(p: any, spent: number, done: number, total: number): string {
@@ -88,7 +89,7 @@ export class ProjectReportService {
     const per = this.period(q.from, q.to);
     const projects = await this.prisma.project.findMany({
       where: { companyId: a.companyId, ...(q.includeClosed === 'true' ? {} : { NOT: [{ status: 'ARCHIVED' }, { workStatus: 'FINISHED' }] }) },
-      select: { id: true, name: true, key: true, status: true, workStatus: true, startDate: true, endDate: true, budgetAmount: true, currency: true, lead: { select: { firstName: true, lastName: true } } },
+      select: { id: true, name: true, key: true, status: true, workStatus: true, startDate: true, endDate: true, budgetAmount: true, currency: true, lead: { select: { firstName: true, lastName: true, avatarUrl: true } } },
       orderBy: { name: 'asc' }, take: 500,
     });
     const ids = projects.map((p) => p.id);
@@ -106,8 +107,8 @@ export class ProjectReportService {
       const total = iss.reduce((s, x) => s + x._count._all, 0), done = iss.filter((x) => x.status === 'DONE').reduce((s, x) => s + x._count._all, 0);
       const health = this.health(p, A.c, done, total);
       return {
-        id: p.id, name: p.name, key: p.key, lead: this.nm(p.lead), health, deadline: p.endDate, slipDays: this.slipDays(p),
-        budget: Number(p.budgetAmount) || 0, spent: r2(A.c), spentInPeriod: r2(P.c), hoursInPeriod: r2(P.m / 60),
+        id: p.id, name: p.name, key: p.key, lead: this.nm(p.lead), leadAvatar: p.lead?.avatarUrl || null, health, deadline: p.endDate, slipDays: this.slipDays(p),
+        budget: Number(p.budgetAmount) || 0, spent: r2(A.c), spentInPeriod: r2(P.c), hoursInPeriod: r2(P.m / 60), unratedHoursInPeriod: r2(inPeriod.filter((x) => x.projectId === p.id).reduce((s, x) => s + x.unratedMin, 0) / 60),
         tasksDone: done, tasksTotal: total, doneInPeriod: (doneInPeriod as any[]).find((x) => x.projectId === p.id)?._count._all ?? 0,
         overdue: (overdue as any[]).find((x) => x.projectId === p.id)?._count._all ?? 0,
       };
@@ -115,7 +116,7 @@ export class ProjectReportService {
     const rank: Record<string, number> = { 'over-budget': 0, overdue: 1, 'at-risk': 2, 'near-budget': 3, 'on-track': 4, closed: 5 };
     rows.sort((x, y) => rank[x.health] - rank[y.health] || y.overdue - x.overdue || y.slipDays - x.slipDays);
     const totals = {
-      projects: rows.length, hoursInPeriod: r2(rows.reduce((s, r) => s + r.hoursInPeriod, 0)), spentInPeriod: r2(rows.reduce((s, r) => s + r.spentInPeriod, 0)),
+      projects: rows.length, hoursInPeriod: r2(rows.reduce((s, r) => s + r.hoursInPeriod, 0)), spentInPeriod: r2(rows.reduce((s, r) => s + r.spentInPeriod, 0)), unratedHoursInPeriod: r2(rows.reduce((s, r) => s + r.unratedHoursInPeriod, 0)),
       doneInPeriod: rows.reduce((s, r) => s + r.doneInPeriod, 0), overdue: rows.reduce((s, r) => s + r.overdue, 0),
       byHealth: rows.reduce((m: Record<string, number>, r) => ((m[r.health] = (m[r.health] || 0) + 1), m), {}),
     };
@@ -128,11 +129,11 @@ export class ProjectReportService {
     const per = this.period(q.from, q.to);
     const p = await this.prisma.project.findFirst({
       where: { id: projectId, companyId: a.companyId },
-      select: { id: true, name: true, key: true, status: true, workStatus: true, startDate: true, endDate: true, budgetAmount: true, currency: true, lead: { select: { firstName: true, lastName: true } }, client: { select: { name: true } } } as any,
+      select: { id: true, name: true, key: true, status: true, workStatus: true, startDate: true, endDate: true, budgetAmount: true, currency: true, lead: { select: { firstName: true, lastName: true, avatarUrl: true } }, client: { select: { name: true } } } as any,
     }) as any;
     if (!p) throw new NotFoundException('Project not found');
     const today = this.d(this.today());
-    const issueSel = { id: true, key: true, title: true, status: true, dueDate: true, completedAt: true, workCompletedAt: true, estimatedHours: true, phase: { select: { name: true } }, milestone: { select: { name: true } }, assignee: { select: { id: true, firstName: true, lastName: true } } };
+    const issueSel = { id: true, key: true, title: true, status: true, dueDate: true, completedAt: true, workCompletedAt: true, estimatedHours: true, phase: { select: { name: true } }, milestone: { select: { name: true } }, assignee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } } };
     const [all, inPeriod, statusCounts, done, next, overdue, blocked, allocs, milestones, tickets, visits, topTasks] = await Promise.all([
       this.cost([projectId]), this.cost([projectId], per.start, per.end),
       this.prisma.issue.groupBy({ by: ['status'], where: { projectId, isArchived: false }, _count: { _all: true } }),
@@ -143,7 +144,7 @@ export class ProjectReportService {
       this.prisma.projectAllocation.findMany({ where: { projectId } }),
       this.prisma.projectMilestone.findMany({ where: { projectId }, select: { name: true, dueDate: true, status: true, completedAt: true, percentage: true }, orderBy: { position: 'asc' } }),
       this.prisma.projectTicket.findMany({ where: { projectId, OR: [{ createdAt: { gte: per.start, lte: per.end } }, { reviewedAt: { gte: per.start, lte: per.end } }] }, select: { ticketNumber: true, title: true, status: true, priority: true, createdAt: true, raisedBy: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: 'desc' }, take: 100 }),
-      this.prisma.fieldVisitAttendance.findMany({ where: { request: { projectId }, visitDate: { gte: this.d(per.from), lte: this.d(per.to) } }, select: { visitDate: true, status: true, clockInTime: true, clockOutTime: true, employee: { select: { firstName: true, lastName: true } }, request: { select: { requestNumber: true, location: true } }, journeyFareReceiptUrl: true }, orderBy: { visitDate: 'asc' }, take: 200 }),
+      this.prisma.fieldVisitAttendance.findMany({ where: { request: { projectId }, visitDate: { gte: this.d(per.from), lte: this.d(per.to) } }, select: { visitDate: true, status: true, clockInTime: true, clockOutTime: true, employee: { select: { firstName: true, lastName: true, avatarUrl: true } }, request: { select: { requestNumber: true, location: true } }, journeyFareReceiptUrl: true }, orderBy: { visitDate: 'asc' }, take: 200 }),
       this.prisma.$queryRaw<{ id: number; key: string; title: string; minutes: bigint }[]>`
         SELECT i.id, i.key, i.title, SUM(COALESCE(t."durationMin",0)) AS minutes FROM "IssueTimeLog" t JOIN "Issue" i ON i.id = t."issueId"
          WHERE i."projectId" = ${projectId} AND t."startedAt" >= ${per.start} AND t."startedAt" <= ${per.end}
@@ -153,22 +154,25 @@ export class ProjectReportService {
     const doneAll = statusCounts.filter((x) => x.status === 'DONE').reduce((s, x) => s + x._count._all, 0);
     const spent = all.reduce((s, x) => s + x.cost, 0);
     const people = new Set<number>([...allocs.map((x) => x.employeeId), ...all.map((x) => x.employeeId)]);
-    const emps = people.size ? await this.prisma.employee.findMany({ where: { id: { in: [...people] } }, select: { id: true, firstName: true, lastName: true } }) : [];
+    const emps = people.size ? await this.prisma.employee.findMany({ where: { id: { in: [...people] } }, select: { id: true, firstName: true, lastName: true, avatarUrl: true } }) : [];
     const hours = [...people].map((id) => {
+      const emp = emps.find((e) => e.id === id);
       const plan = allocs.find((x) => x.employeeId === id)?.plannedHours ?? 0;
       const A = all.filter((x) => x.employeeId === id), P = inPeriod.filter((x) => x.employeeId === id);
       const usedAll = A.reduce((s, x) => s + x.minutes, 0) / 60, usedP = P.reduce((s, x) => s + x.minutes, 0) / 60;
-      return { employeeId: id, name: this.nm(emps.find((e) => e.id === id)), planned: plan, loggedAll: r2(usedAll), loggedInPeriod: r2(usedP),
-        pctUsed: plan ? Math.round((usedAll / plan) * 100) : null, costAll: r2(A.reduce((s, x) => s + x.cost, 0)), costInPeriod: r2(P.reduce((s, x) => s + x.cost, 0)) };
+      return { employeeId: id, name: this.nm(emp), avatarUrl: emp?.avatarUrl || null, planned: plan, loggedAll: r2(usedAll), loggedInPeriod: r2(usedP),
+        pctUsed: plan ? Math.round((usedAll / plan) * 100) : null, costAll: r2(A.reduce((s, x) => s + x.cost, 0)), costInPeriod: r2(P.reduce((s, x) => s + x.cost, 0)),
+        unratedAll: r2(A.reduce((s, x) => s + x.unratedMin, 0) / 60), unratedInPeriod: r2(P.reduce((s, x) => s + x.unratedMin, 0) / 60) };
     }).filter((h) => h.planned || h.loggedAll).sort((x, y) => y.loggedInPeriod - x.loggedInPeriod || y.loggedAll - x.loggedAll);
-    const task = (i: any) => ({ key: i.key, title: i.title, status: i.status, due: i.dueDate, completed: i.completedAt || i.workCompletedAt, phase: i.phase?.name || null, milestone: i.milestone?.name || null, assignee: i.assignee ? this.nm(i.assignee) : null, estimate: i.estimatedHours });
+    const task = (i: any) => ({ key: i.key, title: i.title, status: i.status, due: i.dueDate, completed: i.completedAt || i.workCompletedAt, phase: i.phase?.name || null, milestone: i.milestone?.name || null, assignee: i.assignee ? this.nm(i.assignee) : null, assigneeAvatar: i.assignee?.avatarUrl || null, estimate: i.estimatedHours });
     const health = this.health(p, spent, doneAll, total);
     return {
       period: { from: per.from, to: per.to, nextFrom: per.nextFrom, nextTo: per.nextTo },
-      project: { id: p.id, name: p.name, key: p.key, lead: this.nm(p.lead), client: p.client?.name || null, start: p.startDate, deadline: p.endDate, currency: p.currency },
+      project: { id: p.id, name: p.name, key: p.key, lead: this.nm(p.lead), leadAvatar: p.lead?.avatarUrl || null, client: p.client?.name || null, start: p.startDate, deadline: p.endDate, currency: p.currency },
       summary: {
         health, slipDays: this.slipDays(p), budget: Number(p.budgetAmount) || 0, spent: r2(spent), remaining: p.budgetAmount ? r2(p.budgetAmount - spent) : null,
         spentInPeriod: r2(inPeriod.reduce((s, x) => s + x.cost, 0)), hoursInPeriod: r2(inPeriod.reduce((s, x) => s + x.minutes, 0) / 60),
+        unratedHoursAll: r2(all.reduce((s, x) => s + x.unratedMin, 0) / 60), unratedHoursInPeriod: r2(inPeriod.reduce((s, x) => s + x.unratedMin, 0) / 60),
         plannedHours: r2(allocs.reduce((s, x) => s + x.plannedHours, 0)), loggedHours: r2(all.reduce((s, x) => s + x.minutes, 0) / 60),
         tasksDone: doneAll, tasksTotal: total, doneInPeriod: done.length, overdue: overdue.length, blocked: blocked.length,
       },
@@ -176,7 +180,7 @@ export class ProjectReportService {
       blocked: blocked.map((i: any) => ({ ...task(i), waitingOn: (i.blockedBy || []).map((b: any) => `${b.dependsOnIssue.key} ${b.dependsOnIssue.title}`) })),
       milestones, hours, topTasks: topTasks.map((t) => ({ key: t.key, title: t.title, hours: r2(Number(t.minutes) / 60) })),
       tickets: tickets.map((t) => ({ number: t.ticketNumber, title: t.title, status: t.status, priority: t.priority, raised: t.createdAt, by: this.nm(t.raisedBy) })),
-      fieldVisits: visits.map((v) => ({ date: v.visitDate, person: this.nm(v.employee), request: v.request?.requestNumber, location: v.request?.location, status: v.status, in: v.clockInTime, out: v.clockOutTime, receipt: v.journeyFareReceiptUrl })),
+      fieldVisits: visits.map((v) => ({ date: v.visitDate, person: this.nm(v.employee), personAvatar: v.employee?.avatarUrl || null, request: v.request?.requestNumber, location: v.request?.location, status: v.status, in: v.clockInTime, out: v.clockOutTime, receipt: v.journeyFareReceiptUrl })),
     };
   }
 }

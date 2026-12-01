@@ -1088,13 +1088,24 @@ export class ApplicationsService {
 
   async getInterviews(applicationId: number, companyId: number) {
     const app = await this.findOne(applicationId, companyId);
-    return this.prisma.interview.findMany({
+    const rows = await this.prisma.interview.findMany({
       where: { applicationId: app.id },
       include: {
-        interviewer: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } }
+        interviewer: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } } } }
       },
       orderBy: { scheduledAt: 'asc' }
     });
+    // 1 Dec 2026 (#6): who scheduled / completed / cancelled, type, comments.
+    let meta: any = {};
+    try { meta = JSON.parse(String(app.answers || '{}'))?.__interviewScheduleMeta || {}; } catch { meta = {}; }
+    return rows.map((r) => ({ ...r, meta: meta[String(r.id)] || {} }));
+  }
+
+  /** Name + role of the person acting, for the interview's record. */
+  private async actorStamp(companyId: number, actor?: { userId: number; role: string }) {
+    if (!actor?.userId) return null;
+    const e = await this.prisma.employee.findFirst({ where: { userId: actor.userId, companyId }, select: { id: true, firstName: true, lastName: true } });
+    return { id: e?.id ?? null, name: e ? `${e.firstName} ${e.lastName || ''}`.trim() : 'Unknown', role: actor.role, at: new Date().toISOString() };
   }
 
   async getMyInterviews(companyId: number, userId: number, role?: string) {
@@ -1142,7 +1153,7 @@ export class ApplicationsService {
     return 'https://' + trimmed;
   }
 
-  async scheduleInterview(applicationId: number, companyId: number, data: any) {
+  async scheduleInterview(applicationId: number, companyId: number, data: any, actor?: { userId: number; role: string }) {
     const scheduledAt = parseIstDateTime(data?.scheduledAt);
     if (!scheduledAt) throw new BadRequestException('A valid interview date and time is required');
     const reminderAt = data?.reminderAt ? parseIstDateTime(data.reminderAt) : null;
@@ -1186,6 +1197,7 @@ export class ApplicationsService {
       reminderSentAt: null,
       reminderOffsets: this.reminderOffsets(data.reminderOffsets) || [],
       remindersSent: [],
+      scheduledBy: await this.actorStamp(companyId, actor),
     });
 
     const when = interview.scheduledAt.toLocaleString('en-IN', {
@@ -1258,6 +1270,19 @@ export class ApplicationsService {
     if (data.durationMins) updateData.durationMins = parseInt(data.durationMins, 10);
     if (data.locationUrl !== undefined) updateData.locationUrl = this.normalizeUrl(data.locationUrl);
     if (data.interviewerId !== undefined) updateData.interviewerId = data.interviewerId;
+    // 1 Dec 2026 (#6): remember who changed the status / wrote feedback, and when.
+    const stamp = await this.actorStamp(companyId, actor);
+    const statusChanged = !!data.status && data.status !== interview.status;
+    if (stamp && (statusChanged || data.feedback !== undefined || data.rating !== undefined || data.scheduledAt || data.interviewerId !== undefined)) {
+      const extra: any = {};
+      if (statusChanged) Object.assign(extra, { statusBy: stamp, statusNote: typeof data.feedback === 'string' ? data.feedback.trim() : null, statusFrom: interview.status });
+      if (data.feedback !== undefined || data.rating !== undefined) extra.feedbackBy = stamp;
+      if (data.scheduledAt && !statusChanged) extra.rescheduledBy = stamp;
+      if (data.interviewerId !== undefined && data.interviewerId !== interview.interviewerId) extra.interviewerChangedBy = stamp;
+      await this.saveInterviewScheduleMeta(interview.applicationId, interview.application.answers, interviewId, extra);
+      const fresh = await this.prisma.jobApplication.findUnique({ where: { id: interview.applicationId }, select: { answers: true } });
+      interview.application.answers = fresh?.answers ?? interview.application.answers;
+    }
     const updated = await this.prisma.interview.update({
       where: { id: interviewId },
       data: updateData,

@@ -846,6 +846,57 @@ export class AssetsService {
     });
   }
 
+  /**
+   * 1 Dec 2026: everything given to one employee — tracked devices and
+   * inventory items — for the Assets tab on their profile.
+   */
+  async getEmployeeAssets(companyId: number, employeeId: number) {
+    const [devices, txns] = await Promise.all([
+      this.prisma.assetAssignment.findMany({
+        where: { companyId, employeeId }, orderBy: { assignedDate: 'desc' },
+        include: { asset: { select: { id: true, assetTag: true, name: true, category: true, brand: true, model: true, serialNumber: true, cost: true, images: true, ram: true, storage: true, processor: true, warrantyExpiry: true } } },
+      }),
+      this.prisma.inventoryTransaction.findMany({
+        where: { companyId, employeeId, type: 'ASSIGNMENT' }, orderBy: [{ date: 'desc' }, { id: 'desc' }],
+        include: { item: { select: { id: true, name: true, category: true, unit: true, unitCost: true, imageUrls: true } }, linkedReturns: { select: { quantity: true, date: true } } },
+      }),
+    ]);
+    const firstImage = (v: any) => { try { const a = Array.isArray(v) ? v : JSON.parse(v || '[]'); return a[0] || null; } catch { return null; } };
+    const items = txns.map((t) => {
+      const lines = String(t.purpose || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      const location = lines.find((l) => l.startsWith('Assignment location: '))?.replace('Assignment location: ', '') || null;
+      const version = AssetsService.unitOf(t.purpose);
+      const notes = lines.filter((l) => !l.startsWith('Assignment location: ') && !l.startsWith('Card no: ') && !l.startsWith('Client contact: ')).join(' · ') || null;
+      const returned = t.linkedReturns.reduce((s, r) => s + r.quantity, 0);
+      const held = Math.max(0, t.quantity - returned);
+      const rate = Number(t.item?.unitCost) || 0;
+      const overdue = held > 0 && !!t.expectedReturnDate && t.expectedReturnDate.getTime() < new Date(new Date().toDateString()).getTime();
+      return {
+        id: t.id, kind: 'ITEM', name: t.item?.name || 'Item', code: `INV-${String(t.itemId).padStart(4, '0')}`, category: t.item?.category || null,
+        image: t.item?.imageUrls?.[0] || null, version, quantity: t.quantity, unit: t.item?.unit || 'pcs', held, returned,
+        assignedDate: t.date, returnBy: t.expectedReturnDate, lastReturnedAt: t.linkedReturns.length ? t.linkedReturns[t.linkedReturns.length - 1].date : null,
+        location, notes, photo: t.reason && /^https?:/i.test(t.reason) ? t.reason : null, rate, valueHeld: Math.round(held * rate * 100) / 100,
+        status: held <= 0 ? 'Returned' : overdue ? 'Overdue' : returned > 0 ? 'Part returned' : 'With them',
+      };
+    });
+    const devicesOut = devices.map((d) => ({
+      id: d.id, kind: 'DEVICE', name: d.asset?.name || 'Device', code: d.asset?.assetTag || '', category: d.asset?.category || null,
+      image: firstImage(d.asset?.images), brand: [d.asset?.brand, d.asset?.model].filter(Boolean).join(' ') || null, serial: d.asset?.serialNumber || null,
+      specs: [d.asset?.processor, d.asset?.ram, d.asset?.storage].filter(Boolean).join(' · ') || null, warrantyExpiry: d.asset?.warrantyExpiry || null,
+      assignedDate: d.assignedDate, returnDate: d.returnDate, condition: d.conditionOnAssign, conditionOnReturn: d.conditionOnReturn, notes: d.notes,
+      value: Number(d.asset?.cost) || 0, status: d.status === 'ACTIVE' ? 'With them' : 'Returned',
+    }));
+    const heldItems = items.filter((i) => i.held > 0), heldDevices = devicesOut.filter((d) => d.status === 'With them');
+    return {
+      devices: devicesOut, items,
+      totals: {
+        devicesHeld: heldDevices.length, itemsHeld: heldItems.reduce((s, i) => s + i.held, 0),
+        valueHeld: Math.round((heldItems.reduce((s, i) => s + i.valueHeld, 0) + heldDevices.reduce((s, d) => s + d.value, 0)) * 100) / 100,
+        overdue: items.filter((i) => i.status === 'Overdue').length,
+      },
+    };
+  }
+
   async getInventoryAssignments(companyId: number) {
     return this.prisma.inventoryTransaction.findMany({
       where: { companyId, type: 'ASSIGNMENT' },
@@ -951,9 +1002,14 @@ export class AssetsService {
     };
     const results: any[] = [];
     for (const l of lines) {
+      // 1 Dec 2026 (#3): each line may carry its own date, location, notes, photo.
       results.push(await this.assignInventoryItem(companyId, userId, Number(l.itemId), {
         ...shared, quantity: l.quantity, issueBy: l.issueBy, unitNo: l.unitNo,
         expectedReturnDate: l.noReturnDate ? null : l.expectedReturnDate,
+        ...(l.date ? { date: l.date } : {}),
+        ...(l.assignmentLocation ? { assignmentLocation: l.assignmentLocation } : {}),
+        ...(l.purpose ? { purpose: l.purpose } : {}),
+        ...(l.assignmentImageUrl ? { assignmentImageUrl: l.assignmentImageUrl } : {}),
       }, { silent: true }));
     }
     const total = results.reduce((s, r) => s + (r._line?.value || 0), 0);

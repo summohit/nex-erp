@@ -37,7 +37,7 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         {{ exportingExcel() ? 'Exporting…' : 'Export Excel' }}
       </button>
-      <button type="button" class="pr-more-item" (click)="prMoreOpen = false; sendBulkPayslipEmails()" [disabled]="payslips().length === 0" title="Send email with PDF attached to employees">
+      <button type="button" class="pr-more-item" *ngIf="anyPaid()" (click)="prMoreOpen = false; sendBulkPayslipEmails()" [title]="allPaid() ? 'Send email with PDF attached to employees' : 'Emails only the payslips already marked paid'">
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
         Send Email Payslips
       </button>
@@ -72,7 +72,8 @@
     </ng-container>
 
     <!-- Single Blue Primary Button (Rightmost) -->
-    <button *ngIf="activeTab() === 'processing' && isAdmin()" type="button" class="mira-btn-primary" (click)="generatePayslips()">
+    <button *ngIf="activeTab() === 'processing' && isAdmin()" type="button" class="mira-btn-primary" (click)="generatePayslips()"
+            [disabled]="!isPrevMonthSelected()" [title]="isPrevMonthSelected() ? 'Generate draft payslips' : 'Payslips can only be generated for ' + prevMonthLabel()">
       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
       Generate Draft Payslips
     </button>
@@ -635,7 +636,7 @@
                     <p class="mt-2 text-secondary font-medium">
                       {{ payslips().length === 0 ? 'No payslips generated for this period yet.' : 'No employee payslips found matching current filters.' }}
                     </p>
-                    <div class="mt-3" *ngIf="payslips().length === 0">
+                    <div class="mt-3" *ngIf="payslips().length === 0 && isPrevMonthSelected()">
                       <button class="mira-btn-primary" (click)="generatePayslips()">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                         Generate Draft Payslips
@@ -2657,7 +2658,7 @@
             <span>Edit</span>
           </button>
 
-          <button class="btn btn-outline" *ngIf="isAdmin()" (click)="resendPayslip(pd)" [disabled]="isPayslipBusy()">
+          <button class="btn btn-outline" *ngIf="isAdmin() && pd.status === 'PAID'" (click)="resendPayslip(pd)" [disabled]="isPayslipBusy()">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
             <span>{{ isPayslipBusy() ? 'Working…' : 'Send Again' }}</span>
           </button>
@@ -3750,11 +3751,11 @@
       <div class="indiv-row">
         <div class="indiv-field">
           <label>Month</label>
-          <app-searchable-select [options]="monthOptions()" [value]="indivMonth()" [clearable]="false" (valueChange)="setIndivPeriod($event, null)"></app-searchable-select>
+          <app-searchable-select [options]="monthOptions()" [value]="indivMonth()" [clearable]="false" [disabled]="true" (valueChange)="setIndivPeriod($event, null)"></app-searchable-select>
         </div>
         <div class="indiv-field">
           <label>Year</label>
-          <app-searchable-select [options]="yearOptions" [value]="indivYear()" [clearable]="false" (valueChange)="setIndivPeriod(null, $event)"></app-searchable-select>
+          <app-searchable-select [options]="yearOptions" [value]="indivYear()" [clearable]="false" [disabled]="true" (valueChange)="setIndivPeriod(null, $event)"></app-searchable-select>
         </div>
       </div>
 

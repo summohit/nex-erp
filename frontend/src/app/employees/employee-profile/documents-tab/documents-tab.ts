@@ -330,6 +330,30 @@ export class DocumentsTabComponent implements OnInit {
     });
   }
   /** Every document of this person in one ZIP, named "<ID> <Name> - <Type> - <file>.<ext>". */
+  /** 1 Dec 2026 (#8): download one document with a clear name. */
+  downloadingId: number | null = null;
+  async downloadOne(d: any) {
+    if (!d?.fileUrl || this.downloadingId) return;
+    this.downloadingId = d.id;
+    const e = this.employeeData || {};
+    const clean = (s: string) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const person = clean(`${e.employeeCode ? e.employeeCode + ' ' : ''}${e.firstName || ''} ${e.lastName || ''}`);
+    const urlExt = (String(d.fileUrl).split('?')[0].match(/\.([a-z0-9]{2,5})$/i) || [])[1];
+    const base = clean(String(d.fileName || 'Document').replace(/\.[a-z0-9]{2,5}$/i, ''));
+    const name = `${person} - ${clean(d.documentType || 'Other')} - ${base}${urlExt ? '.' + urlExt.toLowerCase() : ''}`;
+    try {
+      const res = await fetch(d.fileUrl);
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch {
+      // The file host may block downloads from the browser; open it instead.
+      window.open(d.fileUrl, '_blank', 'noopener');
+    } finally { this.downloadingId = null; }
+  }
+
   async downloadAllZip() {
     const docs: any[] = this.employeeData?.documents || [];
     if (!docs.length || this.zipping) return;

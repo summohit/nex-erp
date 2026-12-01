@@ -1883,15 +1883,59 @@ export class AssetsComponent implements OnInit {
     return r.employee ? `${r.employee.firstName || ''} ${r.employee.lastName || ''}`.trim() : (r.assigneeText || 'Unassigned');
   }
   /** Everyone who has ever been given something, with what they hold now. */
-  personReportPeople = computed(() => {
-    const map = new Map<string, { id: string; name: string; held: number }>();
+  personReportPeople = computed<SearchableSelectOption[]>(() => {
+    const map = new Map<string, { id: string; name: string; code: string; avatar: string | null; held: number; pieces: number }>();
     for (const r of this.unifiedAssignments() as any[]) {
       const id = this.personKeyOf(r);
-      const cur = map.get(id) || { id, name: this.personNameOf(r) + (r.employee?.employeeCode ? ` · ${r.employee.employeeCode}` : ''), held: 0 };
+      const heldQty = r.source === 'INVENTORY' ? Number(r.outstanding || 0) : (r.status === 'ACTIVE' ? 1 : 0);
+      const cur = map.get(id) || {
+        id,
+        name: this.personNameOf(r),
+        code: r.employee?.employeeCode || (r.employee ? '' : 'Person / Location'),
+        avatar: r.employee?.avatarUrl || null,
+        held: 0,
+        pieces: 0,
+      };
       cur.held += r.heldValue || 0;
+      cur.pieces += Math.max(0, heldQty);
       map.set(id, cur);
     }
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return [...map.values()]
+      .sort((a, b) => b.held - a.held || a.name.localeCompare(b.name))
+      .map(p => ({
+        id: p.id,
+        name: p.name,
+        tag: p.code && p.code !== 'Person / Location' ? p.code : undefined,
+        subtitle: p.code === 'Person / Location' ? 'Person / Location' : (p.pieces > 0 ? `${p.pieces} pcs currently held` : 'No active items'),
+        avatarUrl: p.avatar || undefined,
+        avatarText: !p.avatar ? p.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() : undefined,
+        badge: p.held > 0 ? this.fmtMoney(p.held) : undefined,
+        badgeType: p.held > 0 ? 'info' : 'neutral',
+      }));
+  });
+  /** 1 Dec 2026 (#5): quick picks — people holding something, most value first. */
+  personReportHolders = computed(() => {
+    const map = new Map<string, { id: string; name: string; avatar: string | null; held: number; pieces: number }>();
+    for (const r of this.unifiedAssignments() as any[]) {
+      const held = r.source === 'INVENTORY' ? Number(r.outstanding || 0) : (r.status === 'ACTIVE' ? 1 : 0);
+      if (held <= 0) continue;
+      const id = this.personKeyOf(r);
+      const cur = map.get(id) || { id, name: this.personNameOf(r), avatar: r.employee?.avatarUrl || null, held: 0, pieces: 0 };
+      cur.held += r.heldValue || 0; cur.pieces += held;
+      map.set(id, cur);
+    }
+    return [...map.values()].sort((a, b) => b.held - a.held || b.pieces - a.pieces).slice(0, 16);
+  });
+  /** The picked person's card: photo, ID, designation. */
+  personReportPerson = computed(() => {
+    const key = this.personReportKey();
+    if (!key) return null;
+    const r: any = (this.unifiedAssignments() as any[]).find(x => this.personKeyOf(x) === key);
+    if (!r) return null;
+    const e = r.employee;
+    return { name: this.personNameOf(r), code: e?.employeeCode || '', avatar: e?.avatarUrl || null,
+      designation: e?.designation?.name || e?.designation || '', department: e?.department?.name || e?.department || '',
+      isEmployee: !!e, sub: [e?.employeeCode, e?.designation?.name || e?.designation, e?.department?.name || e?.department].filter((v: any) => v && typeof v === 'string').join(' · '), initials: this.personNameOf(r).split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() };
   });
   personReportCategories = computed(() => {
     const set = new Set<string>();
@@ -1924,6 +1968,7 @@ export class AssetsComponent implements OnInit {
           category: this.catLabel(r.category), rawCategory: r.category || '',
           qty, held, returned, assigned: r.assignedDate, due: r.expectedReturnDate || r.returnDate || null,
           status, rate, valueGiven: Math.round(qty * rate * 100) / 100, valueHeld: Math.round(held * rate * 100) / 100,
+          location: r.assignmentLocation || '', photo: r.assignmentImageUrl || null, notes: r.purpose || r.notes || '',
         };
       })
       .filter(x => st === 'ALL' || (st === 'WITH' && x.held > 0 && x.status !== 'Overdue') || (st === 'RETURNED' && x.status === 'Returned') || (st === 'OVERDUE' && x.status === 'Overdue'))
@@ -4736,6 +4781,119 @@ export class AssetsComponent implements OnInit {
     return Object.keys(errors).length === 0;
   }
 
+  // ── 1 Dec 2026 (#3): invoice-style lines — one row per item, each with its own
+  // quantity, date, location, return date, notes and photo; total at the bottom.
+  invLines = signal<{ key: number; itemId: number | null; issueBy: 'UNIT' | 'BOX'; qty: number | null; unitNo: string; units: { no: string; out: any }[];
+    date: string; returnDate: string; noReturn: boolean; location: string; notes: string; photoUrl: string; uploading: boolean }[]>([]);
+  private invLineKey = 0;
+  invLinesError = signal('');
+  trackLineKey = (_: number, l: { key: number }) => l.key;
+  invLinesMode(): boolean { return this.assignForm.assignmentSource === 'INVENTORY' && !this.editingAssignmentId(); }
+  private blankInvLine(prev?: any) {
+    return { key: ++this.invLineKey, itemId: null, issueBy: 'UNIT' as const, qty: 1, unitNo: '', units: [],
+      date: prev?.date || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), returnDate: '', noReturn: false,
+      location: prev?.location || '', notes: '', photoUrl: '', uploading: false };
+  }
+  resetInvLines() { this.invLines.set([this.blankInvLine()]); this.invLinesError.set(''); }
+  addInvLine() { const l = this.invLines(); this.invLines.set([...l, this.blankInvLine(l[l.length - 1])]); }
+  removeInvLine(key: number) { const l = this.invLines().filter(x => x.key !== key); this.invLines.set(l.length ? l : [this.blankInvLine()]); }
+  patchInvLine(key: number, patch: any) { this.invLines.update(l => l.map(x => x.key === key ? { ...x, ...patch } : x)); this.invLinesError.set(''); }
+  invItemOptions = computed<SearchableSelectOption[]>(() => this.inventoryItems().filter(i => i.available > 0)
+    .map(i => {
+      const imgs = this.itemImagesOf(i);
+      const subtitle = [i.brand, this.catLabel(i.category)].filter(Boolean).join(' · ');
+      return {
+        id: i.id,
+        name: i.name,
+        tag: this.inventoryCode(i.id),
+        subtitle: subtitle || undefined,
+        badge: `${this.piecesLabel(i, i.available)} left`,
+        badgeType: i.available <= 5 ? 'warning' : 'success',
+        avatarUrl: imgs.length ? imgs[0] : undefined,
+        meta: i.location || undefined
+      };
+    }));
+  lineItem(l: { itemId: number | null }) { return l.itemId ? this.inventoryItems().find(i => i.id === l.itemId) || null : null; }
+  setInvLineItem(key: number, itemId: any) {
+    const id = Number(itemId) || null;
+    const item = id ? this.inventoryItems().find(i => i.id === id) : null;
+    this.patchInvLine(key, { itemId: id, issueBy: 'UNIT', qty: 1, unitNo: '', units: [] });
+    if (item && this.hasUnits(item)) this.assetService.getInventoryUnits(item.id).subscribe({ next: (u: any[]) => this.patchInvLine(key, { units: u || [] }), error: () => undefined });
+  }
+  linePieces(l: any): number {
+    const item = this.lineItem(l); const q = Number(l.qty) || 0;
+    if (!item) return 0;
+    if (this.hasUnits(item)) return l.unitNo ? 1 : 0;
+    return l.issueBy === 'BOX' ? q * this.assignUnitsPerBox(item) : q;
+  }
+  lineRate(l: any): number { const item = this.lineItem(l); return item ? (Number(item.unitCost) || this.txnUnitPrice({}, item) || 0) : 0; }
+  lineValue(l: any): number { return Math.round(this.linePieces(l) * this.lineRate(l) * 100) / 100; }
+  invLinesTotal(): number { return Math.round(this.invLines().reduce((s, l) => s + this.lineValue(l), 0) * 100) / 100; }
+  invLinesCount(): number { return this.invLines().filter(l => l.itemId).length; }
+  /** Problem with one line, or '' (stock is checked across lines of the same item). */
+  lineProblem(l: any): string {
+    const item = this.lineItem(l);
+    if (!item) return 'Pick an item';
+    if (this.hasUnits(item) && !l.unitNo) return 'Pick a version';
+    const pieces = this.linePieces(l);
+    if (pieces < 1) return 'Enter a quantity';
+    const all = this.invLines().filter(x => x.itemId === l.itemId).reduce((s, x) => s + this.linePieces(x), 0);
+    if (all > item.available) return `Only ${item.available} ${this.unitWord(item)} available`;
+    if (!l.date) return 'Pick the date';
+    if (!l.noReturn && !l.returnDate) return 'Return date or "No return"';
+    if (!l.noReturn && l.returnDate < l.date) return 'Return before assignment date';
+    return '';
+  }
+  onInvLinePhoto(key: number, ev: Event) {
+    const input = ev.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
+    if (!file) return;
+    this.patchInvLine(key, { uploading: true });
+    this.uploadService.uploadFile(file).subscribe({
+      next: (res: any) => this.patchInvLine(key, { photoUrl: res?.url || '', uploading: false }),
+      error: () => { this.patchInvLine(key, { uploading: false }); this.toast.error('Photo upload failed'); },
+    });
+  }
+  private submitInvLines() {
+    const f = this.assignForm;
+    if (f.recipientType === 'EMPLOYEE' && !f.employeeId) { this.invLinesError.set('Pick the employee'); return; }
+    if (f.recipientType === 'LOCATION' && !f.personOrLocation.trim()) { this.invLinesError.set('Enter the person or location'); return; }
+    if (f.recipientType === 'CLIENT' && !f.clientName.trim()) { this.invLinesError.set('Enter the client contact name'); return; }
+    const lines = this.invLines().filter(l => l.itemId || l.notes || l.photoUrl);
+    if (!lines.length) { this.invLinesError.set('Add at least one item'); return; }
+    const bad = lines.map((l, i) => ({ i, p: this.lineProblem(l) })).find(x => x.p);
+    if (bad) { this.invLinesError.set(`Line ${bad.i + 1}: ${bad.p}`); return; }
+    if (lines.some(l => l.uploading)) { this.invLinesError.set('Wait for the photos to finish uploading'); return; }
+    const payload: any = {
+      date: lines[0].date,
+      clientDetails: f.recipientType === 'CLIENT' ? [
+        `Client contact: ${f.clientName.trim()}`,
+        f.clientCompany.trim() ? `Company: ${f.clientCompany.trim()}` : '',
+        f.clientEmail.trim() ? `Email: ${f.clientEmail.trim()}` : '',
+        f.clientPhone.trim() ? `Phone: ${f.clientPhone.trim()}` : ''
+      ].filter(Boolean).join(' | ') : undefined,
+      lines: lines.map(l => {
+        const item = this.lineItem(l)!;
+        return { itemId: l.itemId, quantity: this.linePieces(l), issueBy: this.hasUnits(item) ? 'UNIT' : l.issueBy, unitNo: l.unitNo || undefined,
+          date: l.date, expectedReturnDate: l.noReturn ? undefined : l.returnDate, noReturnDate: l.noReturn,
+          assignmentLocation: l.location.trim() || undefined, purpose: l.notes.trim() || undefined, assignmentImageUrl: l.photoUrl || undefined };
+      }),
+    };
+    if (f.recipientType === 'EMPLOYEE') payload.employeeId = Number(f.employeeId);
+    else payload.assigneeText = f.recipientType === 'CLIENT' ? `Client: ${f.clientName.trim()}${f.clientCompany.trim() ? ` · ${f.clientCompany.trim()}` : ''}` : f.personOrLocation.trim();
+    this.drawerAssignSubmitting.set(true);
+    this.assetService.assignInventoryBatch(payload).subscribe({
+      next: (res) => {
+        this.toast.success(`${res.count} item${res.count === 1 ? '' : 's'} assigned · ${this.fmtMoney(res.totalValue)}`);
+        this.drawerAssignSubmitting.set(false);
+        this.resetInvLines();
+        this.isAssignDrawerOpen.set(false);
+        this.refreshInventoryData();
+        this.loadAllData();
+      },
+      error: err => { this.invLinesError.set(err.error?.message || 'Failed to assign the items'); this.drawerAssignSubmitting.set(false); },
+    });
+  }
+
   // ── Point 4 (27 Nov 2026): several items to one person in one go ──
   assignCart = signal<{ key: number; itemId: number; name: string; image: string | null; quantity: number; label: string; issueBy: 'UNIT' | 'BOX'; unitNo: string;
     expectedReturnDate: string; noReturnDate: boolean; rate: number; value: number }[]>([]);
@@ -4821,6 +4979,7 @@ export class AssetsComponent implements OnInit {
 
   openAssignDrawer(assetId?: number) {
     this.assignCart.set([]);
+    this.resetInvLines();
     this.editingAssignmentId.set(null);
     this.editingAssignmentAsset.set(null);
     const firstInStockInv = this.inventoryItems().find(i => i.available > 0) || this.inventoryItems()[0];
@@ -4894,6 +5053,7 @@ export class AssetsComponent implements OnInit {
   submitAssign() {
     if (this.drawerAssignSubmitting() || this.drawerAssignImageUploading()) return;
     this.drawerAssignError.set('');
+    if (this.invLinesMode()) { this.submitInvLines(); return; }
     if (this.assignForm.assignmentSource === 'INVENTORY' && this.assignCart().length) { this.submitAssignCart(); return; }
 
     if (!this.validateDrawerAssignForm(false)) {

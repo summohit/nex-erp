@@ -4929,3 +4929,6 @@ a.emp-profile-link:hover .emp-name { color: #2563eb; text-decoration: underline;
 /* 30 Nov 2026: show/hide inactive people */
 .inactive-toggle { height: 40px; padding: 0 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .inactive-toggle.on { background: #f1f5f9; color: #0f172a; border-color: #cbd5e1; }
+
+/* 1 Dec 2026: approved field visit, not attended */
+.day-badge-corner.day-badge-fvmiss { background: #dc2626 !important; color: #fff !important; box-shadow: 0 0 0 2px #fff; }

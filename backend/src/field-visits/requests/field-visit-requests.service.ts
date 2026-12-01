@@ -597,8 +597,16 @@ export class FieldVisitRequestsService {
     // A general visit has no project manager, so the person who raised it
     // stands in for one.
     const mayRaise = await this.mayRaise(companyId, project, role, employeeId);
+    // 1 Dec 2026 (#10): the task cards approval created from typed-in lines,
+    // so each line on the page can link to its card.
+    const visitIssues = await this.prisma.issue.findMany({
+      where: { fieldVisitRequestId: request.id },
+      select: { id: true, key: true, title: true, isArchived: true },
+      orderBy: { id: 'asc' },
+    });
     return {
       ...request,
+      visitIssues,
       // The Super Admin can correct a request while reviewing it. Other
       // pending requests remain frozen so the decision matches what was filed.
       canEdit: (request.status === FIELD_VISIT_STATUS.DRAFT && mayRaise)

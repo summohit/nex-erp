@@ -639,7 +639,7 @@
             <span>Total Value Held</span>
             <b>{{ fmtMoney(heldValueByPerson().total) }}</b>
           </div>
-          <button type="button" class="btn btn-primary btn-sm held-value-table-btn" (click)="openPersonReport()">
+          <button type="button" class="btn btn-sm held-value-table-btn person-report-btn" (click)="openPersonReport()">
             <svg lucideUserCheck size="14"></svg>
             <span>Person report</span>
           </button>
@@ -3302,7 +3302,7 @@
 <!-- DRAWER 2: ASSIGN ASSET -->
 <!-- ========================================== -->
 <div class="drawer-overlay" *ngIf="isAssignDrawerOpen()" (click)="!drawerAssignSubmitting() && closeAssignmentDrawer()">
-  <div class="drawer-panel assign-drawer-panel" (click)="$event.stopPropagation()">
+  <div class="drawer-panel assign-drawer-panel" [class.is-wide]="invLinesMode()" (click)="$event.stopPropagation()">
     <div class="drawer-header assign-drawer-header">
       <div class="assign-header-left">
         <div class="assign-item-thumb has-img" *ngIf="drawerHeaderImages().length">
@@ -3315,60 +3315,189 @@
           <span class="assign-modal-eyebrow">{{ editingAssignmentId() ? 'Update assignment' : 'Create assignment' }}</span>
           <div class="assign-title-row">
             <h3>{{ editingAssignmentId() ? 'Edit Assignment' : 'Assign Asset' }}</h3>
-            <span class="type-chip" *ngIf="!editingAssignmentId()">
-              {{ assignForm.assignmentSource === 'INVENTORY' ? 'Inventory Stock' : 'Tracked Device' }}
-            </span>
+            <span class="type-chip" *ngIf="editingAssignmentId()">Tracked Device</span>
           </div>
         </div>
       </div>
-      <button type="button" class="btn-close" (click)="closeAssignmentDrawer()" [disabled]="drawerAssignSubmitting()" aria-label="Close">
-        <svg lucideX size="18"></svg>
-      </button>
+      <div class="assign-header-right">
+        <div class="assign-source-switch" *ngIf="!editingAssignmentId()" role="group" aria-label="Assignment source">
+          <button
+            type="button"
+            class="assign-source-btn"
+            [class.is-active]="assignForm.assignmentSource === 'INVENTORY'"
+            [disabled]="drawerAssignSubmitting()"
+            (click)="assignForm.assignmentSource = 'INVENTORY'; !invLines().length && resetInvLines()">
+            <svg lucidePackage size="14"></svg>
+            <span>Inventory Stock</span>
+          </button>
+          <button
+            type="button"
+            class="assign-source-btn"
+            [class.is-active]="assignForm.assignmentSource === 'ASSET'"
+            [disabled]="drawerAssignSubmitting()"
+            (click)="assignForm.assignmentSource = 'ASSET'">
+            <svg lucideLaptop size="14"></svg>
+            <span>Tracked Device</span>
+          </button>
+        </div>
+        <button type="button" class="btn-close" (click)="closeAssignmentDrawer()" [disabled]="drawerAssignSubmitting()" aria-label="Close">
+          <svg lucideX size="18"></svg>
+        </button>
+      </div>
     </div>
 
     <div class="drawer-body assign-drawer-body">
-      <!-- Person first (27 Nov 2026, point 4), then the items. -->
-      <!-- Assign To Toggle -->
-      <div class="form-row drawer-assign-to-row">
-        <div class="form-group col-4" *ngIf="!editingAssignmentId()">
-          <label class="form-label">Assign To <span class="text-danger">*</span></label>
-          <select class="form-control" [disabled]="drawerAssignSubmitting()" [ngModel]="assignForm.recipientType" (ngModelChange)="setDrawerRecipientType($event)">
-            <option value="EMPLOYEE">Employee</option>
-            <option value="LOCATION">Person / Location</option>
-            <option value="CLIENT">Client</option>
-          </select>
-        </div>
+      <!-- Recipient Card: Person first, then the items -->
+      <div class="assign-recipient-card">
+        <div class="assign-recipient-grid" [class.is-stacked]="assignForm.recipientType === 'CLIENT' && !editingAssignmentId()">
+          <fieldset class="assign-seg-fieldset" *ngIf="!editingAssignmentId()">
+            <legend class="form-label">Assign To <span class="text-danger">*</span></legend>
+            <div class="assign-seg-group">
+              <label class="assign-seg-option" [class.is-selected]="assignForm.recipientType === 'EMPLOYEE'">
+                <input
+                  type="radio"
+                  name="drawerRecipientType"
+                  value="EMPLOYEE"
+                  class="visually-hidden"
+                  [disabled]="drawerAssignSubmitting()"
+                  [checked]="assignForm.recipientType === 'EMPLOYEE'"
+                  (change)="setDrawerRecipientType('EMPLOYEE')">
+                <span>Employee</span>
+              </label>
+              <label class="assign-seg-option" [class.is-selected]="assignForm.recipientType === 'LOCATION'">
+                <input
+                  type="radio"
+                  name="drawerRecipientType"
+                  value="LOCATION"
+                  class="visually-hidden"
+                  [disabled]="drawerAssignSubmitting()"
+                  [checked]="assignForm.recipientType === 'LOCATION'"
+                  (change)="setDrawerRecipientType('LOCATION')">
+                <span>Person / Location</span>
+              </label>
+              <label class="assign-seg-option" [class.is-selected]="assignForm.recipientType === 'CLIENT'">
+                <input
+                  type="radio"
+                  name="drawerRecipientType"
+                  value="CLIENT"
+                  class="visually-hidden"
+                  [disabled]="drawerAssignSubmitting()"
+                  [checked]="assignForm.recipientType === 'CLIENT'"
+                  (change)="setDrawerRecipientType('CLIENT')">
+                <span>Client</span>
+              </label>
+            </div>
+          </fieldset>
 
-        <!-- Employee Mode (Searchable) -->
-        <div class="form-group col-8 assign-searchable-group" *ngIf="assignForm.recipientType === 'EMPLOYEE' || editingAssignmentId()" data-drawer-assign-field="employeeId">
-          <label class="form-label">Select Employee <span class="text-danger">*</span></label>
-          <app-searchable-select
-            class="inventory-modal-select"
-            [class.select-error]="!!drawerAssignErrors['employeeId']"
-            [fullWidth]="true"
-            [clearable]="true"
-            [disabled]="drawerAssignSubmitting()"
-            [options]="assignEmployeeOptions()"
-            [value]="assignForm.employeeId || null"
-            (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
-            placeholder="Search employee by name, department or code…">
-          </app-searchable-select>
-          <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
-        </div>
-
-        <!-- Person / Location Mode -->
-        <div class="drawer-recipient-box col-8" *ngIf="assignForm.recipientType === 'LOCATION' && !editingAssignmentId()">
-          <div class="form-group" data-drawer-assign-field="personOrLocation">
-            <label class="form-label">Person / Location <span class="text-danger">*</span></label>
-            <input
-              type="text"
-              class="form-control"
-              [class.input-error]="!!drawerAssignErrors['personOrLocation']"
+          <!-- Employee Mode (Searchable) -->
+          <div class="form-group assign-searchable-group assign-recipient-main" *ngIf="assignForm.recipientType === 'EMPLOYEE' || editingAssignmentId()" data-drawer-assign-field="employeeId">
+            <label class="form-label">Select Employee <span class="text-danger">*</span></label>
+            <app-searchable-select
+              class="inventory-modal-select"
+              [class.select-error]="!!drawerAssignErrors['employeeId']"
+              [fullWidth]="true"
+              [floating]="true"
+              [clearable]="true"
               [disabled]="drawerAssignSubmitting()"
-              [(ngModel)]="assignForm.personOrLocation"
-              (ngModelChange)="clearDrawerAssignError('personOrLocation')"
-              placeholder="e.g. Client site / Floor 2 / Reception desk">
-            <span class="field-error" *ngIf="drawerAssignErrors['personOrLocation']">{{ drawerAssignErrors['personOrLocation'] }}</span>
+              [options]="assignEmployeeOptions()"
+              [value]="assignForm.employeeId || null"
+              (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
+              placeholder="Search employee by name, department or code…">
+            </app-searchable-select>
+            <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
+          </div>
+
+          <!-- Person / Location Mode -->
+          <div class="drawer-recipient-box assign-recipient-main" *ngIf="assignForm.recipientType === 'LOCATION' && !editingAssignmentId()">
+            <div class="form-group" data-drawer-assign-field="personOrLocation">
+              <label class="form-label" for="assign-person-loc">Person / Location <span class="text-danger">*</span></label>
+              <input
+                id="assign-person-loc"
+                type="text"
+                class="form-control"
+                [class.input-error]="!!drawerAssignErrors['personOrLocation']"
+                [disabled]="drawerAssignSubmitting()"
+                [(ngModel)]="assignForm.personOrLocation"
+                (ngModelChange)="clearDrawerAssignError('personOrLocation')"
+                placeholder="e.g. Client site / Floor 2 / Reception desk">
+              <span class="field-error" *ngIf="drawerAssignErrors['personOrLocation']">{{ drawerAssignErrors['personOrLocation'] }}</span>
+            </div>
+            <div class="form-group assign-searchable-group" *ngIf="assignForm.assignmentSource === 'ASSET'" data-drawer-assign-field="employeeId">
+              <label class="form-label">Responsible Employee <span class="text-danger">*</span></label>
+              <app-searchable-select
+                class="inventory-modal-select"
+                [class.select-error]="!!drawerAssignErrors['employeeId']"
+                [fullWidth]="true"
+                [floating]="true"
+                [clearable]="true"
+                [disabled]="drawerAssignSubmitting()"
+                [options]="assignEmployeeOptions()"
+                [value]="assignForm.employeeId || null"
+                (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
+                placeholder="Search responsible employee…">
+              </app-searchable-select>
+              <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Client Mode -->
+        <div class="client-assignment-fields" *ngIf="assignForm.recipientType === 'CLIENT' && !editingAssignmentId()">
+          <div class="form-row">
+            <div class="form-group col-6" data-drawer-assign-field="clientName">
+              <label class="form-label" for="assign-client-name">Client Name <span class="text-danger">*</span></label>
+              <input
+                id="assign-client-name"
+                type="text"
+                class="form-control"
+                [class.input-error]="!!drawerAssignErrors['clientName']"
+                [disabled]="drawerAssignSubmitting()"
+                [(ngModel)]="assignForm.clientName"
+                (ngModelChange)="clearDrawerAssignError('clientName')"
+                placeholder="Contact person name">
+              <span class="field-error" *ngIf="drawerAssignErrors['clientName']">{{ drawerAssignErrors['clientName'] }}</span>
+            </div>
+            <div class="form-group col-6" data-drawer-assign-field="clientCompany">
+              <label class="form-label" for="assign-client-company">Company Name <span class="text-danger">*</span></label>
+              <input
+                id="assign-client-company"
+                type="text"
+                class="form-control"
+                [class.input-error]="!!drawerAssignErrors['clientCompany']"
+                [disabled]="drawerAssignSubmitting()"
+                [(ngModel)]="assignForm.clientCompany"
+                (ngModelChange)="clearDrawerAssignError('clientCompany')"
+                placeholder="Client company name">
+              <span class="field-error" *ngIf="drawerAssignErrors['clientCompany']">{{ drawerAssignErrors['clientCompany'] }}</span>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-6" data-drawer-assign-field="clientEmail">
+              <label class="form-label" for="assign-client-email">Email ID <span class="label-hint">(optional)</span></label>
+              <input
+                id="assign-client-email"
+                type="email"
+                class="form-control"
+                [class.input-error]="!!drawerAssignErrors['clientEmail']"
+                [disabled]="drawerAssignSubmitting()"
+                [(ngModel)]="assignForm.clientEmail"
+                (ngModelChange)="clearDrawerAssignError('clientEmail')"
+                placeholder="name@company.com">
+              <span class="field-error" *ngIf="drawerAssignErrors['clientEmail']">{{ drawerAssignErrors['clientEmail'] }}</span>
+            </div>
+            <div class="form-group col-6" data-drawer-assign-field="clientPhone">
+              <label class="form-label" for="assign-client-phone">Phone Number <span class="label-hint">(optional)</span></label>
+              <input
+                id="assign-client-phone"
+                type="tel"
+                class="form-control"
+                [class.input-error]="!!drawerAssignErrors['clientPhone']"
+                [disabled]="drawerAssignSubmitting()"
+                [(ngModel)]="assignForm.clientPhone"
+                (ngModelChange)="clearDrawerAssignError('clientPhone')"
+                placeholder="Client contact number">
+              <span class="field-error" *ngIf="drawerAssignErrors['clientPhone']">{{ drawerAssignErrors['clientPhone'] }}</span>
+            </div>
           </div>
           <div class="form-group assign-searchable-group" *ngIf="assignForm.assignmentSource === 'ASSET'" data-drawer-assign-field="employeeId">
             <label class="form-label">Responsible Employee <span class="text-danger">*</span></label>
@@ -3376,6 +3505,7 @@
               class="inventory-modal-select"
               [class.select-error]="!!drawerAssignErrors['employeeId']"
               [fullWidth]="true"
+              [floating]="true"
               [clearable]="true"
               [disabled]="drawerAssignSubmitting()"
               [options]="assignEmployeeOptions()"
@@ -3388,77 +3518,208 @@
         </div>
       </div>
 
-      <!-- Client Mode -->
-      <div class="client-assignment-fields" *ngIf="assignForm.recipientType === 'CLIENT' && !editingAssignmentId()">
-        <div class="form-row">
-          <div class="form-group col-6" data-drawer-assign-field="clientName">
-            <label class="form-label">Client Name <span class="text-danger">*</span></label>
-            <input
-              type="text"
-              class="form-control"
-              [class.input-error]="!!drawerAssignErrors['clientName']"
-              [disabled]="drawerAssignSubmitting()"
-              [(ngModel)]="assignForm.clientName"
-              (ngModelChange)="clearDrawerAssignError('clientName')"
-              placeholder="Contact person name">
-            <span class="field-error" *ngIf="drawerAssignErrors['clientName']">{{ drawerAssignErrors['clientName'] }}</span>
+      <!-- Inventory Line-Item Cards (no horizontal scroll, no clipped dropdowns) -->
+      <div class="inv-lines" *ngIf="invLinesMode()">
+        <div class="inv-lines-head">
+          <div class="inv-lines-title">
+            <div class="inv-lines-title-row">
+              <b>Items to give</b>
+              <span class="inv-lines-count">{{ invLines().length }}</span>
+            </div>
+            <small>Configure quantity, date, return terms, location, notes and handover photo for each item.</small>
           </div>
-          <div class="form-group col-6" data-drawer-assign-field="clientCompany">
-            <label class="form-label">Company Name <span class="text-danger">*</span></label>
-            <input
-              type="text"
-              class="form-control"
-              [class.input-error]="!!drawerAssignErrors['clientCompany']"
-              [disabled]="drawerAssignSubmitting()"
-              [(ngModel)]="assignForm.clientCompany"
-              (ngModelChange)="clearDrawerAssignError('clientCompany')"
-              placeholder="Client company name">
-            <span class="field-error" *ngIf="drawerAssignErrors['clientCompany']">{{ drawerAssignErrors['clientCompany'] }}</span>
+          <div class="inv-lines-subtotal" *ngIf="invLinesTotal() > 0">
+            <span>Est. total</span>
+            <b>{{ fmtMoney(invLinesTotal()) }}</b>
           </div>
         </div>
-        <div class="form-row">
-          <div class="form-group col-6" data-drawer-assign-field="clientEmail">
-            <label class="form-label">Email ID <span class="label-hint">(optional)</span></label>
-            <input
-              type="email"
-              class="form-control"
-              [class.input-error]="!!drawerAssignErrors['clientEmail']"
-              [disabled]="drawerAssignSubmitting()"
-              [(ngModel)]="assignForm.clientEmail"
-              (ngModelChange)="clearDrawerAssignError('clientEmail')"
-              placeholder="name@company.com">
-            <span class="field-error" *ngIf="drawerAssignErrors['clientEmail']">{{ drawerAssignErrors['clientEmail'] }}</span>
-          </div>
-          <div class="form-group col-6" data-drawer-assign-field="clientPhone">
-            <label class="form-label">Phone Number <span class="label-hint">(optional)</span></label>
-            <input
-              type="tel"
-              class="form-control"
-              [class.input-error]="!!drawerAssignErrors['clientPhone']"
-              [disabled]="drawerAssignSubmitting()"
-              [(ngModel)]="assignForm.clientPhone"
-              (ngModelChange)="clearDrawerAssignError('clientPhone')"
-              placeholder="Client contact number">
-            <span class="field-error" *ngIf="drawerAssignErrors['clientPhone']">{{ drawerAssignErrors['clientPhone'] }}</span>
+
+        <div class="inv-lines-list">
+          <div
+            class="inv-line-card"
+            *ngFor="let l of invLines(); let i = index; trackBy: trackLineKey"
+            [class.has-problem]="l.itemId && !!lineProblem(l)">
+
+            <!-- Row 1: Line # + Item Picker + Quantity + Rate/Value + Remove -->
+            <div class="inv-line-top">
+              <span class="inv-line-badge" aria-hidden="true">{{ i + 1 }}</span>
+
+              <div class="inv-field inv-field-item">
+                <label class="inv-field-label">Item <span class="text-danger">*</span></label>
+                <app-searchable-select
+                  [fullWidth]="true"
+                  [floating]="true"
+                  [disabled]="drawerAssignSubmitting()"
+                  [options]="invItemOptions()"
+                  [value]="l.itemId"
+                  (valueChange)="setInvLineItem(l.key, $event)"
+                  placeholder="Search inventory item by name, code or category…">
+                </app-searchable-select>
+              </div>
+
+              <div class="inv-field inv-field-qty">
+                <label class="inv-field-label" [attr.for]="'inv-qty-' + l.key">
+                  {{ lineItem(l) && hasUnits(lineItem(l)) ? 'Version' : 'Quantity' }} <span class="text-danger">*</span>
+                </label>
+                <ng-container *ngIf="lineItem(l) as it; else noItemQty">
+                  <app-searchable-select
+                    *ngIf="hasUnits(it)"
+                    [fullWidth]="true"
+                    [floating]="true"
+                    [disabled]="drawerAssignSubmitting()"
+                    [options]="freeUnits(l.units)"
+                    [value]="l.unitNo || null"
+                    (valueChange)="patchInvLine(l.key, { unitNo: $event || '' })"
+                    placeholder="Pick version">
+                  </app-searchable-select>
+                  <div class="inv-qty-group" *ngIf="!hasUnits(it)">
+                    <input
+                      [id]="'inv-qty-' + l.key"
+                      type="number"
+                      min="1"
+                      step="1"
+                      class="form-control inv-qty-input"
+                      [disabled]="drawerAssignSubmitting()"
+                      [ngModel]="l.qty"
+                      (ngModelChange)="patchInvLine(l.key, { qty: $event })">
+                    <select
+                      class="form-control inv-qty-unit-select"
+                      *ngIf="assignUnitsPerBox(it) > 1"
+                      [disabled]="drawerAssignSubmitting()"
+                      [ngModel]="l.issueBy"
+                      (ngModelChange)="patchInvLine(l.key, { issueBy: $event })"
+                      aria-label="Unit type">
+                      <option value="UNIT">{{ unitWord(it) }}</option>
+                      <option value="BOX">boxes</option>
+                    </select>
+                    <span class="inv-qty-unit-pill" *ngIf="assignUnitsPerBox(it) <= 1">{{ unitWord(it) }}</span>
+                  </div>
+                  <small class="qty-hint" *ngIf="l.issueBy === 'BOX' && !hasUnits(it)">= {{ linePieces(l) }} {{ unitWord(it) }}</small>
+                </ng-container>
+                <ng-template #noItemQty>
+                  <div class="inv-qty-placeholder">Select an item</div>
+                </ng-template>
+              </div>
+
+              <div class="inv-line-pricing">
+                <span class="inv-field-label">Value</span>
+                <strong class="inv-line-val">{{ lineValue(l) ? fmtMoney(lineValue(l)) : '—' }}</strong>
+                <span class="inv-line-rate" *ngIf="lineRate(l)">{{ fmtMoney(lineRate(l)) }} / unit</span>
+              </div>
+
+              <button
+                type="button"
+                class="inv-line-remove"
+                (click)="removeInvLine(l.key)"
+                [disabled]="drawerAssignSubmitting()"
+                title="Remove item"
+                aria-label="Remove item">
+                <svg lucideX size="15"></svg>
+              </button>
+            </div>
+
+            <!-- Row 2: Date + Return By + Location + Notes & Photo -->
+            <div class="inv-line-details">
+              <div class="inv-field">
+                <label class="inv-field-label" [attr.for]="'inv-date-' + l.key">Assigned Date</label>
+                <input
+                  [id]="'inv-date-' + l.key"
+                  type="date"
+                  class="form-control"
+                  [disabled]="drawerAssignSubmitting()"
+                  [ngModel]="l.date"
+                  (ngModelChange)="patchInvLine(l.key, { date: $event })">
+              </div>
+
+              <div class="inv-field">
+                <div class="inv-field-label-row">
+                  <label class="inv-field-label" [attr.for]="'inv-ret-' + l.key">Return By</label>
+                  <label class="inv-no-ret-pill" [class.is-checked]="l.noReturn">
+                    <input
+                      type="checkbox"
+                      [checked]="l.noReturn"
+                      [disabled]="drawerAssignSubmitting()"
+                      (change)="patchInvLine(l.key, { noReturn: $any($event.target).checked, returnDate: '' })">
+                    <span>No return</span>
+                  </label>
+                </div>
+                <div class="inv-ret-wrap" [class.is-disabled]="l.noReturn">
+                  <input
+                    [id]="'inv-ret-' + l.key"
+                    type="date"
+                    class="form-control"
+                    [disabled]="drawerAssignSubmitting() || l.noReturn"
+                    [min]="l.date"
+                    [ngModel]="l.returnDate"
+                    (ngModelChange)="patchInvLine(l.key, { returnDate: $event })">
+                  <span class="inv-ret-open-tag" *ngIf="l.noReturn" aria-hidden="true">Permanent / Open</span>
+                </div>
+              </div>
+
+              <div class="inv-field">
+                <label class="inv-field-label" [attr.for]="'inv-loc-' + l.key">Location</label>
+                <input
+                  [id]="'inv-loc-' + l.key"
+                  type="text"
+                  class="form-control"
+                  [disabled]="drawerAssignSubmitting()"
+                  placeholder="Pick an office or type a site"
+                  list="assign-office-list"
+                  autocomplete="off"
+                  [ngModel]="l.location"
+                  (ngModelChange)="patchInvLine(l.key, { location: $event })">
+                <!-- 1 Dec 2026: offices from Storage Location as suggestions; anything can still be typed -->
+                <datalist id="assign-office-list">
+                  <option *ngFor="let o of inventoryOffices()" [value]="o"></option>
+                </datalist>
+              </div>
+
+              <div class="inv-field inv-field-notes-photo">
+                <label class="inv-field-label" [attr.for]="'inv-notes-' + l.key">Notes &amp; Photo</label>
+                <div class="inv-notes-photo-row">
+                  <input
+                    [id]="'inv-notes-' + l.key"
+                    type="text"
+                    class="form-control"
+                    [disabled]="drawerAssignSubmitting()"
+                    placeholder="Accessories, handover notes…"
+                    [ngModel]="l.notes"
+                    (ngModelChange)="patchInvLine(l.key, { notes: $event })">
+                  <label class="inv-photo-btn" *ngIf="!l.photoUrl" [class.busy]="l.uploading" title="Attach handover photo">
+                    <svg lucideImage size="14" *ngIf="!l.uploading"></svg>
+                    <span>{{ l.uploading ? '…' : 'Photo' }}</span>
+                    <input type="file" accept="image/*" hidden [disabled]="drawerAssignSubmitting() || l.uploading" (change)="onInvLinePhoto(l.key, $event)">
+                  </label>
+                  <span class="inv-photo-thumb" *ngIf="l.photoUrl">
+                    <img [src]="l.photoUrl" alt="Item handover photo" (click)="openImageViewer([l.photoUrl], 0)">
+                    <button type="button" (click)="patchInvLine(l.key, { photoUrl: '' })" aria-label="Remove photo">
+                      <svg lucideX size="10"></svg>
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Inline Validation Warning -->
+            <div class="inv-line-problem-bar" *ngIf="l.itemId && lineProblem(l)" role="alert">
+              <svg lucideAlertTriangle size="13"></svg>
+              <span>{{ lineProblem(l) }}</span>
+            </div>
           </div>
         </div>
-        <div class="form-group assign-searchable-group" *ngIf="assignForm.assignmentSource === 'ASSET'" data-drawer-assign-field="employeeId">
-          <label class="form-label">Responsible Employee <span class="text-danger">*</span></label>
-          <app-searchable-select
-            class="inventory-modal-select"
-            [class.select-error]="!!drawerAssignErrors['employeeId']"
-            [fullWidth]="true"
-            [clearable]="true"
-            [disabled]="drawerAssignSubmitting()"
-            [options]="assignEmployeeOptions()"
-            [value]="assignForm.employeeId || null"
-            (valueChange)="assignForm.employeeId = $event || 0; clearDrawerAssignError('employeeId')"
-            placeholder="Search responsible employee…">
-          </app-searchable-select>
-          <span class="field-error" *ngIf="drawerAssignErrors['employeeId']">{{ drawerAssignErrors['employeeId'] }}</span>
+
+        <button type="button" class="inv-add-line-btn" (click)="addInvLine()" [disabled]="drawerAssignSubmitting()">
+          <svg lucidePlus size="15"></svg>
+          <span>Add another item</span>
+        </button>
+
+        <div class="assign-error-banner" *ngIf="invLinesError()" role="alert">
+          <svg lucideAlertTriangle size="15"></svg>
+          <span>{{ invLinesError() }}</span>
         </div>
       </div>
 
+      <ng-container *ngIf="!invLinesMode()">
       <!-- Live Stock Summary Strip -->
       <div class="assign-stock-summary" *ngIf="!editingAssignmentId()">
         <div class="assign-stock-primary">
@@ -3735,26 +3996,41 @@
         </table>
       </div>
 
+      </ng-container>
+
       <div class="assign-error-banner" *ngIf="drawerAssignError()">
         <svg lucideAlertTriangle size="15"></svg>
         <span>{{ drawerAssignError() }}</span>
       </div>
     </div>
 
-    <div class="drawer-footer assign-drawer-footer">
-      <button type="button" class="btn btn-outline" (click)="closeAssignmentDrawer()" [disabled]="drawerAssignSubmitting()">Cancel</button>
-      <button
-        type="button"
-        class="btn btn-primary assign-submit-btn"
-        [disabled]="drawerAssignSubmitting() || drawerAssignImageUploading()"
-        (click)="editingAssignmentId() ? submitAssignmentChanges() : submitAssign()">
-        <span class="assign-btn-spinner" *ngIf="drawerAssignSubmitting() || drawerAssignImageUploading()"></span>
-        <span>
-          {{ drawerAssignImageUploading() ? 'Uploading photo…'
-            : drawerAssignSubmitting() ? (editingAssignmentId() ? 'Saving…' : 'Assigning…')
-            : (editingAssignmentId() ? 'Save Changes' : (assignForm.assignmentSource === 'INVENTORY' ? (assignCart().length ? 'Assign ' + (assignCart().length + (selectedDrawerInventoryItem() ? 1 : 0)) + ((assignCart().length + (selectedDrawerInventoryItem() ? 1 : 0)) === 1 ? ' item' : ' items') : 'Assign Item') : 'Assign Device')) }}
+    <div class="drawer-footer assign-drawer-footer" [class.has-summary]="invLinesMode()">
+      <div class="assign-footer-summary" *ngIf="invLinesMode()">
+        <span class="assign-footer-count">
+          <b>{{ invLinesCount() }}</b> {{ invLinesCount() === 1 ? 'item' : 'items' }} ready
         </span>
-      </button>
+        <span class="assign-footer-divider" aria-hidden="true"></span>
+        <span class="assign-footer-total">
+          <span>Total value</span>
+          <b>{{ fmtMoney(invLinesTotal()) }}</b>
+        </span>
+      </div>
+      <div class="assign-footer-actions">
+        <button type="button" class="btn btn-outline" (click)="closeAssignmentDrawer()" [disabled]="drawerAssignSubmitting()">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-primary assign-submit-btn"
+          [disabled]="drawerAssignSubmitting() || drawerAssignImageUploading()"
+          (click)="editingAssignmentId() ? submitAssignmentChanges() : submitAssign()">
+          <span class="assign-btn-spinner" *ngIf="drawerAssignSubmitting() || drawerAssignImageUploading()"></span>
+          <span>
+            {{ drawerAssignImageUploading() ? 'Uploading photo…'
+              : drawerAssignSubmitting() ? (editingAssignmentId() ? 'Saving…' : 'Assigning…')
+              : (invLinesMode() ? 'Assign ' + invLinesCount() + (invLinesCount() === 1 ? ' item' : ' items') + (invLinesTotal() ? ' · ' + fmtMoney(invLinesTotal()) : '')
+              : editingAssignmentId() ? 'Save Changes' : (assignForm.assignmentSource === 'INVENTORY' ? (assignCart().length ? 'Assign ' + (assignCart().length + (selectedDrawerInventoryItem() ? 1 : 0)) + ((assignCart().length + (selectedDrawerInventoryItem() ? 1 : 0)) === 1 ? ' item' : ' items') : 'Assign Item') : 'Assign Device')) }}
+          </span>
+        </button>
+      </div>
     </div>
   </div>
 </div>
@@ -3997,63 +4273,216 @@
 
 <!-- Point 5 (27 Nov 2026): everything given to one person, with filters, totals and export. -->
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="isPersonReportOpen()" (click)="isPersonReportOpen.set(false)">
-  <div class="person-report-modal" role="dialog" aria-modal="true" aria-label="Person asset report" (click)="$event.stopPropagation()">
-    <div class="holders-head">
-      <div>
-        <span class="holders-eyebrow">Asset report</span>
-        <h3>What we have given one person</h3>
-        <p>Pick a person, filter, and export for finance, audit or exit recovery.</p>
+  <div class="person-report-modal" role="dialog" aria-modal="true" aria-labelledby="pr-modal-title" (click)="$event.stopPropagation()">
+    <!-- Header -->
+    <div class="pr-header">
+      <div class="pr-header-left">
+        <div class="pr-header-icon" aria-hidden="true">
+          <svg lucideUserCheck size="20"></svg>
+        </div>
+        <div class="pr-header-copy">
+          <span class="holders-eyebrow">Asset report</span>
+          <h3 id="pr-modal-title">What we have given one person</h3>
+          <p>Pick a person, filter by date or status, and export for finance, audit or exit recovery.</p>
+        </div>
       </div>
-      <button type="button" class="btn-close" (click)="isPersonReportOpen.set(false)" aria-label="Close"><svg lucideX size="18"></svg></button>
+      <button type="button" class="btn-close" (click)="isPersonReportOpen.set(false)" aria-label="Close">
+        <svg lucideX size="18"></svg>
+      </button>
     </div>
 
-    <div class="pr-filters">
-      <div class="pr-person">
-        <app-searchable-select [fullWidth]="true" [options]="personReportPeople()" [value]="personReportKey()" (valueChange)="personReportKey.set($event)" placeholder="Select person or location"></app-searchable-select>
+    <!-- Scrollable Body -->
+    <div class="pr-body">
+      <!-- Filter Toolbar -->
+      <div class="pr-filters-card">
+        <div class="pr-filters">
+          <div class="pr-person">
+            <app-searchable-select
+              [fullWidth]="true"
+              [floating]="true"
+              [clearable]="true"
+              [options]="personReportPeople()"
+              [value]="personReportKey()"
+              (valueChange)="personReportKey.set($event)"
+              placeholder="Select person or location">
+            </app-searchable-select>
+          </div>
+          <div class="pr-date-filter">
+            <app-date-preset-filter
+              label="Given"
+              [preset]="personReportPreset()"
+              (presetChange)="personReportPreset.set($event)"
+              (rangeChange)="personReportRange.set($event)">
+            </app-date-preset-filter>
+          </div>
+          <div class="pr-cat-filter">
+            <app-searchable-select
+              [fullWidth]="true"
+              [floating]="true"
+              [options]="personReportCategories()"
+              [value]="personReportCategory()"
+              [clearable]="true"
+              (valueChange)="personReportCategory.set($event)"
+              placeholder="All categories">
+            </app-searchable-select>
+          </div>
+          <div class="pr-search-wrap">
+            <svg lucideSearch size="14" class="pr-search-icon" aria-hidden="true"></svg>
+            <input
+              type="search"
+              class="pr-search-input"
+              placeholder="Search item or code…"
+              aria-label="Search item or code"
+              [ngModel]="personReportQuery()"
+              (ngModelChange)="personReportQuery.set($event)">
+            <button
+              *ngIf="personReportQuery()"
+              type="button"
+              class="pr-search-clear"
+              (click)="personReportQuery.set('')"
+              aria-label="Clear search">
+              <svg lucideX size="12"></svg>
+            </button>
+          </div>
+        </div>
       </div>
-      <app-date-preset-filter label="Given" [preset]="personReportPreset()" (presetChange)="personReportPreset.set($event)" (rangeChange)="personReportRange.set($event)"></app-date-preset-filter>
-      <app-searchable-select [options]="personReportCategories()" [value]="personReportCategory()" [clearable]="true" (valueChange)="personReportCategory.set($event)" placeholder="All categories"></app-searchable-select>
-      <input type="search" class="holders-search" placeholder="Search item" [ngModel]="personReportQuery()" (ngModelChange)="personReportQuery.set($event)">
-    </div>
-    <div class="holders-chips" *ngIf="personReportKey()">
-      <button type="button" [class.on]="personReportStatus() === 'ALL'" (click)="personReportStatus.set('ALL')">All</button>
-      <button type="button" [class.on]="personReportStatus() === 'WITH'" (click)="personReportStatus.set('WITH')">With them</button>
-      <button type="button" [class.on]="personReportStatus() === 'OVERDUE'" (click)="personReportStatus.set('OVERDUE')">Overdue</button>
-      <button type="button" [class.on]="personReportStatus() === 'RETURNED'" (click)="personReportStatus.set('RETURNED')">Returned</button>
+
+      <!-- Quick Picks (when no person selected) -->
+      <div class="pr-quick" *ngIf="!personReportKey()">
+        <div class="pr-quick-head">
+          <div class="pr-quick-head-left">
+            <span class="pr-quick-title">People holding items now</span>
+            <span class="pr-quick-count" *ngIf="personReportHolders().length">{{ personReportHolders().length }}</span>
+          </div>
+          <span class="pr-quick-hint" *ngIf="personReportHolders().length">Select a person to inspect their items</span>
+        </div>
+        <div class="pr-quick-grid" *ngIf="personReportHolders().length">
+          <button type="button" class="pr-quick-card" *ngFor="let p of personReportHolders()" (click)="personReportKey.set(p.id)">
+            <img *ngIf="p.avatar" [src]="p.avatar" alt="" class="pr-quick-av-img">
+            <span class="pr-av" *ngIf="!p.avatar">{{ p.name.charAt(0).toUpperCase() }}</span>
+            <span class="pr-quick-info">
+              <span class="pr-quick-name">{{ p.name }}</span>
+              <span class="pr-quick-meta">
+                <span class="pr-quick-pcs">{{ p.pieces }} {{ p.pieces === 1 ? 'pc' : 'pcs' }}</span>
+                <span class="pr-quick-dot" aria-hidden="true">·</span>
+                <span class="pr-quick-val">{{ fmtMoney(p.held) }}</span>
+              </span>
+            </span>
+            <svg lucideArrowRight size="14" class="pr-quick-arrow" aria-hidden="true"></svg>
+          </button>
+        </div>
+        <div class="pr-empty-state" *ngIf="!personReportHolders().length">
+          <svg lucidePackage size="22" aria-hidden="true"></svg>
+          <p>Nobody is holding any items right now. Pick a person above to view their assignment history.</p>
+        </div>
+      </div>
+
+      <!-- Selected Person Report -->
+      <ng-container *ngIf="personReportKey()">
+        <div class="pr-person-bar" *ngIf="personReportPerson() as pp">
+          <div class="pr-person-identity">
+            <img *ngIf="pp.avatar" [src]="pp.avatar" alt="" class="pr-person-av-img">
+            <span class="pr-av big" *ngIf="!pp.avatar">{{ pp.initials }}</span>
+            <div class="pr-person-copy">
+              <b>{{ pp.name }}</b>
+              <small>{{ pp.isEmployee ? (pp.sub || 'Employee') : 'Person / Location' }}</small>
+            </div>
+          </div>
+          <div class="pr-person-actions">
+            <div class="pr-status-tabs" role="group" aria-label="Filter by status">
+              <button type="button" [class.on]="personReportStatus() === 'ALL'" (click)="personReportStatus.set('ALL')">All</button>
+              <button type="button" [class.on]="personReportStatus() === 'WITH'" (click)="personReportStatus.set('WITH')">With them</button>
+              <button type="button" [class.on]="personReportStatus() === 'OVERDUE'" (click)="personReportStatus.set('OVERDUE')">Overdue</button>
+              <button type="button" [class.on]="personReportStatus() === 'RETURNED'" (click)="personReportStatus.set('RETURNED')">Returned</button>
+            </div>
+            <button type="button" class="pr-change" (click)="personReportKey.set(null)">Change person</button>
+          </div>
+        </div>
+
+        <div class="pr-totals">
+          <div class="pr-stat-card">
+            <span class="pr-stat-label">Total value given</span>
+            <b class="pr-stat-val">{{ fmtMoney(personReportTotals().given) }}</b>
+            <small class="pr-stat-sub">{{ personReportTotals().lines }} {{ personReportTotals().lines === 1 ? 'assignment' : 'assignments' }}</small>
+          </div>
+          <div class="pr-stat-card is-blue">
+            <span class="pr-stat-label">Still with them</span>
+            <b class="pr-stat-val">{{ fmtMoney(personReportTotals().held) }}</b>
+            <small class="pr-stat-sub">{{ personReportTotals().piecesHeld }} {{ personReportTotals().piecesHeld === 1 ? 'pc' : 'pcs' }} held</small>
+          </div>
+          <div class="pr-stat-card is-green">
+            <span class="pr-stat-label">Returned value</span>
+            <b class="pr-stat-val">{{ fmtMoney(personReportTotals().returnedValue) }}</b>
+            <small class="pr-stat-sub">Recovered stock</small>
+          </div>
+          <div class="pr-stat-card" [class.is-alert]="personReportTotals().overdue > 0">
+            <span class="pr-stat-label">Overdue</span>
+            <b class="pr-stat-val">{{ personReportTotals().overdue }}</b>
+            <small class="pr-stat-sub">{{ personReportTotals().overdue === 1 ? 'item overdue' : 'items overdue' }}</small>
+          </div>
+        </div>
+
+        <div tabindex="0" role="region" aria-label="Assigned items report" class="pr-table-wrap">
+          <table class="pr-table" *ngIf="personReportRows().length">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th class="num">Given</th>
+                <th class="num">Held</th>
+                <th>Assigned on</th>
+                <th>Return by</th>
+                <th>Location</th>
+                <th>Status</th>
+                <th class="num">Rate</th>
+                <th class="num">Value</th>
+                <th>Photo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of personReportRows()">
+                <th scope="row">
+                  <div class="pr-item-cell">
+                    <b>{{ r.item }}</b>
+                    <span class="pr-code-pill" *ngIf="r.code">{{ r.code }}</span>
+                  </div>
+                </th>
+                <td>{{ r.category }}</td>
+                <td class="num">{{ r.qty }}</td>
+                <td class="num"><b>{{ r.held }}</b></td>
+                <td class="nowrap">{{ fmtDate(r.assigned) }}</td>
+                <td class="nowrap">{{ r.due ? fmtDate(r.due) : 'No return' }}</td>
+                <td>{{ r.location || '—' }}</td>
+                <td><span class="holders-status" [ngClass]="'is-' + r.status.toLowerCase().replace(' ', '-')">{{ r.status }}</span></td>
+                <td class="num">{{ r.rate ? fmtMoney(r.rate) : '—' }}</td>
+                <td class="num"><b>{{ r.valueGiven ? fmtMoney(r.valueGiven) : '—' }}</b></td>
+                <td>
+                  <img *ngIf="r.photo" class="pr-photo" [src]="r.photo" alt="Handover photo" (click)="openImageViewer([r.photo], 0)">
+                  <span *ngIf="!r.photo" class="muted">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="pr-empty-state" *ngIf="!personReportRows().length">
+            <svg lucideSearch size="20" aria-hidden="true"></svg>
+            <p>No assignments match the current filters.</p>
+          </div>
+        </div>
+      </ng-container>
     </div>
 
-    <div class="holders-empty" *ngIf="!personReportKey()">Select a person to see their report.</div>
-
-    <ng-container *ngIf="personReportKey()">
-      <div class="pr-totals">
-        <div><span>Total value given</span><b>{{ fmtMoney(personReportTotals().given) }}</b></div>
-        <div><span>Still with them</span><b>{{ fmtMoney(personReportTotals().held) }}</b><small>{{ personReportTotals().piecesHeld }} pcs</small></div>
-        <div><span>Returned</span><b>{{ fmtMoney(personReportTotals().returnedValue) }}</b></div>
-        <div [class.is-alert]="personReportTotals().overdue > 0"><span>Overdue</span><b>{{ personReportTotals().overdue }}</b><small>items</small></div>
+    <!-- Sticky Footer (shown when a person is selected) -->
+    <div class="pr-footer" *ngIf="personReportKey()">
+      <span class="pr-footer-meta">
+        Showing <b>{{ personReportTotals().lines }}</b> {{ personReportTotals().lines === 1 ? 'item' : 'items' }}
+      </span>
+      <div class="pr-footer-actions">
+        <button type="button" class="btn btn-outline btn-sm" (click)="isPersonReportOpen.set(false)">Close</button>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!personReportRows().length" (click)="exportPersonReport()">
+          <svg lucideDownload size="14"></svg>
+          <span>Export to Excel</span>
+        </button>
       </div>
-      <div class="holders-scroll">
-        <table class="holders-table">
-          <thead><tr><th>Item</th><th>Category</th><th class="num">Given</th><th class="num">Held</th><th>Assigned on</th><th>Return by</th><th>Status</th><th class="num">Rate</th><th class="num">Value</th></tr></thead>
-          <tbody>
-            <tr *ngFor="let r of personReportRows()">
-              <td><b>{{ r.item }}</b><small>{{ r.code }}</small></td>
-              <td>{{ r.category }}</td>
-              <td class="num">{{ r.qty }}</td>
-              <td class="num">{{ r.held }}</td>
-              <td>{{ fmtDate(r.assigned) }}</td>
-              <td>{{ r.due ? fmtDate(r.due) : 'No return date' }}</td>
-              <td><span class="holders-status" [ngClass]="'is-' + r.status.toLowerCase().replace(' ', '-')">{{ r.status }}</span></td>
-              <td class="num">{{ r.rate ? fmtMoney(r.rate) : '—' }}</td>
-              <td class="num"><b>{{ r.valueGiven ? fmtMoney(r.valueGiven) : '—' }}</b></td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="holders-empty" *ngIf="!personReportRows().length">Nothing matches these filters.</div>
-      </div>
-      <div class="holders-foot">
-        <span>{{ personReportTotals().lines }} {{ personReportTotals().lines === 1 ? 'line' : 'lines' }}</span>
-        <button type="button" class="btn btn-primary btn-sm" [disabled]="!personReportRows().length" (click)="exportPersonReport()"><svg lucideDownload size="14"></svg> Export to Excel</button>
-      </div>
-    </ng-container>
+    </div>
   </div>
 </div>

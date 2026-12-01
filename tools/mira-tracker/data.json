@@ -1,13 +1,13 @@
 {
-  "as_of": "2026-11-25",
+  "as_of": "2026-11-30",
   "highlights": [
-    "• Assets: Workway stock now 177 items; cards, laptops, monitors, mice tracked by version — assign by exact card/serial",
-    "• Assets inventory rebuilt: storage locations, AMC, box purchases, stock alerts, remembered storage, restock at new price",
-    "• Overnight field visits (e.g. 11:30 PM–2:30 AM) now work end to end",
-    "• Offer letters show \"Generated – not sent yet\" until emailed",
-    "• Probation history with revert; CL/SL monthly accrual and CL payout from 2027",
-    "• Biometric (eSSL) attendance page ready — waiting on Ample to send punches from device UDP3261400935",
-    "• Employee role filter and profile photo viewer / cropper"
+    "• Payroll: generate salary for selected people (with/without attendance); employees check their draft and raise queries before finalize",
+    "• Payslips are emailed automatically when marked paid",
+    "• Projects: health filter, planned hours per person, resource allocation with history, workload hours & cost",
+    "• Log Work now takes date, time range, description and evidence files",
+    "• Assets: assign many items at once with total value; per-person asset report",
+    "• HR recruiters see their own job postings and can add interviews",
+    "• Attendance: Late/Half day chips, half day kept at clock-out, inactive people hidden"
   ],
   "modules": [
     {
@@ -2247,6 +2247,246 @@
       "status": "Done",
       "release": "25 Nov (afternoon)",
       "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-26",
+      "module": "Employees / People Hub",
+      "feature": "Employee ID on approval",
+      "what": "IDs given only when onboarding is approved; no more gaps from pending joiners",
+      "users": "HR",
+      "status": "Done",
+      "release": "26 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-26",
+      "module": "Employees / People Hub",
+      "feature": "Directory type filter + ID search",
+      "what": "Filter Employee / Trainee / Consultant; search by employee ID; newest joiner on top; inactive marked",
+      "users": "HR, Management",
+      "status": "Done",
+      "release": "26 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-26",
+      "module": "Assets & IT",
+      "feature": "Inventory money & holders",
+      "what": "Price paid, expandable stock rows, monthly grand total, assigned value per person, holders list",
+      "users": "Admin",
+      "status": "Done",
+      "release": "26 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-26",
+      "module": "Assets & IT",
+      "feature": "Box / piece stock",
+      "what": "Per box with pieces per box; assign by box or piece; no-return-date option; image upload loader; short storage tag",
+      "users": "Admin",
+      "status": "Done",
+      "release": "26 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-26",
+      "module": "Assets & IT",
+      "feature": "Assignment email",
+      "what": "Assignee gets an email for every assignment, admins in CC",
+      "users": "All",
+      "status": "Done",
+      "release": "26 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-26",
+      "module": "Recruitment & ATS",
+      "feature": "Interview rounds & reasons",
+      "what": "Rounds from Settings, duration instead of end time, relative reminders, reason on cancel/complete, interviewer shown",
+      "users": "HR",
+      "status": "Done",
+      "release": "26 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-26",
+      "module": "Settings & Admin",
+      "feature": "Open in new tab",
+      "what": "Sidebar menus, inventory items and attendance names are real links (right-click → new tab)",
+      "users": "All",
+      "status": "Done",
+      "release": "26 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Employees / People Hub",
+      "feature": "Directory sort by ID + Intern",
+      "what": "Picking a type sorts by employee ID (inactive in sequence); Intern type; names open in new tab; even column spacing",
+      "users": "HR",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Assets & IT",
+      "feature": "Assign many items at once",
+      "what": "Pick the person, add several items to a list, see the total value, one combined email",
+      "users": "Admin",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Assets & IT",
+      "feature": "Person asset report",
+      "what": "Each person's items and total value, with CSV export",
+      "users": "Admin, Management",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Recruitment & ATS",
+      "feature": "HR job & interview access",
+      "what": "HR recruiters see their own job postings (view only) and can add interviews",
+      "users": "HR",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Recruitment & ATS",
+      "feature": "Schedule form order",
+      "what": "Job → Candidate → Interviewer → Round, all searchable and filtered",
+      "users": "HR",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Attendance",
+      "feature": "Late and Half day chips",
+      "what": "Separate Late and Half day filters in all-attendance",
+      "users": "HR",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Attendance",
+      "feature": "Hide inactive people",
+      "what": "Attendance grid hides switched-off people; Show inactive button for history",
+      "users": "HR",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Employees / People Hub",
+      "feature": "Documents ZIP + rename",
+      "what": "Super Admin downloads all documents as one ZIP and renames files",
+      "users": "Super Admin",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Field Visits & Travel Allowance",
+      "feature": "Standard date filter",
+      "what": "Requests page uses the same date filter as other pages + Upcoming only",
+      "users": "HR, Managers",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Timesheets",
+      "feature": "Log Work with time & evidence",
+      "what": "Date, From–To time, description, up to 5 evidence files; 7 days back; overlaps blocked",
+      "users": "All",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Payroll & Compensation",
+      "feature": "Salary for selected people",
+      "what": "Generate drafts for chosen people with or without attendance (without = Super Admin + reason); kept on company-wide runs",
+      "users": "Payroll, Super Admin",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Payroll & Compensation",
+      "feature": "Draft payslip review + queries",
+      "what": "HR opens a review with a deadline; employees see draft + day list and ask on any line/day; HR answers; Super Admin can overrule",
+      "users": "All",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Payroll & Compensation",
+      "feature": "Email on Mark paid",
+      "what": "Marking a payslip (or month) paid emails each payslip PDF",
+      "users": "Payroll",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Projects & Tasks",
+      "feature": "Health filter",
+      "what": "Over budget / Near budget / Past deadline / At risk / On track chips + Health column",
+      "users": "PMs, Management",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Projects & Tasks",
+      "feature": "Planned hours per person",
+      "what": "Total or month-wise hours per person in Create/Edit; live cost vs budget (Super Admin); overload warning",
+      "users": "PMs",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Projects & Tasks",
+      "feature": "Resource allocation + history",
+      "what": "Summary panel: planned / used / left / %, edit with reason, full change history",
+      "users": "PMs, Management",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
+    },
+    {
+      "date": "2026-11-30",
+      "module": "Projects & Tasks",
+      "feature": "Team Workload hours & cost",
+      "what": "Hours per person with Tasks / Hours / Cost switch (cost Super Admin only)",
+      "users": "PMs, Super Admin",
+      "status": "Done",
+      "release": "30 Nov",
+      "assignee": "Mohit Singh"
     }
   ],
   "bugs": [
@@ -4122,7 +4362,93 @@
       "status": "Fixed",
       "fixed_on": "2026-11-25",
       "verified": "Pending",
-      "assignee": "Mohit Singh"
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
+    },
+    {
+      "found": "2026-11-26",
+      "module": "Employees / People Hub",
+      "bug": "Employee IDs jumped 20255 → 20265",
+      "cause": "Pending onboarding accounts took IDs",
+      "fix": "IDs given on approval; live IDs corrected",
+      "severity": "Medium",
+      "status": "Fixed",
+      "fixed_on": "2026-11-26",
+      "verified": "Pending",
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
+    },
+    {
+      "found": "2026-11-26",
+      "module": "Recruitment & ATS",
+      "bug": "Cancelled interview showed as Scheduled",
+      "cause": "Card read the candidate's status, not the interview's",
+      "fix": "Status from the interview; actions hidden when closed",
+      "severity": "Medium",
+      "status": "Fixed",
+      "fixed_on": "2026-11-26",
+      "verified": "Pending",
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
+    },
+    {
+      "found": "2026-11-27",
+      "module": "Attendance",
+      "bug": "Half day lost at clock-out",
+      "cause": "Clock-out reset the day to Present + Late",
+      "fix": "Clock-out keeps the half day; past days left to HR",
+      "severity": "High",
+      "status": "Fixed",
+      "fixed_on": "2026-11-30",
+      "verified": "Pending",
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
+    },
+    {
+      "found": "2026-11-27",
+      "module": "Attendance",
+      "bug": "Two sessions from a double tap",
+      "cause": "Two clock-ins raced each other",
+      "fix": "Server lock + button guard",
+      "severity": "High",
+      "status": "Fixed",
+      "fixed_on": "2026-11-30",
+      "verified": "Pending",
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
+    },
+    {
+      "found": "2026-11-27",
+      "module": "Recruitment & ATS",
+      "bug": "HR could not see Add interview",
+      "cause": "Form loaded the full directory, which HR can't open",
+      "fix": "Interviewer list from the basic staff list",
+      "severity": "Medium",
+      "status": "Fixed",
+      "fixed_on": "2026-11-30",
+      "verified": "Pending",
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
+    },
+    {
+      "found": "2026-11-27",
+      "module": "Attendance",
+      "bug": "Inactive people shown as Absent all month",
+      "cause": "Grid listed anyone with attendance that month",
+      "fix": "Hidden by default; Show inactive toggle",
+      "severity": "Low",
+      "status": "Fixed",
+      "fixed_on": "2026-11-30",
+      "verified": "Pending",
+      "assignee": "Mohit Singh",
+      "steps": null,
+      "screenshot": null
     }
   ],
   "roadmap": [
@@ -4435,6 +4761,22 @@
       "db": "—",
       "status": "Live",
       "verified_by": null
+    },
+    {
+      "date": "2026-11-26",
+      "version": "—",
+      "what": "26 Nov: employee IDs on approval, directory type filter, inventory money/holders, box/piece stock, assignment email, interview rounds/duration/reminders, new-tab links",
+      "db": "Employee.biometricCode, InterviewRound",
+      "status": "Live",
+      "verified_by": null
+    },
+    {
+      "date": "2026-11-30",
+      "version": "—",
+      "what": "30 Nov: directory ID sort/Intern, multi-item assign + person report, HR recruitment access, Late/Half day chips, documents ZIP, Log Work evidence, salary for selected people, draft payslip review + queries, mark-paid email, project health, planned hours, allocation history, workload cost, hide inactive in attendance",
+      "db": "Payslip generation fields, PayrollReview, PayslipQuery, ProjectAllocation(+Log), IssueTimeLog.evidenceFiles; old timelog backup dropped (saved as CSV)",
+      "status": "Live",
+      "verified_by": null
     }
   ],
   "decisions": [
@@ -4593,6 +4935,54 @@
       "area": "Assets",
       "decision": "Profile links: only the underlined name opens the profile, in a new tab",
       "details": "—"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Payroll",
+      "decision": "Draft review: HR opens with a deadline; Super Admin has HR's rights and can overrule",
+      "details": "Queries only warn at finalize; closed after finalize"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Payroll",
+      "decision": "Salary without attendance = Super Admin only, with a reason",
+      "details": "Individually generated drafts are kept on company-wide runs"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Payroll",
+      "decision": "Mark paid emails the payslip PDF automatically",
+      "details": "'Send Email Payslips' stays for re-sending"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Projects",
+      "decision": "₹ cost of planned/used hours visible to Super Admin only",
+      "details": "Everyone else sees hours"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Projects",
+      "decision": "Planned hours changed by PM/lead directly, no approval, always logged with a reason",
+      "details": "Overload across projects = warning only"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Timesheets",
+      "decision": "Log Work up to 7 days back, no approval; evidence optional (max 5); overlaps blocked",
+      "details": "—"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Attendance",
+      "decision": "Past half days (Sep–Nov) corrected by HR themselves",
+      "details": "New days are right after the clock-out fix"
+    },
+    {
+      "date": "2026-11-30",
+      "area": "Attendance",
+      "decision": "Inactive people hidden from the attendance grid by default",
+      "details": "History via Show inactive"
     }
   ],
   "questions": [
@@ -4924,6 +5314,30 @@
       "type": "Deploy",
       "item": "Production deploy, checks, commit and tracker update",
       "hours": 0.5,
+      "notes": "estimate from session"
+    },
+    {
+      "date": "2026-11-26",
+      "person": "Mohit Singh",
+      "type": "Development",
+      "item": "26 Nov backlog (IDs, directory, inventory, interviews, links) + deploy",
+      "hours": 6,
+      "notes": "estimate from session"
+    },
+    {
+      "date": "2026-11-29",
+      "person": "Mohit Singh",
+      "type": "Development",
+      "item": "27 Nov list: directory, assets, recruitment, attendance, documents, Log Work, payroll",
+      "hours": 7,
+      "notes": "estimate from session"
+    },
+    {
+      "date": "2026-11-30",
+      "person": "Mohit Singh",
+      "type": "Development",
+      "item": "Payslip review + queries, project planning/allocation/workload, health filter, inactive in attendance, deploys",
+      "hours": 7,
       "notes": "estimate from session"
     }
   ]

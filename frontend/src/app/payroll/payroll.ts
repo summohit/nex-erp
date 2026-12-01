@@ -561,7 +561,7 @@ export class PayrollComponent implements OnInit {
   // User role helper
   isAdmin = computed(() => {
     const role = this.authService.currentUser()?.role;
-    return role === 'ADMIN' || role === 'HR' || role === 'SUPERADMIN' || role === 'FINANCE';
+    return role === 'SUPERADMIN'; // 1 Dec 2026: payroll is Super Admin only; others see their own payslips
   });
 
   /**
@@ -1963,9 +1963,11 @@ export class PayrollComponent implements OnInit {
 
   loadPayrollPreview() {
     this.isPreviewing.set(true);
-    this.payrollService.previewPayroll(Number(this.selectedMonth()), Number(this.selectedYear()))
+    const m = Number(this.selectedMonth()), y = Number(this.selectedYear());
+    this.payrollService.previewPayroll(m, y)
       .subscribe({
-        next: (p) => { this.payrollPreview.set(p); this.isPreviewing.set(false); },
+        // 1 Dec 2026: ignore a late answer for a month no longer on screen.
+        next: (p) => { if (m !== Number(this.selectedMonth()) || y !== Number(this.selectedYear())) return; this.payrollPreview.set(p); this.isPreviewing.set(false); },
         // A preview that fails must not block the run, only stop reassuring.
         error: () => { this.payrollPreview.set(null); this.isPreviewing.set(false); },
       });
@@ -1978,6 +1980,7 @@ export class PayrollComponent implements OnInit {
   });
 
   generatePayslips(skipLossOfPay = false) {
+    if (!this.isPrevMonthSelected()) { this.toast.error(`Payslips can only be generated for ${this.prevMonthLabel()}`); return; }
     const p = this.payrollPreview();
     if (skipLossOfPay) {
       const amount = p ? `₹${Math.round(p.totalLossOfPay).toLocaleString('en-IN')}` : 'the loss of pay';
@@ -2114,6 +2117,13 @@ export class PayrollComponent implements OnInit {
   dayKindLabel(k: string) { return k === 'ABSENT' ? 'Absent' : k === 'HALF_DAY' ? 'Half day' : k === 'LATE' ? 'Late' : k; }
   monthName(m: number) { return ['January','February','March','April','May','June','July','August','September','October','November','December'][m - 1] || ''; }
 
+  // ── 1 Dec 2026 (list #1): previous month only; email only when paid ──
+  readonly prevMonth = (() => { const d = new Date(Date.now() + 330 * 60000); const m = d.getUTCMonth(); return { month: m === 0 ? 12 : m, year: m === 0 ? d.getUTCFullYear() - 1 : d.getUTCFullYear() }; })();
+  prevMonthLabel() { return new Date(Date.UTC(this.prevMonth.year, this.prevMonth.month - 1, 1)).toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+  isPrevMonthSelected() { return Number(this.selectedMonth()) === this.prevMonth.month && Number(this.selectedYear()) === this.prevMonth.year; }
+  allPaid() { const l = this.payslips(); return l.length > 0 && l.every(p => p.status === 'PAID'); }
+  anyPaid() { return this.payslips().some(p => p.status === 'PAID'); }
+
   // ── Point 13 (29 Nov 2026): generate for chosen people ──
   indivOpen = signal(false);
   indivMonth = signal<number>(new Date().getMonth() + 1);
@@ -2138,7 +2148,7 @@ export class PayrollComponent implements OnInit {
   indivSelectable = computed(() => this.indivPeople().filter(p => !this.isIndivLocked(p)));
   indivAllChecked = computed(() => { const s = this.indivSelected(); const l = this.indivSelectable(); return l.length > 0 && l.every(p => s.has(p.id)); });
   openIndividualGenerate() {
-    this.indivMonth.set(this.selectedMonth()); this.indivYear.set(this.selectedYear());
+    this.indivMonth.set(this.prevMonth.month); this.indivYear.set(this.prevMonth.year);
     this.indivSearch.set(''); this.indivSelected.set(new Set()); this.indivNoAttendance.set(false); this.indivNote.set('');
     this.indivOpen.set(true); this.loadIndivSlips();
   }
@@ -2166,6 +2176,7 @@ export class PayrollComponent implements OnInit {
       next: res => {
         this.indivBusy.set(false); this.indivOpen.set(false);
         this.selectedMonth.set(this.indivMonth()); this.selectedYear.set(this.indivYear());
+        this.loadPayrollPreview(); // keep the warning box on the same month as the table
         this.payslips.set(this.sortPayrollRows(res));
         const made = res.filter(p => ids.includes(p.employeeId) && p.generatedIndividually).length;
         this.toast.success(`Draft salary generated for ${made} of ${label}`);

@@ -11,6 +11,7 @@ import { HotToastService } from '@ngneat/hot-toast';
 import { ProfileTabComponent } from './profile-tab/profile-tab';
 import { EmergencyContactsTabComponent } from './emergency-contacts-tab/emergency-contacts-tab';
 import { DocumentsTabComponent } from './documents-tab/documents-tab';
+import { EmployeeAssetsTabComponent } from './assets-tab/assets-tab';
 import { AttendanceLeaveComponent } from '../../attendance-leave/attendance-leave';
 import { LeaveQuotaComponent } from '../../attendance/leave-quota/leave-quota';
 import { ProjectsComponent } from '../../projects/projects';
@@ -40,6 +41,7 @@ import {
     ProfileTabComponent,
     EmergencyContactsTabComponent,
     DocumentsTabComponent,
+    EmployeeAssetsTabComponent,
     AttendanceLeaveComponent,
     LeaveQuotaComponent,
     ProjectsComponent,
@@ -79,7 +81,7 @@ export class EmployeeProfileComponent implements OnInit {
     setTimeout(() => this.updateTabArrows(), 0);
   }
   private tabsBar?: HTMLElement;
-  private readonly tabKeys = ['work', 'resume', 'personal', 'contacts', 'documents', 'history', 'attendance', 'leaves', 'quota', 'projects', 'tasks', 'timesheet', 'tickets', 'appreciation', 'roster', 'activity'];
+  private readonly tabKeys = ['work', 'resume', 'personal', 'contacts', 'documents', 'history', 'attendance', 'leaves', 'quota', 'projects', 'tasks', 'timesheet', 'tickets', 'appreciation', 'roster', 'activity', 'assets'];
   canScrollLeft = signal(false);
   canScrollRight = signal(false);
 
@@ -114,7 +116,7 @@ export class EmployeeProfileComponent implements OnInit {
   private router = inject(Router);
   private toast = inject(HotToastService);
 
-  activeTab = signal<'work' | 'resume' | 'personal' | 'contacts' | 'documents' | 'history' | 'attendance' | 'leaves' | 'quota' | 'projects' | 'tasks' | 'timesheet' | 'tickets' | 'appreciation' | 'roster' | 'activity'>('work');
+  activeTab = signal<'work' | 'resume' | 'personal' | 'contacts' | 'documents' | 'history' | 'attendance' | 'leaves' | 'quota' | 'projects' | 'tasks' | 'timesheet' | 'tickets' | 'appreciation' | 'roster' | 'activity' | 'assets'>('work');
   employeeData = signal<any>(null);
 
   /** Logins are deactivated as SUSPENDED (16 Nov 2026: the badge looked for DEACTIVATED and always said Active). */
@@ -428,7 +430,7 @@ export class EmployeeProfileComponent implements OnInit {
     }, 120);
   }
 
-  setTab(tab: 'work' | 'resume' | 'personal' | 'contacts' | 'documents' | 'history' | 'attendance' | 'leaves' | 'quota' | 'projects' | 'tasks' | 'timesheet' | 'tickets' | 'appreciation' | 'roster' | 'activity') {
+  setTab(tab: 'work' | 'resume' | 'personal' | 'contacts' | 'documents' | 'history' | 'attendance' | 'leaves' | 'quota' | 'projects' | 'tasks' | 'timesheet' | 'tickets' | 'appreciation' | 'roster' | 'activity' | 'assets') {
     this.activeTab.set(tab);
     // Full page only: keep the tab in the URL so Back returns to it.
     if (!this.embedded && !this.onboarding) {

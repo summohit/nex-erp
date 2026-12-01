@@ -299,7 +299,11 @@
             <div class="task-card-item">
               <span class="task-number-pill">Task {{ idx + 1 }}</span>
               <div class="task-info">
-                <strong class="task-name">{{ t.name }}</strong>
+                @if (taskLinkFor(t); as link) {
+                  <a class="task-name task-link" [href]="link.href" [title]="'Open ' + link.key">{{ t.name }} <span class="task-key">{{ link.key }}{{ link.archived ? ' · archived' : '' }} ↗</span></a>
+                } @else {
+                  <strong class="task-name">{{ t.name }}</strong>
+                }
                 @if (t.description) {
                   <p class="task-desc">{{ t.description }}</p>
                 }
@@ -441,7 +445,7 @@
                     <span class="day-pill" [class]="'day-' + d.status">{{ dayLabel(d.status) }}</span>
                     <!-- §5: which task they said they were there to do. -->
                     @if (d.issue) {
-                      <span class="clocked-task" [title]="d.issue.title">{{ d.issue.key }}</span>
+                      <a class="clocked-task task-link" [href]="taskHref(d.issue.id)" [title]="'Open ' + d.issue.title">{{ d.issue.key }} ↗</a>
                     }
                   </td>
                 </tr>
@@ -613,7 +617,7 @@
                         <span>{{ initials(a.actor) }}</span>
                       }
                     </div>
-                    <span class="actor-name">{{ personName(a.actor) }}</span>
+                    <span class="actor-name">{{ isSystemActivity(a) ? 'System' : personName(a.actor) }}</span>
                   </div>
                   <span class="tl-timestamp">{{ a.createdAt | date:'dd-MM-yyyy, h:mm a' }}</span>
                 </div>

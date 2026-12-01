@@ -2517,4 +2517,10 @@ export class CandidatesComponent implements OnInit {
     if (rating === 3) return '#6b3fd6'; // Amber
     return '#1373e5'; // Red
   }
+
+  /** 1 Dec 2026 (#6): readable interview type for the card. */
+  interviewTypeLabel(t?: string | null): string {
+    const map: Record<string, string> = { VIDEO: 'Video call', PHONE: 'Phone', IN_PERSON: 'In person', OTHER: 'Other' };
+    return map[t || 'VIDEO'] || String(t);
+  }
 }

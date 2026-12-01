@@ -187,12 +187,28 @@ export class FieldVisitRequestDetailComponent implements OnInit {
    * approved: a missing day is a hole the register cannot explain, and
    * "On leave" is the explanation.
    */
+  /** 1 Dec 2026: entries written by the nightly job show "System", not the requester. */
+  isSystemActivity(a: any): boolean { return a?.action === 'COMPLETED' && a?.detail === 'The last day of the visit has passed'; }
+
+  /** 1 Dec 2026 (#10): tasks open on their project board (real links, so new tab works). */
+  taskHref(issueId: number): string {
+    const projectId = (this.request() as any)?.project?.id;
+    return projectId ? `/projects/${projectId}?task=${issueId}` : '#';
+  }
+  taskLinkFor(t: any): { href: string; key: string; archived: boolean } | null {
+    const r: any = this.request();
+    const issue = t?.issue || (r?.visitIssues || []).find((i: any) => String(i.title || '').trim().toLowerCase() === String(t?.name || '').trim().toLowerCase());
+    if (!issue?.id) return null;
+    return { href: this.taskHref(issue.id), key: issue.key, archived: !!issue.isArchived };
+  }
+
   dayLabel(status: string): string {
     switch (status) {
       case 'SCHEDULED': return 'Scheduled';
       case 'IN_PROGRESS': return 'On site';
       case 'COMPLETED': return 'Completed';
       case 'ON_LEAVE': return 'On leave';
+      case 'NOT_ATTENDED': return 'Not attended';
       default: return status;
     }
   }

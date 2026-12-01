@@ -94,6 +94,9 @@
           <button type="button" class="doc-action-btn view-btn" (click)="viewDocument(doc.fileUrl)" title="View File">
             <svg lucideEye size="14"></svg>
           </button>
+          <button type="button" class="doc-action-btn" (click)="downloadOne(doc)" [disabled]="downloadingId === doc.id" [title]="downloadingId === doc.id ? 'Downloading…' : 'Download file'">
+            <svg lucideDownload size="14"></svg>
+          </button>
           <button type="button" class="doc-action-btn delete-btn" (click)="deleteDocument(doc.id)" title="Delete File">
             <svg lucideTrash2 size="14"></svg>
           </button>

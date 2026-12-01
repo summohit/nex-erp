@@ -29,6 +29,8 @@ export const FIELD_VISIT_DAY = {
   ON_LEAVE: 'ON_LEAVE',
   /** Released early by an approved early release (21 Oct 2026): not expected on site. */
   RELEASED: 'RELEASED',
+  /** 1 Dec 2026: the trip ended and nobody clocked in for this day. */
+  NOT_ATTENDED: 'NOT_ATTENDED',
 } as const;
 
 /** Days that still expect somebody to turn up. */

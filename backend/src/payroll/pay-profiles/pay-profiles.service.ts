@@ -1,21 +1,21 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayrollMastersService } from '../masters/payroll-masters.service';
-import { isCompanyAdmin, isPayrollRole, normaliseRole } from '../../common/company-roles';
+import { normaliseRole } from '../../common/company-roles';
 import { READABLE_DOCUMENTS } from './document-reader.service';
 import { INACTIVE_USER_STATUSES } from './inactive-users';
 
 /** Finance and company admins change pay; HR may look (Payroll plan: "who does what"). */
 export function isPayrollEditor(role?: string | null): boolean {
-  return isCompanyAdmin(role) || normaliseRole(role) === 'FINANCE';
+  return normaliseRole(role) === 'SUPERADMIN'; // 1 Dec 2026: Super Admin only
 }
 
 export function assertPayrollEditor(role?: string | null) {
-  if (!isPayrollEditor(role)) throw new ForbiddenException('Only Finance or an admin can change payroll settings or pay.');
+  if (!isPayrollEditor(role)) throw new ForbiddenException('Only the Super Admin can change payroll settings or pay.');
 }
 
 export function assertPayrollViewer(role?: string | null) {
-  if (!isPayrollRole(role)) throw new ForbiddenException('Only payroll staff can see this.');
+  if (normaliseRole(role) !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can see this.');
 }
 
 /** Older groups were saved as CONTRACTOR / INTERN — same meaning as CONSULTANT / TRAINEE. */

@@ -1,7 +1,6 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request, ParseIntPipe, Res, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PayrollService } from './payroll.service';
 import { AuthGuard } from '../auth/auth.guard';
-import { isPayrollRole } from '../common/company-roles';
 import { assertSalaryEditor } from './pay-profiles/pay-profiles.controller';
 
 @Controller('payroll')
@@ -24,13 +23,14 @@ export class PayrollController {
    */
   
 
+  /** 1 Dec 2026: payroll is run by the Super Admin only (expense claims keep their own approvers). */
   private isPayrollOperator(req: any): boolean {
-    return isPayrollRole(req?.user?.role);
+    return req?.user?.role === 'SUPERADMIN';
   }
 
   private assertPayrollOperator(req: any, what = 'change a payslip'): void {
     if (!this.isPayrollOperator(req)) {
-      throw new ForbiddenException(`Only payroll administrators can ${what}.`);
+      throw new ForbiddenException(`Only the Super Admin can ${what}.`);
     }
   }
 
@@ -212,6 +212,14 @@ export class PayrollController {
     @Body() body: { month: number; year: number; skipLossOfPay?: boolean; employeeIds?: number[]; overwriteIndividual?: boolean; note?: string },
   ) {
     this.assertPayrollOperator(req, 'generate payslips');
+    // 1 Dec 2026 (list #1): payslips are generated for the previous month only.
+    const ist = new Date(Date.now() + 330 * 60000);
+    const pm = ist.getUTCMonth() === 0 ? 12 : ist.getUTCMonth();
+    const py = ist.getUTCMonth() === 0 ? ist.getUTCFullYear() - 1 : ist.getUTCFullYear();
+    if (Number(body.month) !== pm || Number(body.year) !== py) {
+      const name = new Date(Date.UTC(py, pm - 1, 1)).toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      throw new BadRequestException(`Payslips can only be generated for the previous month (${name}).`);
+    }
     const employeeIds = Array.isArray(body.employeeIds) ? body.employeeIds.map(Number).filter(n => n > 0) : undefined;
     // Point 13 (29 Nov 2026): full month without attendance for chosen people
     // is Super Admin only, with a reason kept on the slip.

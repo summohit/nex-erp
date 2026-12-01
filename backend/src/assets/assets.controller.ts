@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Request, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Request, ParseIntPipe, ForbiddenException } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
@@ -148,6 +148,16 @@ export class AssetsController {
   @Permissions('assets/inventory')
   deleteInventoryItem(@Request() req, @Param('id', ParseIntPipe) id: number) {
     return this.assetsService.deleteInventoryItem(req.user.companyId, id);
+  }
+
+  /** 1 Dec 2026: one employee's devices + items, for their profile. HR/admins, or the person themself. */
+  @Get('employee/:employeeId')
+  getEmployeeAssets(@Request() req, @Param('employeeId', ParseIntPipe) employeeId: number) {
+    const role = req.user?.role;
+    if (!['SUPERADMIN', 'ADMIN', 'HR'].includes(role) && Number(req.user?.employeeId) !== employeeId) {
+      throw new ForbiddenException('You can only see your own assets.');
+    }
+    return this.assetsService.getEmployeeAssets(req.user.companyId, employeeId);
   }
 
   @Get('inventory/assignments')

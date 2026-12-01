@@ -1,6 +1,6 @@
 import { Component, computed, effect, input, model, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LucideX, LucideLock, LucidePlus, LucideGlobe, LucideBuilding2, LucideMapPin, LucideSearch } from '@lucide/angular';
+import { LucideX, LucideLock, LucidePlus, LucideGlobe, LucideBuilding2, LucideMapPin } from '@lucide/angular';
 import { ProjectCity, ProjectSite, TaskLocation } from '../../../services/task-locations.service';
 import { INDIA_LOCATIONS } from './india-locations';
 
@@ -19,100 +19,157 @@ const key = (state: string, city: string) => `${state.toLowerCase()}|${city.toLo
 @Component({
   selector: 'app-project-locations-editor',
   standalone: true,
-  imports: [CommonModule, LucideX, LucideLock, LucidePlus, LucideGlobe, LucideBuilding2, LucideMapPin, LucideSearch],
+  imports: [CommonModule, LucideX, LucideLock, LucidePlus, LucideGlobe, LucideBuilding2, LucideMapPin],
   template: `
     @if (loading()) {
       <div class="ple-loading">Loading this project's locations…</div>
     } @else {
     <div class="ple">
-      <div class="ple-label"><svg lucideGlobe size="13"></svg> States</div>
-      <div class="ple-search">
-        <svg lucideSearch size="13"></svg>
-        <input type="text" placeholder="Search states…" [value]="stateQuery()" (input)="stateQuery.set($any($event.target).value)" />
+      <div class="ple-summary" [class.any]="!chosenStates().length">
+        <svg lucideMapPin size="14"></svg>
+        @if (chosenStates().length) {
+          <b>{{ chosenStates().length }} {{ chosenStates().length === 1 ? 'state' : 'states' }} · {{ cities().length }} {{ cities().length === 1 ? 'city' : 'cities' }} · {{ sites().length }} {{ sites().length === 1 ? 'site' : 'sites' }}</b>
+          <span>Tasks can only be placed at these places.</span>
+        } @else {
+          <b>Any location</b><span>No limit yet: tasks can use any location in the company list.</span>
+        }
       </div>
-      <div class="ple-chips">
-        @for (s of shownStates(); track s) {
-          <button type="button" class="ple-chip" [class.on]="stateOn(s)" [disabled]="stateOn(s) && stateLocked(s)"
-                  [title]="stateOn(s) && stateLocked(s) ? 'Has open tasks, cannot be removed' : ''" (click)="toggleState(s)">
-            {{ s }}
-            @if (stateOn(s) && stateLocked(s)) { <svg lucideLock size="11"></svg> }
-          </button>
+
+      <!-- States: searchable dropdown -->
+      <div class="ple-dd">
+        <div class="ple-dd-box" [class.open]="stateOpen()">
+          <svg lucideGlobe size="14"></svg>
+          @for (s of chosenStates(); track s) {
+            <span class="ple-tag" [class.locked]="stateLocked(s)">{{ s }}
+              @if (stateLocked(s)) { <svg lucideLock size="11" title="Has open tasks, cannot be removed"></svg> }
+              @else { <button type="button" (mousedown)="$event.preventDefault(); toggleState(s)" [attr.aria-label]="'Remove ' + s"><svg lucideX size="11"></svg></button> }
+            </span>
+          }
+          <input type="text" [placeholder]="chosenStates().length ? 'Add another state…' : 'Search and pick states…'" [value]="stateQuery()"
+                 (focus)="stateOpen.set(true)" (blur)="stateOpen.set(false)" (input)="stateQuery.set($any($event.target).value); stateOpen.set(true)"
+                 (keydown.enter)="$event.preventDefault(); pickFirstState()" (keydown.escape)="stateOpen.set(false)" />
+        </div>
+        @if (stateOpen()) {
+          <div class="ple-dd-menu">
+            @if (stateGroups().used.length) {
+              <div class="ple-dd-group">Already used by the company</div>
+              @for (s of stateGroups().used; track s) { <button type="button" class="ple-dd-opt" (mousedown)="$event.preventDefault(); pickState(s)">{{ s }}</button> }
+              <div class="ple-dd-group">All states</div>
+            }
+            @for (s of stateGroups().rest; track s) { <button type="button" class="ple-dd-opt" (mousedown)="$event.preventDefault(); pickState(s)">{{ s }}</button> }
+            @if (!stateGroups().used.length && !stateGroups().rest.length) { <div class="ple-dd-empty">No state matches "{{ stateQuery() }}"</div> }
+          </div>
         }
       </div>
 
       @for (s of chosenStates(); track s) {
         <div class="ple-state">
           <div class="ple-state-head">
-            <b>{{ s }}</b>
-            <span class="ple-muted">{{ citiesOf(s).length }} {{ citiesOf(s).length === 1 ? 'city' : 'cities' }} chosen</span>
-          </div>
-          <div class="ple-sub"><svg lucideBuilding2 size="12"></svg> Cities</div>
-          <div class="ple-chips">
-            @for (c of allCitiesOf(s); track c) {
-              <button type="button" class="ple-chip sm" [class.on]="cityOn(s, c)" [disabled]="cityOn(s, c) && cityLocked(s, c)"
-                      [title]="cityOn(s, c) && cityLocked(s, c) ? 'Has open tasks, cannot be removed' : ''" (click)="toggleCity(s, c)">
-                {{ c }}
-                @if (cityOn(s, c) && cityLocked(s, c)) { <svg lucideLock size="11"></svg> }
-              </button>
-            }
-            <span class="ple-add">
-              <input #cityIn type="text" placeholder="Other city…" (keydown.enter)="$event.preventDefault(); addCity(s, cityIn)" (blur)="addCity(s, cityIn)" />
-              <button type="button" (click)="addCity(s, cityIn)" title="Add city"><svg lucidePlus size="12"></svg></button>
-            </span>
+            <span class="ple-state-name"><svg lucideGlobe size="14"></svg> {{ s }}</span>
+            <div class="ple-state-head-right">
+              <span class="ple-count">{{ citiesOf(s).length }} {{ citiesOf(s).length === 1 ? 'city' : 'cities' }} · {{ sitesInState(s) }} {{ sitesInState(s) === 1 ? 'site' : 'sites' }}</span>
+              @if (stateLocked(s)) {
+                <span class="ple-lock" title="Has open tasks, cannot be removed"><svg lucideLock size="11"></svg> In use</span>
+              } @else {
+                <button type="button" class="ple-x" (click)="toggleState(s)" [attr.aria-label]="'Remove ' + s" title="Remove state"><svg lucideX size="13"></svg></button>
+              }
+            </div>
           </div>
 
-          @for (c of citiesOf(s); track c.city) {
-            <div class="ple-city">
-              <div class="ple-city-name"><svg lucideMapPin size="12"></svg> {{ c.city }} <span class="ple-muted">· sites (optional)</span></div>
-              <div class="ple-chips">
-                @for (site of sitesOf(s, c.city); track $index) {
-                  <span class="ple-site" [class.locked]="!!site.openTasks">
-                    {{ site.name }}
-                    @if (site.openTasks) {
-                      <svg lucideLock size="11" [attr.title]="site.openTasks + ' open task(s)'"></svg>
-                    } @else {
-                      <button type="button" (click)="removeSite(site)" [attr.aria-label]="'Remove ' + site.name"><svg lucideX size="11"></svg></button>
-                    }
-                  </span>
-                }
-                <span class="ple-add">
-                  <input #siteIn type="text" placeholder="Add a site…" (keydown.enter)="$event.preventDefault(); addSite(s, c.city, siteIn)" (blur)="addSite(s, c.city, siteIn)" />
-                  <button type="button" (click)="addSite(s, c.city, siteIn)" title="Add site"><svg lucidePlus size="12"></svg></button>
-                </span>
+          <div class="ple-state-body">
+            <!-- Cities: searchable dropdown per state -->
+            <div class="ple-dd">
+              <div class="ple-dd-box sm" [class.open]="cityOpen() === s">
+                <svg lucideBuilding2 size="13"></svg>
+                <input #cityIn type="text" placeholder="Search a city, or type a new one and press Enter…"
+                       (focus)="cityOpen.set(s); cityQuery.set('')" (blur)="cityOpen.set(null)"
+                       (input)="cityQuery.set(cityIn.value); cityOpen.set(s)"
+                       (keydown.enter)="$event.preventDefault(); addCity(s, cityIn); cityQuery.set('')" (keydown.escape)="cityOpen.set(null)" />
               </div>
+              @if (cityOpen() === s) {
+                <div class="ple-dd-menu">
+                  @for (c of cityOptions(s); track c) { <button type="button" class="ple-dd-opt" (mousedown)="$event.preventDefault(); toggleCity(s, c); cityIn.value=''; cityQuery.set('')">{{ c }}</button> }
+                  @if (cityQuery().trim() && !exactCity(s)) {
+                    <button type="button" class="ple-dd-opt add" (mousedown)="$event.preventDefault(); addCity(s, cityIn); cityQuery.set('')"><svg lucidePlus size="12"></svg> Add "{{ cityQuery().trim() }}"</button>
+                  } @else if (!cityOptions(s).length) { <div class="ple-dd-empty">Every listed city is already picked</div> }
+                </div>
+              }
             </div>
-          }
+
+            @if (!citiesOf(s).length) { <div class="ple-hint">Pick at least one city in {{ s }} above.</div> }
+
+            @for (c of citiesOf(s); track c.city) {
+              <div class="ple-city">
+                <div class="ple-city-head">
+                  <span class="ple-city-name"><svg lucideBuilding2 size="13"></svg> {{ c.city }}</span>
+                  @if (cityLocked(s, c.city)) { <span class="ple-lock" title="Has open tasks, cannot be removed"><svg lucideLock size="11"></svg> In use</span> }
+                  @else { <button type="button" class="ple-x" (click)="toggleCity(s, c.city)" [attr.aria-label]="'Remove ' + c.city" title="Remove city"><svg lucideX size="13"></svg></button> }
+                </div>
+                @for (site of sitesOf(s, c.city); track $index) {
+                  <div class="ple-site" [class.locked]="!!site.openTasks">
+                    <svg lucideMapPin size="12"></svg><span>{{ site.name }}</span>
+                    @if (site.openTasks) { <span class="ple-lock" [attr.title]="site.openTasks + ' open task(s)'"><svg lucideLock size="11"></svg> {{ site.openTasks }} open</span> }
+                    @else { <button type="button" class="ple-x" (click)="removeSite(site)" [attr.aria-label]="'Remove ' + site.name" title="Remove site"><svg lucideX size="12"></svg></button> }
+                  </div>
+                }
+                <div class="ple-add">
+                  <svg lucidePlus size="12"></svg>
+                  <input #siteIn type="text" placeholder="Add a site (optional), e.g. Plant 2 gate…" (keydown.enter)="$event.preventDefault(); addSite(s, c.city, siteIn)" (blur)="addSite(s, c.city, siteIn)" />
+                  <button type="button" class="ple-add-btn" (mousedown)="$event.preventDefault(); addSite(s, c.city, siteIn)">Add</button>
+                </div>
+              </div>
+            }
+          </div>
         </div>
-      }
-      @if (cities().length) {
-        <div class="ple-foot">Tasks in this project can be placed at any of these {{ cities().length }} {{ cities().length === 1 ? 'city' : 'cities' }} or {{ sites().length }} {{ sites().length === 1 ? 'site' : 'sites' }}.</div>
-      } @else {
-        <div class="ple-foot">No locations chosen: tasks can use any location in the company list.</div>
       }
     </div>
     }
   `,
   styles: [`
-    .ple { display: flex; flex-direction: column; gap: 8px; }
-    .ple-label, .ple-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #475569; }
-    .ple-search { display: flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 9px; background: #fff; color: #64748b; max-width: 280px; }
-    .ple-search input { border: 0; outline: none; font-size: 12.5px; flex: 1; background: transparent; }
-    .ple-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    .ple-chip { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-    .ple-chip.sm { padding: 3px 9px; font-size: 12px; }
-    .ple-chip.on { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; font-weight: 600; }
-    .ple-chip:disabled { cursor: not-allowed; opacity: .85; }
-    .ple-state { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #f8fafc; display: flex; flex-direction: column; gap: 6px; }
-    .ple-state-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #0f172a; }
-    .ple-city { border-top: 1px dashed #e2e8f0; padding-top: 6px; display: flex; flex-direction: column; gap: 5px; }
-    .ple-city-name { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: #0f172a; }
-    .ple-site { display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 12px; }
-    .ple-site.locked { padding-right: 8px; background: #fefce8; border-color: #fde68a; }
-    .ple-site button, .ple-add button { border: 0; background: none; cursor: pointer; color: #64748b; display: grid; place-items: center; padding: 2px; }
-    .ple-add { display: inline-flex; align-items: center; border: 1px dashed #94a3b8; border-radius: 6px; padding: 0 2px 0 6px; background: #fff; }
-    .ple-add input { border: 0; outline: none; font-size: 12px; width: 110px; padding: 3px 0; background: transparent; }
-    .ple-muted { color: #64748b; font-weight: 400; font-size: 11.5px; }
-    .ple-foot { font-size: 11.5px; color: #64748b; }
+    .ple { display: flex; flex-direction: column; gap: 10px; }
+    .ple-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 13px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 13px; }
+    .ple-summary span { color: #475569; font-size: 12px; }
+    .ple-summary.any { background: #f8fafc; border-color: #e2e8f0; color: #334155; }
+    .ple-dd { position: relative; }
+    .ple-dd-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 5px 11px; background: #fff; color: #64748b; cursor: text; transition: border-color .15s, box-shadow .15s; }
+    .ple-dd-box:hover { border-color: #94a3b8; }
+    .ple-dd-box.sm { min-height: 36px; border-radius: 9px; }
+    .ple-dd-box.open { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+    .ple-dd-box input { border: 0; outline: none; font-size: 13px; flex: 1; min-width: 160px; background: transparent; padding: 4px 0; color: #0f172a; }
+    .ple-tag { display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; border-radius: 999px; padding: 2px 5px 2px 10px; font-size: 12px; font-weight: 600; }
+    .ple-tag.locked { padding-right: 9px; background: #fefce8; border-color: #fde68a; color: #854d0e; }
+    .ple-tag button { border: 0; background: none; cursor: pointer; color: inherit; display: grid; place-items: center; padding: 2px; border-radius: 50%; }
+    .ple-tag button:hover { background: #dbeafe; }
+    .ple-dd-menu { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); max-height: 230px; overflow: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 28px -4px rgba(15,23,42,.15), 0 0 0 1px rgba(15,23,42,.04); padding: 5px; }
+    .ple-dd-group { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #94a3b8; padding: 6px 8px 3px; }
+    .ple-dd-opt { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 0; background: none; padding: 7px 9px; border-radius: 7px; font-size: 13px; color: #0f172a; cursor: pointer; transition: background .12s; }
+    .ple-dd-opt:hover { background: #f1f5f9; }
+    .ple-dd-opt.add { color: #2563eb; font-weight: 600; }
+    .ple-dd-empty { padding: 10px 8px; font-size: 12.5px; color: #94a3b8; text-align: center; }
+    .ple-state { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; overflow: visible; box-shadow: 0 1px 2px rgba(15,23,42,.03); }
+    .ple-state-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 13px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; border-radius: 11px 11px 0 0; }
+    .ple-state-head-right { display: flex; align-items: center; gap: 6px; }
+    .ple-state-name { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: #0f172a; }
+    .ple-state-name svg { color: #2563eb; }
+    .ple-state-body { padding: 11px 13px 13px; display: flex; flex-direction: column; gap: 8px; }
+    .ple-count { font-size: 11.5px; font-weight: 600; color: #475569; background: #fff; border: 1px solid #e2e8f0; border-radius: 999px; padding: 2px 9px; }
+    .ple-hint { font-size: 12px; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 10px; }
+    .ple-city { background: #fcfdff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; }
+    .ple-city-head { display: flex; justify-content: space-between; align-items: center; }
+    .ple-city-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #0f172a; }
+    .ple-city-name svg { color: #64748b; }
+    .ple-site { display: flex; align-items: center; gap: 7px; padding: 4px 6px 4px 18px; font-size: 12.5px; color: #334155; border-radius: 6px; }
+    .ple-site:hover { background: #f1f5f9; }
+    .ple-site svg:first-child { color: #ef4444; flex-shrink: 0; }
+    .ple-site span:first-of-type { flex: 1; }
+    .ple-lock { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: #854d0e; background: #fefce8; border: 1px solid #fde68a; border-radius: 999px; padding: 2px 8px; }
+    .ple-x { border: 0; background: none; cursor: pointer; color: #94a3b8; display: grid; place-items: center; padding: 4px; border-radius: 6px; transition: color .12s, background .12s; }
+    .ple-x:hover { color: #ef4444; background: #fef2f2; }
+    .ple-add { display: flex; align-items: center; gap: 6px; margin-left: 18px; margin-top: 2px; color: #94a3b8; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 2px 4px 2px 8px; background: #fff; transition: border-color .15s; }
+    .ple-add:focus-within { border-color: #2563eb; border-style: solid; }
+    .ple-add input { border: 0; outline: none; font-size: 12.5px; flex: 1; padding: 4px 0; background: transparent; color: #0f172a; }
+    .ple-add-btn { border: 0; background: #eff6ff; color: #1d4ed8; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 6px; cursor: pointer; }
+    .ple-add-btn:hover { background: #dbeafe; }
     .ple-loading { font-size: 12.5px; color: #64748b; padding: 10px 12px; border: 1px dashed #cbd5e1; border-radius: 10px; background: #f8fafc; }
   `],
 })
@@ -178,6 +235,27 @@ export class ProjectLocationsEditorComponent {
   sitesOf(state: string, city: string) {
     return this.sites().filter((s) => key(s.state, s.city) === key(state, city));
   }
+
+  // 1 Dec 2026 (#12): dropdown pickers
+  stateOpen = signal(false);
+  cityOpen = signal<string | null>(null);
+  cityQuery = signal('');
+  /** States the company list already has, shown first in the dropdown. */
+  private usedStates = computed(() => new Set(this.locations().filter((l) => l.level === 'STATE').map((l) => l.name.toLowerCase())));
+  stateGroups = computed(() => {
+    const q = this.stateQuery().trim().toLowerCase();
+    const free = this.stateList().filter((s) => !this.stateOn(s) && (!q || s.toLowerCase().includes(q)));
+    const used = this.usedStates();
+    return { used: free.filter((s) => used.has(s.toLowerCase())), rest: free.filter((s) => !used.has(s.toLowerCase())) };
+  });
+  pickState(s: string) { if (!this.stateOn(s)) this.toggleState(s); this.stateQuery.set(''); }
+  pickFirstState() { const g = this.stateGroups(); const s = g.used[0] ?? g.rest[0]; if (s) this.pickState(s); }
+  cityOptions(state: string) {
+    const q = this.cityQuery().trim().toLowerCase();
+    return this.allCitiesOf(state).filter((c) => !this.cityOn(state, c) && (!q || c.toLowerCase().includes(q)));
+  }
+  exactCity(state: string) { const q = this.cityQuery().trim().toLowerCase(); return this.allCitiesOf(state).some((c) => c.toLowerCase() === q); }
+  sitesInState(state: string) { return this.sites().filter((x) => x.state.toLowerCase() === state.toLowerCase()).length; }
 
   stateOn(state: string) { return this.stateNames().some((s) => s.toLowerCase() === state.toLowerCase()); }
   cityOn(state: string, city: string) { return this.cities().some((c) => key(c.state, c.city) === key(state, city)); }

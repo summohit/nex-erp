@@ -1137,11 +1137,41 @@
                 <span class="i-row-text">{{interview.scheduledAt | date:'dd-MM-yyyy, h:mm a':'Asia/Kolkata'}} IST</span>
                 <span class="i-duration-chip">{{interview.durationMins}}m</span>
               </div>
-              <div class="i-row" *ngIf="interview.interviewer">
-                <span class="i-row-icon"><svg lucideUsers size="14"></svg></span>
-                <span class="i-row-label">Interviewer:</span>
-                <strong class="i-row-strong">{{interview.interviewer.firstName}} {{interview.interviewer.lastName}}</strong>
+            </div>
+            <!-- 1 Dec 2026 (#6): who took it, type, and the full record -->
+            <div class="i-who">
+              <div class="i-who-person" *ngIf="interview.interviewer; else noInterviewer">
+                <img *ngIf="interview.interviewer.avatarUrl" [src]="interview.interviewer.avatarUrl" alt="">
+                <span class="i-who-av" *ngIf="!interview.interviewer.avatarUrl">{{ interview.interviewer.firstName?.charAt(0) }}</span>
+                <span><small>Interviewer</small><b>{{interview.interviewer.firstName}} {{interview.interviewer.lastName}}</b><em *ngIf="interview.interviewer.designation?.name">{{ interview.interviewer.designation.name }}</em></span>
               </div>
+              <ng-template #noInterviewer><div class="i-who-person none"><span><small>Interviewer</small><b>Not assigned</b></span></div></ng-template>
+              <div class="i-who-type"><small>Type</small><b>{{ interviewTypeLabel(interview.meta?.interviewType) }}</b></div>
+              <div class="i-who-type" *ngIf="interview.rating"><small>Rating</small><b>{{ '★'.repeat(interview.rating) }}<span class="i-star-off">{{ '★'.repeat(5 - interview.rating) }}</span> {{ interview.rating }}/5</b></div>
+            </div>
+            <ul class="i-trail">
+              <li>
+                <span class="dot"></span>
+                <span><b>Scheduled</b>{{ interview.meta?.scheduledBy?.name ? ' by ' + interview.meta.scheduledBy.name : '' }}</span>
+                <time>{{ (interview.meta?.scheduledBy?.at || interview.createdAt) | date:'dd MMM yyyy, h:mm a':'Asia/Kolkata' }}</time>
+              </li>
+              <li *ngIf="interview.meta?.rescheduledBy">
+                <span class="dot"></span><span><b>Rescheduled</b> by {{ interview.meta.rescheduledBy.name }}</span>
+                <time>{{ interview.meta.rescheduledBy.at | date:'dd MMM yyyy, h:mm a':'Asia/Kolkata' }}</time>
+              </li>
+              <li *ngIf="interview.status !== 'SCHEDULED'" [class.cancel]="interview.status === 'CANCELLED'" [class.done]="interview.status === 'COMPLETED'">
+                <span class="dot"></span>
+                <span><b>{{ interview.status === 'COMPLETED' ? 'Completed' : 'Cancelled' }}</b>{{ interview.meta?.statusBy?.name ? ' by ' + interview.meta.statusBy.name : (interview.status === 'CANCELLED' && (interview.feedback || '').startsWith('Candidate rejected') ? ' automatically (candidate rejected)' : '') }}</span>
+                <time>{{ (interview.meta?.statusBy?.at || interview.updatedAt) | date:'dd MMM yyyy, h:mm a':'Asia/Kolkata' }}</time>
+              </li>
+              <li *ngIf="interview.meta?.feedbackBy && interview.status === 'COMPLETED' && interview.meta.feedbackBy.name !== interview.meta?.statusBy?.name">
+                <span class="dot"></span><span><b>Feedback</b> by {{ interview.meta.feedbackBy.name }}</span>
+                <time>{{ interview.meta.feedbackBy.at | date:'dd MMM yyyy, h:mm a':'Asia/Kolkata' }}</time>
+              </li>
+            </ul>
+            <div class="i-comments" *ngIf="interview.meta?.interviewerComments || interview.meta?.candidateComments">
+              <div *ngIf="interview.meta?.interviewerComments"><small>Note for interviewer</small>{{ interview.meta.interviewerComments }}</div>
+              <div *ngIf="interview.meta?.candidateComments"><small>Note for candidate</small>{{ interview.meta.candidateComments }}</div>
             </div>
             <div class="i-link-row" *ngIf="interview.locationUrl">
               <a class="i-meeting-chip" [href]="interview.locationUrl.startsWith('http') ? interview.locationUrl : 'https://' + interview.locationUrl" target="_blank" rel="noopener">

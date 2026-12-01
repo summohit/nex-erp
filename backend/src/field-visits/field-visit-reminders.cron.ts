@@ -230,7 +230,12 @@ export class FieldVisitRemindersCron implements OnModuleInit, OnModuleDestroy {
           data: { status: FIELD_VISIT_STATUS.COMPLETED },
         });
         // A day nobody ever clocked is not left looking like it is still
-        // coming; the trip is over either way.
+        // coming; the trip is over either way. 1 Dec 2026: it says so —
+        // "Not attended", not "Completed".
+        await tx.fieldVisitAttendance.updateMany({
+          where: { requestId: request.id, status: FIELD_VISIT_DAY.SCHEDULED, clockInTime: null },
+          data: { status: FIELD_VISIT_DAY.NOT_ATTENDED },
+        });
         await tx.fieldVisitAttendance.updateMany({
           where: { requestId: request.id, status: FIELD_VISIT_DAY.SCHEDULED },
           data: { status: FIELD_VISIT_DAY.COMPLETED },

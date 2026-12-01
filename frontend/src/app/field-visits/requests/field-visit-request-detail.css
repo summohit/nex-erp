@@ -1338,3 +1338,13 @@ a.distance-pill:hover { filter: brightness(0.96); }
 .postpone-dates { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .postpone-dates input { padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; font: inherit; }
 .postpone-dates span { color: #64748b; font-size: 13px; }
+
+/* 1 Dec 2026: day not attended */
+.status-not_attended, .day-not_attended, [data-status="NOT_ATTENDED"] { background: #fee2e2 !important; color: #b91c1c !important; }
+.day-pill.day-NOT_ATTENDED { background: #fee2e2 !important; color: #b91c1c !important; }
+
+/* 1 Dec 2026 (#10): clickable tasks */
+.task-link { color: #1d4ed8; text-decoration: none; cursor: pointer; }
+.task-link:hover { text-decoration: underline; }
+.task-key { font-size: 11.5px; font-weight: 600; color: #64748b; margin-left: 6px; }
+a.clocked-task.task-link { color: #1d4ed8; }

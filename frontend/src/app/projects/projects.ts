@@ -4727,6 +4727,28 @@ export class ProjectsComponent implements OnInit {
       return { employeeId: id, plannedHours: this.planRowHours(id), months: months && months.length ? months : null };
     }).filter(r => r.plannedHours > 0);
   }
+  // ── 1 Dec 2026 (#11): planned hours look & quick fill ──
+  phQuickHours: number | null = null;
+  planRole(id: number): string {
+    const f = this.projectForm;
+    if ((f.pmIds || []).includes(id)) return 'Project manager';
+    if ((f.coordinatorIds || []).includes(id)) return 'Coordinator';
+    if ((f.architectIds || []).includes(id)) return 'Technical architect';
+    if ((f.leadEngineerIds || []).includes(id)) return 'Lead engineer';
+    return 'Support engineer';
+  }
+  phFillEach() { const h = Number(this.phQuickHours) || 0; if (h <= 0) return; this.plan.set(Object.fromEntries(this.planPeople().map(id => [id, { hours: h, split: false, months: {} }]))); this.planChanged(); }
+  phSplitTotal() {
+    const h = Number(this.phQuickHours) || 0; const ppl = this.planPeople(); if (h <= 0 || !ppl.length) return;
+    const each = Math.floor((h / ppl.length) * 10) / 10; const rest = Math.round((h - each * ppl.length) * 10) / 10;
+    this.plan.set(Object.fromEntries(ppl.map((id, i) => [id, { hours: i === 0 ? Math.round((each + rest) * 10) / 10 : each, split: false, months: {} }]))); this.planChanged();
+  }
+  phClear() { this.plan.set({}); this.phQuickHours = null; this.planChanged(); }
+  phShare(id: number): number { const b = Number(this.planCheck()?.budget) || 0; const c = Number(this.planLine(id)?.cost) || 0; return b > 0 ? Math.min(100, (c / b) * 100) : 0; }
+  phBudgetPct(): number { const b = Number(this.planCheck()?.budget) || 0; const c = Number(this.planCheck()?.totalCost) || 0; return b > 0 ? Math.min(100, (c / b) * 100) : 0; }
+  phBudgetTone(): string { const b = Number(this.planCheck()?.budget) || 0; const c = Number(this.planCheck()?.totalCost) || 0; return !b ? '' : c > b ? 'is-over' : c / b >= 0.8 ? 'is-near' : 'is-ok'; }
+  phWarnText(id: number): string { return this.planWarningsFor(id).map((w: any) => `${this.monthLabel(w.month)}: ${w.planned}h planned (incl. ${w.elsewhere}h elsewhere), ~${w.available}h available`).join('\n'); }
+
   planTotalHours() { return Math.round(this.planPeople().reduce((s, id) => s + this.planRowHours(id), 0) * 10) / 10; }
   planLine(id: number) { return (this.planCheck()?.lines || []).find((l: any) => l.employeeId === id); }
   planWarningsFor(id: number) { return (this.planCheck()?.warnings || []).filter((w: any) => w.employeeId === id); }

@@ -99,6 +99,12 @@
           <span>Leaves Quota</span>
         </button>
 
+        <!-- 1 Dec 2026: devices + items given to this person -->
+        <button type="button" class="pill-tab-btn" [class.active]="activeTab() === 'assets'" (click)="setTab('assets')" *ngIf="!onboarding && canSeeWorkTabs()">
+          <svg lucideBriefcase size="15"></svg>
+          <span>Assets</span>
+        </button>
+
         <button type="button" class="pill-tab-btn" [class.active]="activeTab() === 'projects'" (click)="setTab('projects')" *ngIf="!onboarding && canSeeWorkTabs()">
           <svg lucideBriefcase size="15"></svg>
           <span>Projects</span>
@@ -169,6 +175,7 @@
       <app-attendance-leave *ngIf="activeTab() === 'leaves' && canSeeWorkTabs()" [profileEmployeeId]="employeeData()?.id" profileTab="leave"></app-attendance-leave>
       <app-leave-quota *ngIf="activeTab() === 'quota' && canSeeWorkTabs()" [profileEmployeeId]="employeeData()?.id"></app-leave-quota>
       <app-projects *ngIf="activeTab() === 'projects' && canSeeWorkTabs()" [profileEmployeeId]="employeeData()?.id"></app-projects>
+      <app-employee-assets-tab *ngIf="activeTab() === 'assets' && canSeeWorkTabs()" [employeeId]="employeeData()?.id"></app-employee-assets-tab>
       <app-projects *ngIf="activeTab() === 'tasks' && canSeeWorkTabs()" [profileEmployeeId]="employeeData()?.id" profileTab="tasks"></app-projects>
       <app-timesheets *ngIf="activeTab() === 'timesheet' && canSeeWorkTabs()" [profileEmployeeId]="employeeData()?.id"></app-timesheets>
       <app-tickets *ngIf="activeTab() === 'tickets' && canSeeWorkTabs()" [profileEmployeeId]="employeeData()?.id"></app-tickets>
