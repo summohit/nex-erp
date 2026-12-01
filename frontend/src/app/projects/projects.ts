@@ -4735,7 +4735,7 @@ export class ProjectsComponent implements OnInit {
     clearTimeout(this.planTimer);
     this.planTimer = setTimeout(() => {
       const rows = this.planRowsPayload();
-      this.projectsService.checkAllocations({ projectId: this.editingProjectId() || undefined, startDate: this.projectForm.startDate || undefined, endDate: this.projectForm.endDate || undefined, budgetAmount: this.projectForm.budgetAmount || undefined, rows })
+      this.projectsService.checkAllocations({ projectId: this.editingProjectId() || undefined, startDate: this.projectForm.startDate || undefined, endDate: this.projectForm.endDate || undefined, budgetAmount: this.projectForm.budgetAmount || undefined, pmIds: this.projectForm.pmIds, rows })
         .subscribe({ next: r => this.planCheck.set(r), error: () => this.planCheck.set(null) });
     }, 400);
   }

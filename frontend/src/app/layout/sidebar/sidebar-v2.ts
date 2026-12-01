@@ -329,6 +329,10 @@ export class SidebarComponentV2 implements OnInit {
       ];
       subs = [...subs, ...inventorySetup.filter(setup => !subs.some(sub => sub.route === setup.route))];
     }
+    // Point 22 (1 Dec 2026): Delivery report, Super Admin only.
+    if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/delivery-report')) {
+      subs = [...subs, { id: 'delivery-report', title: 'Delivery report', route: '/delivery-report' }];
+    }
     if (item.id === 'recruitment' && subs.some(s => s.route === '/recruitment/candidates') && !subs.some(s => s.route === '/recruitment/offer-letters')) {
       subs.push({ id: 'recruitment/offer-letters', title: 'Offer Letters', route: '/recruitment/offer-letters' });
     }

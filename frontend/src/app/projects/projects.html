@@ -3480,11 +3480,11 @@
         <div class="cbm-section-title">
           <span>Planned hours per person</span>
         </div>
-        <p class="plan-hint">Hours each person is expected to spend on this project. Split by month if you know when.{{ isSuperAdmin ? ' Cost uses each person\'s hourly cost.' : '' }}</p>
+        <p class="plan-hint">Hours each person is expected to spend on this project. Split by month if you know when.{{ planCheck()?.showCost ? ' Cost uses each person\'s hourly cost.' : '' }}</p>
         <div class="plan-empty" *ngIf="!planPeople().length">Add project managers and team members above first.</div>
         <div class="plan-table" *ngIf="planPeople().length">
           <div class="plan-row plan-head">
-            <span>Person</span><span>Hours</span><span *ngIf="isSuperAdmin">Cost</span><span></span>
+            <span>Person</span><span>Hours</span><span *ngIf="planCheck()?.showCost">Cost</span><span></span>
           </div>
           <div class="plan-person" *ngFor="let id of planPeople()">
             <div class="plan-row">
@@ -3493,8 +3493,8 @@
                 <input *ngIf="!planRow(id).split" type="number" min="0" step="1" class="cbm-input plan-input" placeholder="0" [ngModel]="planRow(id).hours" (ngModelChange)="setPlanHours(id, $event)">
                 <strong *ngIf="planRow(id).split">{{ planRowHours(id) }}h</strong>
               </span>
-              <span *ngIf="isSuperAdmin" class="plan-cost">
-                <ng-container *ngIf="planLine(id) as l">{{ l.cost == null ? 'No rate' : (l.cost | currency:'INR':'symbol':'1.0-0') }}<small *ngIf="l.hourlyCost != null"> · ₹{{ l.hourlyCost }}/h</small></ng-container>
+              <span *ngIf="planCheck()?.showCost" class="plan-cost">
+                <ng-container *ngIf="planLine(id) as l">{{ l.cost == null ? 'No rate' : (l.cost | currency:'INR':'symbol':'1.0-0') }}<small *ngIf="planCheck()?.showRate && l.hourlyCost != null"> · ₹{{ l.hourlyCost }}/h</small></ng-container>
               </span>
               <button type="button" class="plan-split" *ngIf="planMonths().length > 1" (click)="togglePlanSplit(id)">{{ planRow(id).split ? 'Use total' : 'Split by month' }}</button>
             </div>
@@ -3507,15 +3507,15 @@
           </div>
           <div class="plan-row plan-total">
             <span>Total</span><span>{{ planTotalHours() }}h</span>
-            <span *ngIf="isSuperAdmin">{{ (planCheck()?.totalCost || 0) | currency:'INR':'symbol':'1.0-0' }}</span><span></span>
+            <span *ngIf="planCheck()?.showCost">{{ (planCheck()?.totalCost || 0) | currency:'INR':'symbol':'1.0-0' }}</span><span></span>
           </div>
-          <div class="plan-budget" *ngIf="isSuperAdmin && planCheck()?.budget" [class.over]="planCheck()?.overBudget">
+          <div class="plan-budget" *ngIf="planCheck()?.showCost && planCheck()?.budget" [class.over]="planCheck()?.overBudget">
             Budget {{ planCheck().budget | currency:'INR':'symbol':'1.0-0' }} ·
             {{ planCheck().overBudget ? 'Over by ' : 'Left ' }}{{ (planCheck().overBudget ? -planCheck().remaining : planCheck().remaining) | currency:'INR':'symbol':'1.0-0' }}
             <span *ngIf="planCheck()?.overBudget"> — the plan costs more than the budget</span>
           </div>
           <div class="plan-months-total" *ngIf="planCheck()?.monthTotals && planMonths().length > 1">
-            <span *ngFor="let k of planMonths()">{{ monthLabel(k) }}: {{ planCheck().monthTotals[k] || 0 | number:'1.0-1' }}h<ng-container *ngIf="isSuperAdmin && planCheck()?.monthCost"> · {{ planCheck().monthCost[k] || 0 | currency:'INR':'symbol':'1.0-0' }}</ng-container></span>
+            <span *ngFor="let k of planMonths()">{{ monthLabel(k) }}: {{ planCheck().monthTotals[k] || 0 | number:'1.0-1' }}h<ng-container *ngIf="planCheck()?.showCost && planCheck()?.monthCost"> · {{ planCheck().monthCost[k] || 0 | currency:'INR':'symbol':'1.0-0' }}</ng-container></span>
           </div>
           <div class="cbm-field-group" *ngIf="editingProjectId() && planDirty()">
             <label class="cbm-field-label">Why are the hours changing? <span class="cbm-required">*</span></label>

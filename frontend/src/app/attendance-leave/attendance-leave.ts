@@ -1592,6 +1592,12 @@ export class AttendanceLeaveComponent implements OnInit {
   employees = signal<Employee[]>([]);
   isLoadingEmployees = signal<boolean>(false);
   leaveTypes = signal<LeaveType[]>([]);
+  /** 1 Dec 2026: unpaid leave (Loss of Pay) needs no balance, so it can always be submitted. */
+  selectedTypeIsUnpaid(): boolean {
+    const id = Number(this.requestForm?.leaveTypeId);
+    const t: any = this.leaveTypes().find((x: any) => Number(x.id) === id);
+    return !!t && t.isPaid === false;
+  }
   targetEmployeeBalances = signal<LeaveBalance[] | null>(null);
   isLoadingEmployeeBalances = signal<boolean>(false);
 

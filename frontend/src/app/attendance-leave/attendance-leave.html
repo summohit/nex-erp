@@ -593,7 +593,7 @@
 
     <div class="drawer-body" style="padding: 24px 28px;">
       <!-- Alert: No balances assigned for Myself -->
-      <div *ngIf="!requestForm.onBehalfOfEmployeeId && myBalancesChecked() && myBalances().length === 0" 
+      <div *ngIf="!requestForm.onBehalfOfEmployeeId && myBalancesChecked() && myBalances().length === 0 && !selectedTypeIsUnpaid()" 
            style="background-color: #fef2f2; border: 1px solid #fee2e2; border-left: 4px solid #ef4444; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; display: flex; align-items: flex-start; gap: 12px;">
         <svg lucideAlertCircle size="20" style="color: #ef4444; flex-shrink: 0; margin-top: 2px;"></svg>
         <div>
@@ -800,7 +800,7 @@
     <div class="drawer-footer" style="padding: 16px 28px; display: flex; gap: 12px; justify-content: flex-end; align-items: center; border-top: 1px solid #f1f5f9; background: #f8fafc;">
       <button class="btn btn-outline" (click)="closeRequestModal()" type="button" style="height: 40px; padding: 0 18px; border-radius: 8px;">Cancel</button>
       <button class="btn btn-primary" (click)="saveLeaveRequest()" 
-              [disabled]="isSubmittingRequest() || (requestForm.onBehalfOfEmployeeId ? (targetEmployeeBalances() !== null && targetEmployeeBalances()!.length === 0) : myBalances().length === 0)" 
+              [disabled]="isSubmittingRequest() || (!selectedTypeIsUnpaid() && (requestForm.onBehalfOfEmployeeId ? (targetEmployeeBalances() !== null && targetEmployeeBalances()!.length === 0) : myBalances().length === 0))" 
               style="height: 40px; padding: 0 20px; border-radius: 8px; display: flex; align-items: center; gap: 8px; font-weight: 600;">
         <span *ngIf="isSubmittingRequest()" class="btn-spinner"></span>
         {{ isSubmittingRequest() ? 'Submitting...' : (editMode() ? 'Update Request' : 'Submit Request') }}

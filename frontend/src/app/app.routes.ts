@@ -362,6 +362,12 @@ export const routes: Routes = [
         loadComponent: () => import('./recruitment/reports/reports').then(m => m.HiringReportsComponent)
       },
       {
+        // Point 22 (1 Dec 2026): delivery report, Super Admin only (server checks too).
+        path: 'delivery-report',
+        canActivate: [superAdminGuard],
+        loadComponent: () => import('./projects/delivery-report/delivery-report').then(m => m.DeliveryReportComponent)
+      },
+      {
         path: 'projects',
         canActivate: [permissionGuard],
         data: { module: 'projects' },

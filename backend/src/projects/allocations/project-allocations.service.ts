@@ -28,6 +28,17 @@ export class ProjectAllocationsService {
   constructor(private prisma: PrismaService) {}
 
   private showCost(a: Actor) { return a.role === 'SUPERADMIN'; }
+  /**
+   * 1 Dec 2026: ₹ cost also for the project's managers (their projects only).
+   * The hourly rate itself stays Super Admin only.
+   */
+  private async canSeeCost(a: Actor, projectId: number | null, pmIds?: any[]): Promise<boolean> {
+    if (this.showCost(a)) return true;
+    if (Array.isArray(pmIds) && pmIds.map(Number).includes(a.employeeId)) return true;
+    if (!projectId) return false;
+    const m = await this.prisma.projectMember.findFirst({ where: { projectId, employeeId: a.employeeId, role: 'PROJECT_MANAGER' }, select: { id: true } });
+    return !!m;
+  }
 
   private async project(companyId: number, id: number) {
     const p = await this.prisma.project.findFirst({
@@ -191,7 +202,7 @@ export class ProjectAllocationsService {
   }
 
   /** Live check for the wizard / edit form: totals, overload warnings, and (Super Admin) cost. */
-  async check(a: Actor, body: { projectId?: number; startDate?: string; endDate?: string; budgetAmount?: number; rows: any[] }) {
+  async check(a: Actor, body: { projectId?: number; startDate?: string; endDate?: string; budgetAmount?: number; rows: any[]; pmIds?: any[] }) {
     const rows = this.cleanRows(body.rows);
     let start: any = body.startDate || null, end: any = body.endDate || null, budget = Number(body.budgetAmount) || 0;
     const projectId = Number(body.projectId) || null;
@@ -203,14 +214,17 @@ export class ProjectAllocationsService {
     const monthTotals: Record<string, number> = {};
     for (const r of rows) for (const [k, h] of this.spread(r.plannedHours, r.months, start, end)) monthTotals[k] = r2((monthTotals[k] || 0) + h);
     const totalHours = r2(rows.reduce((s, r) => s + r.plannedHours, 0));
-    const out: any = { totalHours, monthTotals, warnings, showCost: this.showCost(a) };
-    if (this.showCost(a)) {
+    const seeCost = await this.canSeeCost(a, projectId, body.pmIds);
+    const rateToo = this.showCost(a);
+    const out: any = { totalHours, monthTotals, warnings, showCost: seeCost, showRate: rateToo };
+    if (seeCost) {
       const rates = await this.rates(a.companyId, rows.map(r => r.employeeId));
-      const lines = rows.map(r => { const rate = rates.get(r.employeeId) ?? null; return { employeeId: r.employeeId, hourlyCost: rate == null ? null : r2(rate), cost: rate == null ? null : r2(rate * r.plannedHours) }; });
+      const lines = rows.map(r => { const rate = rates.get(r.employeeId) ?? null; return { employeeId: r.employeeId, hourlyCost: rate == null ? null : (rateToo ? r2(rate) : -1), cost: rate == null ? null : r2(rate * r.plannedHours) }; });
       const totalCost = r2(lines.reduce((s, l) => s + (l.cost || 0), 0));
       const monthCost: Record<string, number> = {};
       for (const r of rows) { const rate = rates.get(r.employeeId) || 0; for (const [k, h] of this.spread(r.plannedHours, r.months, start, end)) monthCost[k] = r2((monthCost[k] || 0) + h * rate); }
-      Object.assign(out, { lines, totalCost, monthCost, budget, remaining: budget ? r2(budget - totalCost) : null, overBudget: budget > 0 && totalCost > budget, unrated: lines.filter(l => l.hourlyCost == null).map(l => l.employeeId) });
+      if (!rateToo) for (const l of lines as any[]) if (l.hourlyCost === -1) l.hourlyCost = undefined;
+      Object.assign(out, { lines, totalCost, monthCost, budget, remaining: budget ? r2(budget - totalCost) : null, overBudget: budget > 0 && totalCost > budget, unrated: lines.filter(l => l.cost == null).map(l => l.employeeId) });
     }
     return out;
   }
@@ -226,7 +240,8 @@ export class ProjectAllocationsService {
     const ids = [...new Set([...allocs.map(x => x.employeeId), ...used.keys()])];
     const emps = ids.length ? await this.prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } } } }) : [];
     const byId = new Map(emps.map(e => [e.id, e]));
-    const showCost = this.showCost(a);
+    const showCost = await this.canSeeCost(a, projectId);
+    const rateToo = this.showCost(a);
     const rates = showCost ? await this.rates(a.companyId, ids) : new Map<number, number | null>();
     const rows = ids.map(id => {
       const al = allocs.find(x => x.employeeId === id);
@@ -238,14 +253,14 @@ export class ProjectAllocationsService {
         planned: !!al, plannedHours: planned, months: al?.months || null, usedHours: u.hours,
         remainingHours: r2(planned - u.hours), pctUsed: planned > 0 ? Math.round((u.hours / planned) * 100) : null,
       };
-      if (showCost) { const rate = rates.get(id) ?? null; Object.assign(row, { hourlyCost: rate == null ? null : r2(rate), plannedCost: rate == null ? null : r2(rate * planned), usedCost: u.cost }); }
+      if (showCost) { const rate = rates.get(id) ?? null; Object.assign(row, { hourlyCost: rate == null || !rateToo ? null : r2(rate), plannedCost: rate == null ? null : r2(rate * planned), usedCost: u.cost }); }
       return row;
     }).sort((x, y) => Number(y.planned) - Number(x.planned) || y.plannedHours - x.plannedHours || y.usedHours - x.usedHours);
     const totals: any = { plannedHours: r2(rows.reduce((s, r) => s + r.plannedHours, 0)), usedHours: r2(rows.reduce((s, r) => s + r.usedHours, 0)) };
     if (showCost) Object.assign(totals, { plannedCost: r2(rows.reduce((s, r) => s + (r.plannedCost || 0), 0)), usedCost: r2(rows.reduce((s, r) => s + (r.usedCost || 0), 0)), budget: Number(p.budgetAmount) || 0 });
     const warnings = await this.overload(a.companyId, allocs.map(x => ({ employeeId: x.employeeId, plannedHours: x.plannedHours, months: x.months as any })), projectId, p.startDate, p.endDate);
     const history = logs.map(l => ({ ...l, name: (byId.get(l.employeeId) as any) ? `${(byId.get(l.employeeId) as any).firstName} ${(byId.get(l.employeeId) as any).lastName || ''}`.trim() : `#${l.employeeId}` }));
-    return { canEdit, showCost, rows, totals, warnings, history, months: this.monthKeys(p.startDate, p.endDate) };
+    return { canEdit, showCost, showRate: rateToo, rows, totals, warnings, history, months: this.monthKeys(p.startDate, p.endDate) };
   }
 
   /** Replace the plan. People left out are removed. Each difference is logged. */

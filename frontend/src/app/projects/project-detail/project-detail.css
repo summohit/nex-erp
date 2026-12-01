@@ -11970,3 +11970,6 @@ input[type=text], input[type=email], input[type=password] {
 .tt-popover-dropdown .tt-popover-label { display: block; margin-bottom: 5px; }
 .tt-popover-dropdown .tt-hint { display: block; margin-top: 4px; }
 .tt-popover-dropdown .tt-evidence-add { background: #f8fafc; }
+
+.top-bar-report-btn { margin-left: 12px; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 8px; background: rgba(255,255,255,.92); color: #1e293b; font-size: 13px; font-weight: 600; text-decoration: none; border: 1px solid rgba(15,23,42,.1); }
+.top-bar-report-btn:hover { background: #fff; }

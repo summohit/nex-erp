@@ -106,6 +106,8 @@
         </div>
       </div>
 
+      <!-- Point 22 (1 Dec 2026): delivery report, Super Admin only -->
+      <a class="top-bar-report-btn" *ngIf="isFvSuperAdmin()" [routerLink]="['/delivery-report']" [queryParams]="{ project: projectId }" title="Delivery report for this project">📊 Report</a>
       <div class="filter-popover-container relative" style="position: relative; margin-left: 12px;">
         <button class="top-bar-icon-btn" title="Archived columns" (click)="togglePopover('archivedLists')">
           <svg lucideArchive size="16"></svg>

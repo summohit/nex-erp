@@ -5735,7 +5735,9 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
    * (decided 26 Nov 2026). Comments stay open to anyone who can see the task.
    */
   canWorkOnTask(issue: any): boolean {
-    if (!issue) return false;
+    // 1 Dec 2026: no task yet = the Create Task form. Whoever could open it may
+    // fill it in (the server decides who may create); it is not "view only".
+    if (!issue) return true;
     if (this.isProjectOwner || this.isCurrentUserPM() || this.isAdminUser()) return true;
     const me = this.currentEmployeeId();
     if (!me) return false;
