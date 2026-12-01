@@ -477,7 +477,13 @@ export class OfferLettersService {
     // Older signed offers were rendered from the shared template instead of
     // the candidate's saved body. Repair that immutable download on access so
     // both ATS and the candidate portal always receive the version signed.
-    const countersignedPdfUrl = letter.status === 'ACCEPTED'
+    // 1 Dec 2026: the repair rebuilt and re-uploaded the PDF on EVERY view,
+    // so "view letter" hung on a blank tab. A signed copy saved after the
+    // repair shipped (17 Oct 2026) is already correct — rebuild only older ones.
+    const REPAIR_SHIPPED = new Date('2026-10-18T00:00:00+05:30');
+    const needsRepair = letter.status === 'ACCEPTED'
+      && (!letter.countersignedPdfUrl || !(letter as any).updatedAt || new Date((letter as any).updatedAt) < REPAIR_SHIPPED);
+    const countersignedPdfUrl = needsRepair
       ? await this.refreshCountersignedPdf(letter.id) || letter.countersignedPdfUrl
       : letter.countersignedPdfUrl;
 

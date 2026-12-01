@@ -106,6 +106,8 @@ export class OfferLettersComponent {
   /** Open the offer letter PDF (signed copy when there is one). */
   viewLetter(o: Offer) {
     const tab = window.open('', '_blank');
+    // 1 Dec 2026: say something while the letter loads instead of a blank page.
+    try { tab?.document.write('<title>Offer letter</title><p style="font:15px system-ui;padding:40px;color:#334155">Opening offer letter…</p>'); } catch { /* cross-origin */ }
     this.http.get<any>(`${environment.apiUrl}/recruitment/applications/${o.applicationId}/offer-letter`).subscribe({
       next: (l) => {
         const url = l?.countersignedPdfUrl || l?.pdfUrl;

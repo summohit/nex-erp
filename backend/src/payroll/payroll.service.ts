@@ -667,6 +667,49 @@ export class PayrollService {
    * the same rules previewPayroll uses (roster/shift/branch rest days,
    * holidays, payable clock-outs, approved paid leave). For the engine dry run.
    */
+  /**
+   * Double loss of pay (decided 10 Nov, rules 1 Dec 2026), from November 2026:
+   * a working day with no attendance at all and NO APPROVED leave of any kind
+   * (none applied, or still pending, or rejected) costs a second day. Approved
+   * leave follows its type; half days stay ½. Days the person could not clock
+   * in because an earlier session was still open cost only the normal day.
+   */
+  static readonly DOUBLE_LOP_FROM = '2026-11-01';
+  private async doubleLopContext(employeeId: number, start: Date, end: Date) {
+    const [approved, recs] = await Promise.all([
+      this.prisma.leaveRequest.findMany({
+        where: { employeeId, status: 'APPROVED', deletedAt: null, startDate: { lte: end }, endDate: { gte: start } },
+        select: { startDate: true, endDate: true },
+      }),
+      // Every clock-in from a month before, to see which sessions ran on.
+      this.prisma.attendance.findMany({
+        where: { employeeId, clockIn: { not: null }, date: { gte: new Date(start.getTime() - 31 * 86400000), lte: end } },
+        select: { date: true, clockOut: true }, orderBy: { date: 'asc' },
+      }),
+    ]);
+    const clockedIn = new Set(recs.map((r) => this.payrollDateKey(r.date)));
+    const stuck = new Set<string>();
+    recs.forEach((a, i) => {
+      // Blocked until the session closed, or (never closed) until the next clock-in.
+      const next = recs[i + 1]?.date;
+      const untilKey = a.clockOut ? new Date(a.clockOut.getTime() + 330 * 60000).toISOString().slice(0, 10) : next ? this.payrollDateKey(next) : null;
+      if (!untilKey) return;
+      for (let d = new Date(a.date.getTime() + 86400000); this.payrollDateKey(d) < untilKey; d = new Date(d.getTime() + 86400000)) stuck.add(this.payrollDateKey(d));
+    });
+    return { approved: approved.map((l) => ({ from: this.payrollDateKey(l.startDate), to: this.payrollDateKey(l.endDate) })), stuck, clockedIn };
+  }
+  /** 1 when this day costs an extra day under the rule above, else 0. */
+  private doubleLopExtra(key: string, attendanceCredit: number, payableCredit: number, ctx: { approved: { from: string; to: string }[]; stuck: Set<string>; clockedIn: Set<string> }): number {
+    if (key < PayrollService.DOUBLE_LOP_FROM) return 0;
+    if (attendanceCredit > 0 || payableCredit > 0) return 0;
+    // Clocked in but the day reads Absent (e.g. outside-office clock-in not
+    // approved): they were there, so never doubled.
+    if (ctx.clockedIn.has(key)) return 0;
+    if (ctx.stuck.has(key)) return 0;
+    if (ctx.approved.some((l) => key >= l.from && key <= l.to)) return 0;
+    return 1;
+  }
+
   async attendanceForMonth(companyId: number, month: number, year: number, employeeIds: number[]) {
     const employees = await this.prisma.employee.findMany({
       where: { companyId, id: { in: employeeIds } },
@@ -707,6 +750,7 @@ export class PayrollService {
       let absences = 0;
       let present = 0;
       let half = 0;
+      const dbl = await this.doubleLopContext(emp.id, startDate, endDate);
       for (let d = 1; d <= totalDaysInMonth; d++) {
         const date = this.payrollDate(year, month, d);
         if (this.beforeJoining(emp, date)) continue; // not employed yet: neither absent nor paid
@@ -715,7 +759,8 @@ export class PayrollService {
         const credit = this.attendanceCredit(byDay.get(key));
         if (credit === 1) present++;
         else if (credit === 0.5) half++;
-        absences += 1 - Math.min(1, credit + this.paidLeaveCredit(key, leaves));
+        const payable = Math.min(1, credit + this.paidLeaveCredit(key, leaves));
+        absences += 1 - payable + this.doubleLopExtra(key, credit, payable, dbl);
       }
       const gap = this.daysBeforeJoining(emp, year, month, totalDaysInMonth, (date) => !restDay(date) && !holidayKeys.has(this.payrollDateKey(date)));
       out.set(emp.id, { workingDays, presentDays: present + half * 0.5, absences, noAttendance: attendances.length === 0, notEmployed: gap });
@@ -810,6 +855,7 @@ export class PayrollService {
       let absences = 0;
       let present = 0;
       let half = 0;
+      const dbl = await this.doubleLopContext(emp.id, startDate, endDate);
       for (let d = 1; d <= totalDaysInMonth; d++) {
         const date = this.payrollDate(year, month, d);
         if (this.beforeJoining(emp, date)) continue; // not employed yet: neither absent nor paid
@@ -820,7 +866,7 @@ export class PayrollService {
         if (attendanceCredit === 1) present++;
         else if (attendanceCredit === 0.5) half++;
         const payableCredit = Math.min(1, attendanceCredit + this.paidLeaveCredit(key, leaves));
-        absences += 1 - payableCredit;
+        absences += 1 - payableCredit + this.doubleLopExtra(key, attendanceCredit, payableCredit, dbl);
       }
       if (isLopExempt(emp.user?.role)) absences = 0;
 
@@ -998,6 +1044,7 @@ export class PayrollService {
       let unexcusedAbsences = 0;
       let presentCount = 0;
       let halfDayCount = 0;
+      const dbl = await this.doubleLopContext(emp.id, startDate, endDate);
 
       for (let d = 1; d <= totalDaysInMonth; d++) {
         const date = this.payrollDate(year, month, d);
@@ -1010,9 +1057,11 @@ export class PayrollService {
           if (attendanceCredit === 1) presentCount++;
           else if (attendanceCredit === 0.5) halfDayCount++;
           const payableCredit = Math.min(1, attendanceCredit + this.paidLeaveCredit(dateStr, approvedLeaves));
-          unexcusedAbsences += 1 - payableCredit;
+          unexcusedAbsences += 1 - payableCredit + this.doubleLopExtra(dateStr, attendanceCredit, payableCredit, dbl);
         }
       }
+      // Doubling can never take more than the whole month.
+      unexcusedAbsences = Math.min(unexcusedAbsences, workingDaysInMonth);
       if (isLopExempt(emp.user?.role)) unexcusedAbsences = 0;
       
       const presentDays = presentCount + (halfDayCount * 0.5);
@@ -1502,6 +1551,7 @@ export class PayrollService {
       include: { leaveType: true },
     });
     const exempt = isLopExempt(emp.user?.role);
+    const dbl = await this.doubleLopContext(employeeId, start, end);
     const out: { date: string; kind: string; reason: string; lop: number }[] = [];
     for (let d = 1; d <= total; d++) {
       const date = this.payrollDate(year, month, d);
@@ -1512,7 +1562,8 @@ export class PayrollService {
       const paidLeave = this.paidLeaveCredit(key, leaves.filter(l => l.leaveType?.isPaid) as any);
       const unpaid = leaves.find(l => !l.leaveType?.isPaid && key >= this.payrollDateKey(l.startDate) && key <= this.payrollDateKey(l.endDate));
       const credit = Math.min(1, this.attendanceCredit(st ?? undefined) + paidLeave);
-      const lop = exempt ? 0 : 1 - credit;
+      const extra = this.doubleLopExtra(key, this.attendanceCredit(st ?? undefined), credit, dbl);
+      const lop = exempt ? 0 : 1 - credit + extra;
       if (credit >= 1) {
         if (att?.isLate) out.push({ date: key, kind: 'LATE', reason: 'Late clock-in (no pay cut by itself)', lop: 0 });
         continue;
@@ -1524,6 +1575,8 @@ export class PayrollService {
       } else if (att && st === 'ABSENT') reason = 'Marked absent';
       if (unpaid) reason = `Unpaid leave (${unpaid.leaveType?.name || 'leave'})`;
       if (paidLeave > 0) reason += ` · ${paidLeave === 0.5 ? 'half day' : ''} paid leave counted`;
+      if (extra) reason += ' · no approved leave: 2 days loss of pay';
+      else if (dbl.stuck.has(key) && kind === 'ABSENT' && !att) reason = 'Could not clock in: an earlier session was still open';
       out.push({ date: key, kind, reason, lop });
     }
     return out;
