@@ -489,7 +489,8 @@
                   </div>
                 </div>
 
-                <div class="member-share-item" *ngFor="let m of filteredAvailableMembers">
+                <ng-container *ngFor="let m of filteredAvailableMembers">
+                <div class="member-share-item">
                   <div class="member-share-info">
                     <div class="member-share-avatar" [style.background-color]="getMemberColor(m)">
                       <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" class="avatar-img" [alt]="m.firstName">
@@ -510,7 +511,7 @@
                           type="button"
                           [disabled]="addingMemberId() !== null"
                           [title]="'Add as ' + inviteRoleLabel().toLowerCase()"
-                          (click)="addProjectMember(m)">
+                          (click)="startAddMember(m)">
                     <ng-container *ngIf="!isAddingMember(m.id)">
                       <svg lucidePlus size="13"></svg>
                       <span>Add{{ inviteRole() === 'MEMBER' ? '' : ' as ' + inviteRoleLabel() }}</span>
@@ -521,6 +522,23 @@
                     </ng-container>
                   </button>
                 </div>
+                <!-- #20: planned hours for the person being added -->
+                <div class="add-hours-box" *ngIf="hoursFor() !== null && hoursFor() === m.id" (click)="$event.stopPropagation()">
+                  <label class="ahb-label">Planned hours on this project <small>(optional)</small></label>
+                  <div class="ahb-row" *ngIf="!addSplit">
+                    <input type="number" min="0" step="1" class="ahb-input" placeholder="e.g. 40" [(ngModel)]="addHours"><span class="ahb-h">h</span>
+                    <button type="button" class="ahb-link" *ngIf="addMonthKeys().length > 1" (click)="addSplit = true">Split by month</button>
+                  </div>
+                  <div class="ahb-months" *ngIf="addSplit">
+                    <label *ngFor="let k of addMonthKeys()"><span>{{ addMonthLabel(k) }}</span><input type="number" min="0" step="1" class="ahb-input sm" [(ngModel)]="addMonths[k]"></label>
+                    <button type="button" class="ahb-link" (click)="addSplit = false">Use total</button>
+                  </div>
+                  <div class="ahb-actions">
+                    <button type="button" class="ahb-skip" (click)="confirmAddMember(m, false)">Skip hours</button>
+                    <button type="button" class="ahb-add" [disabled]="addingMemberId() !== null" (click)="confirmAddMember(m, true)">Add{{ addTotal() ? ' · ' + addTotal() + 'h' : '' }}</button>
+                  </div>
+                </div>
+                </ng-container>
                 <div *ngIf="filteredAvailableMembers.length === 0" class="no-members-empty">
                   No available members to invite
                 </div>
@@ -2474,29 +2492,59 @@
         <a class="pfv-new" [routerLink]="'/field-visits/requests'" [queryParams]="{ projectId: projectId, new: 1 }">+ New request</a>
       </div>
       <div class="pfv-empty" *ngIf="!fvRequests().length">No field visits planned for this project yet.</div>
-      <div class="pfv-table" *ngIf="fvRequests().length">
-        <div class="pfv-row" *ngFor="let r of fvRequests()">
-          <span class="pfv-num">{{ r.requestNumber }}</span>
-          <span class="pfv-site" [title]="r.location">{{ r.location }}</span>
-          <span class="pfv-dates">{{ r.startDate | date:'dd-MM-yyyy' }}<ng-container *ngIf="(r.startDate | date:'dd-MM-yyyy') !== (r.endDate | date:'dd-MM-yyyy')"><span class="date-to">to</span>{{ r.endDate | date:'dd-MM-yyyy' }}</ng-container></span>
-          <span class="pfv-meta">{{ r.members.length }} people · {{ r.tasks.length }} tasks</span>
-          <span class="pfv-status" [class]="'pfv-st-' + r.status">{{ fvStatusLabel(r.status) }}</span>
-          <div class="pfv-actions" (click)="$event.stopPropagation()">
-            <button type="button" class="pfv-more" title="Request actions" aria-label="Request actions"
-                    (click)="toggleFvActions(r.id, $event)"><svg lucideMoreHorizontal size="18"></svg></button>
-            <div class="pfv-action-menu" *ngIf="fvOpenMenuId() === r.id">
-              <button type="button" (click)="viewFvRequest(r)"><svg lucideExternalLink size="14"></svg> View</button>
-              <button type="button" *ngIf="canEditFvRequest(r)" (click)="editFvRequest(r)"><svg lucideEdit2 size="14"></svg> Edit request</button>
-              <ng-container *ngIf="isFvSuperAdmin()">
-                <button type="button" *ngIf="r.status === 'PENDING_APPROVAL'" (click)="approveFvRequest(r, $event)"><svg lucideCheck size="14"></svg> Approve</button>
-                <button type="button" *ngIf="r.status === 'PENDING_APPROVAL'" class="danger" (click)="rejectFvRequest(r, $event)"><svg lucideX size="14"></svg> Reject</button>
-                <button type="button" *ngIf="r.status !== 'CANCELLED' && r.status !== 'COMPLETED'" class="danger" (click)="cancelFvRequest(r, $event)"><svg lucideXCircle size="14"></svg> Cancel</button>
-              </ng-container>
+
+      <!-- #24 (2 Dec 2026): filters -->
+      <div class="pfv-filters" *ngIf="fvRequests().length">
+        <select [ngModel]="fvfStatus()" (ngModelChange)="fvfStatus.set($event)">
+          <option value="all">All statuses</option><option value="PENDING_APPROVAL">Pending approval</option><option value="APPROVED">Approved</option>
+          <option value="COMPLETED">Completed</option><option value="REJECTED">Rejected</option><option value="CANCELLED">Cancelled</option>
+        </select>
+        <label>From <input type="date" [ngModel]="fvfFrom()" (ngModelChange)="fvfFrom.set($event)"></label>
+        <label>To <input type="date" [ngModel]="fvfTo()" (ngModelChange)="fvfTo.set($event)"></label>
+        <select [ngModel]="fvfMember()" (ngModelChange)="fvfMember.set($event)">
+          <option [ngValue]="null">All people</option>
+          <option *ngFor="let m of fvMembersAll()" [ngValue]="m.id">{{ m.name }}</option>
+        </select>
+        <span class="pfv-count">{{ fvShown().length }} of {{ fvRequests().length }}</span>
+        <button type="button" class="pfv-clear" *ngIf="fvFiltersOn()" (click)="fvClearFilters()">Clear</button>
+      </div>
+
+      <div class="pfv-cards" *ngIf="fvRequests().length">
+        <div class="pfv-empty" *ngIf="!fvShown().length">No visits match these filters.</div>
+        <a class="pfv-card" *ngFor="let r of fvShown()" [routerLink]="['/field-visits/requests', r.id]" title="Open this request (Ctrl/⌘-click for a new tab)">
+          <div class="pfv-card-top">
+            <span class="pfv-num">{{ r.requestNumber }}</span>
+            <span class="pfv-site" [title]="r.location">{{ r.location }}</span>
+            <span class="pfv-status" [class]="'pfv-status pfv-st-' + r.status">{{ fvStatusLabel(r.status) }}</span>
+            <div class="pfv-actions" (click)="$event.preventDefault(); $event.stopPropagation()">
+              <button type="button" class="pfv-more" title="Request actions" aria-label="Request actions"
+                      (click)="toggleFvActions(r.id, $event)"><svg lucideMoreHorizontal size="18"></svg></button>
+              <div class="pfv-action-menu" *ngIf="fvOpenMenuId() === r.id">
+                <button type="button" (click)="viewFvRequest(r)"><svg lucideExternalLink size="14"></svg> View</button>
+                <button type="button" *ngIf="canEditFvRequest(r)" (click)="editFvRequest(r)"><svg lucideEdit2 size="14"></svg> Edit request</button>
+                <ng-container *ngIf="isFvSuperAdmin()">
+                  <button type="button" *ngIf="r.status === 'PENDING_APPROVAL'" (click)="approveFvRequest(r, $event)"><svg lucideCheck size="14"></svg> Approve</button>
+                  <button type="button" *ngIf="r.status === 'PENDING_APPROVAL'" class="danger" (click)="rejectFvRequest(r, $event)"><svg lucideX size="14"></svg> Reject</button>
+                  <button type="button" *ngIf="r.status !== 'CANCELLED' && r.status !== 'COMPLETED'" class="danger" (click)="cancelFvRequest(r, $event)"><svg lucideXCircle size="14"></svg> Cancel</button>
+                </ng-container>
+              </div>
+            </div>
+            <button *ngIf="r.canReview" type="button" class="pfv-approve" [disabled]="fvDeciding() === r.id"
+                    (click)="$event.preventDefault(); approveFvRequest(r, $event)">{{ fvDeciding() === r.id ? '…' : 'Approve' }}</button>
+          </div>
+          <div class="pfv-when">{{ r.startDate | date:'d MMM y' }}<ng-container *ngIf="fvDaysCount(r) > 1"> → {{ r.endDate | date:'d MMM y' }}</ng-container> · {{ fvDaysCount(r) }} {{ fvDaysCount(r) === 1 ? 'day' : 'days' }} · {{ r.tasks?.length || 0 }} {{ r.tasks?.length === 1 ? 'task' : 'tasks' }}</div>
+          <div class="pfv-people">
+            <div class="pfv-person" *ngFor="let m of r.members">
+              <span class="pfv-av"><img *ngIf="m.employee?.avatarUrl" [src]="m.employee.avatarUrl" alt=""><span *ngIf="!m.employee?.avatarUrl">{{ (m.employee?.firstName || '?')[0] }}</span></span>
+              <span class="pfv-pname">{{ m.employee?.firstName }} {{ m.employee?.lastName }}</span>
+              <span class="pfv-pdays">{{ fvDayRange(fvPersonDays(r, m.employee?.id)) || 'no days set' }}</span>
+              <span class="pfv-dots"><i *ngFor="let d of fvPersonDays(r, m.employee?.id)" class="pfv-dot" [class]="'pfv-dot ' + fvDayClass(d)" [title]="fvDayTitle(d)"></i></span>
             </div>
           </div>
-          <button *ngIf="r.canReview" type="button" class="pfv-approve" [disabled]="fvDeciding() === r.id"
-                  (click)="approveFvRequest(r, $event)">{{ fvDeciding() === r.id ? '…' : 'Approve' }}</button>
-        </div>
+          <div class="pfv-tasks" *ngIf="r.tasks?.length">
+            <span class="pfv-task" *ngFor="let t of r.tasks">{{ t.issue?.key ? t.issue.key + ' · ' : '' }}{{ t.issue?.title || t.name }}</span>
+          </div>
+        </a>
       </div>
     </section>
 

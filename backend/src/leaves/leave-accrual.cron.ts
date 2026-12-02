@@ -23,6 +23,7 @@ import { CL_SL_POLICY, clSlKind, monthlyClSlActive } from './cl-sl-policy';
  * PayrollService.settleLeaveEncashment) and the new year opens with a fresh
  * allocation rather than an inherited one.
  */
+import { EXCLUDE_NO_PAID_LEAVE } from './no-paid-leave';
 @Injectable()
 export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(LeaveAccrualCron.name);
@@ -151,6 +152,7 @@ export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
           offboardingStatus: { not: 'SEPARATED' },
           NOT: { probationEndDate: { not: null }, probationConfirmedAt: null },
           OR: [{ probationConfirmedAt: null }, { probationConfirmedAt: { lt: monthStart } }],
+          AND: [EXCLUDE_NO_PAID_LEAVE], // #27: no paid leave for trainees / interns
         },
         select: { id: true },
       });
@@ -212,7 +214,7 @@ export class LeaveAccrualCron implements OnModuleInit, OnModuleDestroy {
     const employees = await this.prisma.employee.findMany({
       // People still on probation get no leave; theirs is credited pro-rata
       // when probation is confirmed (LifecycleService.confirmProbation).
-      where: { isCompanyAccount: false, user: { status: { not: 'SUSPENDED' } }, NOT: { probationEndDate: { not: null }, probationConfirmedAt: null } },
+      where: { isCompanyAccount: false, user: { status: { not: 'SUSPENDED' } }, NOT: { probationEndDate: { not: null }, probationConfirmedAt: null }, AND: [EXCLUDE_NO_PAID_LEAVE] },
       select: { id: true, companyId: true },
     });
     if (!employees.length) return 0;

@@ -663,6 +663,7 @@
           [fullWidth]="true">
         </app-searchable-select>
 
+        <div class="trainee-note" *ngIf="formTargetIsTrainee()">Trainees and interns can only take unpaid leave (Loss of Pay).</div>
         <!-- Error message if attempted submit without leave type -->
         <div *ngIf="showFormErrors() && !requestForm.leaveTypeId" style="color: #ef4444; font-size: 12px; margin-top: 5px; display: flex; align-items: center; gap: 4px;">
           <svg lucideAlertCircle size="13"></svg>

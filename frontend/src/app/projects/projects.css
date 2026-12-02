@@ -8338,3 +8338,13 @@ a.team-avatar-circle:hover {
   padding: 12px;
   background: #ffffff;
 }
+
+/* #18 (2 Dec 2026): grouped filter chips */
+.pf-groups { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pf-label { display: inline-flex; align-items: center; gap: 4px; min-width: 78px; font-size: 12px; font-weight: 700; color: #64748b; }
+.pf-label.pf-gap { margin-left: 14px; min-width: 0; }
+.pf-i { font-style: normal; cursor: help; color: #94a3b8; font-size: 12px; }
+.pf-i:hover { color: #2563eb; }
+.pf-clear { border: 0; background: none; color: #2563eb; font-weight: 600; font-size: 12.5px; cursor: pointer; margin-left: auto; }
+.re-entry { text-decoration: none; }

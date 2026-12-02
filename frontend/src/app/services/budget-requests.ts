@@ -15,6 +15,8 @@ import { environment } from '../../environments/environment';
 export type BudgetRequestStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
 export interface BudgetRequest {
+  /** #23: who the extra hours are for. */
+  memberHours?: { employeeId: number; name: string; hours: number }[] | null;
   id: number;
   additionalHours: number | null;
   additionalBudget: number | null;
@@ -53,6 +55,8 @@ export interface BudgetRequestList {
 }
 
 export interface NewBudgetRequest {
+  /** #23: extra hours per board member. */
+  members?: { employeeId: number; hours: number }[];
   additionalHours?: number | null;
   additionalBudget?: number | null;
   reason: string;

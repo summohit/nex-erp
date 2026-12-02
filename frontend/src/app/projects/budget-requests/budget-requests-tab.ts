@@ -6,6 +6,7 @@ import {
   LucidePlus, LucideX, LucideCheck, LucideTrendingUp, LucideLoader2,
   LucideAlertTriangle, LucideArrowRight,
 } from '@lucide/angular';
+import { ProjectsService } from '../../services/projects';
 import {
   BudgetRequestsService, BudgetRequest, BudgetRequestList,
 } from '../../services/budget-requests';
@@ -39,6 +40,43 @@ import {
 export class BudgetRequestsTabComponent {
   private api = inject(BudgetRequestsService);
   private toast = inject(HotToastService);
+  private projectsApi = inject(ProjectsService);
+
+  // ── #23 (2 Dec 2026): extra hours per board member ──
+  boardMembers = signal<{ id: number; name: string }[]>([]);
+  extra = signal<{ employeeId: number | null; hours: number | null }[]>([]);
+  suggested = signal<number | null>(null);
+  private budgetTouched = false;
+  private sugTimer: any = null;
+  extraTotal() { return this.extra().reduce((s, x) => s + (x.employeeId ? Math.max(0, Number(x.hours) || 0) : 0), 0); }
+  freeMembers(i: number) { const used = new Set(this.extra().filter((_, j) => j !== i).map((x) => x.employeeId)); return this.boardMembers().filter((m) => !used.has(m.id)); }
+  addExtra() { this.extra.update((l) => [...l, { employeeId: null, hours: null }]); }
+  removeExtra(i: number) { this.extra.update((l) => l.filter((_, j) => j !== i)); this.extraChanged(); }
+  setExtra(i: number, p: any) { this.extra.update((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x))); this.extraChanged(); }
+  onBudgetTyped() { this.budgetTouched = true; }
+  private extraChanged() {
+    const total = this.extraTotal();
+    if (this.extra().some((x) => x.employeeId)) this.form.additionalHours = total || null;
+    clearTimeout(this.sugTimer);
+    this.sugTimer = setTimeout(() => {
+      const rows = this.extra().filter((x) => x.employeeId && Number(x.hours) > 0).map((x) => ({ employeeId: x.employeeId, plannedHours: Number(x.hours) }));
+      if (!rows.length) { this.suggested.set(null); return; }
+      this.projectsApi.checkAllocations({ projectId: this.projectId(), rows }).subscribe({
+        next: (r: any) => {
+          const cost = r?.showCost ? Math.round(Number(r.totalCost) || 0) : null;
+          this.suggested.set(cost);
+          if (cost && !this.budgetTouched) this.form.additionalBudget = cost;
+        },
+        error: () => this.suggested.set(null),
+      });
+    }, 300);
+  }
+  private loadBoardMembers() {
+    this.projectsApi.getProject(this.projectId()).subscribe({
+      next: (p: any) => this.boardMembers.set((p?.members || []).map((m: any) => ({ id: m.employeeId ?? m.employee?.id, name: `${m.employee?.firstName || ''} ${m.employee?.lastName || ''}`.trim() || ('#' + m.employeeId) })).filter((m: any) => m.id)),
+      error: () => undefined,
+    });
+  }
 
   projectId = input.required<number>();
 
@@ -104,6 +142,8 @@ export class BudgetRequestsTabComponent {
   openForm() {
     this.submitted.set(false);
     this.form = this.blankForm();
+    this.extra.set([]); this.suggested.set(null); this.budgetTouched = false;
+    if (!this.boardMembers().length) this.loadBoardMembers();
     this.formOpen.set(true);
   }
 
@@ -132,6 +172,7 @@ export class BudgetRequestsTabComponent {
       additionalHours: hours > 0 ? hours : null,
       additionalBudget: budget > 0 ? budget : null,
       reason: this.form.reason.trim(),
+      members: this.extra().filter((x) => x.employeeId && Number(x.hours) > 0).map((x) => ({ employeeId: x.employeeId as number, hours: Number(x.hours) })),
     }).subscribe({
       next: () => {
         this.saving.set(false);

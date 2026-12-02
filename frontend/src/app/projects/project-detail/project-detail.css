@@ -11973,3 +11973,40 @@ input[type=text], input[type=email], input[type=password] {
 
 .top-bar-report-btn { margin-left: 12px; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 8px; background: rgba(255,255,255,.92); color: #1e293b; font-size: 13px; font-weight: 600; text-decoration: none; border: 1px solid rgba(15,23,42,.1); }
 .top-bar-report-btn:hover { background: #fff; }
+
+/* #20 (2 Dec 2026): planned hours when adding a member */
+.add-hours-box { margin: -2px 0 8px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ahb-label { font-size: 12px; font-weight: 600; color: #334155; } .ahb-label small { color: #94a3b8; font-weight: 500; }
+.ahb-row { display: flex; align-items: center; gap: 6px; }
+.ahb-input { width: 90px; height: 32px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 8px; font-size: 13px; } .ahb-input.sm { width: 64px; }
+.ahb-h { color: #64748b; font-size: 12.5px; }
+.ahb-link { border: 0; background: none; color: #2563eb; font-size: 12px; font-weight: 600; cursor: pointer; margin-left: auto; }
+.ahb-months { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.ahb-months label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #64748b; }
+.ahb-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ahb-skip { border: 1px solid #cbd5e1; background: #fff; color: #475569; border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
+.ahb-add { border: 0; background: #2563eb; color: #fff; border-radius: 8px; padding: 6px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; } .ahb-add:disabled { opacity: .5; }
+
+/* #24 (2 Dec 2026): field visit cards */
+.pfv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: 12.5px; color: #475569; }
+.pfv-filters select, .pfv-filters input { height: 34px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 8px; background: #fff; font-size: 13px; }
+.pfv-filters label { display: inline-flex; align-items: center; gap: 6px; }
+.pfv-count { margin-left: auto; color: #94a3b8; } .pfv-clear { border: 0; background: none; color: #2563eb; font-weight: 600; cursor: pointer; }
+.pfv-cards { display: flex; flex-direction: column; gap: 10px; }
+.pfv-card { display: block; text-decoration: none; color: inherit; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; background: #fff; transition: border-color .15s, box-shadow .15s; }
+.pfv-card:hover { border-color: #93c5fd; box-shadow: 0 4px 14px rgba(15,23,42,.06); }
+.pfv-card-top { display: flex; align-items: center; gap: 10px; }
+.pfv-card-top .pfv-site { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: #0f172a; }
+.pfv-when { font-size: 12.5px; color: #64748b; margin: 4px 0 8px; }
+.pfv-people { display: flex; flex-direction: column; gap: 6px; }
+.pfv-person { display: grid; grid-template-columns: 28px minmax(140px, 220px) minmax(110px, 160px) 1fr; align-items: center; gap: 8px; font-size: 13px; }
+.pfv-av { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; background: #e0e7ff; color: #3730a3; display: grid; place-items: center; font-weight: 700; font-size: 11px; }
+.pfv-av img { width: 100%; height: 100%; object-fit: cover; }
+.pfv-pname { font-weight: 600; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfv-pdays { color: #475569; font-size: 12.5px; }
+.pfv-dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.pfv-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; cursor: help; }
+.pfv-dot.ok { background: #22c55e; } .pfv-dot.miss { background: #ef4444; } .pfv-dot.todo { background: #cbd5e1; }
+.pfv-tasks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pfv-task { background: #f1f5f9; border-radius: 6px; padding: 2px 8px; font-size: 11.5px; color: #334155; }
+@media (max-width: 700px) { .pfv-person { grid-template-columns: 28px 1fr; } .pfv-pdays, .pfv-dots { grid-column: 2; } }

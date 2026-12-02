@@ -22,16 +22,20 @@ const project = (over: Partial<any> = {}) => ({
 });
 
 describe('canViewProjectFinancials', () => {
-  it.each(['SUPERADMIN', 'ADMIN', 'FINANCE'])('lets %s see any project', (role) => {
+  it.each(['SUPERADMIN', 'FINANCE'])('lets %s see any project', (role) => {
     expect(canViewProjectFinancials({ role, employeeId: 999 }, project())).toBe(true);
+  });
+
+  it('does not let ADMIN see project money (#22, 2 Dec 2026)', () => {
+    expect(canViewProjectFinancials({ role: 'ADMIN', employeeId: 999 }, project())).toBe(false);
   });
 
   it('lets the project manager see their own project', () => {
     expect(canViewProjectFinancials({ role: 'EMPLOYEE', employeeId: 60 }, project())).toBe(true);
   });
 
-  it('lets the project lead see their own project', () => {
-    expect(canViewProjectFinancials({ role: 'EMPLOYEE', employeeId: 50 }, project())).toBe(true);
+  it('does not let the project lead alone see it (#22, 2 Dec 2026)', () => {
+    expect(canViewProjectFinancials({ role: 'EMPLOYEE', employeeId: 50 }, project())).toBe(false);
   });
 
   // Rule 1. The case the module exists to prevent.

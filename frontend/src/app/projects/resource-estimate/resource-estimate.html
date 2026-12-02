@@ -1,0 +1,71 @@
+<div class="re-page">
+  <div class="re-head">
+    <div>
+      <h1>Resource estimate</h1>
+      <p>Price a project's people before it exists. Preview only — nothing is saved to a project.</p>
+    </div>
+    <div class="re-head-actions">
+      <button type="button" class="re-btn" (click)="reset()">Start over</button>
+      <button type="button" class="re-btn primary" [disabled]="downloading()" (click)="download()">{{ downloading() ? 'Building PDF…' : 'Download PDF' }}</button>
+    </div>
+  </div>
+
+  <div class="re-denied" *ngIf="denied()">Only the Super Admin and project managers can make resource estimates.</div>
+
+  <ng-container *ngIf="!denied()">
+    <div class="re-card re-meta">
+      <label class="re-field wide"><span>Project name <b>*</b></span><input type="text" [(ngModel)]="name" placeholder="e.g. Plant 3 network refresh" maxlength="120"></label>
+      <label class="re-field"><span>Start date</span><input type="date" [(ngModel)]="startDate" (ngModelChange)="changed()"></label>
+      <label class="re-field"><span>End date</span><input type="date" [(ngModel)]="endDate" (ngModelChange)="changed()"></label>
+      <label class="re-field"><span>Budget (₹, optional)</span><input type="number" min="0" [(ngModel)]="budget" (ngModelChange)="changed()" placeholder="0"></label>
+    </div>
+
+    <div class="re-card">
+      <div class="re-row re-th"><span>Person</span><span>Role</span><span>Hours</span><span>Cost</span><span></span></div>
+      <div class="re-line" *ngFor="let l of lines(); trackBy: trackKey">
+        <div class="re-row">
+          <span class="re-who">
+            <app-searchable-select [options]="peopleFor(l)" [value]="l.employeeId" placeholder="Pick a person…" [fullWidth]="true" (valueChange)="patch(l.key, { employeeId: $event })"></app-searchable-select>
+            <span class="re-warn" *ngIf="warningsFor(l.employeeId).length" [title]="warnText(l.employeeId)">⚠ overload</span>
+          </span>
+          <select class="re-select" [ngModel]="l.role" (ngModelChange)="patch(l.key, { role: $event })">
+            <option *ngFor="let r of roles" [value]="r.value">{{ r.label }}</option>
+          </select>
+          <span class="re-hours">
+            <ng-container *ngIf="!l.split"><input type="number" min="0" class="re-num" [ngModel]="l.hours" (ngModelChange)="patch(l.key, { hours: $event })" placeholder="0"><em>h</em></ng-container>
+            <b *ngIf="l.split">{{ lineHours(l) }}h</b>
+          </span>
+          <span class="re-cost">
+            <ng-container *ngIf="person(l.employeeId) as p; else noC">{{ p.cost == null ? 'No rate' : money(p.cost) }}<small *ngIf="result()?.showRate && p.hourlyCost != null">₹{{ p.hourlyCost }}/h</small></ng-container>
+            <ng-template #noC><span class="muted">—</span></ng-template>
+          </span>
+          <span class="re-acts">
+            <button type="button" class="re-link" *ngIf="months().length > 1" (click)="patch(l.key, { split: !l.split })">{{ l.split ? 'Use total' : 'Split by month' }}</button>
+            <button type="button" class="re-x" (click)="removeLine(l.key)" aria-label="Remove">✕</button>
+          </span>
+        </div>
+        <div class="re-months" *ngIf="l.split">
+          <label *ngFor="let m of months()"><span>{{ monthLabel(m) }}</span><input type="number" min="0" class="re-num sm" [ngModel]="l.months[m]" (ngModelChange)="setMonth(l.key, m, $event)"></label>
+        </div>
+      </div>
+      <button type="button" class="re-add" (click)="addLine()">+ Add person</button>
+
+      <div class="re-row re-total" *ngIf="result() as r">
+        <span>Total · {{ r.people?.length || 0 }} {{ r.people?.length === 1 ? 'person' : 'people' }}<small *ngIf="busy()"> · updating…</small></span><span></span>
+        <span>{{ r.totalHours }}h</span><span>{{ money(r.totalCost) }}</span><span></span>
+      </div>
+    </div>
+
+    <div class="re-card re-budget {{ budgetTone() }}" *ngIf="result()?.budget">
+      <div class="re-budget-top"><span>Budget {{ money(result().budget) }}</span>
+        <b>{{ result().overBudget ? 'Over by ' + money(result().totalCost - result().budget) : 'Left ' + money(result().remaining) }}</b></div>
+      <div class="re-bar"><i [style.width.%]="budgetPct()"></i></div>
+      <small>{{ budgetPct() | number:'1.0-0' }}% of the budget</small>
+    </div>
+
+    <div class="re-chips" *ngIf="result()?.monthTotals && months().length > 1">
+      <span class="re-chip" *ngFor="let m of months()"><b>{{ monthLabel(m) }}</b>{{ result().monthTotals[m] || 0 }}h<ng-container *ngIf="result().monthCost"> · {{ money(result().monthCost[m]) }}</ng-container></span>
+    </div>
+    <p class="re-note" *ngIf="result()?.unrated?.length">{{ result().unrated.length }} {{ result().unrated.length === 1 ? 'person has' : 'people have' }} no hourly cost set, so their hours are not costed.</p>
+  </ng-container>
+</div>

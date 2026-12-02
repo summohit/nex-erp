@@ -1713,6 +1713,15 @@ export class AttendanceLeaveComponent implements OnInit {
   });
 
   // Searchable options for "Leave Type", filtered dynamically by selected employee
+  /** #27: the person the form is for is a trainee (T-series) or intern (I-series). */
+  formTargetIsTrainee(): boolean {
+    const id = this.requestForm.onBehalfOfEmployeeId;
+    const e: any = id !== null ? this.employees().find((x: any) => x.id === id) : this.authService.currentUser()?.employee;
+    if (!e) return false;
+    const code = String(e.employeeCode || '').trim().toUpperCase();
+    return String(e.employmentCategory || '').toUpperCase() === 'TRAINEE' || code.startsWith('T') || code.startsWith('I');
+  }
+
   availableLeaveTypeOptions = computed<SearchableSelectOption[]>(() => {
     const targetBalances = this.targetEmployeeBalances();
     const myBals = this.myBalances();
@@ -1723,8 +1732,11 @@ export class AttendanceLeaveComponent implements OnInit {
       ? (targetBalances || [])
       : myBals;
 
+    // #27 (2 Dec 2026): trainees and interns see only unpaid types (and comp-off).
+    const noPaid = this.formTargetIsTrainee();
     // WFH is its own request now (19 Oct 2026), not a leave type to apply for.
-    return allTypes.filter(type => !/work\s*from\s*home|wfh|remote/i.test(type.name)).map(type => {
+    return allTypes.filter(type => !/work\s*from\s*home|wfh|remote/i.test(type.name))
+      .filter((type: any) => !noPaid || !type.isPaid || type.isCompOff).map(type => {
       const b = balances.find(bal => bal.leaveType?.id === type.id);
       const allocated = b ? b.allocated : 0;
       const used = b ? b.used : 0;
@@ -4497,7 +4509,11 @@ export class AttendanceLeaveComponent implements OnInit {
           const isLate = !!log.isLate;
 
           // A holiday worked is recorded, never late or a half day (B1).
-          if (holiday) status = 'Present';
+          // 1 Dec 2026: a saved Absent (outside-office clock-in/out rejected or
+          // still waiting for approval) is what payroll uses — show it here too.
+          const savedAbsent = log.status === 'ABSENT' && !holiday;
+          if (savedAbsent) status = 'Absent';
+          else if (holiday) status = 'Present';
           else if (isHalfDay) status = 'Half Day';
           else if (isLate) status = 'Late';
           else status = 'Present';
@@ -4510,6 +4526,7 @@ export class AttendanceLeaveComponent implements OnInit {
           }
           tooltip = `In: ${inStr} - Out: ${outStr}${locText} (Click for details)`;
           if (holiday) tooltip = `Worked on holiday (${holiday.name}) · ${tooltip}`;
+          if (savedAbsent) tooltip = `${this.absentReason(log)} · ${tooltip}`;
           
           clockInStr = inStr;
           clockOutStr = log.clockOut ? outStr : '';
@@ -5368,5 +5385,14 @@ export class AttendanceLeaveComponent implements OnInit {
       }
     }
     return null;
+  }
+
+  /** 1 Dec 2026: why a day with a clock-in is still Absent (same wording as All Attendance). */
+  absentReason(r: any): string {
+    const ap = r?.geofenceApproval;
+    const why = r?.clockInOutsideReason || r?.clockOutOutsideReason;
+    if (ap === 'REJECTED') return `Absent: outside-office ${r?.clockInOutside ? 'clock-in' : 'clock-out'} rejected${r?.geofenceReviewNote ? ' — "' + r.geofenceReviewNote + '"' : ''}`;
+    if (ap === 'PENDING') return `Absent until approved: outside-office ${r?.clockInOutside ? 'clock-in' : 'clock-out'} waiting for Super Admin approval${why ? ' — your reason: ' + why : ''}`;
+    return 'Marked Absent by HR';
   }
 }

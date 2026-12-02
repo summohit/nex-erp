@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 
-function getLogoDataUri(): string {
+export function getLogoDataUri(): string {
   const possiblePaths = [
     path.join(__dirname, '../assets/CESlogo.png'),
     path.join(__dirname, '../../src/assets/CESlogo.png'),
@@ -54,7 +54,7 @@ function numberToWordsINR(num: number | null | undefined): string {
   return str.trim() ? `${str.trim()} Rupees Only` : '';
 }
 
-function getChromeExecutablePath(): string | undefined {
+export function getChromeExecutablePath(): string | undefined {
   const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   if (process.platform === 'darwin' && fs.existsSync(macChrome)) {
     return macChrome;

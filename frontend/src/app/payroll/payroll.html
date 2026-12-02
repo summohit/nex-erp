@@ -28,11 +28,114 @@
 
     <!-- Outlined Secondary Buttons (Middle) -->
     <ng-container *ngIf="activeTab() === 'processing' && isAdmin()">
+      <!-- 1 Dec 2026 (#26): employee review lives in the header -->
+      <div class="rv-head" *ngIf="hasDraftSlips() || reviewStatus()?.review">
+        <button type="button" class="mira-btn-secondary rv-head-btn" [class.rv-on]="reviewIsOpen()" [class.rv-off]="reviewStatus()?.review && !reviewIsOpen()" (click)="revPopOpen = !revPopOpen" [attr.aria-expanded]="revPopOpen">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <ng-container *ngIf="reviewStatus()?.review as rv; else rvNot">
+            {{ reviewIsOpen() ? 'Review open · until ' : 'Review closed' }}<ng-container *ngIf="reviewIsOpen()">{{ rv.deadline | date:'d MMM':'+0530' }}</ng-container>
+          </ng-container>
+          <ng-template #rvNot>Open for review</ng-template>
+          <span class="rv-q" *ngIf="(reviewStatus()?.queries?.open || 0) > 0" (click)="$event.stopPropagation(); revPopOpen = false; openQueries()" title="Open the queries window">{{ reviewStatus()?.queries?.open }} queries</span>
+          <span class="rv-caret">▾</span>
+        </button>
+        <div class="pr-more-backdrop" *ngIf="revPopOpen" (click)="revPopOpen = false"></div>
+        <div class="rv-pop" *ngIf="revPopOpen" role="dialog" aria-label="Employee review settings">
+          <div class="rv-pop-shell" [class.is-open]="reviewIsOpen()">
+            <!-- Popover Header -->
+            <div class="rv-pop-head">
+              <div class="rv-pop-head-copy">
+                <div class="rv-pop-title-row">
+                  <strong>Employee review</strong>
+                  <ng-container *ngIf="reviewStatus()?.review as rv; else notOpenedPop">
+                    <span class="review-chip" [class.on]="reviewIsOpen()">
+                      <i class="review-dot" aria-hidden="true"></i>
+                      {{ reviewIsOpen() ? 'Open' : 'Closed' }}
+                    </span>
+                  </ng-container>
+                  <ng-template #notOpenedPop>
+                    <span class="review-chip">Not opened</span>
+                  </ng-template>
+                </div>
+                <span class="rv-pop-sub" *ngIf="reviewStatus()?.review as rv">
+                  {{ reviewIsOpen() ? 'Open until' : 'Deadline was' }} <b>{{ rv.deadline | date:'d MMM, h:mm a':'+0530' }}</b>
+                </span>
+                <span class="rv-pop-sub" *ngIf="!reviewStatus()?.review">
+                  Employees can't see their draft payslips yet
+                </span>
+              </div>
+              <button type="button" class="rv-pop-close" (click)="revPopOpen = false" aria-label="Close">
+                <svg lucideX size="15"></svg>
+              </button>
+            </div>
+
+            <!-- Popover Body -->
+            <div class="rv-pop-body">
+              <!-- Clickable Queries Action Button -->
+              <button
+                type="button"
+                class="rv-queries-action"
+                [class.has-open]="(reviewStatus()?.queries?.open || 0) > 0"
+                *ngIf="reviewStatus()?.queries as qc"
+                (click)="revPopOpen = false; openQueries()">
+                <span class="rv-qa-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <span class="rv-qa-copy">
+                  <strong>Salary queries</strong>
+                  <small>
+                    <b class="rq-open" *ngIf="qc.open > 0">{{ qc.open }} open</b>
+                    <ng-container *ngIf="qc.open === 0">0 open</ng-container>
+                    · {{ qc.answered }} answered<ng-container *ngIf="qc.closed"> · {{ qc.closed }} closed</ng-container>
+                  </small>
+                </span>
+                <span class="rv-qa-cta">
+                  <span>View</span>
+                  <svg lucideChevronRight size="14" aria-hidden="true"></svg>
+                </span>
+              </button>
+
+              <!-- Deadline Control -->
+              <div class="rv-pop-field" *ngIf="!reviewStatus()?.review || isSuperAdminUser()">
+                <label class="rv-pop-label" for="rv-deadline-input">Review deadline</label>
+                <div class="rv-deadline-row">
+                  <input
+                    id="rv-deadline-input"
+                    type="date"
+                    class="rv-deadline-input"
+                    [min]="reviewMinDate()"
+                    [ngModel]="reviewDeadline()"
+                    (ngModelChange)="reviewDeadline.set($event)">
+                  <button type="button" class="rv-btn-primary" *ngIf="!reviewStatus()?.review" [disabled]="reviewBusy() || !hasDraftSlips()" (click)="openReview()">
+                    {{ reviewBusy() ? 'Opening…' : 'Open review' }}
+                  </button>
+                  <button type="button" class="rv-btn-primary" *ngIf="reviewStatus()?.review && reviewIsOpen()" (click)="changeReviewDeadline()">
+                    Update
+                  </button>
+                  <button type="button" class="rv-btn-primary" *ngIf="reviewStatus()?.review && !reviewIsOpen()" [disabled]="reviewBusy()" (click)="openReview()">
+                    Reopen
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Popover Footer -->
+            <div class="rv-pop-foot" *ngIf="reviewIsOpen()">
+              <span class="rv-pop-foot-hint">Stop accepting employee queries</span>
+              <button type="button" class="rv-btn-danger" (click)="closeReview()">Close now</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <!-- Less-used actions sit behind "More" (13 Nov 2026); the next workflow step stays visible. -->
       <div class="pr-more">
         <button type="button" class="mira-btn-secondary" (click)="prMoreOpen = !prMoreOpen" [attr.aria-expanded]="prMoreOpen">More ▾</button>
         <div class="pr-more-backdrop" *ngIf="prMoreOpen" (click)="prMoreOpen = false"></div>
         <div class="pr-more-menu" *ngIf="prMoreOpen">
+      <button type="button" class="pr-more-item" (click)="prMoreOpen = false; openIndividualGenerate()" title="Generate or redo payslips for chosen people only">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        Generate for selected people
+      </button>
       <button type="button" class="pr-more-item" (click)="prMoreOpen = false; exportPayslipsExcel()" [disabled]="payslips().length === 0 || exportingExcel()" title="Download this month's salary register as Excel">
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         {{ exportingExcel() ? 'Exporting…' : 'Export Excel' }}
@@ -76,9 +179,6 @@
             [disabled]="!isPrevMonthSelected()" [title]="isPrevMonthSelected() ? 'Generate draft payslips' : 'Payslips can only be generated for ' + prevMonthLabel()">
       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
       Generate Draft Payslips
-    </button>
-    <button *ngIf="activeTab() === 'processing' && isAdmin()" type="button" class="mira-btn-secondary" (click)="openIndividualGenerate()">
-      Generate for selected people
     </button>
 
     <button *ngIf="activeTab() === 'expenses'" type="button" class="mira-btn-primary" (click)="openExpenseModal()">
@@ -361,67 +461,6 @@
       </div>
 
       <!-- Point 12 (29 Nov 2026): draft review for employees -->
-      <div class="review-bar" [class.is-open]="reviewIsOpen()" *ngIf="isAdmin() && (hasDraftSlips() || reviewStatus()?.review)">
-        <div class="review-left">
-          <div class="review-icon" [class.is-open]="reviewIsOpen()" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </div>
-          <div class="review-copy">
-            <div class="review-title-row">
-              <strong>Employee review</strong>
-              <ng-container *ngIf="reviewStatus()?.review as rv; else notOpened">
-                <span class="review-chip" [class.on]="reviewIsOpen()">
-                  <i class="review-dot" aria-hidden="true"></i>
-                  {{ reviewIsOpen() ? 'Open' : 'Closed' }}
-                </span>
-                <span class="review-sub">{{ reviewIsOpen() ? 'until' : 'deadline was' }} <b>{{ rv.deadline | date:'d MMM, h:mm a':'+0530' }}</b></span>
-              </ng-container>
-              <ng-template #notOpened>
-                <span class="review-chip">Not opened</span>
-                <span class="review-sub">Employees can't see their draft payslips yet</span>
-              </ng-template>
-            </div>
-
-            <button
-              type="button"
-              class="review-queries-btn"
-              [class.has-open]="(reviewStatus()?.queries?.open || 0) > 0"
-              *ngIf="reviewStatus()?.queries as qc"
-              (click)="openQueries()">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <span class="rq-open" *ngIf="qc.open > 0">{{ qc.open }} open</span>
-              <span *ngIf="qc.open === 0">0 open</span>
-              <span class="rq-sep" aria-hidden="true">·</span>
-              <span>{{ qc.answered }} answered</span>
-              <ng-container *ngIf="qc.closed">
-                <span class="rq-sep" aria-hidden="true">·</span>
-                <span>{{ qc.closed }} closed</span>
-              </ng-container>
-              <svg lucideChevronRight size="14" class="rq-chev" aria-hidden="true"></svg>
-            </button>
-          </div>
-        </div>
-
-        <div class="review-actions">
-          <div class="review-deadline-group" *ngIf="!reviewStatus()?.review || isSuperAdminUser()">
-            <label class="review-date">
-              <span>Deadline</span>
-              <input type="date" [min]="reviewMinDate()" [ngModel]="reviewDeadline()" (ngModelChange)="reviewDeadline.set($event)">
-            </label>
-            <button type="button" class="review-btn-primary" *ngIf="!reviewStatus()?.review" [disabled]="reviewBusy() || !hasDraftSlips()" (click)="openReview()">
-              {{ reviewBusy() ? 'Opening…' : 'Open for review' }}
-            </button>
-            <button type="button" class="review-btn-update" *ngIf="reviewStatus()?.review && reviewIsOpen()" (click)="changeReviewDeadline()">
-              Update
-            </button>
-            <button type="button" class="review-btn-update" *ngIf="reviewStatus()?.review && !reviewIsOpen()" [disabled]="reviewBusy()" (click)="openReview()">
-              Reopen
-            </button>
-          </div>
-          <button type="button" class="review-btn-close" *ngIf="reviewIsOpen()" (click)="closeReview()">Close now</button>
-        </div>
-      </div>
-
       <!-- MIRA Single-Row Filter Bar (Search → Period → Department → Status → Filters → Clear all → Showing X of Y) -->
       <div class="mira-filter-bar">
         <!-- 1. Search Input (Always First) -->

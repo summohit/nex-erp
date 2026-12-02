@@ -12,7 +12,8 @@
  */
 
 /** Company-wide roles that see money on every project. */
-const FINANCIAL_ROLES = ['SUPERADMIN', 'ADMIN', 'FINANCE'];
+// #22 (2 Dec 2026): project money = Super Admin, Finance and that project's Project managers only.
+const FINANCIAL_ROLES = ['SUPERADMIN', 'FINANCE'];
 
 /**
  * Fields stripped from a project for anyone who fails the check. Kept as one
@@ -65,7 +66,6 @@ export function canViewProjectFinancials(
 ): boolean {
   if (FINANCIAL_ROLES.includes(viewer.role)) return true;
   if (!project || viewer.employeeId == null) return false;
-  if (project.leadId === viewer.employeeId) return true;
   return (project.members || []).some(
     (m) => m.employeeId === viewer.employeeId && m.role === 'PROJECT_MANAGER',
   );

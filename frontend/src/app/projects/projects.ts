@@ -679,10 +679,73 @@ export class ProjectsComponent implements OnInit {
   }
   projectHealthMeta(p: any) { const k = this.projectHealthKey(p); return ProjectsComponent.HEALTH.find(h => h.key === k) || null; }
   healthCounts = computed(() => {
+    // #18: counts follow the chosen status (and progress band).
     const out: Record<string, number> = {};
-    for (const p of this.myProjects()) { const k = this.projectHealthKey(p); if (k) out[k] = (out[k] || 0) + 1; }
+    for (const p of this.applyStatusProgress(this.myProjects())) { const k = this.projectHealthKey(p); if (k) out[k] = (out[k] || 0) + 1; }
     return out;
   });
+
+  // ── #18 (2 Dec 2026): status and progress groups ──
+  static readonly STATUS = [
+    { key: 'all', label: 'All projects', tip: 'Every project in this tab' },
+    { key: 'not-started', label: 'Not started', tip: 'Stage is Not started, or the start date is still ahead' },
+    { key: 'ongoing', label: 'Ongoing', tip: 'Started and not finished — includes overdue projects' },
+    { key: 'in-progress', label: 'In progress', tip: 'Started, not finished and still within the deadline' },
+    { key: 'overdue', label: 'Overdue', tip: 'Deadline has passed and the project is not finished' },
+    { key: 'completed', label: 'Completed', tip: 'Stage is Finished or Completed, or the project is closed' },
+  ] as const;
+  static readonly PROGRESS = [
+    { key: '0-20', label: '0–20%', min: 0, max: 20 }, { key: '20-40', label: '20–40%', min: 20, max: 40 },
+    { key: '40-60', label: '40–60%', min: 40, max: 60 }, { key: '60-80', label: '60–80%', min: 60, max: 80 },
+    { key: '80-100', label: '80–100%', min: 80, max: 101 },
+  ] as const;
+  statusOptions = ProjectsComponent.STATUS;
+  progressOptions = ProjectsComponent.PROGRESS;
+  statusFilter = signal<string>('all');
+  progressFilter = signal<string>('none');
+  setStatusFilter(k: string) { this.statusFilter.set(k); }
+  setProgressFilter(k: string) { this.progressFilter.set(this.progressFilter() === k ? 'none' : k); }
+  /** Progress % = tasks done ÷ all tasks; the project's own figure when it has no tasks. */
+  projectPct(p: any): number {
+    const total = Number(p?.totalIssues ?? p?._count?.issues ?? 0);
+    if (total > 0) return Math.round(((total - Number(p?.remainingIssues ?? 0)) / total) * 100);
+    return Math.round(Number(p?.progress) || 0);
+  }
+  projectStatusKeys(p: any): string[] {
+    const ws = String(p?.workStatus || '').toUpperCase();
+    if (this.isProjectClosed(p) || ['FINISHED', 'COMPLETED', 'DONE', 'CLOSED'].includes(ws) || ['COMPLETED', 'CLOSED'].includes(String(p?.status || '').toUpperCase())) return ['completed'];
+    const today = new Date().setHours(0, 0, 0, 0);
+    const start = p?.startDate ? new Date(p.startDate).getTime() : null;
+    if (['NOT_STARTED', 'PLANNING', 'PLANNED', 'BACKLOG'].includes(ws) || (start !== null && start > Date.now() && !this.projectPct(p))) return ['not-started'];
+    const overdue = !!p?.endDate && new Date(p.endDate).getTime() < today;
+    return overdue ? ['ongoing', 'overdue'] : ['ongoing', 'in-progress'];
+  }
+  private applyStatusProgress(list: any[]): any[] {
+    const st = this.statusFilter(), pr = this.progressOptions.find(o => o.key === this.progressFilter());
+    return list.filter(p => (st === 'all' || this.projectStatusKeys(p).includes(st))
+      && (!pr || (this.projectPct(p) >= pr.min && this.projectPct(p) < pr.max)));
+  }
+  statusCounts = computed(() => {
+    const out: Record<string, number> = { all: 0 };
+    for (const p of this.myProjects()) { out['all']++; for (const k of this.projectStatusKeys(p)) out[k] = (out[k] || 0) + 1; }
+    return out;
+  });
+  progressCounts = computed(() => {
+    const out: Record<string, number> = {}; const st = this.statusFilter();
+    for (const p of this.myProjects()) {
+      if (st !== 'all' && !this.projectStatusKeys(p).includes(st)) continue;
+      const pct = this.projectPct(p); const b = this.progressOptions.find(o => pct >= o.min && pct < o.max); if (b) out[b.key] = (out[b.key] || 0) + 1;
+    }
+    return out;
+  });
+  /** #21: Super Admin, or a project manager on any board. */
+  canEstimate = computed(() => {
+    const u: any = this.currentUser(); if (String(u?.role || '').toUpperCase() === 'SUPERADMIN') return true;
+    const me = u?.employeeId;
+    return !!me && this.myProjects().some((p: any) => (p.members || []).some((m: any) => (m.employeeId === me || m.employee?.id === me) && m.role === 'PROJECT_MANAGER'));
+  });
+  chipFiltersOn = computed(() => this.statusFilter() !== 'all' || this.progressFilter() !== 'none' || this.healthFilter() !== 'none' || this.quickFilter() !== 'none');
+  clearChipFilters() { this.statusFilter.set('all'); this.progressFilter.set('none'); this.healthFilter.set('none'); this.quickFilter.set('none'); }
 
   quickFilterCounts = computed(() => {
     const base = this.myProjects();
@@ -2214,10 +2277,13 @@ export class ProjectsComponent implements OnInit {
     if (this.activeTab() === 'starred') {
       list = list.filter(p => this.myMemberOf(p)?.isStarred);
     } else if (this.activeTab() === 'recent') {
-      list = list.filter(p => this.recentlyViewedIds().includes(p.id));
+      const ids = this.recentlyViewedIds();
+      // #19: newest first, as the old Recently viewed cards were.
+      list = list.filter(p => ids.includes(p.id)).sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id));
     }
 
     list = this.applyQuickFilter(list);
+    list = this.applyStatusProgress(list);
     if (this.healthFilter() !== 'none') list = list.filter(p => this.projectHealthKey(p) === this.healthFilter());
     list = this.applyProjectFilters(list);
 

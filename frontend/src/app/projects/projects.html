@@ -389,7 +389,8 @@
   </div>
 
   <!-- 🕒 Recently Viewed Section -->
-  <div class="section-container" *ngIf="!profileEmployeeId && recentlyViewedProjects().length > 0 && !searchQuery() && (activeTab() === 'all' || activeTab() === 'recent')">
+  <!-- #19 (2 Dec 2026): Recently viewed cards removed from the main view; the Recent tab lists them. -->
+  <div class="section-container" *ngIf="false">
     <div class="section-header">
       <div class="section-title-group">
         <svg lucideClock size="20" class="section-icon"></svg>
@@ -740,49 +741,41 @@
       </div>
 
       <div class="your-boards-actions-group">
-        <!-- Quick Filter Chips -->
-        <div class="quick-filter-chips">
-          <button
-            type="button"
-            class="quick-filter-chip"
-            [class.active]="quickFilter() === 'overdue'"
-            (click)="setQuickFilter('overdue')">
-            <svg lucideAlertTriangle size="13"></svg>
-            Overdue
-            <span class="quick-filter-count" *ngIf="quickFilterCounts().overdue > 0">{{ quickFilterCounts().overdue }}</span>
-          </button>
-          <button
-            type="button"
-            class="quick-filter-chip"
-            [class.active]="quickFilter() === 'due-week'"
-            (click)="setQuickFilter('due-week')">
-            <svg lucideClock size="13"></svg>
-            Due this week
-            <span class="quick-filter-count" *ngIf="quickFilterCounts().dueWeek > 0">{{ quickFilterCounts().dueWeek }}</span>
-          </button>
-          <button
-            type="button"
-            class="quick-filter-chip"
-            [class.active]="quickFilter() === 'led-by-me'"
-            (click)="setQuickFilter('led-by-me')">
-            <svg lucideUser size="13"></svg>
-            Led by me
-            <span class="quick-filter-count" *ngIf="quickFilterCounts().ledByMe > 0">{{ quickFilterCounts().ledByMe }}</span>
-          </button>
-          <!-- Point 17 (29 Nov 2026): health -->
-          <span class="health-chip-sep"></span>
-          <button type="button" class="quick-filter-chip health-chip" *ngFor="let h of healthOptions"
-            [class.active]="healthFilter() === h.key" [title]="h.tip" (click)="setHealthFilter(h.key)">
-            <span class="health-dot" [style.background]="h.color"></span>
-            {{ h.label }}
-            <span class="quick-filter-count" *ngIf="healthCounts()[h.key]">{{ healthCounts()[h.key] }}</span>
-          </button>
+        <!-- #18 (2 Dec 2026): grouped filter chips -->
+        <div class="pf-groups">
+          <div class="pf-row">
+            <span class="pf-label">Status <i class="pf-i" title="Pick one. Ongoing = started and not finished (includes overdue). In progress = started, not finished and still within the deadline.">ⓘ</i></span>
+            <button type="button" class="quick-filter-chip" *ngFor="let s of statusOptions" [class.active]="statusFilter() === s.key" [title]="s.tip" (click)="setStatusFilter(s.key)">
+              {{ s.label }}<span class="quick-filter-count" *ngIf="statusCounts()[s.key]">{{ statusCounts()[s.key] }}</span>
+            </button>
+          </div>
+          <div class="pf-row">
+            <span class="pf-label">Health <i class="pf-i" title="Within the chosen status. Over budget = spent more than the budget. Near budget = 80% or more of the budget spent. Past deadline = deadline passed, not finished. At risk = more of the time used than work done, by over 10 points. On track = none of these.">ⓘ</i></span>
+            <button type="button" class="quick-filter-chip health-chip" *ngFor="let h of healthOptions" [class.active]="healthFilter() === h.key" [title]="h.tip" (click)="setHealthFilter(h.key)">
+              <span class="health-dot" [style.background]="h.color"></span>{{ h.label }}<span class="quick-filter-count" *ngIf="healthCounts()[h.key]">{{ healthCounts()[h.key] }}</span>
+            </button>
+          </div>
+          <div class="pf-row">
+            <span class="pf-label">Progress <i class="pf-i" title="Tasks done ÷ all tasks on the board (the project's own progress figure when it has no tasks).">ⓘ</i></span>
+            <button type="button" class="quick-filter-chip" *ngFor="let o of progressOptions" [class.active]="progressFilter() === o.key" (click)="setProgressFilter(o.key)">
+              {{ o.label }}<span class="quick-filter-count" *ngIf="progressCounts()[o.key]">{{ progressCounts()[o.key] }}</span>
+            </button>
+            <span class="pf-label pf-gap">Other <i class="pf-i" title="Due this week = deadline in the next 7 days, not finished. Led by me = you are the project lead.">ⓘ</i></span>
+            <button type="button" class="quick-filter-chip" [class.active]="quickFilter() === 'due-week'" (click)="setQuickFilter('due-week')">
+              <svg lucideClock size="13"></svg> Due this week<span class="quick-filter-count" *ngIf="quickFilterCounts().dueWeek > 0">{{ quickFilterCounts().dueWeek }}</span>
+            </button>
+            <button type="button" class="quick-filter-chip" [class.active]="quickFilter() === 'led-by-me'" (click)="setQuickFilter('led-by-me')">
+              <svg lucideUser size="13"></svg> Led by me<span class="quick-filter-count" *ngIf="quickFilterCounts().ledByMe > 0">{{ quickFilterCounts().ledByMe }}</span>
+            </button>
+            <button type="button" class="pf-clear" *ngIf="chipFiltersOn()" (click)="clearChipFilters()">Clear all</button>
+          </div>
         </div>
 
         <!-- Filters stay out of the table. The drawer uses draft values, so the
              result list only changes after the user presses Apply. -->
         <div class="project-filters">
           <div class="project-filters-head">
+            <a class="project-filters-toggle re-entry" *ngIf="canEstimate()" routerLink="/resource-estimate" title="Price a project's people before it exists (preview only)">₹ Resource estimate</a>
             <button type="button" class="project-filters-toggle" (click)="openProjectFilters()">
               <svg lucideFilter size="14"></svg>
               Filters

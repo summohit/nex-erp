@@ -4329,6 +4329,9 @@ model ProjectBudgetRequest {
   reason           String  @db.Text
   attachmentUrl    String?
   attachmentName   String?
+  /// #23 (2 Dec 2026): who needs the extra hours — [{ employeeId, name, hours }].
+  /// On approval each person's planned hours (ProjectAllocation) go up by theirs.
+  memberHours      Json?
 
   /// REQUESTED, then APPROVED or REJECTED. An administrator decides, alone:
   /// the technical architect's step belongs to task creation and nowhere else,

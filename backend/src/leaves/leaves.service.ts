@@ -51,6 +51,7 @@ export interface QuotaReport {
   encashmentSettled: boolean;
 }
 
+import { isNoPaidLeaveWorker, NO_PAID_LEAVE_MESSAGE } from './no-paid-leave';
 @Injectable()
 export class LeavesService {
   private readonly logger = new Logger(LeavesService.name);
@@ -80,6 +81,17 @@ export class LeavesService {
     if (actor?.companyId) {
       const emp = await this.prisma.employee.findFirst({ where: { id: Number(data.employeeId), companyId: actor.companyId }, select: { id: true } });
       if (!emp) throw new ForbiddenException('Employee not found in your company');
+    }
+    // #27: no paid leave days for trainees / interns (a 0 is still allowed, to clear one).
+    if (allocated > 0) {
+      const [who, lt] = await Promise.all([
+        this.prisma.employee.findUnique({ where: { id: Number(data.employeeId) }, select: { employmentCategory: true, employeeCode: true } }),
+        this.prisma.leaveType.findUnique({ where: { id: Number(data.leaveTypeId) }, select: { isPaid: true, isCompOff: true } }),
+      ]);
+      if (lt?.isPaid && !lt.isCompOff && isNoPaidLeaveWorker(who)) {
+        if (data.bulk) return { skipped: true, reason: 'trainee' };
+        throw new BadRequestException(NO_PAID_LEAVE_MESSAGE);
+      }
     }
     const key = { employeeId_leaveTypeId_year: { employeeId: Number(data.employeeId), leaveTypeId: Number(data.leaveTypeId), year: Number(data.year) } };
     const existing = await this.prisma.leaveBalance.findUnique({ where: key, select: { id: true, locked: true, allocated: true } });
@@ -356,10 +368,14 @@ export class LeavesService {
     // Work From Home is asked for as a WFH request now (19 Oct 2026), with its
     // own approvals and monthly limit; the old leave type is history only.
     const chosenType = await this.prisma.leaveType?.findFirst?.({
-      where: { id: data.leaveTypeId, companyId: employee.companyId }, select: { name: true, isPaid: true },
+      where: { id: data.leaveTypeId, companyId: employee.companyId }, select: { name: true, isPaid: true, isCompOff: true },
     });
     if (chosenType && /work\s*from\s*home|wfh|remote/i.test(chosenType.name)) {
       throw new BadRequestException('Work From Home is now a separate request: use "Request WFH" instead of leave.');
+    }
+    // #27 (2 Dec 2026): trainees and interns take Loss of Pay only (comp-off still allowed).
+    if (chosenType?.isPaid && !chosenType.isCompOff && isNoPaidLeaveWorker(employee)) {
+      throw new BadRequestException(NO_PAID_LEAVE_MESSAGE);
     }
     // No paid leave on probation (policy, 4 Nov 2026): absences are loss of pay.
     if (chosenType?.isPaid && employee.probationEndDate && !employee.probationConfirmedAt
@@ -1145,6 +1161,11 @@ export class LeavesService {
         }
       });
 
+      if (status === 'APPROVED' && request.status !== 'APPROVED' && isNoPaidLeaveWorker(request.employee)) {
+        // #27: a paid leave already waiting for a trainee / intern cannot be approved.
+        const lt = await this.prisma.leaveType.findUnique({ where: { id: request.leaveTypeId }, select: { isPaid: true, isCompOff: true } });
+        if (lt?.isPaid && !lt.isCompOff) throw new BadRequestException(NO_PAID_LEAVE_MESSAGE + ' Reject this request, or ask them to apply for Loss of Pay.');
+      }
       if (status === 'APPROVED' && request.status !== 'APPROVED') {
         const start = new Date(request.startDate);
         const end = new Date(request.endDate);

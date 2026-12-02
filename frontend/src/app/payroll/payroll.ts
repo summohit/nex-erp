@@ -220,6 +220,8 @@ export class PayrollComponent implements OnInit {
   private notifSvc = inject(NotificationsService);
   progress = signal<any>(null);
   progressOpen = signal(true);
+  /** #26: employee review pop-up in the header. */
+  revPopOpen = false;
   progressPct = computed(() => { const p = this.progress(); return p?.total ? Math.round((p.done / p.total) * 100) : 0; });
   generatingNow = computed(() => !!this.progress()?.running && this.progress()?.kind === 'GENERATE');
   private progressRefreshAt = 0;

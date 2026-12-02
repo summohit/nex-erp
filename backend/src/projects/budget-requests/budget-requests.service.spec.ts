@@ -243,9 +243,9 @@ describe('who may read the history', () => {
     await expect(service.list(1, 3, 'EMPLOYEE', 60)).rejects.toThrow(ForbiddenException);
   });
 
-  it('allows the project lead', async () => {
+  it('refuses the project lead who is not a project manager (#22, 2 Dec 2026)', async () => {
     const { service } = makeService();
-    await expect(service.list(1, 3, 'EMPLOYEE', 70)).resolves.toBeDefined();
+    await expect(service.list(1, 3, 'EMPLOYEE', 70)).rejects.toThrow(ForbiddenException);
   });
 
   it('allows finance, who may read money everywhere', async () => {
@@ -264,7 +264,7 @@ describe('who may read the history', () => {
 
   it('reports what a new request would be measured against', async () => {
     const { service } = makeService();
-    const out = await service.list(1, 3, 'ADMIN', 80);
+    const out = await service.list(1, 3, 'SUPERADMIN', 80);
     expect(out.current).toEqual({ estimatedHours: 2000, budgetAmount: 1_000_000 });
     expect(out.canApprove).toBe(true);
   });

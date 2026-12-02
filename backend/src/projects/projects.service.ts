@@ -2,7 +2,7 @@ import { DEFAULT_BOARD_COLUMNS } from './boards/default-board-columns';
 import { Logger, Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException, HttpException, HttpStatus } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
-import { applyFinancialVisibilityAll } from './project-visibility';
+import { applyFinancialVisibilityAll, applyFinancialVisibility } from './project-visibility';
 import { buildInitialMembers } from './project-members';
 import { renameKeepingExtension, InvalidDocumentName } from './document-naming';
 import { CrmService } from '../crm/crm.service';
@@ -1927,7 +1927,8 @@ export class ProjectsService {
       throw new NotFoundException('Project not found');
     }
 
-    return project;
+    // #22 (2 Dec 2026): budget, rate and billing only for Super Admin, Finance and this project's PMs.
+    return applyFinancialVisibility(project as any, { role, employeeId: emp ? emp.id : null });
   }
 
   /**
@@ -1951,7 +1952,7 @@ export class ProjectsService {
     // this the figures were a plain GET away for any member of the project.
     if (!seesProjectFinancials(viewer)) {
       throw new ForbiddenException(
-        'Only the project manager, the project owner, finance or a super administrator can view the project summary.',
+        'Only a project manager of this project, Finance or the Super Admin can view the project summary.',
       );
     }
 

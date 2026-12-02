@@ -8457,3 +8457,295 @@ app-page-header, .payroll-container app-page-header { position: relative; z-inde
   background: linear-gradient(90deg, rgba(255,255,255,.55) 25%, rgba(241,245,249,.85) 50%, rgba(255,255,255,.55) 75%); background-size: 200% 100%; animation: pgShimmer 1.3s linear infinite; }
 .pg-shimmer span { background: #fff; border: 1px solid #e2e8f0; border-radius: 999px; padding: 6px 14px; font-weight: 600; color: #1d4ed8; box-shadow: 0 4px 12px rgba(15,23,42,.08); }
 @keyframes pgShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+/* 1 Dec 2026 (#26): Enhanced Employee Review Header Popover */
+.rv-head { position: relative; }
+.rv-head-btn { display: inline-flex; align-items: center; gap: 7px; }
+.rv-head-btn.rv-on { border-color: #86efac !important; background: #f0fdf4 !important; color: #15803d !important; }
+.rv-head-btn.rv-off { color: #64748b !important; }
+.rv-q { background: #fee2e2; color: #b91c1c; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.rv-q:hover { background: #fecaca; }
+.rv-caret { font-size: 11px; opacity: .7; }
+
+.rv-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  width: 396px;
+  max-width: calc(100vw - 32px);
+}
+
+.rv-pop-shell {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 20px 48px -10px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+.rv-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  background: linear-gradient(135deg, #f4f9ff 0%, #ffffff 70%);
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.rv-pop-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rv-pop-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rv-pop-title-row strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.rv-pop-sub {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.rv-pop-sub b {
+  color: #334155;
+  font-weight: 600;
+}
+
+.rv-pop-close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.rv-pop-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.rv-pop-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #fcfdff;
+}
+
+/* Unmistakably Clickable Queries Action Button */
+.rv-queries-action {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.rv-queries-action:hover {
+  border-color: #60a5fa;
+  background: #f8fbff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+  transform: translateY(-1px);
+}
+
+.rv-queries-action:active {
+  transform: translateY(0);
+}
+
+.rv-queries-action.has-open {
+  border-color: #fcd34d;
+  background: #fffdf5;
+  box-shadow: 0 1px 3px rgba(217, 119, 6, 0.1);
+}
+
+.rv-queries-action.has-open:hover {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.15);
+}
+
+.rv-qa-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rv-queries-action.has-open .rv-qa-icon {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+.rv-qa-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rv-qa-copy strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.rv-qa-copy small {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.rv-qa-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.rv-queries-action:hover .rv-qa-cta {
+  background: #1d4ed8;
+}
+
+/* Deadline Field */
+.rv-pop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-pop-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.rv-deadline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rv-deadline-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+
+.rv-deadline-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.rv-btn-primary {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #2563eb;
+  color: #ffffff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.rv-btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.rv-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Popover Footer */
+.rv-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.rv-pop-foot-hint {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.rv-btn-danger {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.rv-btn-danger:hover {
+  background: #fef2f2;
+  border-color: #f87171;
+}

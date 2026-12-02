@@ -61,6 +61,21 @@
         </button>
       </div>
 
+      <!-- #23 (2 Dec 2026): who needs the extra hours -->
+      <div class="br-people">
+        <div class="br-people-head"><span class="br-label-text">Who needs the extra hours? <small>(optional — board members)</small></span>
+          <button type="button" class="br-people-add" (click)="addExtra()">+ Add person</button></div>
+        <div class="br-people-row" *ngFor="let x of extra(); let i = index">
+          <select [ngModel]="x.employeeId" (ngModelChange)="setExtra(i, { employeeId: $event ? +$event : null })">
+            <option [ngValue]="null">Pick a board member…</option>
+            <option *ngFor="let m of freeMembers(i)" [ngValue]="m.id">{{ m.name }}</option>
+          </select>
+          <input type="number" min="1" step="1" placeholder="+ hours" [ngModel]="x.hours" (ngModelChange)="setExtra(i, { hours: $event })"><span class="br-h">h</span>
+          <button type="button" class="br-people-x" (click)="removeExtra(i)" aria-label="Remove">✕</button>
+        </div>
+        <small class="br-hint" *ngIf="extraTotal() > 0">Additional hours = {{ extraTotal() }}h<ng-container *ngIf="suggested() != null"> · suggested budget {{ money(suggested()) }} (from their hourly cost — you can change it)</ng-container></small>
+      </div>
+
       <div class="br-form-grid">
         <label class="br-field">
           <span class="br-label-text">Additional hours <span class="br-req">*</span></span>
@@ -76,7 +91,7 @@
 
         <label class="br-field">
           <span class="br-label-text">Additional budget <span class="br-req">*</span></span>
-          <input type="number" min="1" step="1000" [(ngModel)]="form.additionalBudget" placeholder="e.g. 200000"
+          <input type="number" min="1" step="1000" [(ngModel)]="form.additionalBudget" (input)="onBudgetTyped()" placeholder="e.g. 200000"
                  [class.invalid]="submitted() && !hasAmount()">
           <small class="br-error-msg" *ngIf="submitted() && !hasAmount()">
             Additional hours or budget is required (> 0).
@@ -137,6 +152,9 @@
             <span class="br-ask money" *ngIf="r.additionalBudget != null">
               <svg lucidePlus size="12"></svg>{{ money(r.additionalBudget) }}
             </span>
+          </div>
+          <div class="br-who" *ngIf="r.memberHours?.length">
+            <span *ngFor="let m of r.memberHours" class="br-who-chip">{{ m.name }} <b>+{{ m.hours }}h</b></span>
           </div>
           <span class="br-status" [ngClass]="r.status.toLowerCase()">{{ statusLabel(r.status) }}</span>
         </div>

@@ -783,6 +783,46 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ── #24 (2 Dec 2026): who is going, on which days, did they turn up ──
+  fvfStatus = signal<string>('all');
+  fvfFrom = signal('');
+  fvfTo = signal('');
+  fvfMember = signal<number | null>(null);
+  fvMembersAll = computed(() => {
+    const m = new Map<number, string>();
+    for (const r of this.fvRequests() as any[]) for (const x of r.members || []) if (x.employee) m.set(x.employee.id, `${x.employee.firstName} ${x.employee.lastName || ''}`.trim());
+    return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  fvShown = computed(() => {
+    const st = this.fvfStatus(), from = this.fvfFrom(), to = this.fvfTo(), mem = this.fvfMember();
+    return [...(this.fvRequests() as any[])]
+      .filter((r) => st === 'all' || r.status === st)
+      .filter((r) => !from || String(r.endDate).slice(0, 10) >= from)
+      .filter((r) => !to || String(r.startDate).slice(0, 10) <= to)
+      .filter((r) => !mem || (r.members || []).some((x: any) => x.employee?.id === mem))
+      .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+  });
+  fvFiltersOn() { return this.fvfStatus() !== 'all' || !!this.fvfFrom() || !!this.fvfTo() || !!this.fvfMember(); }
+  fvClearFilters() { this.fvfStatus.set('all'); this.fvfFrom.set(''); this.fvfTo.set(''); this.fvfMember.set(null); }
+  fvDaysCount(r: any) { const a = new Date(String(r.startDate).slice(0, 10)), b = new Date(String(r.endDate).slice(0, 10)); return Math.round((b.getTime() - a.getTime()) / 86400000) + 1; }
+  fvPersonDays(r: any, empId: number) { return (r.days || []).filter((d: any) => d.employeeId === empId); }
+  fvDayRange(days: any[]): string {
+    if (!days.length) return '';
+    const f = (d: any) => new Date(d.visitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+    return days.length === 1 ? f(days[0]) : `${f(days[0])} – ${f(days[days.length - 1])}`;
+  }
+  fvDayClass(d: any): string {
+    if (d.clockInTime) return 'ok';
+    const day = new Date(d.visitDate).toISOString().slice(0, 10), today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    if (d.status === 'NOT_ATTENDED' || day < today) return 'miss';
+    return 'todo';
+  }
+  fvDayTitle(d: any): string {
+    const when = new Date(d.visitDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+    const c = this.fvDayClass(d);
+    return `${when} · ${c === 'ok' ? 'Clocked in ' + new Date(d.clockInTime).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : c === 'miss' ? 'Not attended (no clock-in)' : 'Still to come'}`;
+  }
+
   fvStatusLabel(s: string): string {
     return ({ DRAFT: 'Draft', PENDING_APPROVAL: 'Pending approval', APPROVED: 'Approved',
       REJECTED: 'Rejected', CANCELLED: 'Cancelled', COMPLETED: 'Completed' } as any)[s] ?? s;
@@ -5417,7 +5457,55 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     return member?.role || '';
   }
 
-  addProjectMember(employee: any) {
+  // ── #20 (2 Dec 2026): ask planned hours when adding someone ──
+  hoursFor = signal<number | null>(null);
+  addHours: number | null = null;
+  addSplit = false;
+  addMonths: Record<string, number | null> = {};
+  /** "+ Add": planners get a small hours box first; others add straight away. */
+  startAddMember(employee: any) {
+    if (!this.alloc() && this.projectId) {
+      // Plan not loaded yet (Summary tab not opened): fetch it, then decide.
+      this.projectsService.getAllocations(Number(this.projectId)).subscribe({
+        next: r => { this.alloc.set(r); this.startAddMember(employee); },
+        error: () => this.addProjectMember(employee),
+      });
+      return;
+    }
+    if (this.alloc()?.canEdit && !this.alloc()?.rows?.some((r: any) => r.employeeId === employee.id && r.planned)) {
+      this.hoursFor.set(this.hoursFor() === employee.id ? null : employee.id);
+      this.addHours = null; this.addSplit = false; this.addMonths = {};
+      return;
+    }
+    this.addProjectMember(employee);
+  }
+  addMonthKeys(): string[] { return this.alloc()?.months || []; }
+  addMonthLabel(k: string) { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' }); }
+  addTotal(): number {
+    if (!this.addSplit) return Math.max(0, Number(this.addHours) || 0);
+    return Object.values(this.addMonths).reduce((s: number, v) => s + Math.max(0, Number(v) || 0), 0);
+  }
+  confirmAddMember(employee: any, withHours: boolean) {
+    const hours = withHours ? this.addTotal() : 0;
+    const months = withHours && this.addSplit ? Object.entries(this.addMonths).filter(([, v]) => Number(v) > 0).map(([month, v]) => ({ month, hours: Number(v) })) : null;
+    this.hoursFor.set(null);
+    this.addProjectMember(employee, hours > 0 ? { hours, months } : null);
+  }
+  private saveMemberHours(employeeId: number, plan: { hours: number; months: any[] | null } | null, reason: string, name: string) {
+    const rows = (this.alloc()?.rows || []).filter((r: any) => r.planned && r.employeeId !== employeeId)
+      .map((r: any) => ({ employeeId: r.employeeId, plannedHours: r.plannedHours, months: r.months || null }));
+    if (plan) rows.push({ employeeId, plannedHours: plan.hours, months: plan.months && plan.months.length ? plan.months : null });
+    this.projectsService.saveAllocations(Number(this.projectId), { rows, reason }).subscribe({
+      next: (r: any) => {
+        this.alloc.set(r);
+        const w = (r?.warnings || []).filter((x: any) => x.employeeId === employeeId);
+        if (w.length) this.toast.warning(`⚠ ${name} is over their available hours in ${w.map((x: any) => this.addMonthLabel(x.month)).join(', ')}.`);
+      },
+      error: (e: any) => this.toast.error(e?.error?.message || 'Member added, but the planned hours could not be saved'),
+    });
+  }
+
+  addProjectMember(employee: any, plan: { hours: number; months: any[] | null } | null = null) {
     if (!this.canManageMembers) {
       this.toast.error('Only Admins or Project Lead can add members');
       return;
@@ -5430,6 +5518,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       next: () => {
         this.loadProjectDetails(); // Reload to get updated roles/state from server
         this.addingMemberId.set(null);
+        if (plan) this.saveMemberHours(employee.id, plan, 'Added to board', employee.firstName || 'This person');
         this.toast.success(
           `${employee.firstName || 'Member'} added as ${this.inviteRoleLabel().toLowerCase()}`,
         );
@@ -5462,6 +5551,10 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         }
         
         this.toast.success(`${employee.firstName || 'Member'} removed from project`);
+        // #20: their planned hours go too, logged as "Removed from board".
+        if (this.alloc()?.canEdit && this.alloc()?.rows?.some((r: any) => r.employeeId === employee.id && r.planned)) {
+          this.saveMemberHours(employee.id, null, 'Removed from board', employee.firstName || 'This person');
+        }
         
         // If the user removed themselves, redirect to projects list
         if (this.isSelf(employee.id)) {

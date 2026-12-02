@@ -195,6 +195,6 @@ export function approvedOrRaisedBy(employeeId: number): any {
 export function seesProjectFinancials(viewer: ProjectViewer): boolean {
   if (isSuperAdmin(viewer.companyRole)) return true;
   if (normaliseRole(viewer.companyRole) === 'FINANCE') return true;
-  if (viewer.isOwner) return true;
+  // #22 (2 Dec 2026): the owner / lead alone no longer sees money — Project managers only.
   return viewer.projectRole === PROJECT_ROLE.MANAGER;
 }

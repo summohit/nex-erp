@@ -362,6 +362,11 @@ export const routes: Routes = [
         loadComponent: () => import('./recruitment/reports/reports').then(m => m.HiringReportsComponent)
       },
       {
+        // Point 21 (2 Dec 2026): resource estimate — Super Admin and project managers (server checks).
+        path: 'resource-estimate',
+        loadComponent: () => import('./projects/resource-estimate/resource-estimate').then(m => m.ResourceEstimateComponent)
+      },
+      {
         // Point 22 (1 Dec 2026): delivery report, Super Admin only (server checks too).
         path: 'delivery-report',
         canActivate: [superAdminGuard],

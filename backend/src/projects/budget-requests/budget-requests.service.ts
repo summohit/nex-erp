@@ -36,6 +36,7 @@ export class BudgetRequestsService {
     reason: true, attachmentUrl: true, attachmentName: true,
     status: true, reviewedAt: true, rejectionReason: true,
     hoursBefore: true, hoursAfter: true, budgetBefore: true, budgetAfter: true,
+    memberHours: true,
     createdAt: true,
     requestedBy: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
     reviewedBy: { select: { id: true, firstName: true, lastName: true } },
@@ -122,9 +123,28 @@ export class BudgetRequestsService {
     data: {
       additionalHours?: number | null; additionalBudget?: number | null;
       reason?: string; attachmentUrl?: string; attachmentName?: string;
+      /** #23: extra hours per board member. */
+      members?: { employeeId: number; hours: number }[];
     },
   ) {
     const project = await this.loadProject(companyId, projectId);
+    // #23 (2 Dec 2026): who needs the extra hours. Board members only; the total follows.
+    let memberHours: { employeeId: number; name: string; hours: number }[] | null = null;
+    if (Array.isArray(data.members) && data.members.length) {
+      const onBoard = new Set((project.members || []).map((m: any) => m.employeeId));
+      const clean = new Map<number, number>();
+      for (const m of data.members) {
+        const id = Number(m?.employeeId), h = Number(m?.hours);
+        if (!id || !Number.isFinite(h) || h <= 0) continue;
+        if (!onBoard.has(id)) throw new BadRequestException('Extra hours can only be asked for people on this board.');
+        clean.set(id, Math.round(((clean.get(id) || 0) + h) * 100) / 100);
+      }
+      if (clean.size) {
+        const emps = await this.prisma.employee.findMany({ where: { id: { in: [...clean.keys()] } }, select: { id: true, firstName: true, lastName: true } });
+        memberHours = [...clean.entries()].map(([employeeId, hours]) => { const e = emps.find((x) => x.id === employeeId); return { employeeId, name: e ? `${e.firstName} ${e.lastName || ''}`.trim() : `#${employeeId}`, hours }; });
+        data.additionalHours = memberHours.reduce((s, m) => s + m.hours, 0);
+      }
+    }
 
     if (!this.managesProject(project, employeeId) && !this.ADMIN_ROLES.includes(role)) {
       throw new ForbiddenException('Only a project manager can request more budget or hours');
@@ -150,6 +170,7 @@ export class BudgetRequestsService {
         reason,
         attachmentUrl: data.attachmentUrl?.trim() || null,
         attachmentName: data.attachmentName?.trim() || null,
+        ...(memberHours ? { memberHours: memberHours as any } : {}),
       },
       select: this.SELECT,
     });
@@ -201,7 +222,7 @@ export class BudgetRequestsService {
       where: { id: requestId, companyId },
       select: {
         id: true, projectId: true, status: true,
-        additionalHours: true, additionalBudget: true,
+        additionalHours: true, additionalBudget: true, memberHours: true,
       },
     });
     if (!request) throw new NotFoundException('Request not found');
@@ -266,6 +287,30 @@ export class BudgetRequestsService {
           ...(granted.additionalBudget != null && { budgetAmount: budgetAfter }),
         },
       });
+
+      // #23: each person's planned hours go up by their share — only when the
+      // hours were granted as asked (an edited total is the approver's to split).
+      const perPerson = Array.isArray(request.memberHours) ? (request.memberHours as any[]) : [];
+      if (perPerson.length && granted.additionalHours != null && Math.abs(granted.additionalHours - (request.additionalHours || 0)) < 0.001) {
+        const me = reviewerEmployeeId ? await tx.employee.findUnique({ where: { id: reviewerEmployeeId }, select: { firstName: true, lastName: true } }) : null;
+        const byName = me ? `${me.firstName} ${me.lastName || ''}`.trim() : null;
+        for (const m of perPerson) {
+          const employeeId = Number(m.employeeId), add = Number(m.hours) || 0;
+          if (!employeeId || add <= 0) continue;
+          const cur = await tx.projectAllocation.findUnique({ where: { projectId_employeeId: { projectId: request.projectId, employeeId } } });
+          const next = Math.round(((cur?.plannedHours || 0) + add) * 100) / 100;
+          await tx.projectAllocation.upsert({
+            where: { projectId_employeeId: { projectId: request.projectId, employeeId } },
+            update: { plannedHours: next },
+            create: { companyId, projectId: request.projectId, employeeId, plannedHours: next },
+          });
+          await tx.projectAllocationLog.create({ data: {
+            companyId, projectId: request.projectId, employeeId, action: cur ? 'CHANGED' : 'ADDED',
+            oldHours: cur?.plannedHours ?? null, newHours: next, reason: `+${add}h via budget request #${requestId}`,
+            changedById: reviewerEmployeeId, changedByName: byName,
+          } as any });
+        }
+      }
 
       await recordApprovalEdit(tx, {
         companyId, actorEmployeeId: reviewerEmployeeId,

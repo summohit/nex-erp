@@ -554,8 +554,17 @@ export class FieldVisitRequestsService {
         asked.delete(a.requestId);
       }
     }
+    // #24 (2 Dec 2026): on a project's tab, each person's days and whether they turned up.
+    const dayRows = Number.isInteger(projectId) && rows.length
+      ? await this.prisma.fieldVisitAttendance.findMany({
+          where: { requestId: { in: rows.map((r) => r.id) } },
+          select: { requestId: true, employeeId: true, visitDate: true, status: true, clockInTime: true },
+          orderBy: { visitDate: 'asc' },
+        })
+      : [];
     return rows.map((r: any) => ({
       ...r,
+      ...(Number.isInteger(projectId) ? { days: dayRows.filter((d) => d.requestId === r.id).map(({ requestId, ...d }) => d) } : {}),
       canReview: approver && r.status === FIELD_VISIT_STATUS.PENDING,
       postponeState: r.pendingChange?.kind === 'POSTPONE' ? 'AWAITING' : postponed.has(r.id) ? 'POSTPONED' : null,
       postponedFrom: postponed.get(r.id) ?? null,

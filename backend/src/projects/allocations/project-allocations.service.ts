@@ -34,6 +34,7 @@ export class ProjectAllocationsService {
    */
   private async canSeeCost(a: Actor, projectId: number | null, pmIds?: any[]): Promise<boolean> {
     if (this.showCost(a)) return true;
+    if (a.role === 'FINANCE') return true; // #22 (2 Dec 2026): Finance sees project money too
     if (Array.isArray(pmIds) && pmIds.map(Number).includes(a.employeeId)) return true;
     if (!projectId) return false;
     const m = await this.prisma.projectMember.findFirst({ where: { projectId, employeeId: a.employeeId, role: 'PROJECT_MANAGER' }, select: { id: true } });

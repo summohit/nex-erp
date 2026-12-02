@@ -2028,6 +2028,15 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       const fv = r.fieldVisit;
       return `Field Visit ${fv.requestNumber || ''} at ${fv.location || 'site'} — not clocked in yet`;
     }
+    if (status === 'Absent' && r?.clockIn) {
+      // 1 Dec 2026: clocked in but saved Absent — say why.
+      const ap = (r as any)?.geofenceApproval; const note = (r as any)?.geofenceReviewNote;
+      const which = (r as any)?.clockInOutside ? 'clock-in' : 'clock-out';
+      const why = (r as any)?.clockInOutsideReason || (r as any)?.clockOutOutsideReason;
+      if (ap === 'REJECTED') return `Absent: outside-office ${which} rejected${note ? ' — "' + note + '"' : ''}${why ? ' (their reason: ' + why + ')' : ''}`;
+      if (ap === 'PENDING') return `Absent until approved: outside-office ${which} waiting for Super Admin approval${why ? ' — ' + why : ''}`;
+      return 'Marked Absent by HR (clocked in)';
+    }
     if (status === 'Absent') return 'No clock-in recorded on a working day';
     if (!r) return '';
 

@@ -176,7 +176,6 @@ describe('who sees what the project costs', () => {
     ['a superadmin', viewer({ companyRole: 'SUPERADMIN' })],
     ['the legacy superadmin spelling', viewer({ companyRole: 'SUPER_ADMIN' })],
     ['finance', viewer({ companyRole: 'FINANCE' })],
-    ['the project owner', viewer({ isOwner: true })],
     ['the project manager', viewer({ projectRole: PROJECT_ROLE.MANAGER })],
   ])('%s does', (_label, v) => {
     expect(seesProjectFinancials(v)).toBe(true);
@@ -185,6 +184,7 @@ describe('who sees what the project costs', () => {
   it.each([
     // Sees every task, but not what those tasks are billed at.
     ['a company administrator', viewer({ companyRole: 'ADMIN' })],
+    ['the project owner who is not a project manager (#22)', viewer({ isOwner: true })],
     ['a technical architect', viewer({ projectRole: PROJECT_ROLE.ARCHITECT })],
     ['a project ADMIN member', viewer({ projectRole: PROJECT_ROLE.ADMIN })],
     ['a plain member', viewer({ projectRole: PROJECT_ROLE.MEMBER })],

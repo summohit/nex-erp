@@ -4,6 +4,7 @@ import { ProjectsController } from './projects.controller';
 import { ProjectAllocationsController } from './allocations/project-allocations.controller';
 import { ProjectAllocationsService } from './allocations/project-allocations.service';
 import { ProjectReportService } from './allocations/project-report.service';
+import { ProjectEstimateService } from './allocations/project-estimate.service';
 import { ProjectsService } from './projects.service';
 import { ProjectAiService } from './project-ai.service';
 import { IssuesController } from './issues/issues.controller';
@@ -42,7 +43,7 @@ import { TaskLocationsService } from './task-locations/task-locations.service';
 @Module({
   imports: [PrismaModule, EventsModule, NotificationsModule, CrmModule],
   controllers: [ProjectAllocationsController, TaskTransferController, ProjectsController, IssuesController, BoardsController, LabelsController, MilestonesController, ProjectTicketsController, BudgetRequestsController, TaskHoursRequestsController, ProjectDiscussionsController, ScopeRequestsController, TaskApprovalsController, VisitLocationRequestsController, TaskLocationsController, IssueLocationsController, ProjectLocationsController],
-  providers: [ProjectAllocationsService, ProjectReportService, TaskTransferService, ProjectsService, ProjectAiService, IssuesService, BoardsService, LabelsService, MilestonesService, IssueRemindersCron, TimerLimitCron, ProjectTicketsService, BudgetRequestsService, TaskHoursRequestsService, ProjectDiscussionsService, ScopeRequestsService, VisitLocationRequestsService, TaskLocationsService],
+  providers: [ProjectAllocationsService, ProjectReportService, ProjectEstimateService, TaskTransferService, ProjectsService, ProjectAiService, IssuesService, BoardsService, LabelsService, MilestonesService, IssueRemindersCron, TimerLimitCron, ProjectTicketsService, BudgetRequestsService, TaskHoursRequestsService, ProjectDiscussionsService, ScopeRequestsService, VisitLocationRequestsService, TaskLocationsService],
   exports: [TaskLocationsService]
 })
 export class ProjectsModule {}

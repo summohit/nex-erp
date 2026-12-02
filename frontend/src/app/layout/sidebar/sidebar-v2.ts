@@ -333,6 +333,10 @@ export class SidebarComponentV2 implements OnInit {
     if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/delivery-report')) {
       subs = [...subs, { id: 'delivery-report', title: 'Delivery report', route: '/delivery-report' }];
     }
+    // Point 21 (2 Dec 2026): Resource estimate (project managers reach it from the Projects page).
+    if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/resource-estimate')) {
+      subs = [...subs, { id: 'resource-estimate', title: 'Resource estimate', route: '/resource-estimate' }];
+    }
     if (item.id === 'recruitment' && subs.some(s => s.route === '/recruitment/candidates') && !subs.some(s => s.route === '/recruitment/offer-letters')) {
       subs.push({ id: 'recruitment/offer-letters', title: 'Offer Letters', route: '/recruitment/offer-letters' });
     }
