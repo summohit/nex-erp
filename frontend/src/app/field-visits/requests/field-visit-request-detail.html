@@ -481,6 +481,18 @@
             Reject
           </button>
         }
+        @if (request()!.canCancelPending) {
+          <button class="ghost-btn danger" type="button" [disabled]="isWorking()" (click)="cancelPending()">
+            <svg lucideX [size]="16"></svg>
+            Cancel request
+          </button>
+        }
+        @if (request()!.canDeletePending) {
+          <button class="ghost-btn danger" type="button" [disabled]="isWorking()" (click)="deletePending()">
+            <svg lucideX [size]="16"></svg>
+            Delete request
+          </button>
+        }
         @if (request()!.canWithdraw) {
           <button class="ghost-btn" type="button" [disabled]="isWorking()" (click)="withdraw()">
             <svg lucideArrowLeft [size]="16"></svg>

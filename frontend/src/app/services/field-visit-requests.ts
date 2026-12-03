@@ -58,6 +58,9 @@ export interface FieldVisitRequestDay {
 }
 
 export interface FieldVisitRequest {
+  /** 3 Dec 2026 (#7): pending request — may cancel / delete. */
+  canCancelPending?: boolean;
+  canDeletePending?: boolean;
   id: number;
   requestNumber: string;
   location: string;
@@ -266,6 +269,11 @@ export class FieldVisitRequestsService {
 
   rejectModification(id: number, reason: string) {
     return this.http.post<FieldVisitRequest>(`${this.apiUrl}/${id}/modification/reject`, { reason });
+  }
+
+  /** 3 Dec 2026 (#7): delete a request still waiting for approval. */
+  remove(id: number, reason?: string) {
+    return this.http.delete<{ deleted: boolean }>(`${this.apiUrl}/${id}`, { body: { reason } });
   }
 
   cancel(id: number, reason?: string) {

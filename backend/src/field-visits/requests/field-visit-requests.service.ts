@@ -497,10 +497,12 @@ export class FieldVisitRequestsService {
    * cancelled one stays so they know it is off (decided 15 Oct 2026).
    */
   private visibilityWhere(companyId: number, role: string, employeeId: number | null) {
-    if (this.isApprover(role)) return { companyId };
+    // 3 Dec 2026 (#7): a deleted request is hidden everywhere (kept for audit).
+    if (this.isApprover(role)) return { companyId, status: { not: 'DELETED' } };
     const me = employeeId ?? -1;
     return {
       companyId,
+      status: { not: 'DELETED' },
       OR: [
         { raisedById: me },
         {
@@ -562,8 +564,17 @@ export class FieldVisitRequestsService {
           orderBy: { visitDate: 'asc' },
         })
       : [];
+    // 3 Dec 2026 (#7): projects this person manages, so each pending row can offer edit / cancel / delete.
+    const managed = new Set<number>(employeeId == null ? [] : (await this.prisma.project.findMany({
+      where: { companyId, OR: [{ leadId: employeeId }, { members: { some: { employeeId, role: 'PROJECT_MANAGER' } } }] }, select: { id: true },
+    })).map((p) => p.id));
+    const pendingRights = (r: any) => r.status === FIELD_VISIT_STATUS.PENDING
+      && (isSuperAdmin(role) || (!r.project?.isSystem && managed.has(r.project?.id)) || r.raisedBy?.id === employeeId);
     return rows.map((r: any) => ({
       ...r,
+      canEdit: (r.status === FIELD_VISIT_STATUS.PENDING && (isSuperAdmin(role) || (!r.project?.isSystem && managed.has(r.project?.id)))) || undefined,
+      canCancelPending: pendingRights(r),
+      canDeletePending: pendingRights(r),
       ...(Number.isInteger(projectId) ? { days: dayRows.filter((d) => d.requestId === r.id).map(({ requestId, ...d }) => d) } : {}),
       canReview: approver && r.status === FIELD_VISIT_STATUS.PENDING,
       postponeState: r.pendingChange?.kind === 'POSTPONE' ? 'AWAITING' : postponed.has(r.id) ? 'POSTPONED' : null,
@@ -619,7 +630,12 @@ export class FieldVisitRequestsService {
       // The Super Admin can correct a request while reviewing it. Other
       // pending requests remain frozen so the decision matches what was filed.
       canEdit: (request.status === FIELD_VISIT_STATUS.DRAFT && mayRaise)
-        || (request.status === FIELD_VISIT_STATUS.PENDING && isSuperAdmin(role)),
+        || (request.status === FIELD_VISIT_STATUS.PENDING && (isSuperAdmin(role) || this.managesProject(project, employeeId))),
+      // 3 Dec 2026 (#7): while pending, the project's PMs (and the raiser / Super Admin) may cancel or delete.
+      canCancelPending: request.status === FIELD_VISIT_STATUS.PENDING
+        && (isSuperAdmin(role) || this.managesProject(project, employeeId) || request.raisedBy?.id === employeeId),
+      canDeletePending: request.status === FIELD_VISIT_STATUS.PENDING
+        && (isSuperAdmin(role) || this.managesProject(project, employeeId) || request.raisedBy?.id === employeeId),
       canSubmit: request.status === FIELD_VISIT_STATUS.DRAFT
         && mayRaise,
       canReview: request.status === FIELD_VISIT_STATUS.PENDING
@@ -883,8 +899,12 @@ export class FieldVisitRequestsService {
     });
     if (!existing) throw new NotFoundException('Field visit request not found');
 
+    // 3 Dec 2026 (#7): the project's PMs may also correct a pending request.
+    const pmOfProject = existing.status === FIELD_VISIT_STATUS.PENDING && !isSuperAdmin(role)
+      ? this.managesProject(await this.loadProject(companyId, existing.projectId).catch(() => null), employeeId)
+      : false;
     const superAdminEditingPending = existing.status === FIELD_VISIT_STATUS.PENDING
-      && isSuperAdmin(role);
+      && (isSuperAdmin(role) || pmOfProject);
     if (existing.status !== FIELD_VISIT_STATUS.DRAFT && !superAdminEditingPending) {
       throw new BadRequestException(
         existing.status === FIELD_VISIT_STATUS.PENDING
@@ -903,7 +923,7 @@ export class FieldVisitRequestsService {
 
     const changed = this.describeChanges(existing, fields, employeeIds, tasks);
 
-    return this.prisma.$transaction(async (tx) => {
+    const saved = await this.prisma.$transaction(async (tx) => {
       // Members and tasks are replaced wholesale rather than diffed: the form
       // sends the whole list, and matching rows by name would rename a task
       // instead of replacing it whenever two happen to share one.
@@ -934,6 +954,17 @@ export class FieldVisitRequestsService {
       }
       return updated;
     });
+    // 3 Dec 2026 (#7): a PM changed a request that is waiting for approval — tell the approvers.
+    if (pmOfProject && changed.length) {
+      const me = employeeId ? await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { firstName: true, lastName: true } }) : null;
+      await this.notifications.notifyApprovers({
+        companyId, roles: APPROVER_ROLES, excludeUserId: null,
+        title: 'Field visit request edited',
+        message: `${(saved as any).requestNumber} was edited by ${me ? `${me.firstName} ${me.lastName || ''}`.trim() : 'the project manager'} while waiting for approval: ${changed.join(', ')}.`,
+        type: 'INFO', linkUrl: this.LINK, extra: { action: { kind: 'FIELD_VISIT', id } },
+      }).catch(() => undefined);
+    }
+    return saved;
   }
 
   /** Which of the things an approver cares about actually moved. */
@@ -1246,8 +1277,11 @@ export class FieldVisitRequestsService {
     const request = await this.loadForDecision(companyId, id);
 
     const isRaiser = employeeId !== null && request.raisedById === employeeId;
-    if (!this.isApprover(role) && !isRaiser) {
-      throw new ForbiddenException('Only the requester or an administrator can cancel a field visit request');
+    // 3 Dec 2026 (#7): the project's PMs may cancel while it is still pending.
+    const pmPending = request.status === FIELD_VISIT_STATUS.PENDING && !request.project?.isSystem
+      && this.managesProject(await this.loadProject(companyId, request.projectId).catch(() => null), employeeId);
+    if (!this.isApprover(role) && !isRaiser && !pmPending) {
+      throw new ForbiddenException('Only the requester, the project manager (while pending) or an administrator can cancel a field visit request');
     }
     const finished: string[] = [
       FIELD_VISIT_STATUS.CANCELLED, FIELD_VISIT_STATUS.REJECTED, FIELD_VISIT_STATUS.COMPLETED,
@@ -1285,6 +1319,9 @@ export class FieldVisitRequestsService {
       return updated;
     });
 
+    if (!wasApproved && request.status === FIELD_VISIT_STATUS.PENDING) {
+      await this.notifyPendingGone(companyId, request, employeeId, 'cancelled', text);
+    }
     if (wasApproved) {
       await this.notifications.notifyEmployees(
         [request.raisedById, ...request.members.map((m) => m.employeeId)],
@@ -1537,6 +1574,40 @@ export class FieldVisitRequestsService {
    * has ruled on it: once approved, changes go through `requestModification`
    * below.
    */
+  /** 3 Dec 2026 (#7): tell the team and the approvers a pending request was cancelled or deleted. */
+  private async notifyPendingGone(companyId: number, request: any, employeeId: number | null, what: 'cancelled' | 'deleted', reason?: string | null) {
+    const me = employeeId ? await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { firstName: true, lastName: true } }) : null;
+    const by = me ? `${me.firstName} ${me.lastName || ''}`.trim() : 'an administrator';
+    const message = `${request.requestNumber} — ${request.location} was ${what} by ${by} before approval${reason ? `: ${reason}` : '.'}`;
+    await this.notifications.notifyEmployees([request.raisedById, ...request.members.map((m: any) => m.employeeId)], {
+      companyId, excludeEmployeeId: employeeId, title: `Field visit ${what}`, message, type: 'WARNING', linkUrl: this.LINK,
+    }).catch(() => undefined);
+    await this.notifications.notifyApprovers({ companyId, roles: APPROVER_ROLES, title: `Field visit ${what}`, message, type: 'INFO', linkUrl: this.LINK }).catch(() => undefined);
+  }
+
+  /**
+   * 3 Dec 2026 (#7): remove a request that is still waiting for approval.
+   * It is hidden everywhere (status DELETED) but kept, with its history, for audit.
+   */
+  async remove(companyId: number, employeeId: number | null, role: string, id: number, reason?: string) {
+    const request = await this.loadForDecision(companyId, id);
+    if (request.status !== FIELD_VISIT_STATUS.PENDING) {
+      throw new BadRequestException(`Only a request waiting for approval can be deleted — this one is ${this.spoken(request.status)}`);
+    }
+    const isRaiser = employeeId !== null && request.raisedById === employeeId;
+    const pm = !request.project?.isSystem && this.managesProject(await this.loadProject(companyId, request.projectId).catch(() => null), employeeId);
+    if (!isSuperAdmin(role) && !isRaiser && !pm) {
+      throw new ForbiddenException('Only the project manager, the requester or the Super Admin can delete this request');
+    }
+    const text = String(reason ?? '').trim() || null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.fieldVisitRequest.update({ where: { id }, data: { status: 'DELETED' } });
+      await tx.fieldVisitRequestActivity.create({ data: { requestId: id, action: 'DELETED', detail: text, oldValue: request.status, newValue: 'DELETED', actorId: employeeId as number } });
+    });
+    await this.notifyPendingGone(companyId, request, employeeId, 'deleted', text);
+    return { deleted: true };
+  }
+
   async withdraw(companyId: number, employeeId: number | null, role: string, id: number) {
     const request = await this.loadForDecision(companyId, id);
     if (request.raisedById !== employeeId && !this.isApprover(role)) {

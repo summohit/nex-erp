@@ -5692,3 +5692,92 @@ model DocumentWaiver {
   @@index([employeeId])
   @@index([status])
 }
+
+/// DPDP Part B (3 Dec 2026): each person's answer to a privacy notice version.
+model PrivacyConsent {
+  id         Int      @id @default(autoincrement())
+  companyId  Int
+  userId     Int
+  employeeId Int?
+  version    String
+  /// ACCEPTED or DECLINED
+  decision   String
+  language   String   @default("en")
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, version])
+  @@index([companyId, version])
+}
+
+/// DPDP Part B (3 Dec 2026): every published privacy notice. The newest row is the
+/// one shown. A "minor" row fixes wording without asking people to accept again.
+model PrivacyNoticeVersion {
+  id              Int      @id @default(autoincrement())
+  companyId       Int
+  version         String
+  en              String   @db.Text
+  hi              String   @db.Text
+  reason          String?
+  minor           Boolean  @default(false)
+  publishedById   Int?
+  publishedByName String?
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, id])
+}
+
+/// DPDP Part D (3 Dec 2026): who opened, downloaded or unmasked whose personal data.
+model DataAccessLog {
+  id         Int      @id @default(autoincrement())
+  companyId  Int
+  userId     Int
+  actorName  String?
+  employeeId Int?
+  /// VIEW_DOCUMENT, DOWNLOAD_DOCUMENT, UNMASK
+  action     String
+  documentId Int?
+  detail     String?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([employeeId])
+}
+
+/// DPDP Part E (3 Dec 2026): a leaver whose data was erased after the 8-year keep period.
+model DataErasure {
+  id          Int      @id @default(autoincrement())
+  companyId   Int
+  employeeId  Int
+  employeeCode String?
+  approvedById Int
+  approvedByName String?
+  documentsDeleted Int  @default(0)
+  detail      String?
+  createdAt   DateTime @default(now())
+
+  @@index([companyId])
+}
+
+/// DPDP Part E (3 Dec 2026): a suspected personal-data breach and how it was handled.
+model DataBreachReport {
+  id             Int      @id @default(autoincrement())
+  companyId      Int
+  reportedById   Int
+  reportedByName String?
+  title          String
+  description    String   @db.Text
+  discoveredAt   DateTime
+  dataAffected   String?
+  peopleAffected String?
+  /// OPEN, INVESTIGATING, NOTIFIED, CLOSED
+  status         String   @default("OPEN")
+  checklist      Json?
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([companyId, createdAt])
+}

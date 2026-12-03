@@ -42,8 +42,11 @@ export function signDeep<T>(value: T, depth = 0): T {
   if (depth > 10 || value == null) return value;
   if (typeof value === 'string') return (isIkUrl(value) ? signIkUrl(value) : value) as any;
   if (Array.isArray(value)) return value.map((v) => signDeep(v, depth + 1)) as any;
-  if (value instanceof Date || Buffer.isBuffer(value)) return value;
   if (typeof value === 'object') {
+    // Only plain data objects are walked. Dates, Decimals, Buffers, streams and other
+    // class instances pass through untouched (rebuilding them broke their JSON form).
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return value;
     const out: any = {};
     for (const [k, v] of Object.entries(value as any)) out[k] = signDeep(v, depth + 1);
     return out;

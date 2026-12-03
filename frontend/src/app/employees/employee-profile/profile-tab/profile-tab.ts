@@ -94,16 +94,16 @@ const PROFILE_FORMATS: { key: keyof ProfileFormErrors; upper?: boolean; strip?: 
   { key: 'lastName', test: v => NAME_RE.test(v), msg: 'Use letters only (spaces, . \' - allowed).' },
   { key: 'spouseName', test: v => NAME_RE.test(v), msg: 'Use letters only (spaces, . \' - allowed).' },
   { key: 'personalEmail', test: v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v), msg: 'Enter a valid personal email, e.g. name@gmail.com.' },
-  { key: 'bankAccountNumber', strip: /\s/g, test: v => /^\d{9,18}$/.test(v), msg: 'Bank account number should be 9–18 digits.' },
+  { key: 'bankAccountNumber', strip: /\s/g, test: v => /^X{3,}\d{0,4}$/.test(v) || /^\d{9,18}$/.test(v), msg: 'Bank account number should be 9–18 digits.' },
   { key: 'ifscCode', upper: true, test: v => /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v), msg: 'IFSC is 11 characters: 4 letters, 0, then 6 letters/digits (e.g. HDFC0001234).' },
   { key: 'zipCode', test: (v, f) => (!f.country || f.country === 'IN') ? /^[1-9]\d{5}$/.test(v) : /^[A-Za-z0-9 -]{3,10}$/.test(v),
     msg: 'Enter a valid PIN code (6 digits, not starting with 0).' },
   { key: 'identificationNo', upper: true, strip: /[\s-]/g,
-    test: v => /^\d+$/.test(v) ? /^[2-9]\d{11}$/.test(v) : /^[A-Z0-9]{5,20}$/.test(v),
+    test: v => /^X{3,}/.test(v) || (/^\d+$/.test(v) ? /^[2-9]\d{11}$/.test(v) : /^[A-Z0-9]{5,20}$/.test(v)),
     msg: 'Aadhaar is 12 digits (not starting with 0 or 1); other IDs 5–20 letters/digits.' },
-  { key: 'pfNumber', upper: true, strip: /\s/g, test: v => /^[A-Z0-9/]{5,26}$/.test(v), msg: 'PF number: 5–26 letters, digits or /.' },
-  { key: 'esiNumber', strip: /[\s-]/g, test: v => /^\d{10}(\d{7})?$/.test(v), msg: 'ESI number is 10 or 17 digits.' },
-  { key: 'passportNo', upper: true, strip: /\s/g, test: v => /^[A-Z0-9]{6,9}$/.test(v), msg: 'Passport number: 6–9 letters/digits (e.g. K1234567).' },
+  { key: 'pfNumber', upper: true, strip: /\s/g, test: v => /^X{3,}/.test(v) || /^[A-Z0-9/]{5,26}$/.test(v), msg: 'PF number: 5–26 letters, digits or /.' },
+  { key: 'esiNumber', strip: /[\s-]/g, test: v => /^X{3,}/.test(v) || /^\d{10}(\d{7})?$/.test(v), msg: 'ESI number is 10 or 17 digits.' },
+  { key: 'passportNo', upper: true, strip: /\s/g, test: v => /^X{3,}[A-Z0-9]{0,4}$/.test(v) || /^[A-Z0-9]{6,9}$/.test(v), msg: 'Passport number: 6–9 letters/digits (e.g. K1234567).' },
 ];
 
 @Component({
@@ -1296,5 +1296,18 @@ export class ProfileTabComponent implements OnInit {
     } else {
       this.router.navigate(['/dashboard']);
     }
+  }
+
+  // ── DPDP Part D (3 Dec 2026): numbers arrive masked (XXXXXX1234); the Super Admin can reveal one, which is logged ──
+  revealing: string | null = null;
+  isMasked(v: any): boolean { return typeof v === 'string' && /^X{3,}/.test(v); }
+  canReveal(): boolean { const r = String((this as any).authService?.currentUser?.()?.role || (this as any).currentUserRole || '').toUpperCase(); return r === 'SUPERADMIN'; }
+  revealField(field: string) {
+    const id = (this as any).employeeData?.id; if (!id || this.revealing) return;
+    this.revealing = field;
+    (this as any).http.get(`${environment.apiUrl}/privacy/unmask`, { params: { employeeId: id, field } }).subscribe({
+      next: (r: any) => { this.revealing = null; (this as any).formData[field] = r?.value || ''; },
+      error: (e: any) => { this.revealing = null; (this as any).toast?.error?.(e?.error?.message || 'Could not show the number'); },
+    });
   }
 }

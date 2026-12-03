@@ -475,7 +475,13 @@
                   Unverified
                 </span>
               </div>
-              <input class="form-control" [(ngModel)]="details['panNumber']" placeholder="ABCDE1234F" maxlength="10" [disabled]="!canEdit()">
+              <div class="reveal-input-wrap" [class.has-reveal]="isMasked(details['panNumber']) && canReveal()">
+                <input class="form-control" [(ngModel)]="details['panNumber']" placeholder="ABCDE1234F" maxlength="10" [disabled]="!canEdit()">
+                <button type="button" class="reveal-btn" *ngIf="isMasked(details['panNumber']) && canReveal()" [disabled]="revealing === 'panNumber'" (click)="revealField('panNumber')" title="Shows the full number — this is logged">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>{{ revealing === 'panNumber' ? '…' : 'Show' }}</span>
+                </button>
+              </div>
               
               <!-- Documents & AI Suggestions for PAN -->
               <div class="pp-doc-meta" *ngFor="let doc of d.employee.documents">
@@ -497,7 +503,13 @@
                   Unverified
                 </span>
               </div>
-              <input class="form-control" [(ngModel)]="details['uanNumber']" placeholder="12 digits" maxlength="12" [disabled]="!canEdit()">
+              <div class="reveal-input-wrap" [class.has-reveal]="isMasked(details['uanNumber']) && canReveal()">
+                <input class="form-control" [(ngModel)]="details['uanNumber']" placeholder="12 digits" maxlength="12" [disabled]="!canEdit()">
+                <button type="button" class="reveal-btn" *ngIf="isMasked(details['uanNumber']) && canReveal()" [disabled]="revealing === 'uanNumber'" (click)="revealField('uanNumber')" title="Shows the full number — this is logged">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>{{ revealing === 'uanNumber' ? '…' : 'Show' }}</span>
+                </button>
+              </div>
               
               <!-- Documents for UAN -->
               <div class="pp-doc-meta" *ngFor="let doc of d.employee.documents">
@@ -521,11 +533,23 @@
           <div class="detail-inputs-grid">
             <div class="form-group">
               <label class="form-label">PF number</label>
-              <input class="form-control" [(ngModel)]="details['pfNumber']" placeholder="e.g. 100462538717" [disabled]="!canEdit()">
+              <div class="reveal-input-wrap" [class.has-reveal]="isMasked(details['pfNumber']) && canReveal()">
+                <input class="form-control" [(ngModel)]="details['pfNumber']" placeholder="e.g. 100462538717" [disabled]="!canEdit()">
+                <button type="button" class="reveal-btn" *ngIf="isMasked(details['pfNumber']) && canReveal()" [disabled]="revealing === 'pfNumber'" (click)="revealField('pfNumber')" title="Shows the full number — this is logged">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>{{ revealing === 'pfNumber' ? '…' : 'Show' }}</span>
+                </button>
+              </div>
             </div>
             <div class="form-group">
               <label class="form-label">ESI number</label>
-              <input class="form-control" [(ngModel)]="details['esiNumber']" placeholder="e.g. 3100012345" [disabled]="!canEdit()">
+              <div class="reveal-input-wrap" [class.has-reveal]="isMasked(details['esiNumber']) && canReveal()">
+                <input class="form-control" [(ngModel)]="details['esiNumber']" placeholder="e.g. 3100012345" [disabled]="!canEdit()">
+                <button type="button" class="reveal-btn" *ngIf="isMasked(details['esiNumber']) && canReveal()" [disabled]="revealing === 'esiNumber'" (click)="revealField('esiNumber')" title="Shows the full number — this is logged">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>{{ revealing === 'esiNumber' ? '…' : 'Show' }}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -549,7 +573,13 @@
             </div>
             <div class="form-group">
               <label class="form-label">Account number</label>
-              <input class="form-control" [(ngModel)]="details['bankAccountNumber']" placeholder="Digits only" [disabled]="!canEdit()">
+              <div class="reveal-input-wrap" [class.has-reveal]="isMasked(details['bankAccountNumber']) && canReveal()">
+                <input class="form-control" [(ngModel)]="details['bankAccountNumber']" placeholder="Digits only" [disabled]="!canEdit()">
+                <button type="button" class="reveal-btn" *ngIf="isMasked(details['bankAccountNumber']) && canReveal()" [disabled]="revealing === 'bankAccountNumber'" (click)="revealField('bankAccountNumber')" title="Shows the full number — this is logged">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>{{ revealing === 'bankAccountNumber' ? '…' : 'Show' }}</span>
+                </button>
+              </div>
             </div>
             <div class="form-group">
               <label class="form-label">IFSC</label>

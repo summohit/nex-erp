@@ -1,3 +1,5 @@
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -616,5 +618,19 @@ export class PayProfileDetailComponent implements OnInit {
     const d = new Date();
     const n = new Date(d.getFullYear(), d.getMonth() + 1, 1);
     return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+  }
+
+  // ── DPDP Part D (3 Dec 2026): numbers arrive masked; the Super Admin reveals one (logged) ──
+  revealing: string | null = null;
+  private httpClient = inject(HttpClient);
+  isMasked(v: any): boolean { return typeof v === 'string' && /^X{3,}/.test(v); }
+  canReveal(): boolean { return String((this as any).auth?.currentUser?.()?.role || (this as any).authService?.currentUser?.()?.role || '').toUpperCase() === 'SUPERADMIN'; }
+  revealField(field: string) {
+    if (this.revealing) return;
+    this.revealing = field;
+    this.httpClient.get<any>(`${environment.apiUrl}/privacy/unmask`, { params: { employeeId: this.employeeId, field } }).subscribe({
+      next: (r) => { this.revealing = null; (this as any).details[field] = r?.value || ''; },
+      error: (e) => { this.revealing = null; this.toast.error(e?.error?.message || 'Could not show the number'); },
+    });
   }
 }

@@ -329,6 +329,22 @@ export class SidebarComponentV2 implements OnInit {
       ];
       subs = [...subs, ...inventorySetup.filter(setup => !subs.some(sub => sub.route === setup.route))];
     }
+    // DPDP Part B (3 Dec 2026): consent report for HR / Super Admin, under Settings.
+    if ((item.id === 'settings' || item.route === '/settings') && ['SUPERADMIN', 'HR'].includes(String(this.user()?.role || '').toUpperCase()) && !subs.some(s => s.route === '/settings/privacy-consents')) {
+      subs = [...subs, { id: 'settings/privacy-consents', title: 'Privacy consents', route: '/settings/privacy-consents' }];
+    }
+    if ((item.id === 'settings' || item.route === '/settings') && ['SUPERADMIN', 'HR'].includes(String(this.user()?.role || '').toUpperCase()) && !subs.some(s => s.route === '/settings/data-retention')) {
+      subs = [...subs, { id: 'settings/data-retention', title: 'Data retention', route: '/settings/data-retention' }];
+    }
+    if ((item.id === 'settings' || item.route === '/settings') && isSuperAdminRole(this.user()?.role) && !subs.some(s => s.route === '/settings/privacy-notice')) {
+      subs = [...subs, { id: 'settings/privacy-notice', title: 'Privacy notice', route: '/settings/privacy-notice' }];
+    }
+    if ((item.id === 'settings' || item.route === '/settings') && isSuperAdminRole(this.user()?.role) && !subs.some(s => s.route === '/settings/data-access-log')) {
+      subs = [...subs, { id: 'settings/data-access-log', title: 'Data access log', route: '/settings/data-access-log' }];
+    }
+    if ((item.id === 'settings' || item.route === '/settings') && isSuperAdminRole(this.user()?.role) && !subs.some(s => s.route === '/settings/data-breaches')) {
+      subs = [...subs, { id: 'settings/data-breaches', title: 'Data breaches', route: '/settings/data-breaches' }];
+    }
     // Point 22 (1 Dec 2026): Delivery report, Super Admin only.
     if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/delivery-report')) {
       subs = [...subs, { id: 'delivery-report', title: 'Delivery report', route: '/delivery-report' }];

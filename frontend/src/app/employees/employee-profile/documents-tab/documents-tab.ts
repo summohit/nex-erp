@@ -1,3 +1,5 @@
+import { environment } from '../../../../environments/environment';
+import { getAccessToken } from '../../../core/token-storage';
 import { inject, Component, Input, Output, EventEmitter, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -342,9 +344,7 @@ export class DocumentsTabComponent implements OnInit {
     const base = clean(String(d.fileName || 'Document').replace(/\.[a-z0-9]{2,5}$/i, ''));
     const name = `${person} - ${clean(d.documentType || 'Other')} - ${base}${urlExt ? '.' + urlExt.toLowerCase() : ''}`;
     try {
-      const res = await fetch(d.fileUrl);
-      if (!res.ok) throw new Error(String(res.status));
-      const blob = await res.blob();
+      const blob = await this.docBlob(d, true);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -368,9 +368,7 @@ export class DocumentsTabComponent implements OnInit {
       let failed = 0;
       for (const d of docs) {
         try {
-          const res = await fetch(d.fileUrl);
-          if (!res.ok) throw new Error(String(res.status));
-          const blob = await res.blob();
+          const blob = await this.docBlob(d, true);
           const urlExt = (String(d.fileUrl).split('?')[0].match(/\.([a-z0-9]{2,5})$/i) || [])[1];
           const base = clean(String(d.fileName || 'Document').replace(/\.[a-z0-9]{2,5}$/i, ''));
           let name = `${clean(person)} - ${clean(d.documentType || 'Other')} - ${base}${urlExt ? '.' + urlExt.toLowerCase() : ''}`;
@@ -444,5 +442,25 @@ export class DocumentsTabComponent implements OnInit {
     if (diff < 86400) return `${Math.floor(diff / 3600)} hours ago`;
     if (diff < 604800) return `${Math.floor(diff / 86400)} days ago`;
     return `${Math.floor(diff / 604800)} weeks ago`;
+  }
+  /** DPDP Part B: show the privacy notice text in a new tab-like window. */
+  openPrivacyNotice() { window.open('/privacy-notice', '_blank'); }
+
+  // ── DPDP Part D (3 Dec 2026): documents open through MIRA — logged and watermarked ──
+  async docBlob(d: any, download: boolean): Promise<Blob> {
+    const token = getAccessToken() || '';
+    const res = await fetch(`${environment.apiUrl}/privacy/documents/${d.id}/file?download=${download ? 1 : 0}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.blob();
+  }
+  async viewDoc(d: any) {
+    if (!d?.id) { this.viewDocument(d?.fileUrl); return; }
+    const win = window.open('', '_blank');
+    try {
+      const blob = await this.docBlob(d, false);
+      const url = URL.createObjectURL(blob);
+      if (win) win.location.href = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch { win?.close(); this.toast.error('Could not open the document'); }
   }
 }

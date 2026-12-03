@@ -857,9 +857,22 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** 3 Dec 2026 (#7): delete a pending request (hidden, kept for audit). */
+  deleteFvRequest(r: FieldVisitRequest, event: Event) {
+    event.stopPropagation();
+    if (this.fvDeciding()) return;
+    if (!confirm(`Delete ${r.requestNumber}? It is removed from every list; the team and the approver are told.`)) return;
+    const reason = prompt('Reason (optional)') || undefined;
+    this.fvDeciding.set(r.id);
+    this.fieldVisitRequestsApi.remove(r.id, reason).subscribe({
+      next: () => { this.fvDeciding.set(null); this.fvOpenMenuId.set(null); this.toast.success(`${r.requestNumber} deleted`); this.loadFieldVisitRequests(); },
+      error: (err: any) => { this.fvDeciding.set(null); this.toast.error(err?.error?.message || 'Could not delete request'); },
+    });
+  }
+
   cancelFvRequest(r: FieldVisitRequest, event: Event) {
     event.stopPropagation();
-    if (!this.isFvSuperAdmin() || this.fvDeciding()) return;
+    if ((!this.isFvSuperAdmin() && !r.canCancelPending) || this.fvDeciding()) return;
     const reason = prompt(`Why is ${r.requestNumber} being cancelled?`) || undefined;
     this.fvDeciding.set(r.id);
     this.fieldVisitRequestsApi.cancel(r.id, reason).subscribe({

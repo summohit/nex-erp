@@ -93,6 +93,36 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/notices/notices').then(m => m.NoticesComponent)
       },
       {
+        // DPDP Part C (3 Dec 2026): my own data, download and privacy requests (anyone signed in).
+        path: 'my-data',
+        loadComponent: () => import('./my-data/my-data').then(m => m.MyDataComponent)
+      },
+      {
+        // DPDP Part B (3 Dec 2026): privacy notice (anyone) and consent report (HR / Super Admin; server checks).
+        path: 'privacy-notice',
+        loadComponent: () => import('./settings/privacy/privacy-pages').then(m => m.PrivacyNoticePageComponent)
+      },
+      {
+        path: 'settings/privacy-notice',
+        loadComponent: () => import('./settings/privacy/privacy-pages').then(m => m.PrivacyNoticeEditorComponent)
+      },
+      {
+        path: 'settings/data-retention',
+        loadComponent: () => import('./settings/privacy/privacy-pages').then(m => m.DataRetentionComponent)
+      },
+      {
+        path: 'settings/data-breaches',
+        loadComponent: () => import('./settings/privacy/privacy-pages').then(m => m.DataBreachesComponent)
+      },
+      {
+        path: 'settings/data-access-log',
+        loadComponent: () => import('./settings/privacy/privacy-pages').then(m => m.DataAccessLogComponent)
+      },
+      {
+        path: 'settings/privacy-consents',
+        loadComponent: () => import('./settings/privacy/privacy-pages').then(m => m.PrivacyConsentsPageComponent)
+      },
+      {
         path: 'settings/letter-templates',
         canActivate: [permissionGuard],
         data: { module: 'settings/letter-templates' },

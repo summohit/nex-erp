@@ -17,10 +17,11 @@ import { NoticePopupComponent } from '../../shared/components/notice-popup/notic
 import { AskMiraComponent } from '../../shared/components/ask-mira/ask-mira';
 import { ChatMessagePopupComponent } from '../../shared/components/chat-message-popup/chat-message-popup';
 
+import { PrivacyConsentComponent } from '../../shared/components/privacy-consent/privacy-consent';
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [CommonModule, RouterModule, SidebarComponent, SidebarComponentV2, HeaderComponent, HeaderComponentV2, DialogHostComponent, NoticePopupComponent, ProfileReminderComponent, ExitHandoverReminderComponent, ProfileModalComponent, ChatMessagePopupComponent, SelfOnboardingGateComponent, AskMiraComponent],
+  imports: [CommonModule, RouterModule, SidebarComponent, SidebarComponentV2, HeaderComponent, HeaderComponentV2, DialogHostComponent, NoticePopupComponent, ProfileReminderComponent, ExitHandoverReminderComponent, ProfileModalComponent, ChatMessagePopupComponent, SelfOnboardingGateComponent, AskMiraComponent, PrivacyConsentComponent],
   templateUrl: './main-layout.html',
   styleUrls: ['./main-layout.css']
 })

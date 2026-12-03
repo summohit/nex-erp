@@ -380,6 +380,23 @@ export class FieldVisitRequestDetailComponent implements OnInit {
     this.run(this.api.withdraw(this.id), 'Pulled back to a draft');
   }
 
+  /** 3 Dec 2026 (#7): cancel or delete while still waiting for approval (PM / requester / Super Admin). */
+  cancelPending(): void {
+    const reason = prompt('Why is this request being cancelled? (optional)') ?? null;
+    if (reason === null) return;
+    this.run(this.api.cancel(this.id, reason || undefined), 'Request cancelled');
+  }
+
+  deletePending(): void {
+    if (!confirm('Delete this request? It is removed from every list; the team and the approver are told.')) return;
+    const reason = prompt('Reason (optional)') || undefined;
+    this.isWorking.set(true);
+    this.api.remove(this.id, reason).subscribe({
+      next: () => { this.isWorking.set(false); this.toast.success('Request deleted'); this.router.navigate(['/field-visits/requests']); },
+      error: (err) => { this.isWorking.set(false); this.toast.error(this.messageOf(err)); },
+    });
+  }
+
   // ─── §10: the proposed change ──────────────────────────────────────────────
 
   onChangeProposed(): void {

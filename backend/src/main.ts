@@ -1,3 +1,4 @@
+import { MaskSensitiveInterceptor } from './privacy/mask-sensitive.interceptor';
 import { SignFileUrlsInterceptor } from './upload/sign-file-urls.interceptor';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
@@ -59,7 +60,7 @@ async function bootstrap() {
   });
 
   // DPDP Part A (3 Dec 2026): ImageKit links in API responses are signed and expire.
-  app.useGlobalInterceptors(new SignFileUrlsInterceptor());
+  app.useGlobalInterceptors(new SignFileUrlsInterceptor(), new MaskSensitiveInterceptor());
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 bootstrap();

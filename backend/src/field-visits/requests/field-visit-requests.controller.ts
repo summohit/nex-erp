@@ -1,4 +1,4 @@
-import {
+import { Delete,
   Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards, ParseIntPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '../../auth/auth.guard';
@@ -213,6 +213,12 @@ export class FieldVisitRequestsController {
     return this.requests.rejectModification(
       req.user.companyId, req.user.employeeId ?? null, req.user.role, id, body?.reason,
     );
+  }
+
+  /** 3 Dec 2026 (#7): delete a request still waiting for approval (hidden, kept for audit). */
+  @Delete(':id')
+  remove(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: { reason?: string }) {
+    return this.requests.remove(req.user.companyId, req.user.employeeId ?? null, req.user.role, id, body?.reason);
   }
 
   @Post(':id/cancel')

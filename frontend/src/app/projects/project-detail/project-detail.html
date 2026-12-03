@@ -2537,6 +2537,11 @@
               <div class="pfv-action-menu" *ngIf="fvOpenMenuId() === r.id">
                 <button type="button" (click)="viewFvRequest(r)"><svg lucideExternalLink size="14"></svg> View</button>
                 <button type="button" *ngIf="canEditFvRequest(r)" (click)="editFvRequest(r)"><svg lucideEdit2 size="14"></svg> Edit request</button>
+                <ng-container *ngIf="!isFvSuperAdmin() && r.status === 'PENDING_APPROVAL'">
+                  <button type="button" *ngIf="r.canCancelPending" class="danger" (click)="cancelFvRequest(r, $event)"><svg lucideXCircle size="14"></svg> Cancel request</button>
+                  <button type="button" *ngIf="r.canDeletePending" class="danger" (click)="deleteFvRequest(r, $event)"><svg lucideX size="14"></svg> Delete request</button>
+                </ng-container>
+                <button type="button" *ngIf="isFvSuperAdmin() && r.status === 'PENDING_APPROVAL'" class="danger" (click)="deleteFvRequest(r, $event)"><svg lucideX size="14"></svg> Delete request</button>
                 <ng-container *ngIf="isFvSuperAdmin()">
                   <button type="button" *ngIf="r.status === 'PENDING_APPROVAL'" (click)="approveFvRequest(r, $event)"><svg lucideCheck size="14"></svg> Approve</button>
                   <button type="button" *ngIf="r.status === 'PENDING_APPROVAL'" class="danger" (click)="rejectFvRequest(r, $event)"><svg lucideX size="14"></svg> Reject</button>

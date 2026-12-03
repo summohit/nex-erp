@@ -124,7 +124,7 @@
           <button type="button" class="doc-action-btn" *ngIf="isSuperAdmin && renamingId !== doc.id" (click)="startRename(doc)" title="Rename">
             <svg lucidePencil size="14"></svg>
           </button>
-          <button type="button" class="doc-action-btn view-btn" (click)="viewDocument(doc.fileUrl)" title="View File">
+          <button type="button" class="doc-action-btn view-btn" (click)="viewDoc(doc)" title="View File">
             <svg lucideEye size="14"></svg>
           </button>
           <button type="button" class="doc-action-btn" (click)="downloadOne(doc)" [disabled]="downloadingId === doc.id" [title]="downloadingId === doc.id ? 'Downloading…' : 'Download file'">
@@ -177,6 +177,7 @@
       
       <div class="form-group">
         <label>Upload File <span class="required">*</span> <span class="help-icon">?</span></label>
+        <small class="dpdp-line">🔒 Stored privately and used only for employment and legal compliance, as set out in the <a href="#" (click)="$event.preventDefault(); openPrivacyNotice()">privacy notice</a>.</small>
         <div class="upload-area">
           <input #docFileInput type="file" class="file-input" (change)="handleFileInput($event)" accept="image/*,video/*,application/pdf">
 

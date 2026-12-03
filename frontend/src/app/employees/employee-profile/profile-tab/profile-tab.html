@@ -505,8 +505,15 @@
 
           <div class="form-group">
             <label>Bank Account Number <span class="required">*</span></label>
-            <input type="text" id="field-bankAccountNumber" class="form-control" [class.is-invalid]="errors.bankAccountNumber" [(ngModel)]="formData.bankAccountNumber" (ngModelChange)="clearError('bankAccountNumber')" [disabled]="!canEditPersonalDetails" placeholder="e.g. 50100012345678">
+            <div class="reveal-input-wrap" [class.has-reveal]="isMasked(formData.bankAccountNumber) && canReveal()">
+              <input type="text" id="field-bankAccountNumber" class="form-control" [class.is-invalid]="errors.bankAccountNumber" [(ngModel)]="formData.bankAccountNumber" (ngModelChange)="clearError('bankAccountNumber')" [disabled]="!canEditPersonalDetails" placeholder="e.g. 50100012345678">
+              <button type="button" class="reveal-btn" *ngIf="isMasked(formData.bankAccountNumber) && canReveal()" [disabled]="revealing === 'bankAccountNumber'" (click)="revealField('bankAccountNumber')" title="Shows the full bank account number — this is logged">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>{{ revealing === 'bankAccountNumber' ? '…' : 'Show' }}</span>
+              </button>
+            </div>
             <small class="error-msg" *ngIf="errors.bankAccountNumber">{{ errors.bankAccountNumber }}</small>
+            <small class="mask-note" *ngIf="isMasked(formData.bankAccountNumber) && !canReveal()">Hidden for privacy</small>
           </div>
 
           <div class="form-group">
@@ -601,26 +608,54 @@
 
           <div class="form-group">
             <label>Identification No (Govt ID / Aadhaar)</label>
-            <input type="text" id="field-identificationNo" class="form-control" [class.is-invalid]="errors.identificationNo" [(ngModel)]="formData.identificationNo" (ngModelChange)="clearError('identificationNo')" [disabled]="!canEditPersonalDetails" placeholder="Issued by Government">
+            <div class="reveal-input-wrap" [class.has-reveal]="isMasked(formData.identificationNo) && canReveal()">
+              <input type="text" id="field-identificationNo" class="form-control" [class.is-invalid]="errors.identificationNo" [(ngModel)]="formData.identificationNo" (ngModelChange)="clearError('identificationNo')" [disabled]="!canEditPersonalDetails" placeholder="Issued by Government">
+              <button type="button" class="reveal-btn" *ngIf="isMasked(formData.identificationNo) && canReveal()" [disabled]="revealing === 'identificationNo'" (click)="revealField('identificationNo')" title="Shows the full government ID — this is logged">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>{{ revealing === 'identificationNo' ? '…' : 'Show' }}</span>
+              </button>
+            </div>
+            <small class="mask-note" *ngIf="isMasked(formData.identificationNo) && !canReveal()">Hidden for privacy</small>
             <small class="error-msg" *ngIf="errors.identificationNo">{{ errors.identificationNo }}</small>
           </div>
 
           <div class="form-group">
             <label>PF Number (Provident Fund)</label>
-            <input type="text" id="field-pfNumber" class="form-control" [class.is-invalid]="errors.pfNumber" [(ngModel)]="formData.pfNumber" (ngModelChange)="clearError('pfNumber')" [disabled]="!canEditPersonalDetails" placeholder="PF Number">
+            <div class="reveal-input-wrap" [class.has-reveal]="isMasked(formData.pfNumber) && canReveal()">
+              <input type="text" id="field-pfNumber" class="form-control" [class.is-invalid]="errors.pfNumber" [(ngModel)]="formData.pfNumber" (ngModelChange)="clearError('pfNumber')" [disabled]="!canEditPersonalDetails" placeholder="PF Number">
+              <button type="button" class="reveal-btn" *ngIf="isMasked(formData.pfNumber) && canReveal()" [disabled]="revealing === 'pfNumber'" (click)="revealField('pfNumber')" title="Shows the full PF number — this is logged">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>{{ revealing === 'pfNumber' ? '…' : 'Show' }}</span>
+              </button>
+            </div>
+            <small class="mask-note" *ngIf="isMasked(formData.pfNumber) && !canReveal()">Hidden for privacy</small>
             <small class="error-msg" *ngIf="errors.pfNumber">{{ errors.pfNumber }}</small>
           </div>
 
           <div class="form-group">
             <label>ESI Number</label>
-            <input type="text" id="field-esiNumber" class="form-control" [class.is-invalid]="errors.esiNumber" [(ngModel)]="formData.esiNumber" (ngModelChange)="clearError('esiNumber')" [disabled]="!canEditPersonalDetails" placeholder="ESI Number">
+            <div class="reveal-input-wrap" [class.has-reveal]="isMasked(formData.esiNumber) && canReveal()">
+              <input type="text" id="field-esiNumber" class="form-control" [class.is-invalid]="errors.esiNumber" [(ngModel)]="formData.esiNumber" (ngModelChange)="clearError('esiNumber')" [disabled]="!canEditPersonalDetails" placeholder="ESI Number">
+              <button type="button" class="reveal-btn" *ngIf="isMasked(formData.esiNumber) && canReveal()" [disabled]="revealing === 'esiNumber'" (click)="revealField('esiNumber')" title="Shows the full ESI number — this is logged">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>{{ revealing === 'esiNumber' ? '…' : 'Show' }}</span>
+              </button>
+            </div>
+            <small class="mask-note" *ngIf="isMasked(formData.esiNumber) && !canReveal()">Hidden for privacy</small>
             <small class="error-msg" *ngIf="errors.esiNumber">{{ errors.esiNumber }}</small>
           </div>
 
           <div class="form-group">
             <label>Passport No</label>
-            <input type="text" id="field-passportNo" class="form-control" [class.is-invalid]="errors.passportNo" [(ngModel)]="formData.passportNo" (ngModelChange)="clearError('passportNo')" [disabled]="!canEditPersonalDetails" placeholder="Passport Number">
+            <div class="reveal-input-wrap" [class.has-reveal]="isMasked(formData.passportNo) && canReveal()">
+              <input type="text" id="field-passportNo" class="form-control" [class.is-invalid]="errors.passportNo" [(ngModel)]="formData.passportNo" (ngModelChange)="clearError('passportNo')" [disabled]="!canEditPersonalDetails" placeholder="Passport Number">
+              <button type="button" class="reveal-btn" *ngIf="isMasked(formData.passportNo) && canReveal()" [disabled]="revealing === 'passportNo'" (click)="revealField('passportNo')" title="Shows the full passport number — this is logged">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>{{ revealing === 'passportNo' ? '…' : 'Show' }}</span>
+              </button>
+            </div>
             <small class="error-msg" *ngIf="errors.passportNo">{{ errors.passportNo }}</small>
+            <small class="mask-note" *ngIf="isMasked(formData.passportNo) && !canReveal()">Hidden for privacy</small>
           </div>
         </div>
       </div>
@@ -636,12 +671,26 @@
         <div class="card-body-grid">
           <div class="form-group">
             <label>Visa No</label>
-            <input type="text" class="form-control" [(ngModel)]="formData.visaNo" [disabled]="!canEditPersonalDetails" placeholder="Visa Number">
+            <div class="reveal-input-wrap" [class.has-reveal]="isMasked(formData.visaNo) && canReveal()">
+              <input type="text" class="form-control" [(ngModel)]="formData.visaNo" [disabled]="!canEditPersonalDetails" placeholder="Visa Number">
+              <button type="button" class="reveal-btn" *ngIf="isMasked(formData.visaNo) && canReveal()" [disabled]="revealing === 'visaNo'" (click)="revealField('visaNo')" title="Shows the full visa number — this is logged">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>{{ revealing === 'visaNo' ? '…' : 'Show' }}</span>
+              </button>
+            </div>
+            <small class="mask-note" *ngIf="isMasked(formData.visaNo) && !canReveal()">Hidden for privacy</small>
           </div>
 
           <div class="form-group">
             <label>Work Permit No</label>
-            <input type="text" class="form-control" [(ngModel)]="formData.workPermitNo" [disabled]="!canEditPersonalDetails" placeholder="Work Permit Number">
+            <div class="reveal-input-wrap" [class.has-reveal]="isMasked(formData.workPermitNo) && canReveal()">
+              <input type="text" class="form-control" [(ngModel)]="formData.workPermitNo" [disabled]="!canEditPersonalDetails" placeholder="Work Permit Number">
+              <button type="button" class="reveal-btn" *ngIf="isMasked(formData.workPermitNo) && canReveal()" [disabled]="revealing === 'workPermitNo'" (click)="revealField('workPermitNo')" title="Shows the full work permit number — this is logged">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>{{ revealing === 'workPermitNo' ? '…' : 'Show' }}</span>
+              </button>
+            </div>
+            <small class="mask-note" *ngIf="isMasked(formData.workPermitNo) && !canReveal()">Hidden for privacy</small>
           </div>
         </div>
       </div>

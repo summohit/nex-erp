@@ -211,7 +211,8 @@ export class TicketsService {
     // The owning team is software development for everything except attendance,
     // which belongs to HR. Falls back to the usual resolution when this company
     // has no HR department configured, so the ticket is never orphaned.
-    const departmentId = attendanceIssue
+    // 3 Dec 2026 (DPDP Part C): data-privacy requests also belong to HR.
+    const departmentId = (attendanceIssue || data.routeToHr === true)
       ? (await this.hrDepartmentId(companyId, assigneeId)) ?? (await this.devDepartmentId(companyId, assigneeId))
       : await this.devDepartmentId(companyId, assigneeId);
 

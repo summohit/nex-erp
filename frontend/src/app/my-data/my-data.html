@@ -1,0 +1,307 @@
+<div class="md-page">
+  <!-- Header Card -->
+  <div class="md-header-card">
+    <div class="md-header-left">
+      <div class="md-header-icon" aria-hidden="true">
+        <svg lucideShieldCheck size="21"></svg>
+      </div>
+      <div class="md-header-copy">
+        <span class="md-eyebrow">Data privacy · DPDP Act 2023</span>
+        <h1>My data</h1>
+        <p>Everything MIRA holds about you. <a routerLink="/privacy-notice">Read the privacy notice</a></p>
+      </div>
+    </div>
+    <button type="button" class="md-btn primary" [disabled]="downloading() || !data()" (click)="downloadPdf()">
+      <svg lucideDownload size="15"></svg>
+      <span>{{ downloading() ? 'Preparing PDF…' : 'Download my data (PDF)' }}</span>
+    </button>
+  </div>
+
+  <!-- Privacy Requests Card -->
+  <section class="md-card md-req">
+    <div class="md-card-header">
+      <div class="md-card-title-wrap">
+        <span class="md-sec-icon is-blue" aria-hidden="true"><svg lucideMessageSquare size="15"></svg></span>
+        <div>
+          <div class="md-title-inline">
+            <h2>My privacy requests</h2>
+            <span class="md-count-pill">{{ requests().length }}</span>
+          </div>
+          <p class="md-card-sub">Ask HR to correct, copy, or erase your data, or withdraw consent. Each request creates an HR ticket with a 30-day reply SLA.</p>
+        </div>
+      </div>
+      <button type="button" class="md-btn" [class.is-close]="formOpen()" (click)="formOpen.set(!formOpen())">
+        <svg *ngIf="!formOpen()" lucidePlus size="15"></svg>
+        <svg *ngIf="formOpen()" lucideX size="15"></svg>
+        <span>{{ formOpen() ? 'Close' : 'New request' }}</span>
+      </button>
+    </div>
+
+    <div class="md-card-body">
+      <div class="md-form" *ngIf="formOpen()">
+        <div class="md-kinds" role="radiogroup" aria-label="Request type">
+          <label *ngFor="let k of kinds" class="md-kind" [class.on]="kind === k.key">
+            <input type="radio" name="kind" [value]="k.key" [(ngModel)]="kind">
+            <span>{{ k.label }}</span>
+          </label>
+        </div>
+        <div class="md-hint-banner">{{ kindHint() }}</div>
+        <textarea rows="4" [(ngModel)]="details" placeholder="Describe what you need, e.g. 'My date of birth should be 12 Mar 1995'"></textarea>
+        <div class="md-form-foot">
+          <button type="button" class="md-btn" (click)="formOpen.set(false)">Cancel</button>
+          <button type="button" class="md-btn primary" [disabled]="sending()" (click)="submit()">
+            {{ sending() ? 'Sending…' : 'Send to HR' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="md-empty" *ngIf="!requests().length && !formOpen()">No privacy requests submitted yet.</div>
+
+      <div class="md-reqs" *ngIf="requests().length">
+        <div class="md-r" *ngFor="let r of requests()">
+          <div class="md-r-main">
+            <div class="md-r-top">
+              <b>{{ kindOf(r.title) }}</b>
+              <code class="md-code" *ngIf="r.ticketNumber">{{ r.ticketNumber }}</code>
+            </div>
+            <p>{{ r.description }}</p>
+          </div>
+          <div class="md-r-side">
+            <span class="md-st st-{{ r.status }}">{{ statusLabel(r.status) }}</span>
+            <small>Raised {{ r.createdAt | date:'d MMM y' }}</small>
+            <small *ngIf="r.status === 'OPEN' || r.status === 'IN_PROGRESS'">Reply due by {{ r.dueBy | date:'d MMM y' }}</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DPDP Part E: anyone can report a suspected breach -->
+  <section class="md-card md-breach">
+    <div class="md-card-head"><div><h2>Report a suspected data breach</h2><p>Seen personal data leak, get sent to the wrong person, or a lost device with company data? Tell us — the Super Admin is alerted straight away.</p></div>
+      <button type="button" class="md-btn" (click)="breachOpen.set(!breachOpen())">{{ breachOpen() ? 'Close' : 'Report' }}</button></div>
+    <div class="md-form" *ngIf="breachOpen()">
+      <input class="md-in" [(ngModel)]="breach.title" placeholder="Short title, e.g. Salary sheet emailed to wrong address">
+      <textarea rows="3" [(ngModel)]="breach.description" placeholder="What happened, when you noticed, anything already done"></textarea>
+      <div class="md-two"><input class="md-in" [(ngModel)]="breach.dataAffected" placeholder="What data (optional)"><input class="md-in" [(ngModel)]="breach.peopleAffected" placeholder="Whose data / how many (optional)"></div>
+      <div class="md-form-foot"><button type="button" class="md-btn primary" [disabled]="sendingBreach()" (click)="sendBreach()">{{ sendingBreach() ? 'Sending…' : 'Send report' }}</button></div>
+    </div>
+  </section>
+
+  <!-- Loading Skeleton -->
+  <div class="md-grid" *ngIf="loading()" aria-label="Loading your data">
+    <div class="md-sk-card" *ngFor="let i of [1, 2, 3, 4]"></div>
+  </div>
+
+  <!-- Error Banner -->
+  <div class="md-err" *ngIf="error()" role="alert">
+    <svg lucideAlertTriangle size="16" aria-hidden="true"></svg>
+    <span>{{ error() }}</span>
+  </div>
+
+  <ng-container *ngIf="data() as d">
+    <div class="md-grid">
+      <!-- Personal Details -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-blue" aria-hidden="true"><svg lucideUser size="15"></svg></span>
+            <h2>Personal details</h2>
+          </div>
+        </div>
+        <div class="md-card-body">
+          <dl class="md-dl">
+            <div class="md-dl-row"><dt>Name</dt><dd><b>{{ d.personal.name }}</b></dd></div>
+            <div class="md-dl-row"><dt>Employee ID</dt><dd><code class="md-code" *ngIf="d.personal.employeeCode">{{ d.personal.employeeCode }}</code><span *ngIf="!d.personal.employeeCode" class="md-muted">—</span></dd></div>
+            <div class="md-dl-row"><dt>Work email</dt><dd>{{ d.personal.workEmail || '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Personal email</dt><dd>{{ d.personal.personalEmail || '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Phone</dt><dd>{{ d.personal.phone || '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Date of birth</dt><dd>{{ d.personal.dateOfBirth ? (d.personal.dateOfBirth | date:'d MMM y') : '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Gender</dt><dd>{{ formatLabel(d.personal.gender) }}</dd></div>
+            <div class="md-dl-row"><dt>Address</dt><dd>{{ d.personal.address || '—' }}</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- Job -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-indigo" aria-hidden="true"><svg lucideBriefcase size="15"></svg></span>
+            <h2>Job</h2>
+          </div>
+        </div>
+        <div class="md-card-body">
+          <dl class="md-dl">
+            <div class="md-dl-row"><dt>Department</dt><dd>{{ d.job.department || '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Designation</dt><dd>{{ d.job.designation || '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Branch</dt><dd>{{ d.job.branch || '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Employment type</dt><dd><span class="md-pill" *ngIf="d.job.employmentType">{{ formatLabel(d.job.employmentType) }}</span><span *ngIf="!d.job.employmentType" class="md-muted">—</span></dd></div>
+            <div class="md-dl-row"><dt>Joining date</dt><dd>{{ d.job.joiningDate ? (d.job.joiningDate | date:'d MMM y') : '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Manager</dt><dd>{{ d.job.manager || '—' }}</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- ID & Statutory Numbers -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-amber" aria-hidden="true"><svg lucideFileText size="15"></svg></span>
+            <h2>ID &amp; statutory numbers</h2>
+          </div>
+        </div>
+        <div class="md-card-body">
+          <dl class="md-dl">
+            <div class="md-dl-row"><dt>PAN</dt><dd><code class="md-code" *ngIf="d.ids.pan">{{ d.ids.pan }}</code><span *ngIf="!d.ids.pan" class="md-muted">—</span></dd></div>
+            <div class="md-dl-row"><dt>Passport</dt><dd><code class="md-code" *ngIf="d.ids.passport">{{ d.ids.passport }}</code><span *ngIf="!d.ids.passport" class="md-muted">—</span></dd></div>
+            <div class="md-dl-row"><dt>UAN</dt><dd><code class="md-code" *ngIf="d.ids.uan">{{ d.ids.uan }}</code><span *ngIf="!d.ids.uan" class="md-muted">—</span></dd></div>
+            <div class="md-dl-row"><dt>PF number</dt><dd><code class="md-code" *ngIf="d.ids.pf">{{ d.ids.pf }}</code><span *ngIf="!d.ids.pf" class="md-muted">—</span></dd></div>
+            <div class="md-dl-row"><dt>ESI number</dt><dd><code class="md-code" *ngIf="d.ids.esi">{{ d.ids.esi }}</code><span *ngIf="!d.ids.esi" class="md-muted">—</span></dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- Bank -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-emerald" aria-hidden="true"><svg lucideLandmark size="15"></svg></span>
+            <h2>Bank</h2>
+          </div>
+        </div>
+        <div class="md-card-body">
+          <dl class="md-dl">
+            <div class="md-dl-row"><dt>Bank</dt><dd>{{ d.bank.bankName || '—' }}</dd></div>
+            <div class="md-dl-row"><dt>Account number</dt><dd><code class="md-code" *ngIf="d.bank.accountNumber">{{ d.bank.accountNumber }}</code><span *ngIf="!d.bank.accountNumber" class="md-muted">—</span></dd></div>
+            <div class="md-dl-row"><dt>IFSC</dt><dd><code class="md-code" *ngIf="d.bank.ifsc">{{ d.bank.ifsc }}</code><span *ngIf="!d.bank.ifsc" class="md-muted">—</span></dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- Leave This Year -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-blue" aria-hidden="true"><svg lucideCalendar size="15"></svg></span>
+            <h2>Leave this year</h2>
+          </div>
+        </div>
+        <div class="md-card-body is-table">
+          <table class="md-table" *ngIf="d.leave.length; else noLeave">
+            <thead><tr><th>Type</th><th class="num">Allocated</th><th class="num">Used</th><th class="num">Left</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let l of d.leave">
+                <td><b>{{ l.type }}</b></td>
+                <td class="num">{{ l.allocated }}</td>
+                <td class="num">{{ l.used }}</td>
+                <td class="num"><b>{{ l.left }}</b></td>
+              </tr>
+            </tbody>
+          </table>
+          <ng-template #noLeave><p class="md-empty pad">No leave balances.</p></ng-template>
+        </div>
+      </section>
+
+      <!-- Attendance This Year -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-indigo" aria-hidden="true"><svg lucideClock size="15"></svg></span>
+            <h2>Attendance this year</h2>
+          </div>
+        </div>
+        <div class="md-card-body is-table">
+          <table class="md-table" *ngIf="attendanceRows().length; else noAtt">
+            <thead><tr><th>Status</th><th class="num">Days</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let a of attendanceRows()">
+                <td>{{ a.status }}</td>
+                <td class="num"><b>{{ a.days }}</b></td>
+              </tr>
+            </tbody>
+          </table>
+          <ng-template #noAtt><p class="md-empty pad">No attendance this year.</p></ng-template>
+        </div>
+      </section>
+
+      <!-- Recent Paid Payslips -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-emerald" aria-hidden="true"><svg lucideFileText size="15"></svg></span>
+            <h2>Recent paid payslips</h2>
+          </div>
+        </div>
+        <div class="md-card-body is-table">
+          <table class="md-table" *ngIf="d.payslips.length; else noPay">
+            <thead><tr><th>Month</th><th class="num">Gross</th><th class="num">Deductions</th><th class="num">Net</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let p of d.payslips">
+                <td><b>{{ months[p.month - 1] }} {{ p.year }}</b></td>
+                <td class="num">₹{{ p.gross | number:'1.0-0' }}</td>
+                <td class="num">₹{{ p.deductions | number:'1.0-0' }}</td>
+                <td class="num"><b>₹{{ p.net | number:'1.0-0' }}</b></td>
+              </tr>
+            </tbody>
+          </table>
+          <ng-template #noPay><p class="md-empty pad">No paid payslips yet.</p></ng-template>
+        </div>
+      </section>
+
+      <!-- Privacy Consents -->
+      <section class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-title-wrap">
+            <span class="md-sec-icon is-blue" aria-hidden="true"><svg lucideShieldCheck size="15"></svg></span>
+            <h2>Privacy consents</h2>
+          </div>
+        </div>
+        <div class="md-card-body is-table">
+          <table class="md-table" *ngIf="d.consents.length; else noCons">
+            <thead><tr><th>Notice</th><th>Answer</th><th>When</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let c of d.consents">
+                <td><code class="md-code">v{{ c.version }}</code></td>
+                <td>
+                  <span class="md-st" [class.st-RESOLVED]="c.decision === 'ACCEPTED'" [class.st-REJECTED]="c.decision !== 'ACCEPTED'">
+                    {{ c.decision === 'ACCEPTED' ? 'Accepted' : 'Declined' }}
+                  </span>
+                </td>
+                <td class="nowrap">{{ c.createdAt | date:'d MMM y, h:mm a' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <ng-template #noCons><p class="md-empty pad">No answers recorded.</p></ng-template>
+        </div>
+      </section>
+    </div>
+
+    <!-- My Documents -->
+    <section class="md-card">
+      <div class="md-card-header">
+        <div class="md-card-title-wrap">
+          <span class="md-sec-icon is-blue" aria-hidden="true"><svg lucideFolderOpen size="15"></svg></span>
+          <div class="md-title-inline">
+            <h2>My documents</h2>
+            <span class="md-count-pill">{{ d.documents.length }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="md-card-body">
+        <p class="md-empty" *ngIf="!d.documents.length">No documents uploaded.</p>
+        <div class="md-docs" *ngIf="d.documents.length">
+          <a class="md-doc" *ngFor="let x of d.documents" href="#" (click)="$event.preventDefault(); openDoc(x)">
+            <div class="md-doc-top">
+              <span class="md-doc-type">{{ x.type || 'Document' }}</span>
+              <svg lucideExternalLink size="13" class="md-doc-ext" aria-hidden="true"></svg>
+            </div>
+            <span class="md-doc-name">{{ x.name }}</span>
+            <small>{{ x.uploaded | date:'d MMM y' }}</small>
+          </a>
+        </div>
+        <small class="md-note">Links open securely and expire after 10 minutes; reload this page for fresh ones.</small>
+      </div>
+    </section>
+  </ng-container>
+</div>

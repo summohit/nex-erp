@@ -198,6 +198,10 @@
           <svg lucideKanban size="15"></svg>
           <span>Projects</span>
         </a>
+        <a routerLink="/my-data" (click)="isProfileMenuOpen.set(false)" class="menu-link">
+          <svg lucideLock size="15"></svg>
+          <span>My data & privacy</span>
+        </a>
         <button type="button" class="menu-link" (click)="openChangePasswordModal()">
           <svg lucideLock size="15"></svg>
           <span>Change Password</span>
