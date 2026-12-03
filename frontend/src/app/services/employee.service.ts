@@ -373,11 +373,12 @@ export class EmployeeService {
     return this.http.put<DocumentRule[]>(`${this.apiUrl}/profile-completeness/document-policy`, { rules }, { headers: { Authorization: `Bearer ${token}` } });
   }
 
+  /** 3 Dec 2026 (DPDP Part A): documents go to private storage (signed, expiring links). */
   uploadDocument(file: File): Observable<{ url: string }> {
     const token = getAccessToken();
     const formData = new FormData();
     formData.append('file', file);
-    return this.http.post<{ url: string }>(`${environment.apiUrl}/upload`, formData, {
+    return this.http.post<{ url: string }>(`${environment.apiUrl}/upload/document`, formData, {
       headers: { Authorization: `Bearer ${token}` }
     });
   }

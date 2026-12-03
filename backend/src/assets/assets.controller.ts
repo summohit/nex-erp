@@ -3,15 +3,48 @@ import { AuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { AssetsService } from './assets.service';
+import { AssetAction, AssetActionGuard, assetActionsFor, ASSET_ACTIONS } from './asset-access';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('assets')
 // Inventory and assignments follow the same module permissions as the menu
 // (Super Admin and Admin always pass). Until now any signed-in employee could
 // add, edit, delete or hand out company assets. Hardware requests and the
 // category list stay open: every employee raises requests.
-@UseGuards(AuthGuard, PermissionsGuard)
+@UseGuards(AuthGuard, PermissionsGuard, AssetActionGuard)
 export class AssetsController {
-  constructor(private assetsService: AssetsService) {}
+  constructor(private assetsService: AssetsService, private prisma: PrismaService) {}
+
+  // ── 3 Dec 2026: per-person Assets actions ──
+  /** What I may do in Assets (buttons follow this). */
+  @Get('access/me')
+  async myAssetAccess(@Request() req) {
+    return { actions: await assetActionsFor(this.prisma, req.user.companyId, req.user.role, Number(req.user.employeeId) || null) };
+  }
+
+  /** Super Admin: everyone given access, with names. */
+  @Get('access')
+  async getAssetAccess(@Request() req) {
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin manages Assets access.');
+    const s: any = await this.prisma.systemSetting.findUnique({ where: { companyId: req.user.companyId }, select: { assetAccess: true } as any });
+    const map = (s?.assetAccess || {}) as Record<string, string[]>;
+    const ids = Object.keys(map).map(Number).filter(Boolean);
+    const emps = ids.length ? await this.prisma.employee.findMany({ where: { id: { in: ids }, companyId: req.user.companyId }, select: { id: true, firstName: true, lastName: true, employeeCode: true, avatarUrl: true } }) : [];
+    return { actions: ASSET_ACTIONS, people: emps.map((e) => ({ employeeId: e.id, name: `${e.firstName} ${e.lastName || ''}`.trim(), code: e.employeeCode, avatarUrl: e.avatarUrl, actions: map[String(e.id)] || [] })) };
+  }
+
+  /** Super Admin: replace the list. body: { people: [{ employeeId, actions: [...] }] } */
+  @Put('access')
+  async setAssetAccess(@Request() req, @Body() body: { people: { employeeId: number; actions: string[] }[] }) {
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin manages Assets access.');
+    const map: Record<string, string[]> = {};
+    for (const p of body?.people || []) {
+      const acts = [...new Set((p.actions || []).filter((a) => (ASSET_ACTIONS as readonly string[]).includes(a)))];
+      if (Number(p.employeeId) > 0 && acts.length) map[String(Number(p.employeeId))] = acts;
+    }
+    await this.prisma.systemSetting.upsert({ where: { companyId: req.user.companyId }, update: { assetAccess: map } as any, create: { companyId: req.user.companyId, assetAccess: map } as any });
+    return this.getAssetAccess(req);
+  }
 
   // ==========================================
   // 1. ASSET INVENTORY ENDPOINTS
@@ -28,18 +61,21 @@ export class AssetsController {
   }
 
   @Post()
+  @AssetAction('ADD')
   @Permissions('assets/inventory')
   createAsset(@Request() req, @Body() data: any) {
     return this.assetsService.createAsset(req.user.companyId, data);
   }
 
   @Put(':id')
+  @AssetAction('EDIT')
   @Permissions('assets/inventory')
   updateAsset(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
     return this.assetsService.updateAsset(req.user.companyId, id, data);
   }
 
   @Delete(':id')
+  @AssetAction('DELETE')
   @Permissions('assets/inventory')
   deleteAsset(@Request() req, @Param('id', ParseIntPipe) id: number) {
     return this.assetsService.deleteAsset(req.user.companyId, id);
@@ -55,6 +91,7 @@ export class AssetsController {
   }
 
   @Post('assign')
+  @AssetAction('ASSIGN')
   @Permissions('assets/inventory', 'assets/assignments')
   assignAsset(
     @Request() req,
@@ -64,6 +101,7 @@ export class AssetsController {
   }
 
   @Put('assignments/:id/return')
+  @AssetAction('RETURN')
   @Permissions('assets/inventory', 'assets/assignments')
   returnAsset(
     @Request() req,
@@ -74,6 +112,7 @@ export class AssetsController {
   }
 
   @Put('assignments/:id')
+  @AssetAction('EDIT')
   @Permissions('assets/inventory', 'assets/assignments')
   updateAssignment(
     @Request() req,
@@ -84,6 +123,7 @@ export class AssetsController {
   }
 
   @Delete('assignments/:id')
+  @AssetAction('DELETE')
   @Permissions('assets/inventory', 'assets/assignments')
   deleteAssignment(@Request() req, @Param('id', ParseIntPipe) id: number) {
     return this.assetsService.deleteAssignment(req.user.companyId, id);
@@ -97,14 +137,17 @@ export class AssetsController {
   getInventoryOptions(@Request() req) { return this.assetsService.getInventoryOptions(req.user.companyId); }
 
   @Post('inventory-options')
+  @AssetAction('ADD')
   @Permissions('assets/inventory')
   createInventoryOption(@Request() req, @Body() body: any) { return this.assetsService.createInventoryOption(req.user.companyId, req.user.sub, body); }
 
   @Put('inventory-options/:id')
+  @AssetAction('EDIT')
   @Permissions('assets/inventory')
   updateInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.assetsService.updateInventoryOption(req.user.companyId, req.user.sub, id, body); }
 
   @Delete('inventory-options/:id')
+  @AssetAction('DELETE')
   @Permissions('assets/inventory')
   deleteInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.assetsService.deleteInventoryOption(req.user.companyId, req.user.sub, id); }
 
@@ -115,6 +158,7 @@ export class AssetsController {
   }
 
   @Post('inventory')
+  @AssetAction('ADD')
   @Permissions('assets/inventory')
   createInventoryItem(@Request() req, @Body() data: any) {
     return this.assetsService.createInventoryItem(req.user.companyId, req.user.sub, data);
@@ -127,24 +171,28 @@ export class AssetsController {
   }
 
   @Post('inventory/:id/purchase')
+  @AssetAction('STOCK')
   @Permissions('assets/inventory')
   addInventoryPurchase(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
     return this.assetsService.addInventoryPurchase(req.user.companyId, req.user.sub, id, data);
   }
 
   @Post('inventory/import')
+  @AssetAction('STOCK')
   @Permissions('assets/inventory')
   importInventoryItems(@Request() req, @Body() body: { rows: any[] }) {
     return this.assetsService.importInventoryItems(req.user.companyId, req.user.sub, body?.rows || []);
   }
 
   @Put('inventory/:id')
+  @AssetAction('EDIT')
   @Permissions('assets/inventory')
   updateInventoryItem(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
     return this.assetsService.updateInventoryItem(req.user.companyId, id, data);
   }
 
   @Delete('inventory/:id')
+  @AssetAction('DELETE')
   @Permissions('assets/inventory')
   deleteInventoryItem(@Request() req, @Param('id', ParseIntPipe) id: number) {
     return this.assetsService.deleteInventoryItem(req.user.companyId, id);
@@ -180,42 +228,49 @@ export class AssetsController {
   }
 
   @Post('inventory/assign-batch')
+  @AssetAction('ASSIGN')
   @Permissions('assets/inventory', 'assets/assignments')
   assignInventoryBatch(@Request() req, @Body() data: any) {
     return this.assetsService.assignInventoryBatch(req.user.companyId, req.user.sub, data);
   }
 
   @Post('inventory/:id/assign')
+  @AssetAction('ASSIGN')
   @Permissions('assets/inventory', 'assets/assignments')
   assignInventoryItem(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
     return this.assetsService.assignInventoryItem(req.user.companyId, req.user.sub, id, data);
   }
 
   @Put('inventory/transactions/:txnId/return')
+  @AssetAction('RETURN')
   @Permissions('assets/inventory', 'assets/assignments')
   returnInventoryUnits(@Request() req, @Param('txnId', ParseIntPipe) txnId: number, @Body() data: any) {
     return this.assetsService.returnInventoryUnits(req.user.companyId, req.user.sub, txnId, data);
   }
 
   @Post('inventory/:id/consume')
+  @AssetAction('STOCK')
   @Permissions('assets/inventory')
   consumeInventoryItem(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
     return this.assetsService.consumeInventoryItem(req.user.companyId, req.user.sub, id, data);
   }
 
   @Post('inventory/:id/expire')
+  @AssetAction('STOCK')
   @Permissions('assets/inventory')
   expireInventoryItem(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
     return this.assetsService.expireInventoryItem(req.user.companyId, req.user.sub, id, data);
   }
 
   @Post('inventory/:id/adjust')
+  @AssetAction('STOCK')
   @Permissions('assets/inventory')
   adjustInventoryStock(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
     return this.assetsService.adjustInventoryStock(req.user.companyId, req.user.sub, id, data);
   }
 
   @Put('inventory/:id/status')
+  @AssetAction('EDIT')
   @Permissions('assets/inventory')
   setInventoryItemStatus(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: { status: string }) {
     return this.assetsService.setInventoryItemStatus(req.user.companyId, id, data.status);

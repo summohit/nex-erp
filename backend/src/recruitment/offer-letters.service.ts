@@ -1,3 +1,4 @@
+import { signIkUrl } from '../upload/imagekit-sign';
 import { NotificationsService } from "../notifications/notifications.service";
 import { MailService } from "../mail/mail.service";
 import { EmployeesService } from '../employees/employees.service';
@@ -1474,7 +1475,7 @@ export class OfferLettersService {
 
     if (settings?.offerLetterTemplateDocxUrl) {
       try {
-        const response = await axios.get(settings.offerLetterTemplateDocxUrl, { responseType: 'arraybuffer' });
+        const response = await axios.get(signIkUrl(settings.offerLetterTemplateDocxUrl), { responseType: 'arraybuffer' });
         const zip = new PizZip(response.data);
         // Docxtemplater defaults to single-brace {field} delimiters, but the whole
         // product (System Settings help text, the HTML template path) documents
@@ -1578,7 +1579,7 @@ export class OfferLettersService {
     if (this.logoCache.has(logoUrl)) return this.logoCache.get(logoUrl)!;
 
     try {
-      const res = await axios.get(logoUrl, { responseType: 'arraybuffer', timeout: 8000 });
+      const res = await axios.get(signIkUrl(logoUrl), { responseType: 'arraybuffer', timeout: 8000 });
       const mime = res.headers['content-type'] || 'image/png';
       const dataUri = `data:${mime};base64,${Buffer.from(res.data).toString('base64')}`;
       this.logoCache.set(logoUrl, dataUri);

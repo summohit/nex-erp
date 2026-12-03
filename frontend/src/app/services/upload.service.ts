@@ -10,6 +10,13 @@ import { getAccessToken } from '../core/token-storage';
 export class UploadService {
   private http = inject(HttpClient);
   
+  /** 3 Dec 2026 (DPDP Part A): an employee document — stored private, opened via expiring links. */
+  uploadPrivateDocument(file: File): Observable<any> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<any>(`${environment.apiUrl}/upload/document`, formData, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+  }
+
   uploadFile(file: File): Observable<any> {
     const formData = new FormData();
     formData.append('file', file);

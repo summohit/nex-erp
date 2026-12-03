@@ -7,15 +7,17 @@
     [subtitle]="activeTab() === 'inventory' ? 'Track and manage all purchased items'
       : activeTab() === 'assignments' ? 'Items and devices currently issued across the company'
       : 'Review employee requests, prioritise urgent needs, and track fulfilment.'">
+      <!-- 3 Dec 2026: Super Admin decides who may do what in Assets -->
+      <button class="btn btn-outline" *ngIf="isSuperAdmin()" (click)="openAccess()" title="Choose who may add, edit, assign, return or change stock">Access</button>
       <!-- Inventory tab actions -->
       <ng-container *ngIf="isAdmin() && activeTab() === 'inventory'">
         <input type="file" #importFileInput accept=".csv" class="hidden-file-input" (change)="onImportFileSelected($event)">
-        <button class="btn btn-outline" (click)="importFileInput.click()" [disabled]="importing()">
+        <button class="btn btn-outline" [class.acc-hide]="!can('STOCK')" (click)="importFileInput.click()" [disabled]="importing()">
           <svg lucideDownload size="16"></svg>
           <span>{{ importing() ? 'Importing...' : 'Import' }}</span>
         </button>
         <button class="btn btn-outline btn-template" (click)="downloadImportTemplate()" title="Download CSV template">Template</button>
-        <button class="btn btn-primary" (click)="openAddItemModal()">
+        <button class="btn btn-primary" [class.acc-hide]="!can('ADD')" (click)="openAddItemModal()">
           <svg lucidePlus size="16"></svg>
           <span>Add New Item</span>
         </button>
@@ -27,7 +29,7 @@
           <svg lucideFilter size="16"></svg><span>Filters</span>
           <span class="filter-count" *ngIf="activeAssignmentFilterCount">{{ activeAssignmentFilterCount }}</span>
         </button>
-        <button class="btn btn-primary" (click)="openAssignDrawer()">
+        <button class="btn btn-primary" [class.acc-hide]="!can('ASSIGN')" (click)="openAssignDrawer()">
           <svg lucidePlus size="16"></svg>
           <span>Assign Asset</span>
         </button>
@@ -407,7 +409,7 @@
         <h4>{{ inventoryViewMode() === 'grouped' ? 'No grouped assets in inventory yet' : 'No individually tracked assets yet' }}</h4>
         <p>{{ inventoryViewMode() === 'grouped' ? 'Click Add New Item to record your first purchase.' : 'Returned or newly registered devices will appear here.' }}</p>
         <div class="inv-empty-actions">
-          <button class="btn btn-primary btn-sm" (click)="openAddItemModal()">
+          <button class="btn btn-primary btn-sm" [class.acc-hide]="!can('ADD')" (click)="openAddItemModal()">
             <svg lucidePlus size="15"></svg>
             <span>Add New Item</span>
           </button>
@@ -523,7 +525,7 @@
         </div>
       </section>
       <section class="additions-history" *ngIf="inventoryPage() === 'ADDITIONS'">
-        <div class="additions-history-header"><div><h3>All stock additions</h3><p>Every purchase and replenishment is retained here. Add more stock to the same item at any time.</p></div><button class="btn btn-primary btn-sm" (click)="openAddItemModal()"><svg lucidePlus size="15"></svg>Add new item</button></div>
+        <div class="additions-history-header"><div><h3>All stock additions</h3><p>Every purchase and replenishment is retained here. Add more stock to the same item at any time.</p></div><button class="btn btn-primary btn-sm" [class.acc-hide]="!can('ADD')" (click)="openAddItemModal()"><svg lucidePlus size="15"></svg>Add new item</button></div>
         <div class="additions-empty" *ngIf="inventoryPurchases().length === 0">No stock additions recorded yet.</div>
         <div class="additions-list" *ngIf="inventoryPurchases().length > 0">
           <article class="addition-row" *ngFor="let purchase of inventoryPurchases()">
@@ -554,7 +556,7 @@
               <span>{{ purchase.item?.unit || 'units' }}</span>
             </div>
             <div class="addition-source">{{ purchase.assigneeText || purchase.purpose || 'Stock addition' }}</div>
-            <button class="btn btn-outline btn-sm" (click)="openRestockForItem(purchase.itemId)">
+            <button class="btn btn-outline btn-sm" [class.acc-hide]="!can('STOCK')" (click)="openRestockForItem(purchase.itemId)">
               <svg lucidePlus size="14"></svg>Add stock
             </button>
           </article>
@@ -929,8 +931,8 @@
       </div>
       <mat-menu #assignmentActions="matMenu" panelClass="custom-action-menu">
         <button mat-menu-item (click)="editAssignmentFromDetail()" *ngIf="assignment.source === 'ASSET'">Edit assignment</button>
-        <button mat-menu-item class="text-primary" (click)="returnAssignmentFromDetail()">Return assignment</button>
-        <button mat-menu-item class="text-danger" (click)="deleteAssignmentFromDetail()" *ngIf="assignment.source === 'ASSET'">Delete assignment</button>
+        <button mat-menu-item class="text-primary" [class.acc-hide]="!can('RETURN')" (click)="returnAssignmentFromDetail()">Return assignment</button>
+        <button mat-menu-item class="text-danger" [class.acc-hide]="!isSuperAdmin()" (click)="deleteAssignmentFromDetail()" *ngIf="assignment.source === 'ASSET'">Delete assignment</button>
       </mat-menu>
     </header>
 
@@ -1049,7 +1051,7 @@
       </div>
       <mat-menu #requestActions="matMenu" panelClass="custom-action-menu">
         <button mat-menu-item (click)="openEditRequestDrawer(request)" *ngIf="isSuperAdmin() || (request.status === 'PENDING' && isSelfRequest(request))">Edit request</button>
-        <button mat-menu-item class="text-success" (click)="openFulfillModal(request.id); closeRequestDetail()" *ngIf="request.status === 'PENDING' && isAdmin()">Approve &amp; fulfill</button>
+        <button mat-menu-item class="text-success" [class.acc-hide]="!can('ASSIGN')" (click)="openFulfillModal(request.id); closeRequestDetail()" *ngIf="request.status === 'PENDING' && isAdmin()">Approve &amp; fulfill</button>
         <button mat-menu-item class="text-danger" (click)="openRejectModal(request.id); closeRequestDetail()" *ngIf="request.status === 'PENDING' && isAdmin()">Reject request</button>
         <button mat-menu-item class="text-danger" (click)="deleteHardwareRequest(request)" *ngIf="isSuperAdmin()">Delete request</button>
       </mat-menu>
@@ -1144,36 +1146,36 @@
         </div>
       </div>
       <div class="dm-actions">
-        <button class="btn btn-outline btn-sm add-stock-button" (click)="openInvRestockModal()"><svg lucidePlus size="15"></svg><span>Add stock</span></button>
-        <button class="btn btn-primary btn-sm" (click)="openInvAssignModal()" [disabled]="selectedItem()!.available <= 0">
+        <button class="btn btn-outline btn-sm add-stock-button" [class.acc-hide]="!can('STOCK')" (click)="openInvRestockModal()"><svg lucidePlus size="15"></svg><span>Add stock</span></button>
+        <button class="btn btn-primary btn-sm" [class.acc-hide]="!can('ASSIGN')" (click)="openInvAssignModal()" [disabled]="selectedItem()!.available <= 0">
           <svg lucidePlus size="15"></svg>
           <span>Assign</span>
         </button>
-        <button class="btn btn-outline btn-sm" (click)="openEditItemModal(selectedItem()!)">Edit Item</button>
+        <button class="btn btn-outline btn-sm" [class.acc-hide]="!can('EDIT')" (click)="openEditItemModal(selectedItem()!)">Edit Item</button>
         <button class="btn-icon" [matMenuTriggerFor]="moreMenu" title="More actions">
           <svg lucideSettings size="17"></svg>
         </button>
         <mat-menu #moreMenu="matMenu" panelClass="custom-action-menu">
-          <button mat-menu-item *ngIf="selectedItem()!.itemType === 'CONSUMABLE'" (click)="openInvConsumeModal()">
+          <button mat-menu-item *ngIf="selectedItem()!.itemType === 'CONSUMABLE'" [class.acc-hide]="!can('STOCK')" (click)="openInvConsumeModal()">
             <span class="menu-text">Record Consumption</span>
           </button>
-          <button mat-menu-item *ngIf="selectedItem()!.itemType === 'CONSUMABLE'" (click)="openInvExpireModal()">
+          <button mat-menu-item *ngIf="selectedItem()!.itemType === 'CONSUMABLE'" [class.acc-hide]="!can('STOCK')" (click)="openInvExpireModal()">
             <span class="menu-text text-danger">Record Expiry</span>
           </button>
-          <button mat-menu-item (click)="openInvAdjustModal()">
+          <button mat-menu-item [class.acc-hide]="!can('STOCK')" (click)="openInvAdjustModal()">
             <span class="menu-text">Adjust Stock</span>
           </button>
-          <button mat-menu-item *ngIf="selectedItem()!.status === 'ACTIVE'" (click)="setItemStatus(selectedItem()!, 'IN_REPAIR')">
+          <button mat-menu-item *ngIf="selectedItem()!.status === 'ACTIVE'" [class.acc-hide]="!can('EDIT')" (click)="setItemStatus(selectedItem()!, 'IN_REPAIR')">
             <span class="menu-text">Mark Under Repair</span>
           </button>
-          <button mat-menu-item *ngIf="selectedItem()!.status === 'IN_REPAIR' || selectedItem()!.status === 'RETIRED'" (click)="setItemStatus(selectedItem()!, 'ACTIVE')">
+          <button mat-menu-item *ngIf="selectedItem()!.status === 'IN_REPAIR' || selectedItem()!.status === 'RETIRED'" [class.acc-hide]="!can('EDIT')" (click)="setItemStatus(selectedItem()!, 'ACTIVE')">
             <span class="menu-text">Mark Active</span>
           </button>
-          <button mat-menu-item *ngIf="selectedItem()!.status !== 'RETIRED'" (click)="setItemStatus(selectedItem()!, 'RETIRED')">
+          <button mat-menu-item *ngIf="selectedItem()!.status !== 'RETIRED'" [class.acc-hide]="!can('EDIT')" (click)="setItemStatus(selectedItem()!, 'RETIRED')">
             <span class="menu-text">Retire Item</span>
           </button>
           <div class="menu-divider"></div>
-          <button mat-menu-item (click)="deleteInventoryItem(selectedItem()!)">
+          <button mat-menu-item [class.acc-hide]="!isSuperAdmin()" (click)="deleteInventoryItem(selectedItem()!)">
             <span class="menu-text text-danger">Delete Item</span>
           </button>
         </mat-menu>
@@ -1225,7 +1227,7 @@
               <span class="item-info-title">Item Photos</span>
               <span class="dm-gallery-pill">{{ detailImgs.length }} {{ detailImgs.length === 1 ? 'photo' : 'photos' }}</span>
             </div>
-            <button type="button" class="dm-gallery-manage" (click)="openEditItemModal(selectedItem()!)">Manage photos</button>
+            <button type="button" class="dm-gallery-manage" [class.acc-hide]="!can('EDIT')" (click)="openEditItemModal(selectedItem()!)">Manage photos</button>
           </div>
           <div class="dm-gallery-strip">
             <button
@@ -1388,10 +1390,10 @@
               <div class="inv-empty-icon bg-blue-tint"><svg lucidePackage size="22" class="text-blue"></svg></div>
               <p>{{ detailTab() === 'ASSIGNMENT' ? 'Not assigned to anyone yet' : detailTab() === 'PURCHASE' ? 'No stock added yet' : 'No transactions yet for this view' }}</p>
               <!-- Empty tab shortcut (25 Nov 2026) -->
-              <button *ngIf="detailTab() === 'ASSIGNMENT'" type="button" class="btn btn-primary btn-sm" (click)="openInvAssignModal()" [disabled]="selectedItem()!.available <= 0">
+              <button *ngIf="detailTab() === 'ASSIGNMENT'" type="button" class="btn btn-primary btn-sm" [class.acc-hide]="!can('ASSIGN')" (click)="openInvAssignModal()" [disabled]="selectedItem()!.available <= 0">
                 <svg lucidePlus size="15"></svg> Assign
               </button>
-              <button *ngIf="detailTab() === 'PURCHASE'" type="button" class="btn btn-outline btn-sm" (click)="openInvRestockModal()">
+              <button *ngIf="detailTab() === 'PURCHASE'" type="button" class="btn btn-outline btn-sm" [class.acc-hide]="!can('STOCK')" (click)="openInvRestockModal()">
                 <svg lucidePlus size="15"></svg> Add stock
               </button>
             </div>
@@ -1538,7 +1540,7 @@
           <div class="form-group" data-inv-field="category">
             <div class="category-label-row">
               <label class="form-label">Category <span class="text-danger">*</span></label>
-              <button type="button" class="add-category-button" (click)="openOptionDialog('CATEGORY')" *ngIf="!isAddingInventoryCategory()">
+              <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('CATEGORY')" *ngIf="!isAddingInventoryCategory()">
                 <svg lucidePlus size="14"></svg> Add
               </button>
             </div>
@@ -1554,7 +1556,7 @@
           <div class="form-group subcategory-field" data-inv-field="subcategory">
             <div class="category-label-row">
               <label class="form-label">Sub Category <span class="label-hint">(optional)</span></label>
-              <button type="button" class="add-category-button" (click)="openOptionDialog('SUBCATEGORY')" *ngIf="!isAddingInventorySubcategory()">
+              <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('SUBCATEGORY')" *ngIf="!isAddingInventorySubcategory()">
                 <svg lucidePlus size="14"></svg> Add
               </button>
             </div>
@@ -1571,7 +1573,7 @@
             <input type="text" class="form-control" [class.input-error]="inventoryFormErrors['name']" [(ngModel)]="invItemForm.name" (ngModelChange)="clearInventoryError('name')" (blur)="applyRememberedStorage()" [placeholder]="invNameFallback ? 'Blank = ' + invNameFallback : 'e.g. Parle Monaco Biscuit / Dell Latitude 5440'">
             <div class="duplicate-hint" *ngIf="invDuplicateItem as dup">
               <span>Already in stock: <b>{{ dup.name }}</b> ({{ inventoryCode(dup.id) }}, {{ dup.available }} available). Add stock instead?</span>
-              <button type="button" class="btn btn-outline btn-sm" (click)="restockDuplicate()">Add stock</button>
+              <button type="button" class="btn btn-outline btn-sm" [class.acc-hide]="!can('STOCK')" (click)="restockDuplicate()">Add stock</button>
             </div>
             <span class="field-error" *ngIf="inventoryFormErrors['name']">{{ inventoryFormErrors['name'] }}</span>
           </div>
@@ -1579,7 +1581,7 @@
           <div class="form-group">
             <div class="category-label-row">
               <label class="form-label">Brand</label>
-              <button type="button" class="add-category-button" (click)="openOptionDialog('BRAND')" *ngIf="!isAddingInventoryBrand()">
+              <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('BRAND')" *ngIf="!isAddingInventoryBrand()">
                 <svg lucidePlus size="14"></svg> Add
               </button>
             </div>
@@ -1639,7 +1641,7 @@
             <div class="form-group">
               <div class="category-label-row">
                 <label class="form-label">Supplier / Vendor</label>
-                <button type="button" class="add-category-button" (click)="openOptionDialog('VENDOR')" *ngIf="!isAddingInventoryVendor()">
+                <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('VENDOR')" *ngIf="!isAddingInventoryVendor()">
                   <svg lucidePlus size="14"></svg> Add
                 </button>
               </div>
@@ -2166,7 +2168,7 @@
         <div class="form-group col-6 restock-searchable-group" data-restock-field="supplier">
           <div class="category-label-row restock-label-row">
             <label class="form-label">Supplier / vendor <span class="label-hint">(optional)</span></label>
-            <button type="button" class="add-category-button" (click)="openOptionDialog('VENDOR')" [disabled]="invRestockSubmitting()">
+            <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('VENDOR')" [disabled]="invRestockSubmitting()">
               <svg lucidePlus size="14"></svg> Add
             </button>
           </div>
@@ -4481,6 +4483,93 @@
         <button type="button" class="btn btn-primary btn-sm" [disabled]="!personReportRows().length" (click)="exportPersonReport()">
           <svg lucideDownload size="14"></svg>
           <span>Export to Excel</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 3 Dec 2026: Assets access (Super Admin) -->
+<div class="acc-overlay" *ngIf="accessOpen()" (click)="accessOpen.set(false)">
+  <div class="acc-modal" role="dialog" aria-modal="true" aria-labelledby="acc-modal-title" (click)="$event.stopPropagation()">
+    <div class="acc-head">
+      <div class="acc-head-left">
+        <div class="acc-head-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <div class="acc-head-copy">
+          <span class="acc-eyebrow">Permissions</span>
+          <h3 id="acc-modal-title">Assets access</h3>
+          <p>Choose who can manage inventory and assignments. Delete is always Super Admin only; everyone else has view-only access.</p>
+        </div>
+      </div>
+      <button type="button" class="acc-x" (click)="accessOpen.set(false)" aria-label="Close">
+        <svg lucideX size="16"></svg>
+      </button>
+    </div>
+
+    <div class="acc-body">
+      <div class="acc-add">
+        <label class="acc-add-label">Add team member</label>
+        <app-searchable-select
+          [options]="accessEmployeeOptions()"
+          [value]="accessPick"
+          placeholder="Search employee by name, code or department…"
+          [fullWidth]="true"
+          [floating]="true"
+          (valueChange)="addAccessPerson($event)">
+        </app-searchable-select>
+      </div>
+
+      <div class="acc-table-card">
+        <div class="acc-table">
+          <div class="acc-row acc-th">
+            <span class="acc-th-person">Person</span>
+            <span *ngFor="let a of accessActions" [title]="a.tip">{{ a.label }}</span>
+            <span title="Super Admin only">Delete</span>
+            <span></span>
+          </div>
+
+          <div class="acc-empty" *ngIf="!accessPeople().length">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>No delegates added yet — only the Super Admin can make changes in Assets.</span>
+          </div>
+
+          <div class="acc-row acc-tr" *ngFor="let p of accessPeople()">
+            <div class="acc-who">
+              <img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="" class="acc-av-img" (error)="p.avatarUrl = undefined">
+              <span *ngIf="!p.avatarUrl" class="acc-av">{{ accessInitials(p.name) }}</span>
+              <div class="acc-who-copy">
+                <b>{{ p.name }}</b>
+                <code *ngIf="p.code">{{ p.code }}</code>
+              </div>
+            </div>
+            <span class="acc-check-cell" *ngFor="let a of accessActions">
+              <input
+                type="checkbox"
+                [checked]="p.actions.includes(a.key)"
+                (change)="toggleAccess(p.employeeId, a.key)"
+                [attr.aria-label]="a.label + ' for ' + p.name">
+            </span>
+            <span class="acc-lock" title="Super Admin only">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <button type="button" class="acc-rm" (click)="removeAccessPerson(p.employeeId)" title="Remove access" aria-label="Remove access">
+              <svg lucideX size="14"></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="acc-foot">
+      <span class="acc-foot-meta">
+        <b>{{ accessPeople().length }}</b> {{ accessPeople().length === 1 ? 'person' : 'people' }} with edit access
+      </span>
+      <div class="acc-foot-actions">
+        <button type="button" class="btn btn-outline" (click)="accessOpen.set(false)">Cancel</button>
+        <button type="button" class="btn btn-primary" [disabled]="accessSaving()" (click)="saveAccess()">
+          {{ accessSaving() ? 'Saving…' : 'Save access' }}
         </button>
       </div>
     </div>

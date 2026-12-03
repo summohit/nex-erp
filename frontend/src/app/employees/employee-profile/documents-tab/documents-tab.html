@@ -21,20 +21,53 @@
   <!-- Required documents (self-service onboarding, 16 Nov 2026) -->
   <section class="req-docs" *ngIf="onboarding || canWaive" id="required-documents">
     <div class="req-docs-head">
-      <strong>Required documents <span class="req-star">*</span></strong>
-      <span [class.req-docs-done]="!requiredDocsLeft">{{ requiredDocsLeft ? requiredDocsLeft + ' of ' + requiredDocs.length + ' still needed' : 'All uploaded' }}</span>
+      <div class="req-docs-title-group">
+        <strong>Required documents <span class="req-star">*</span></strong>
+        <span class="req-docs-status" [class.req-docs-done]="!requiredDocsLeft">
+          {{ requiredDocsLeft ? requiredDocsLeft + ' of ' + requiredDocs.length + ' still needed' : 'All uploaded' }}
+        </span>
+      </div>
+      <div class="req-docs-progress" aria-hidden="true">
+        <div class="req-docs-progress-fill" [class.is-done]="!requiredDocsLeft" [style.width.%]="requiredDocs.length ? ((requiredDocs.length - requiredDocsLeft) / requiredDocs.length) * 100 : 0"></div>
+      </div>
     </div>
+
     <div class="req-docs-list">
-      <button type="button" *ngFor="let t of requiredDocs" class="req-doc" [class.done]="hasDoc(t)" (click)="uploadRequired(t)"
-              [attr.aria-label]="t + (hasDoc(t) ? ' — uploaded' : ' — upload')">
+      <div
+        *ngFor="let t of requiredDocs"
+        class="req-doc"
+        [class.done]="hasDoc(t)"
+        (click)="!hasDoc(t) && uploadRequired(t)">
         <span class="req-doc-dot" aria-hidden="true">{{ hasDoc(t) ? '✓' : '' }}</span>
-        <span class="req-doc-name">{{ t }}<small class="req-doc-hint" *ngIf="hint(t) || need(t) > 1">{{ hint(t) }}{{ hint(t) && need(t) > 1 ? ' · ' : '' }}{{ need(t) > 1 ? haveCount(t) + ' of ' + need(t) + ' files' : '' }}</small></span>
-        <span class="req-doc-go" *ngIf="!hasDoc(t)">Upload</span>
-        <small class="req-doc-waiver" *ngIf="waiverFor(t) as w" [class.ok]="w.status === 'APPROVED'" [class.bad]="w.status === 'REJECTED'" [title]="w.reason">{{ waiverText(w) }}</small>
-        <span class="req-doc-waive" role="button" tabindex="0" *ngIf="canWaive && !hasDoc(t) && waiverFor(t)?.status !== 'PENDING'"
-              (click)="waive(t, $event)" (keydown.enter)="waive(t, $event)">{{ role === 'SUPERADMIN' ? 'Waive' : 'Request waiver' }}</span>
-      </button>
+        <div class="req-doc-main">
+          <span class="req-doc-name">{{ t }}</span>
+          <small class="req-doc-hint" *ngIf="hint(t) || need(t) > 1">
+            {{ hint(t) }}{{ hint(t) && need(t) > 1 ? ' · ' : '' }}{{ need(t) > 1 ? haveCount(t) + ' of ' + need(t) + ' files' : '' }}
+          </small>
+          <small class="req-doc-waiver" *ngIf="waiverFor(t) as w" [class.ok]="w.status === 'APPROVED'" [class.bad]="w.status === 'REJECTED'" [title]="w.reason">
+            {{ waiverText(w) }}
+          </small>
+        </div>
+        <div class="req-doc-actions" *ngIf="!hasDoc(t)">
+          <button
+            type="button"
+            class="req-doc-go"
+            (click)="$event.stopPropagation(); uploadRequired(t)"
+            [attr.aria-label]="'Upload ' + t">
+            <svg lucideUpload size="12" aria-hidden="true"></svg>
+            <span>Upload</span>
+          </button>
+          <button
+            type="button"
+            class="req-doc-waive"
+            *ngIf="canWaive && waiverFor(t)?.status !== 'PENDING'"
+            (click)="waive(t, $event)">
+            {{ role === 'SUPERADMIN' ? 'Waive' : 'Request waiver' }}
+          </button>
+        </div>
+      </div>
     </div>
+
     <p class="req-docs-hint">After uploading, make sure each file has the right type. Anything not listed here is optional.</p>
   </section>
 

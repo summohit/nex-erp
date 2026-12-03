@@ -3472,6 +3472,9 @@ model PayrollSetting {
 // SuperAdmin-controlled, company-wide system toggles.
 model SystemSetting {
   id                            Int      @id @default(autoincrement())
+  /// 3 Dec 2026: who may do what in Assets — { "<employeeId>": ["ADD","EDIT","ASSIGN","RETURN","STOCK"] }.
+  /// Set by the Super Admin; Delete is Super Admin only and never stored here.
+  assetAccess                   Json?
   companyId                     Int      @unique
   company                       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   shiftRosterVisibleToEmployees Boolean  @default(false)

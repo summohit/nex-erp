@@ -10,7 +10,7 @@ import FormData from 'form-data';
  * Store an uploaded file in ImageKit, or on this backend's disk when no ImageKit
  * key is set. Shared by /upload and modules with their own upload rules (Website Chat).
  */
-export async function storeUploadedFile(file: Express.Multer.File, folder: string, req: any): Promise<{ url: string }> {
+export async function storeUploadedFile(file: Express.Multer.File, folder: string, req: any, opts: { private?: boolean } = {}): Promise<{ url: string }> {
   if (!file) {
     throw new HttpException('No file provided', HttpStatus.BAD_REQUEST);
   }
@@ -28,6 +28,8 @@ export async function storeUploadedFile(file: Express.Multer.File, folder: strin
     form.append('file', file.buffer.toString('base64'));
     form.append('fileName', filename);
     form.append('folder', folder);
+    // DPDP Part A (3 Dec 2026): documents are private — they open only through a signed link.
+    if (opts.private) form.append('isPrivateFile', 'true');
 
     const authHeader = 'Basic ' + Buffer.from(privateKey + ':').toString('base64');
 

@@ -2352,6 +2352,19 @@ export class AttendanceLeaveComponent implements OnInit {
 
   // --- Grid and Calendar Logic ---
 
+  // ── 3 Dec 2026 (#4): single day or multiple days ──
+  dayMode: 'single' | 'multi' = 'single';
+  setDayMode(m: 'single' | 'multi') {
+    this.dayMode = m;
+    if (m === 'single') { this.requestForm.endDate = this.requestForm.startDate; }
+    else { this.requestForm.isHalfDay = false; }
+  }
+  onSingleDate(v: string) { this.requestForm.startDate = v; this.requestForm.endDate = v; }
+  /** Leave Type list still loading (own balances or the chosen person's). */
+  leaveTypesLoading(): boolean {
+    return this.requestForm.onBehalfOfEmployeeId !== null ? this.isLoadingEmployeeBalances() : !this.myBalancesChecked();
+  }
+
   openRequestModal(request?: LeaveRequest) {
     // The form can open from the Dashboard ("Apply Leave") before the leave tab
     // ever loaded my balances — load them now instead of saying "none" (25 Nov 2026).
@@ -2377,7 +2390,9 @@ export class AttendanceLeaveComponent implements OnInit {
         // Editing an existing request never changes whose it is.
         onBehalfOfEmployeeId: null,
       };
+      this.dayMode = this.requestForm.startDate === this.requestForm.endDate ? 'single' : 'multi';
     } else {
+      this.dayMode = 'single';
       this.editMode.set(false);
       this.selectedRequestId.set(null);
       this.requestForm = { leaveTypeId: '', startDate: '', endDate: '', reason: '', attachmentUrl: '', isHalfDay: false, halfDayPeriod: 'AM', onBehalfOfEmployeeId: null };

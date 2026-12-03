@@ -134,7 +134,7 @@
         <div class="pr-more-menu" *ngIf="prMoreOpen">
       <button type="button" class="pr-more-item" (click)="prMoreOpen = false; openIndividualGenerate()" title="Generate or redo payslips for chosen people only">
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-        Generate for selected people
+        {{ genWord() }} for selected people
       </button>
       <button type="button" class="pr-more-item" (click)="prMoreOpen = false; exportPayslipsExcel()" [disabled]="payslips().length === 0 || exportingExcel()" title="Download this month's salary register as Excel">
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -176,9 +176,9 @@
 
     <!-- Single Blue Primary Button (Rightmost) -->
     <button *ngIf="activeTab() === 'processing' && isAdmin()" type="button" class="mira-btn-primary" (click)="generatePayslips()"
-            [disabled]="!isPrevMonthSelected()" [title]="isPrevMonthSelected() ? 'Generate draft payslips' : 'Payslips can only be generated for ' + prevMonthLabel()">
+            [disabled]="!isPrevMonthSelected()" [title]="isPrevMonthSelected() ? (hasSlipsThisMonth() ? 'Redo the draft payslips for this month' : 'Generate draft payslips') : 'Payslips can only be generated for ' + prevMonthLabel()">
       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-      Generate Draft Payslips
+      {{ genWord() }} Draft Payslips
     </button>
 
     <button *ngIf="activeTab() === 'expenses'" type="button" class="mira-btn-primary" (click)="openExpenseModal()">
@@ -455,7 +455,7 @@
         <div class="preflight-actions-strip" *ngIf="previewIsAlarming()">
           <!-- Loss of pay always follows attendance and leave; the "without loss of pay" override was removed 3 Nov 2026. -->
           <button class="btn btn-override-lop" (click)="generatePayslips(false)">
-            Generate Standard (With LOP)
+            {{ genWord() }} Standard (With LOP)
           </button>
         </div>
       </div>
@@ -3875,7 +3875,7 @@
 <div class="modal-overlay-blur modal-overlay-top" *ngIf="indivOpen()" (click)="indivOpen.set(false)">
   <div class="indiv-modal" (click)="$event.stopPropagation()">
     <div class="indiv-head">
-      <h3>Generate salary for selected people</h3>
+      <h3>Generate or regenerate salary for selected people</h3>
       <button type="button" class="indiv-x" (click)="indivOpen.set(false)" aria-label="Close">✕</button>
     </div>
     <div class="indiv-body">
@@ -3927,7 +3927,7 @@
     <div class="indiv-foot">
       <button type="button" class="mira-btn-secondary" (click)="indivOpen.set(false)">Cancel</button>
       <button type="button" class="mira-btn-primary" [disabled]="indivBusy() || !indivSelected().size || (indivNoAttendance() && !indivNote().trim())" (click)="submitIndividualGenerate()">
-        {{ indivBusy() ? 'Generating…' : 'Generate for ' + indivSelected().size }}
+        {{ indivBusy() ? (indivRegenerates() ? 'Regenerating…' : 'Generating…') : (indivRegenerates() ? 'Regenerate for ' : 'Generate for ') + indivSelected().size }}
       </button>
     </div>
   </div>

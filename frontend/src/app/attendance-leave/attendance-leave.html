@@ -646,19 +646,19 @@
       <div class="leave-form-group">
         <label>
           <span>Leave Type <span class="required-star">*</span></span>
-          <span *ngIf="isLoadingEmployeeBalances()" style="font-size: 12px; color: #3b82f6;">Fetching balances...</span>
-          <span *ngIf="!isLoadingEmployeeBalances() && availableLeaveTypeOptions().length > 0" style="font-size: 11px; font-weight: 500; color: #16a34a;">
+          <span *ngIf="leaveTypesLoading()" style="font-size: 12px; color: #3b82f6;">Fetching balances...</span>
+          <span *ngIf="!leaveTypesLoading() && availableLeaveTypeOptions().length > 0" style="font-size: 11px; font-weight: 500; color: #16a34a;">
             {{ availableLeaveTypeOptions().length }} {{ availableLeaveTypeOptions().length === 1 ? 'type' : 'types' }} available
           </span>
         </label>
 
         <app-searchable-select
           [options]="availableLeaveTypeOptions()"
-          [placeholder]="availableLeaveTypeOptions().length === 0 && !isLoadingEmployeeBalances() ? 'No Leave Types Available' : 'Select Leave Type...'"
+          [placeholder]="leaveTypesLoading() ? 'Loading leave types…' : (availableLeaveTypeOptions().length === 0 ? 'No Leave Types Available' : 'Select Leave Type...')"
           [value]="requestForm.leaveTypeId ? +requestForm.leaveTypeId : null"
           (valueChange)="onLeaveTypeSelected($event)"
-          [disabled]="availableLeaveTypeOptions().length === 0 && !isLoadingEmployeeBalances()"
-          [loading]="isLoadingEmployeeBalances()"
+          [disabled]="leaveTypesLoading() || availableLeaveTypeOptions().length === 0"
+          [loading]="leaveTypesLoading()"
           loadingText="Fetching leave balances..."
           [fullWidth]="true">
         </app-searchable-select>
@@ -678,7 +678,20 @@
         </div>
       </div>
 
-      <!-- Date Range (Grid 2-col) -->
+      <!-- 3 Dec 2026 (#4): single day or multiple days -->
+      <div class="day-mode" role="tablist">
+        <button type="button" [class.on]="dayMode === 'single'" (click)="setDayMode('single')">Single day</button>
+        <button type="button" [class.on]="dayMode === 'multi'" (click)="setDayMode('multi')">Multiple days</button>
+      </div>
+
+      <div class="leave-form-group" *ngIf="dayMode === 'single'" style="margin-bottom: 22px;">
+        <label>Date <span class="required-star">*</span></label>
+        <input type="date" class="leave-form-input" [ngModel]="requestForm.startDate" (ngModelChange)="onSingleDate($event)"
+               [class.is-invalid]="showFormErrors() && !requestForm.startDate">
+        <div *ngIf="showFormErrors() && !requestForm.startDate" style="color: #ef4444; font-size: 12px; margin-top: 5px;">Date is required</div>
+      </div>
+
+      <ng-container *ngIf="dayMode === 'multi'">
       <div class="grid-2-col" style="gap: 16px; margin-bottom: 22px;">
         <div class="leave-form-group" style="margin-bottom: 0;">
           <label>Start Date <span class="required-star">*</span></label>
@@ -705,6 +718,8 @@
         </div>
       </div>
 
+      </ng-container>
+
       <!-- Dynamic Working Days Preview Pill -->
       <div *ngIf="calculatedWorkingDays() !== null" style="margin-bottom: 22px;">
         <div class="duration-preview-pill">
@@ -717,7 +732,7 @@
       </div>
 
       <!-- Half-day Selector Card -->
-      <div class="half-day-card" *ngIf="requestForm.startDate && requestForm.endDate && requestForm.startDate === requestForm.endDate && selectedLeaveTypeAllowsHalfDay()">
+      <div class="half-day-card" *ngIf="dayMode === 'single' && requestForm.startDate && selectedLeaveTypeAllowsHalfDay()">
         <label class="half-day-toggle">
           <input type="checkbox" [(ngModel)]="requestForm.isHalfDay" style="width: 17px; height: 17px; cursor: pointer; accent-color: #3b82f6;">
           <span>Apply as Half-Day</span>
@@ -739,7 +754,7 @@
         </div>
       </div>
 
-      <div class="half-day-card" *ngIf="requestForm.startDate && requestForm.endDate && requestForm.startDate === requestForm.endDate && !selectedLeaveTypeAllowsHalfDay()" style="background: #f8fafc; border-color: #e2e8f0;">
+      <div class="half-day-card" *ngIf="dayMode === 'single' && requestForm.startDate && !selectedLeaveTypeAllowsHalfDay()" style="background: #f8fafc; border-color: #e2e8f0;">
         <span style="color: #64748b; font-size: 12.5px; display: flex; align-items: center; gap: 6px;">
           <svg lucideAlertCircle size="14"></svg>
           Half-day leave is not allowed for this leave type.

@@ -1,3 +1,4 @@
+import { signIkUrl } from '../upload/imagekit-sign';
 import { Injectable } from '@nestjs/common';
 import axios from 'axios';
 import * as fs from 'fs';
@@ -32,7 +33,7 @@ export class PdfService {
   async extractTextFromUrl(url: string): Promise<string> {
     let pdf: Buffer;
     try {
-      const response = await axios.get(url, { responseType: 'arraybuffer', timeout: 30_000 });
+      const response = await axios.get(signIkUrl(url), { responseType: 'arraybuffer', timeout: 30_000 });
       pdf = Buffer.from(response.data);
     } catch (err: any) {
       const status = err?.response?.status;

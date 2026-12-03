@@ -96,6 +96,22 @@ export class UploadController {
     return this.processUpload(file, '/erp_uploads', req);
   }
 
+  /** 3 Dec 2026 (DPDP Part A): employee documents — stored PRIVATE, opened only via signed links. */
+  @UseGuards(AuthGuard)
+  @Post('document')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: MAX_ATTENDANCE_PROOF_SIZE },
+    fileFilter: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const ok = ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.heic', '.doc', '.docx'].includes(ext);
+      if (!ok) return cb(new HttpException(`File type "${ext || 'unknown'}" is not allowed for documents`, HttpStatus.BAD_REQUEST), false);
+      cb(null, true);
+    },
+  }))
+  async uploadPrivateDocument(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+    return storeUploadedFile(file, '/employee_documents', req, { private: true });
+  }
+
   @Post('resume')
   @UseInterceptors(FileInterceptor('file', {
     fileFilter: resumeFileFilter,

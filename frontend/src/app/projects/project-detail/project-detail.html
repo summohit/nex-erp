@@ -526,14 +526,29 @@
                 <div class="add-hours-box" *ngIf="hoursFor() !== null && hoursFor() === m.id" (click)="$event.stopPropagation()">
                   <label class="ahb-label">Planned hours on this project <small>(optional)</small></label>
                   <div class="ahb-row" *ngIf="!addSplit">
-                    <input type="number" min="0" step="1" class="ahb-input" placeholder="e.g. 40" [(ngModel)]="addHours"><span class="ahb-h">h</span>
+                    <input type="number" min="0" step="1" class="ahb-input" placeholder="e.g. 40" [(ngModel)]="addHours" (ngModelChange)="impactChanged(m.id)"><span class="ahb-h">h</span>
                     <button type="button" class="ahb-link" *ngIf="addMonthKeys().length > 1" (click)="addSplit = true">Split by month</button>
                   </div>
                   <div class="ahb-months" *ngIf="addSplit">
-                    <label *ngFor="let k of addMonthKeys()"><span>{{ addMonthLabel(k) }}</span><input type="number" min="0" step="1" class="ahb-input sm" [(ngModel)]="addMonths[k]"></label>
+                    <label *ngFor="let k of addMonthKeys()"><span>{{ addMonthLabel(k) }}</span><input type="number" min="0" step="1" class="ahb-input sm" [(ngModel)]="addMonths[k]" (ngModelChange)="impactChanged(m.id)"></label>
                     <button type="button" class="ahb-link" (click)="addSplit = false">Use total</button>
                   </div>
+                  <!-- #5: what these hours do to the project -->
+                  <div class="ahb-impact" *ngIf="addImpact() as im">
+                    <div class="ahb-im-row" *ngIf="im.showCost"><span>Cost of these hours</span><b>{{ im.noRate ? 'No hourly rate set' : impactMoney(im.cost) }}</b></div>
+                    <div class="ahb-im-row"><span>Project planned hours</span><b>{{ im.beforeHours }}h → {{ im.afterHours }}h</b></div>
+                    <ng-container *ngIf="im.showCost">
+                      <div class="ahb-im-row"><span>Project planned cost</span><b>{{ impactMoney(im.beforeCost) }} → {{ impactMoney(im.afterCost) }}</b></div>
+                      <ng-container *ngIf="im.budget">
+                        <div class="ahb-im-bar" [class.near]="!im.over && im.pct >= 80" [class.over]="im.over"><i [style.width.%]="im.pct"></i></div>
+                        <div class="ahb-im-row small" [class.bad]="im.over"><span>Budget {{ impactMoney(im.budget) }}</span><b>{{ im.over ? 'Over by ' + impactMoney(-im.remaining) : impactMoney(im.remaining) + ' left' }}</b></div>
+                      </ng-container>
+                    </ng-container>
+                    <div class="ahb-im-warn" *ngIf="im.warnings.length" [title]="impactWarnTitle(im.warnings)">⚠ More than they can work in {{ im.warnings.length }} {{ im.warnings.length === 1 ? 'month' : 'months' }}: about {{ im.warnings[0].planned }}h a month planned, only ~{{ im.warnings[0].available }}h of working time. <u>Hover for each month</u></div>
+                    <div class="ahb-im-ok" *ngIf="!im.warnings.length">✓ Fits their available time</div>
+                  </div>
                   <div class="ahb-actions">
+                    <button type="button" class="ahb-skip" *ngIf="addTotal() > 0" (click)="resetAddHours()">Reset</button>
                     <button type="button" class="ahb-skip" (click)="confirmAddMember(m, false)">Skip hours</button>
                     <button type="button" class="ahb-add" [disabled]="addingMemberId() !== null" (click)="confirmAddMember(m, true)">Add{{ addTotal() ? ' · ' + addTotal() + 'h' : '' }}</button>
                   </div>

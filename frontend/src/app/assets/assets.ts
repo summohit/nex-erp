@@ -360,10 +360,76 @@ export class AssetsComponent implements OnInit {
 
   // User Auth Role
   currentUser = signal<any>(null);
-  isAdmin = computed(() => {
-    const r = this.currentUser()?.role;
-    return r === 'SUPERADMIN' || r === 'ADMIN' || r === 'HR' || r === 'OFFICE_STAFF';
+  // ── 3 Dec 2026: per-person Assets actions, given by the Super Admin ──
+  myAssetActions = signal<string[]>([]);
+  /** Shows the management screens: Super Admin, or anyone given at least one action. */
+  isAdmin = computed(() => this.currentUser()?.role === 'SUPERADMIN' || this.myAssetActions().length > 0);
+  can(a: string): boolean { return this.currentUser()?.role === 'SUPERADMIN' || this.myAssetActions().includes(a); }
+  private need(a: string): boolean {
+    if (this.can(a)) return true;
+    const what: any = { ADD: 'add', EDIT: 'edit', ASSIGN: 'assign', RETURN: 'take back', STOCK: 'change stock', DELETE: 'delete' };
+    this.toast.error(a === 'DELETE' ? 'Only the Super Admin can delete in Assets.' : `You don't have permission to ${what[a]} in Assets. Ask the Super Admin.`);
+    return false;
+  }
+  // Super Admin: who may do what
+  accessOpen = signal(false);
+  accessSaving = signal(false);
+  accessPeople = signal<{ employeeId: number; name: string; code?: string; avatarUrl?: string; actions: string[] }[]>([]);
+  accessPick: number | null = null;
+  readonly accessActions = [
+    { key: 'ADD', label: 'Add', tip: 'Add items, devices and categories' },
+    { key: 'EDIT', label: 'Edit', tip: 'Change item, device and assignment details' },
+    { key: 'ASSIGN', label: 'Assign', tip: 'Give items or devices to people' },
+    { key: 'RETURN', label: 'Return', tip: 'Take items back, mark returned or damaged' },
+    { key: 'STOCK', label: 'Stock', tip: 'Purchases, adjust, consume, expire, import' },
+  ];
+  accessEmployeeOptions = computed<SearchableSelectOption[]>(() => {
+    const taken = new Set(this.accessPeople().map((p) => p.employeeId));
+    return this.employees()
+      .filter((e: any) => !taken.has(e.id))
+      .map((e: any) => {
+        const name = `${e.firstName} ${e.lastName || ''}`.trim();
+        const sub = [e.designation?.name || e.designation, e.department?.name || e.department]
+          .filter((v: any) => v && typeof v === 'string')
+          .join(' · ');
+        return {
+          id: e.id,
+          name,
+          tag: e.employeeCode || undefined,
+          subtitle: sub || undefined,
+          avatarUrl: e.avatarUrl || undefined,
+          avatarText: !e.avatarUrl ? name.split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() : undefined,
+        };
+      });
   });
+  accessInitials(name?: string) {
+    return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  }
+  openAccess() {
+    this.accessOpen.set(true);
+    this.http.get<any>(`${environment.apiUrl}/assets/access`).subscribe({ next: (r) => this.accessPeople.set(r?.people || []), error: () => this.toast.error('Could not load Assets access') });
+  }
+  addAccessPerson(id: any) {
+    const e: any = this.employees().find((x: any) => x.id === Number(id));
+    if (!e) return;
+    this.accessPeople.update((l) => [...l, { employeeId: e.id, name: `${e.firstName} ${e.lastName || ''}`.trim(), code: e.employeeCode, avatarUrl: e.avatarUrl, actions: ['ADD', 'EDIT', 'ASSIGN', 'RETURN', 'STOCK'] }]);
+    this.accessPick = e.id;
+    setTimeout(() => { this.accessPick = null; });
+  }
+  toggleAccess(id: number, a: string) {
+    this.accessPeople.update((l) => l.map((p) => p.employeeId !== id ? p : { ...p, actions: p.actions.includes(a) ? p.actions.filter((x) => x !== a) : [...p.actions, a] }));
+  }
+  removeAccessPerson(id: number) { this.accessPeople.update((l) => l.filter((p) => p.employeeId !== id)); }
+  saveAccess() {
+    this.accessSaving.set(true);
+    this.http.put<any>(`${environment.apiUrl}/assets/access`, { people: this.accessPeople().map((p) => ({ employeeId: p.employeeId, actions: p.actions })) }).subscribe({
+      next: (r) => { this.accessSaving.set(false); this.accessPeople.set(r?.people || []); this.toast.success('Assets access saved'); this.accessOpen.set(false); },
+      error: (e) => { this.accessSaving.set(false); this.toast.error(e?.error?.message || 'Could not save'); },
+    });
+  }
+  loadMyAssetAccess() {
+    this.http.get<{ actions: string[] }>(`${environment.apiUrl}/assets/access/me`).subscribe({ next: (r) => this.myAssetActions.set(r?.actions || []), error: () => this.myAssetActions.set([]) });
+  }
   isSuperAdmin = computed(() => this.roles.isSuperAdmin());
 
   // Legacy KPI Metrics (requests tab)
@@ -1704,6 +1770,7 @@ export class AssetsComponent implements OnInit {
         onEdit: (data: InventoryItem) => this.openEditItemModal(data),
         onAssign: (data: InventoryItem) => this.openDetailThenAssign(data.id),
         onDelete: (data: InventoryItem) => this.deleteInventoryItem(data),
+        canEdit: () => this.can('EDIT'),
         canDelete: () => this.isSuperAdmin(),
         deleteLabel: 'Delete Item'
       }
@@ -1749,8 +1816,8 @@ export class AssetsComponent implements OnInit {
         onEdit: (asset: Asset) => this.openEditAssetDrawer(asset),
         onAssign: (asset: Asset) => this.openAssignDrawer(asset.id),
         onDelete: (asset: Asset) => this.deleteAsset(asset),
-        canEdit: () => this.isAdmin(),
-        canDelete: () => this.isAdmin()
+        canEdit: () => this.can('EDIT'),
+        canDelete: () => this.isSuperAdmin()
       }
     }
   ];
@@ -2329,6 +2396,7 @@ export class AssetsComponent implements OnInit {
   }
 
   returnAssignmentFromDetail() {
+    if (!this.need('RETURN')) return;
     const row = this.selectedAssignment();
     if (!row || row.status !== 'ACTIVE' || !this.isAdmin()) return;
     this.closeAssignmentDetail();
@@ -2348,6 +2416,7 @@ export class AssetsComponent implements OnInit {
   }
 
   async deleteAssignmentFromDetail() {
+    if (!this.need('DELETE')) return;
     const row = this.selectedAssignment();
     if (!row || row.source !== 'ASSET' || row.status !== 'ACTIVE') return;
     this.closeAssignmentDetail();
@@ -2560,10 +2629,10 @@ export class AssetsComponent implements OnInit {
             this.openReturnModal(row.id);
           }
         },
-        canReturn: (row: any) => !!row && row.status === 'ACTIVE' && this.isAdmin(),
+        canReturn: (row: any) => !!row && row.status === 'ACTIVE' && this.can('RETURN'),
         returnLabel: 'Return assignment',
         onDelete: (row: any) => this.deleteAssignment(row),
-        canDelete: (row: any) => !!row && row.source === 'ASSET' && row.status === 'ACTIVE' && this.isAdmin(),
+        canDelete: (row: any) => !!row && row.source === 'ASSET' && row.status === 'ACTIVE' && this.isSuperAdmin(),
         deleteLabel: 'Delete assignment'
       }
     }
@@ -2743,6 +2812,7 @@ export class AssetsComponent implements OnInit {
 
   /** "+ Add …" in the item form opens the Inventory Setup window on top (21 Nov 2026). */
   openOptionDialog(type: 'CATEGORY' | 'SUBCATEGORY' | 'BRAND' | 'VENDOR') {
+    if (!this.need('ADD')) return;
     this.optionTarget = type;
     const currentLabel = this.inventoryCategories().find(c => c.value === this.invItemForm.category)?.label || '';
     this.optionDialog?.open(type, {
@@ -2803,6 +2873,7 @@ export class AssetsComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.loadMyAssetAccess();
     this.loadInventoryOptions();
     // Point 19 (26 Nov 2026): /assets/inventory?item=<id> opens that item, so a
     // name opened in a new tab lands on the item.
@@ -2956,6 +3027,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openEditAssetDrawer(asset: Asset) {
+    if (!this.need('EDIT')) return;
     let tags: string[] = [];
     if (asset.tags) {
       try {
@@ -3157,6 +3229,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openDetailThenAssign(itemId: number) {
+    if (!this.need('ASSIGN')) return;
     this.openItemDetail(itemId);
     setTimeout(() => this.openInvAssignModal(), 50);
   }
@@ -3197,6 +3270,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openInvRestockModal() {
+    if (!this.need('STOCK')) return;
     const item = this.selectedItem();
     if (!item) return;
     this.invRestockForm = {
@@ -3243,6 +3317,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openRestockForItem(itemId: number) {
+    if (!this.need('STOCK')) return;
     this.detailItemId.set(itemId);
     this.loadItemUnits(itemId);
     this.openInvRestockModal();
@@ -3340,6 +3415,7 @@ export class AssetsComponent implements OnInit {
   // ADD / EDIT INVENTORY ITEM
   // ==========================================
   openAddItemModal() {
+    if (!this.need('ADD')) return;
     this.invItemForm = this.emptyItemForm();
     this.storageFilledFrom = null;
     this.inventoryFormErrors = {};
@@ -3348,6 +3424,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openEditItemModal(item: InventoryItem) {
+    if (!this.need('EDIT')) return;
     const storage = this.parseStorageLocation(item.location);
     this.storageFilledFrom = null;
     this.invItemForm = {
@@ -3852,6 +3929,7 @@ export class AssetsComponent implements OnInit {
   }
 
   deleteAsset(asset: Asset) {
+    if (!this.need('DELETE')) return;
     if (asset.status === 'ASSIGNED') {
       this.toast.error('Deletion blocked due to active assignment. Must archive or return first.');
       return;
@@ -3867,6 +3945,7 @@ export class AssetsComponent implements OnInit {
   }
 
   deleteInventoryItem(item: InventoryItem) {
+    if (!this.need('DELETE')) return;
     if ((item.netAssigned || 0) > 0) {
       this.toast.error(`${item.netAssigned} unit(s) still assigned. Record returns before deleting.`);
       return;
@@ -3883,6 +3962,7 @@ export class AssetsComponent implements OnInit {
   }
 
   setItemStatus(item: InventoryItem, status: 'ACTIVE' | 'IN_REPAIR' | 'RETIRED') {
+    if (!this.need('EDIT')) return;
     this.assetService.setInventoryItemStatus(item.id, status).subscribe({
       next: () => {
         this.toast.success(status === 'IN_REPAIR' ? 'Marked under repair' : status === 'RETIRED' ? 'Item retired' : 'Item marked active');
@@ -4070,6 +4150,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openInvAssignModal() {
+    if (!this.need('ASSIGN')) return;
     const item = this.selectedItem();
     if (!item) return;
     if (item.available <= 0) {
@@ -4207,6 +4288,7 @@ export class AssetsComponent implements OnInit {
   // RETURN UNITS
   // ==========================================
   openInvReturnModal(txn: InventoryTransaction) {
+    if (!this.need('RETURN')) return;
     const max = this.outstandingOf(txn);
     if (max <= 0) {
       this.toast.info('This assignment has been fully returned');
@@ -4262,6 +4344,7 @@ export class AssetsComponent implements OnInit {
   // CONSUME / EXPIRE / ADJUST
   // ==========================================
   openInvConsumeModal() {
+    if (!this.need('STOCK')) return;
     const item = this.selectedItem();
     if (!item) return;
     if (item.itemType !== 'CONSUMABLE') {
@@ -4310,6 +4393,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openInvExpireModal() {
+    if (!this.need('STOCK')) return;
     const item = this.selectedItem();
     if (!item) return;
     if (item.available <= 0) {
@@ -4358,6 +4442,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openInvAdjustModal() {
+    if (!this.need('STOCK')) return;
     const item = this.selectedItem();
     if (!item) return;
     this.invAdjustForm = { delta: null, reason: '' };
@@ -4400,6 +4485,7 @@ export class AssetsComponent implements OnInit {
   // CSV IMPORT
   // ==========================================
   onImportFileSelected(event: any) {
+    if (!this.need('STOCK')) return;
     const file: File = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
@@ -4978,6 +5064,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openAssignDrawer(assetId?: number) {
+    if (!this.need('ASSIGN')) return;
     this.assignCart.set([]);
     this.resetInvLines();
     this.editingAssignmentId.set(null);
@@ -5229,6 +5316,7 @@ export class AssetsComponent implements OnInit {
   }
 
   async deleteAssignment(assignment: any) {
+    if (!this.need('DELETE')) return;
     if (!assignment || assignment.source !== 'ASSET' || assignment.status !== 'ACTIVE') return;
     const name = assignment.itemAsset?.name || 'this assignment';
     const confirmed = await this.dialog.confirm(
@@ -5261,6 +5349,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openReturnModal(assignmentId: number) {
+    if (!this.need('RETURN')) return;
     this.returnForm = {
       assignmentId,
       returnDate: new Date().toISOString().split('T')[0],
@@ -5571,6 +5660,7 @@ export class AssetsComponent implements OnInit {
   }
 
   openFulfillModal(requestId: number) {
+    if (!this.need('ASSIGN')) return;
     this.fulfillForm = {
       requestId,
       fulfilledAssetId: this.availableAssets()[0]?.id || 0,

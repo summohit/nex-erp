@@ -5474,7 +5474,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     }
     if (this.alloc()?.canEdit && !this.alloc()?.rows?.some((r: any) => r.employeeId === employee.id && r.planned)) {
       this.hoursFor.set(this.hoursFor() === employee.id ? null : employee.id);
-      this.addHours = null; this.addSplit = false; this.addMonths = {};
+      this.addHours = null; this.addSplit = false; this.addMonths = {}; this.addImpact.set(null);
       return;
     }
     this.addProjectMember(employee);
@@ -5485,6 +5485,39 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     if (!this.addSplit) return Math.max(0, Number(this.addHours) || 0);
     return Object.values(this.addMonths).reduce((s: number, v) => s + Math.max(0, Number(v) || 0), 0);
   }
+  // ── 3 Dec 2026 (#5): show the impact of the hours while typing ──
+  addImpact = signal<any>(null);
+  private impactTimer: any = null;
+  impactChanged(employeeId: number) {
+    clearTimeout(this.impactTimer);
+    this.impactTimer = setTimeout(() => {
+      const hours = this.addTotal();
+      if (!hours) { this.addImpact.set(null); return; }
+      const before = (this.alloc()?.rows || []).filter((r: any) => r.planned);
+      const months = this.addSplit ? Object.entries(this.addMonths).filter(([, v]) => Number(v) > 0).map(([month, v]) => ({ month, hours: Number(v) })) : null;
+      const rows = [...before.filter((r: any) => r.employeeId !== employeeId).map((r: any) => ({ employeeId: r.employeeId, plannedHours: r.plannedHours, months: r.months || null })),
+        { employeeId, plannedHours: hours, months }];
+      this.projectsService.checkAllocations({ projectId: Number(this.projectId), rows }).subscribe({
+        next: (r: any) => {
+          const beforeHours = before.reduce((s: number, x: any) => s + (Number(x.plannedHours) || 0), 0);
+          const beforeCost = before.reduce((s: number, x: any) => s + (Number(x.plannedCost) || 0), 0);
+          const line = (r?.lines || []).find((l: any) => l.employeeId === employeeId);
+          const budget = Number(r?.budget) || 0;
+          this.addImpact.set({
+            employeeId, hours, showCost: !!r?.showCost, cost: line?.cost ?? null, noRate: r?.showCost && line && line.cost == null,
+            beforeHours, afterHours: Number(r?.totalHours) || 0, beforeCost, afterCost: Number(r?.totalCost) || 0,
+            budget, remaining: r?.remaining ?? null, over: !!r?.overBudget, pct: budget ? Math.min(100, ((Number(r?.totalCost) || 0) / budget) * 100) : 0,
+            warnings: (r?.warnings || []).filter((w: any) => w.employeeId === employeeId),
+          });
+        },
+        error: () => this.addImpact.set(null),
+      });
+    }, 300);
+  }
+  resetAddHours() { this.addHours = null; this.addMonths = {}; this.addSplit = false; this.addImpact.set(null); }
+  impactWarnTitle(ws: any[]) { return ws.map((w: any) => `${this.addMonthLabel(w.month)}: ${w.planned}h planned (incl. ${w.elsewhere}h on other projects), about ${w.available}h of working time`).join('\n'); }
+  impactMoney(n: any) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
+
   confirmAddMember(employee: any, withHours: boolean) {
     const hours = withHours ? this.addTotal() : 0;
     const months = withHours && this.addSplit ? Object.entries(this.addMonths).filter(([, v]) => Number(v) > 0).map(([month, v]) => ({ month, hours: Number(v) })) : null;

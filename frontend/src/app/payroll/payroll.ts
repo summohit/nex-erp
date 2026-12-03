@@ -2277,6 +2277,11 @@ export class PayrollComponent implements OnInit {
       .filter(p => !q || p.name.toLowerCase().includes(q) || String(p.code).toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
   });
+  /** 3 Dec 2026 (#2): "Regenerate" once the month already has payslips. */
+  hasSlipsThisMonth = computed(() => this.payslips().length > 0);
+  genWord = computed(() => (this.hasSlipsThisMonth() ? 'Regenerate' : 'Generate'));
+  /** Selected-people window: Regenerate when any picked person already has a slip for that month. */
+  indivRegenerates = computed(() => { const sel = this.indivSelected(); return this.indivSlips().some(p => sel.has(p.employeeId)); });
   isIndivLocked(p: { slip?: Payslip }) { return p.slip?.status === 'FINALIZED' || p.slip?.status === 'PAID'; }
   indivSelectable = computed(() => this.indivPeople().filter(p => !this.isIndivLocked(p)));
   indivAllChecked = computed(() => { const s = this.indivSelected(); const l = this.indivSelectable(); return l.length > 0 && l.every(p => s.has(p.id)); });

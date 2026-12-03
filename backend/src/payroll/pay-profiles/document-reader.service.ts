@@ -1,3 +1,4 @@
+import { signIkUrl } from '../../upload/imagekit-sign';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { GoogleGenAI } from '@google/genai';
 import axios from 'axios';
@@ -159,7 +160,7 @@ export class DocumentReaderService {
   /** Read one document; store each valid detail as a suggestion. Returns how many were stored. */
   private async readOne(companyId: number, doc: { id: number; fileUrl: string; documentType: string | null; employeeId: number }): Promise<number> {
     const kind = READABLE_DOCUMENTS[doc.documentType || ''];
-    const file = await axios.get<ArrayBuffer>(doc.fileUrl, { responseType: 'arraybuffer', timeout: 20000, maxContentLength: MAX_BYTES });
+    const file = await axios.get<ArrayBuffer>(signIkUrl(doc.fileUrl), { responseType: 'arraybuffer', timeout: 20000, maxContentLength: MAX_BYTES });
     const mimeType = this.mimeOf(doc.fileUrl, String(file.headers['content-type'] || ''));
     if (!mimeType) {
       await this.note(companyId, doc, 'Not an image or PDF — enter by hand.');

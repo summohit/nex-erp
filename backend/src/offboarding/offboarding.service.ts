@@ -1,3 +1,4 @@
+import { signIkUrl } from '../upload/imagekit-sign';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -954,7 +955,7 @@ export class OffboardingService {
     if (!url) return null;
     if (url.startsWith('data:')) return url;
     try {
-      const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 8000 });
+      const res = await axios.get(signIkUrl(url), { responseType: 'arraybuffer', timeout: 8000 });
       return `data:${res.headers['content-type'] || 'image/png'};base64,${Buffer.from(res.data).toString('base64')}`;
     } catch { return null; }
   }

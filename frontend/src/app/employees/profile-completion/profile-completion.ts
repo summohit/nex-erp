@@ -117,7 +117,7 @@ export class ProfileCompletionComponent implements OnInit {
     (ev.target as HTMLInputElement).value = '';
     if (!file) return;
     this.docBusy.set(doc.id);
-    this.uploads.uploadFile(file).subscribe({
+    this.uploads.uploadPrivateDocument(file).subscribe({
       next: (u: any) => {
         const url = u?.url || u?.fileUrl;
         if (!url) { this.fail({ error: { message: 'Upload failed' } }); return; }

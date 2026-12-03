@@ -1,3 +1,4 @@
+import { AssetActionGuard } from './asset-access';
 import { Module } from '@nestjs/common';
 import { AssetsController } from './assets.controller';
 import { AssetsService } from './assets.service';
@@ -9,7 +10,7 @@ import { MailModule } from '../mail/mail.module';
 @Module({
   imports: [PrismaModule, NotificationsModule, PermissionsModule, MailModule],
   controllers: [AssetsController],
-  providers: [AssetsService],
+  providers: [AssetsService, AssetActionGuard],
   exports: [AssetsService]
 })
 export class AssetsModule {}

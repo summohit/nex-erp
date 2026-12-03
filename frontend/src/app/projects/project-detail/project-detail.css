@@ -12010,3 +12010,12 @@ input[type=text], input[type=email], input[type=password] {
 .pfv-tasks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .pfv-task { background: #f1f5f9; border-radius: 6px; padding: 2px 8px; font-size: 11.5px; color: #334155; }
 @media (max-width: 700px) { .pfv-person { grid-template-columns: 28px 1fr; } .pfv-pdays, .pfv-dots { grid-column: 2; } }
+
+/* #5 (3 Dec 2026): impact of planned hours */
+.ahb-impact { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.ahb-im-row { display: flex; justify-content: space-between; gap: 8px; color: #475569; } .ahb-im-row b { color: #0f172a; }
+.ahb-im-row.small { font-size: 11.5px; } .ahb-im-row.bad b { color: #b91c1c; }
+.ahb-im-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; } .ahb-im-bar i { display: block; height: 100%; background: #22c55e; }
+.ahb-im-bar.near i { background: #f59e0b; } .ahb-im-bar.over i { background: #ef4444; }
+.ahb-im-warn { color: #b45309; background: #fffbeb; border-radius: 6px; padding: 4px 8px; font-size: 11.5px; }
+.ahb-im-ok { color: #15803d; font-size: 11.5px; }

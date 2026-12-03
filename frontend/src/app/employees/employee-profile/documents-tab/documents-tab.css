@@ -566,35 +566,258 @@
 .doc-retype-select { padding: 6px 8px; border: 1px solid #fcd34d; border-radius: 8px; font: inherit; font-size: 12.5px; background: #fffbeb; max-width: 220px; }
 .doc-retype-select.doc-retype-quiet { border-color: #e2e8f0; background: #fff; color: #475569; }
 
-/* Required documents (self-service onboarding, 16 Nov 2026) */
-.req-docs { margin: 0 0 18px; padding: 16px 18px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; }
-.req-docs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 14px; color: #0f172a; }
-.req-docs-head span { font-size: 13px; font-weight: 600; color: #b91c1c; }
-.req-docs-head .req-docs-done { color: #15803d; }
-.req-star { color: #dc2626; }
-.req-docs-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 8px; }
-.req-doc { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 8px 0 12px; border: 1px solid #fecaca; border-radius: 10px; background: #fff; color: #0f172a; font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; }
-.req-doc:hover { background: #fef2f2; }
-.req-doc-dot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #f87171; font-size: 11px; }
-.req-doc-name { flex: 1; min-width: 0; }
-.req-doc-go { padding: 3px 10px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 12px; font-weight: 600; }
-.req-doc.done { border-color: #bbf7d0; color: #15803d; cursor: default; }
-.req-doc.done:hover { background: #fff; }
-.req-doc.done .req-doc-dot { background: #16a34a; border-color: #16a34a; color: #fff; }
-.req-docs-hint { margin: 10px 0 0; font-size: 12.5px; color: #64748b; }
+/* Required documents (self-service onboarding, enhanced) */
+.req-docs {
+  margin: 0 0 20px;
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.req-docs-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.req-docs-title-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.req-docs-title-group strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.req-star {
+  color: #dc2626;
+}
+
+.req-docs-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.req-docs-status.req-docs-done {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.req-docs-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.req-docs-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #2563eb;
+  transition: width 0.25s ease;
+}
+
+.req-docs-progress-fill.is-done {
+  background: #16a34a;
+}
+
+.req-docs-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr));
+  gap: 10px;
+}
+
+.req-doc {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 12px 12px 13px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.req-doc:hover {
+  border-color: #f87171;
+  background: #fffafa;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.08);
+  transform: translateY(-1px);
+}
+
+.req-doc.done {
+  border-color: #bbf7d0;
+  background: #f7fef9;
+  color: #15803d;
+  cursor: default;
+}
+
+.req-doc.done:hover {
+  border-color: #bbf7d0;
+  background: #f7fef9;
+  box-shadow: none;
+  transform: none;
+}
+
+.req-doc-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid #f87171;
+  background: #fef2f2;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.req-doc.done .req-doc-dot {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.req-doc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.req-doc-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.req-doc.done .req-doc-name {
+  color: #15803d;
+}
+
+.req-doc-hint {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.req-doc-waiver {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  font-size: 11px;
+  font-weight: 600;
+  color: #b45309;
+}
+
+.req-doc-waiver.ok {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.req-doc-waiver.bad {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+/* Right-aligned vertical action stack: Upload above Waive */
+.req-doc-actions {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.req-doc-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.req-doc-go:hover {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #991b1b;
+}
+
+.req-doc-go:focus-visible,
+.req-doc-waive:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.req-doc-waive {
+  border: 0;
+  background: transparent;
+  padding: 1px 2px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.req-doc-waive:hover {
+  color: #0f172a;
+}
+
+.req-docs-hint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
 
 /* Under the "Other" document name box (16 Nov 2026). */
 .field-hint { display: block; margin-top: 4px; font-size: 12px; color: #64748b; }
-
-.req-doc-hint { display: block; font-size: 11.5px; font-weight: 400; color: #64748b; margin-top: 1px; }
-
-/* Document waivers (16 Nov 2026). */
-.req-doc-waiver { flex-basis: 100%; font-size: 11px; color: #b45309; }
-.req-doc-waiver.ok { color: #15803d; }
-.req-doc-waiver.bad { color: #dc2626; }
-.req-doc-waive { font-size: 11.5px; font-weight: 600; color: #64748b; text-decoration: underline; cursor: pointer; margin-left: 6px; }
-.req-doc-waive:hover { color: #0f172a; }
-.req-doc { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
 
 /* Point 14: ZIP download and rename (Super Admin) */
 .documents-header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

@@ -98,7 +98,7 @@ export class OnboardingComponent {
       this.isUploading.set(true);
       const toastRef = this.toast.loading('Uploading file...');
       
-      this.uploadService.uploadFile(file).subscribe({
+      this.uploadService.uploadPrivateDocument(file).subscribe({
         next: (res) => {
           this.isUploading.set(false);
           toastRef.close();
