@@ -427,7 +427,38 @@ export class AttendanceLeaveComponent implements OnInit {
     if (r?.isHalfDay) return 0.5;
     const s = new Date(String(r?.startDate).slice(0, 10) + 'T00:00:00Z').getTime();
     const e = new Date(String(r?.endDate ?? r?.startDate).slice(0, 10) + 'T00:00:00Z').getTime();
-    return Number.isFinite(s) && Number.isFinite(e) ? Math.max(1, Math.round((e - s) / 86400000) + 1) : 0;
+    return Number.isFinite(s) && Number.isFinite(e) ? Math.max(0.5, Math.round((e - s) / 86400000) + 1 - this.halvesOff(r)) : 0;
+  }
+
+  /** 4 Dec 2026: ½ off for a multi-day leave starting in the afternoon, ½ for one ending at lunch. */
+  halvesOff(r: any): number {
+    if (!r || r.isHalfDay) return 0;
+    if (String(r.startDate).slice(0, 10) === String(r.endDate ?? r.startDate).slice(0, 10)) return 0;
+    const s0 = String(r.startDate).slice(0, 10), e0 = String(r.endDate ?? r.startDate).slice(0, 10);
+    const parts = Object.entries(r.dayParts || {}).filter(([k, v]) => k >= s0 && k <= e0 && (v === 'AM' || v === 'PM')).length;
+    return (r.startHalf === 'PM' ? 0.5 : 0) + (r.endHalf === 'AM' ? 0.5 : 0) + 0.5 * parts;
+  }
+
+  /** 'AM' / 'PM' when this leave covers only half of the day, else null. */
+  leaveHalfPeriodOn(r: any, day: string): 'AM' | 'PM' | null {
+    if (!r) return null;
+    const s0 = String(r.startDate).slice(0, 10), e0 = String(r.endDate ?? r.startDate).slice(0, 10);
+    if (day < s0 || day > e0) return null;
+    if (r.isHalfDay) return r.halfDayPeriod === 'PM' ? 'PM' : 'AM';
+    if (s0 === e0) return null;
+    const p = (r.dayParts || {})[day];
+    if (p === 'AM' || p === 'PM') return p;
+    if (day === s0 && r.startHalf === 'PM') return 'PM';
+    if (day === e0 && r.endHalf === 'AM') return 'AM';
+    return null;
+  }
+
+  /** "first day from afternoon · last day till lunch", or '' */
+  halvesText(r: any): string {
+    if (!this.halvesOff(r)) return '';
+    const s0 = String(r.startDate).slice(0, 10), e0 = String(r.endDate ?? r.startDate).slice(0, 10);
+    const n = Object.keys(r.dayParts || {}).filter((k) => k >= s0 && k <= e0).length;
+    return [r.startHalf === 'PM' ? 'first day from afternoon' : '', r.endHalf === 'AM' ? 'last day till lunch' : '', n ? `${n} half day${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
   }
 
   leaveKpis = computed(() => {
@@ -805,11 +836,12 @@ export class AttendanceLeaveComponent implements OnInit {
             </div>
           `;
         }
+        const halves = this.halvesText(params.data);
         return `
           <div style="display:flex;align-items:center;height:100%;">
-            <span style="display:inline-flex;align-items:center;gap:4px;height:22px;line-height:20px;padding:0 8px;border-radius:6px;font-size:11px;font-weight:600;background:#f8fafc;color:#334155;border:1px solid #e2e8f0;white-space:nowrap;box-sizing:border-box;width:fit-content;max-width:fit-content;flex-shrink:0;">
+            <span title="${halves}" style="display:inline-flex;align-items:center;gap:4px;height:22px;line-height:20px;padding:0 8px;border-radius:6px;font-size:11px;font-weight:600;background:#f8fafc;color:#334155;border:1px solid #e2e8f0;white-space:nowrap;box-sizing:border-box;width:fit-content;max-width:fit-content;flex-shrink:0;">
               <span style="font-size:11px;line-height:1;">☀️</span>
-              <span>Full Day</span>
+              <span>${halves ? 'Full + half' : 'Full Day'}</span>
             </span>
           </div>
         `;
@@ -1343,8 +1375,10 @@ export class AttendanceLeaveComponent implements OnInit {
         const isSingleDay = params.data.startDate.slice(0, 10) === params.data.endDate.slice(0, 10);
         const sDate = this.datePipe.transform(params.data.startDate, 'dd MMM yyyy');
         const isHalf = !!params.data?.isHalfDay;
+        const halves = this.halvesText(params.data);
         const durChip = isHalf
           ? `<span class="lv-dur-chip half">Half (${params.data.halfDayPeriod || 'AM'})</span>`
+          : halves ? `<span class="lv-dur-chip half" title="${halves}">${halves}</span>`
           : `<span class="lv-dur-chip full">Full Day</span>`;
         if (isSingleDay) {
           const shortDay = this.datePipe.transform(params.data.startDate, 'EEE');
@@ -1832,15 +1866,81 @@ export class AttendanceLeaveComponent implements OnInit {
   });
 
   // Dynamically calculated working days for UI preview
-  calculatedWorkingDays = computed(() => {
+  calculatedWorkingDays(): number | null {
     if (!this.requestForm.startDate || !this.requestForm.endDate) return null;
     if (this.requestForm.endDate < this.requestForm.startDate) return null;
     if (this.requestForm.isHalfDay) return 0.5;
     const start = new Date(this.requestForm.startDate);
     const end = new Date(this.requestForm.endDate);
     const diffTime = Math.abs(end.getTime() - start.getTime());
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-  });
+    // 4 Dec 2026: the applicant's own days off (roster, weekly off, holiday) are not leave.
+    const off = this.ensureOffDays().filter((d) => d >= this.requestForm.startDate && d <= this.requestForm.endDate).length;
+    return Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1 - off - this.multiDayHalfDeduction());
+  }
+
+  /** Off days for the person and dates in the form, loaded once per change. */
+  private offDaysKey = '';
+  private offDays: string[] = [];
+  ensureOffDays(): string[] {
+    const f = this.requestForm;
+    if (!f.startDate || !f.endDate || f.endDate < f.startDate) return [];
+    const key = `${f.onBehalfOfEmployeeId ?? 'me'}|${f.startDate}|${f.endDate}`;
+    if (key !== this.offDaysKey) {
+      this.offDaysKey = key;
+      this.offDays = [];
+      const params: any = { start: f.startDate, end: f.endDate };
+      if (f.onBehalfOfEmployeeId != null) params.employeeId = f.onBehalfOfEmployeeId;
+      this.http.get<{ offDays: string[] }>(`${environment.apiUrl}/leaves/off-days`, { params }).subscribe({
+        next: (r) => {
+          if (this.offDaysKey !== key) return;
+          this.offDays = r?.offDays || [];
+          // A half picked on a day that turns out to be off is dropped.
+          const next = { ...this.requestForm.dayParts };
+          for (const d of this.offDays) delete next[d];
+          this.requestForm.dayParts = next;
+        },
+        error: () => {},
+      });
+    }
+    return this.offDays;
+  }
+
+  /** Halves taken off a multi-day request: ½ for an afternoon start, ½ for a lunch end. */
+  multiDayHalfDeduction(): number {
+    const f = this.requestForm;
+    if (f.isHalfDay || !f.startDate || !f.endDate || f.startDate === f.endDate) return 0;
+    return (f.startHalf === 'PM' ? 0.5 : 0) + (f.endHalf === 'AM' ? 0.5 : 0) + 0.5 * this.halfDayCount();
+  }
+
+  showDayParts = false;
+  /** Dates (YYYY-MM-DD) from start to end of the form. */
+  leaveDaysInRange(): string[] {
+    const f = this.requestForm, out: string[] = [];
+    if (!f.startDate || !f.endDate || f.endDate < f.startDate) return out;
+    for (let d = new Date(f.startDate + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= f.endDate && out.length < 370; d.setUTCDate(d.getUTCDate() + 1)) {
+      out.push(d.toISOString().slice(0, 10));
+    }
+    const off = new Set(this.ensureOffDays());
+    return out.filter((d) => !off.has(d));
+  }
+  /** Half days picked inside the current range. */
+  halfDayCount(): number {
+    const f = this.requestForm;
+    if (!f.startDate || !f.endDate || f.startDate === f.endDate) return 0;
+    return Object.keys(f.dayParts || {}).filter((k) => k >= f.startDate && k <= f.endDate).length;
+  }
+  setDayPart(day: string, v: string) {
+    const next = { ...this.requestForm.dayParts };
+    if (v === 'AM' || v === 'PM') next[day] = v; else delete next[day];
+    this.requestForm.dayParts = next;
+  }
+  private dayPartsForSubmit(): Record<string, 'AM' | 'PM'> | null {
+    const f = this.requestForm;
+    if (f.isHalfDay || f.startDate === f.endDate) return null;
+    const out: Record<string, 'AM' | 'PM'> = {};
+    for (const [k, v] of Object.entries(f.dayParts || {})) if (k >= f.startDate && k <= f.endDate) out[k] = v;
+    return Object.keys(out).length ? out : null;
+  }
 
   // Assignment Form State
   assignToAll = signal<boolean>(false);
@@ -1923,6 +2023,11 @@ export class AttendanceLeaveComponent implements OnInit {
     attachmentUrl: '',
     isHalfDay: false,
     halfDayPeriod: 'AM',
+    /** 4 Dec 2026: multi-day halves — 'PM' = first day from afternoon, 'AM' = last day till lunch. */
+    startHalf: '' as '' | 'PM',
+    endHalf: '' as '' | 'AM',
+    /** Each day of a multi-day leave: { 'YYYY-MM-DD': 'AM' | 'PM' }; missing = full day. */
+    dayParts: {} as Record<string, 'AM' | 'PM'>,
     /** §Att9: whose leave this is. Null — the default — means the applicant's own. */
     onBehalfOfEmployeeId: null as number | null,
   };
@@ -2356,7 +2461,7 @@ export class AttendanceLeaveComponent implements OnInit {
   dayMode: 'single' | 'multi' = 'single';
   setDayMode(m: 'single' | 'multi') {
     this.dayMode = m;
-    if (m === 'single') { this.requestForm.endDate = this.requestForm.startDate; }
+    if (m === 'single') { this.requestForm.endDate = this.requestForm.startDate; this.requestForm.startHalf = ''; this.requestForm.endHalf = ''; this.requestForm.dayParts = {}; }
     else { this.requestForm.isHalfDay = false; }
   }
   onSingleDate(v: string) { this.requestForm.startDate = v; this.requestForm.endDate = v; }
@@ -2387,6 +2492,9 @@ export class AttendanceLeaveComponent implements OnInit {
         attachmentUrl: request.attachmentUrl || '',
         isHalfDay: !!request.isHalfDay,
         halfDayPeriod: request.halfDayPeriod || 'AM',
+        startHalf: request.startHalf === 'PM' ? 'PM' : '',
+        endHalf: request.endHalf === 'AM' ? 'AM' : '',
+        dayParts: { ...((request as any).dayParts || {}) },
         // Editing an existing request never changes whose it is.
         onBehalfOfEmployeeId: null,
       };
@@ -2395,7 +2503,7 @@ export class AttendanceLeaveComponent implements OnInit {
       this.dayMode = 'single';
       this.editMode.set(false);
       this.selectedRequestId.set(null);
-      this.requestForm = { leaveTypeId: '', startDate: '', endDate: '', reason: '', attachmentUrl: '', isHalfDay: false, halfDayPeriod: 'AM', onBehalfOfEmployeeId: null };
+      this.requestForm = { leaveTypeId: '', startDate: '', endDate: '', reason: '', attachmentUrl: '', isHalfDay: false, halfDayPeriod: 'AM', startHalf: '', endHalf: '', dayParts: {}, onBehalfOfEmployeeId: null };
     }
     this.isRequestModalOpen.set(true);
   }
@@ -2436,6 +2544,9 @@ export class AttendanceLeaveComponent implements OnInit {
   onLeaveTypeChange() {
     if (!this.selectedLeaveTypeAllowsHalfDay()) {
       this.requestForm.isHalfDay = false;
+      this.requestForm.startHalf = '';
+      this.requestForm.endHalf = '';
+      this.requestForm.dayParts = {};
     }
   }
 
@@ -2447,7 +2558,7 @@ export class AttendanceLeaveComponent implements OnInit {
     this.selectedFile = null;
     this.targetEmployeeBalances.set(null);
     this.isLoadingEmployeeBalances.set(false);
-    this.requestForm = { leaveTypeId: '', startDate: '', endDate: '', reason: '', attachmentUrl: '', isHalfDay: false, halfDayPeriod: 'AM', onBehalfOfEmployeeId: null };
+    this.requestForm = { leaveTypeId: '', startDate: '', endDate: '', reason: '', attachmentUrl: '', isHalfDay: false, halfDayPeriod: 'AM', startHalf: '', endHalf: '', dayParts: {}, onBehalfOfEmployeeId: null };
   }
 
   onFileSelected(event: any) {
@@ -3006,7 +3117,7 @@ export class AttendanceLeaveComponent implements OnInit {
     const end = new Date(this.requestForm.endDate);
     const diffTime = Math.abs(end.getTime() - start.getTime());
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-    const requestedDays = this.requestForm.isHalfDay ? 0.5 : diffDays;
+    const requestedDays = this.requestForm.isHalfDay ? 0.5 : (this.calculatedWorkingDays() ?? diffDays - this.multiDayHalfDeduction());
 
     // §Att9: this check reads the APPLICANT's balance, which is the wrong
     // person's the moment the leave is being raised for somebody else. Skipped
@@ -3039,7 +3150,10 @@ export class AttendanceLeaveComponent implements OnInit {
         reason: this.requestForm.reason,
         attachmentUrl: this.requestForm.attachmentUrl,
         isHalfDay: this.requestForm.isHalfDay,
-        halfDayPeriod: this.requestForm.isHalfDay ? this.requestForm.halfDayPeriod : null
+        halfDayPeriod: this.requestForm.isHalfDay ? this.requestForm.halfDayPeriod : null,
+        startHalf: !this.requestForm.isHalfDay && this.requestForm.startDate !== this.requestForm.endDate && this.requestForm.startHalf === 'PM' ? 'PM' : null,
+        endHalf: !this.requestForm.isHalfDay && this.requestForm.startDate !== this.requestForm.endDate && this.requestForm.endHalf === 'AM' ? 'AM' : null,
+        dayParts: this.dayPartsForSubmit(),
       };
 
       // §Att9: raising it for somebody else is a different endpoint, not a flag
@@ -3277,7 +3391,7 @@ export class AttendanceLeaveComponent implements OnInit {
     if (leave.isHalfDay) return 0.5;
     const s = new Date(leave.startDate);
     const e = new Date(leave.endDate);
-    return Math.ceil(Math.abs(e.getTime() - s.getTime()) / 86400000) + 1;
+    return Math.ceil(Math.abs(e.getTime() - s.getTime()) / 86400000) + 1 - this.halvesOff(leave);
   }
 
   leaveEmployeeName(leave: any): string {
@@ -4542,6 +4656,15 @@ export class AttendanceLeaveComponent implements OnInit {
           tooltip = `In: ${inStr} - Out: ${outStr}${locText} (Click for details)`;
           if (holiday) tooltip = `Worked on holiday (${holiday.name}) · ${tooltip}`;
           if (savedAbsent) tooltip = `${this.absentReason(log)} · ${tooltip}`;
+          // Point 3 (4 Dec 2026): say where a half day came from.
+          const leaveHalf = leave && this.leaveHalfPeriodOn(leave, dateString);
+          if (leaveHalf) tooltip = `Half day · Leave (${leave.leaveType?.name || 'Leave'} · ${leaveHalf === 'PM' ? 'Afternoon off' : 'Morning off'}) · ${tooltip}`;
+          else if (isHalfDay && !holiday && !savedAbsent) {
+            const note = String(log.clockOutReviewNote || '');
+            const why = note.startsWith('Corrected to Half Day') ? note.replace(/^Corrected to Half Day /, 'Marked ')
+              : log.isEarlyLeave ? `Early clock-out (${outStr})` : `Late clock-in (${inStr})`;
+            tooltip = `Half day · ${why} · ${tooltip}`;
+          }
           
           clockInStr = inStr;
           clockOutStr = log.clockOut ? outStr : '';
@@ -5263,7 +5386,7 @@ export class AttendanceLeaveComponent implements OnInit {
               const from = new Date(l.startDate);
               const to = new Date(l.endDate);
               for (let d = new Date(from); d <= to; d.setUTCDate(d.getUTCDate() + 1)) {
-                records.push({ date: new Date(d), status: 'LEAVE', employee: emp, leaveType: l.leaveType?.name, isHalfDay: l.isHalfDay });
+                records.push({ date: new Date(d), status: 'LEAVE', employee: emp, leaveType: l.leaveType?.name, isHalfDay: !!this.leaveHalfPeriodOn(l, new Date(d).toISOString().slice(0, 10)) });
               }
             }
             if (e.employee && !e.attendances) records.push(e); // already a day record
@@ -5386,14 +5509,21 @@ export class AttendanceLeaveComponent implements OnInit {
     }
 
     if (record) {
-      if (record.status === 'LEAVE') return { type: 'leave', label: `On Leave${record.leaveType ? ' — ' + record.leaveType : ''}${record.isHalfDay ? ' (half day)' : ''}` };
+      if (record.status === 'LEAVE') return { type: 'leave', label: `On Leave${record.leaveType ? ' — ' + record.leaveType : ''}${record.isHalfDay ? ' (Half day · Leave)' : ''}` };
       if (record.isHoliday) return { type: 'holiday', label: 'Holiday' };
       if (holiday && record.clockIn) {
         return { type: 'present', label: `Worked on holiday (${holiday.name}) — In: ${new Date(record.clockIn).toLocaleTimeString()}` };
       }
       if (record.status === 'WEEKLY_OFF') return { type: 'empty', label: 'Day off' };
       if (record.status === 'ABSENT') return { type: 'absent', label: 'Absent' };
-      if (record.status === 'HALF_DAY') return { type: 'half-day', label: `Half Day (In: ${record.clockIn ? new Date(record.clockIn).toLocaleTimeString() : 'N/A'}, Out: ${record.clockOut ? new Date(record.clockOut).toLocaleTimeString() : 'N/A'})` };
+      if (record.status === 'HALF_DAY') {
+        // Point 3 (4 Dec 2026): leave or late / early / HR.
+        const why = record.halfDayReason
+          ? `${record.halfDaySource === 'LEAVE' ? 'Leave' : record.halfDaySource === 'HR' ? 'HR' : 'Late'}: ${record.halfDayReason}`
+          : String(record.clockOutReviewNote || '').startsWith('Corrected to Half Day') ? 'HR: ' + String(record.clockOutReviewNote).replace(/^Corrected to Half Day /, 'Marked ')
+          : record.isEarlyLeave ? 'Late: early clock-out' : 'Late: late clock-in';
+        return { type: 'half-day', label: `Half Day · ${why} (In: ${record.clockIn ? new Date(record.clockIn).toLocaleTimeString() : 'N/A'}, Out: ${record.clockOut ? new Date(record.clockOut).toLocaleTimeString() : 'N/A'})` };
+      }
       if (record.status === 'PRESENT') {
         if (record.isLate) return { type: 'late', label: `Late (In: ${new Date(record.clockIn).toLocaleTimeString()})` };
         return { type: 'present', label: `Present (In: ${new Date(record.clockIn).toLocaleTimeString()}, Out: ${record.clockOut ? new Date(record.clockOut).toLocaleTimeString() : 'N/A'})` };

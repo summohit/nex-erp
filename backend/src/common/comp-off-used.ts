@@ -54,6 +54,9 @@ export async function compOffUsedDays(
           startDate: true,
           endDate: true,
           isHalfDay: true,
+          startHalf: true,
+          endHalf: true,
+          dayParts: true,
         },
       })
     : [];
@@ -128,6 +131,7 @@ export async function compOffUsedDays(
       !!r.isHalfDay,
       rosterBy.get(r.employeeId) ?? new Map(),
       holidayDates,
+      r,
     );
     used.set(key, (used.get(key) ?? 0) + days);
   }

@@ -861,6 +861,11 @@ model LeaveRequest {
   endDate         DateTime
   isHalfDay       Boolean   @default(false)
   halfDayPeriod   String? // AM, PM
+  /// Multi-day only (4 Dec 2026): 'PM' = first day starts in the afternoon; 'AM' = last day ends at lunch.
+  startHalf       String?
+  endHalf         String?
+  /// Per-day halves for multi-day leave (4 Dec 2026): { "2026-12-05": "AM" | "PM" } = which half of that day is leave. Days not listed are full.
+  dayParts        Json?
   reason          String?
   attachmentUrl   String?
   status          String    @default("PENDING") // PENDING, APPROVED, REJECTED

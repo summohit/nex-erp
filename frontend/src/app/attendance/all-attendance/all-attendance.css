@@ -4932,3 +4932,14 @@ a.emp-profile-link:hover .emp-name { color: #2563eb; text-decoration: underline;
 
 /* 1 Dec 2026: approved field visit, not attended */
 .day-badge-corner.day-badge-fvmiss { background: #dc2626 !important; color: #fff !important; box-shadow: 0 0 0 2px #fff; }
+
+/* Point 3 (4 Dec 2026): where a half day came from */
+.hd-src { margin-left: 4px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #ffedd5; color: #c2410c; }
+.hd-src.hd-src-leave { background: #dbeafe; color: #1d4ed8; }
+.status-icon.hd-icon-leave { color: #2563eb !important; }
+.hd-cell-badge { position: absolute; bottom: 1px; left: 1px; font-size: 8px; line-height: 1; font-weight: 800; padding: 1px 2px; border-radius: 3px; background: #f97316; color: #fff; pointer-events: none; }
+.hd-cell-badge.hd-cell-leave { background: #2563eb; }
+.cell-tip-hd { margin: 6px 12px 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #fff7ed; color: #c2410c; }
+.cell-tip-hd.leave { background: #eff6ff; color: #1d4ed8; }
+.hd-modal-reason { margin: 10px 0 0; padding: 10px 14px; border-radius: 10px; background: #fff7ed; color: #c2410c; display: flex; flex-direction: column; gap: 2px; font-size: 13px; border: 1px solid #fed7aa; }
+.hd-modal-reason.leave { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }

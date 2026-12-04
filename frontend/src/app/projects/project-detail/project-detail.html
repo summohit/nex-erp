@@ -354,9 +354,9 @@
       <div class="star-btn-container">
         <button class="top-bar-icon-btn" [class.starred]="isProjectStarred" (click)="toggleStar()">
           <svg lucideStar size="16" 
-               [style.fill]="isProjectStarred ? '#6b3fd6' : 'none'"
-               [style.stroke]="isProjectStarred ? '#6b3fd6' : 'currentColor'"
-               [style.outline]="isProjectStarred ? '#6b3fd6' : 'none'">
+               [style.fill]="isProjectStarred ? '#FACC15' : 'none'"
+               [style.stroke]="isProjectStarred ? '#FACC15' : 'currentColor'"
+               [style.outline]="isProjectStarred ? '#FACC15' : 'none'">
           </svg>
         </button>
         <div class="star-tooltip">
@@ -510,9 +510,15 @@
                           class="btn-add-member-pill"
                           type="button"
                           [disabled]="addingMemberId() !== null"
-                          [title]="'Add as ' + inviteRoleLabel().toLowerCase()"
+                          [class.is-cancel]="hoursFor() === m.id"
+                          [title]="hoursFor() === m.id ? 'Close without adding' : 'Add as ' + inviteRoleLabel().toLowerCase()"
                           (click)="startAddMember(m)">
-                    <ng-container *ngIf="!isAddingMember(m.id)">
+                    <!-- Point 4 (4 Dec 2026): while the hours box is open it has the Add, so this one cancels -->
+                    <ng-container *ngIf="!isAddingMember(m.id) && hoursFor() === m.id">
+                      <svg lucideX size="13"></svg>
+                      <span>Cancel</span>
+                    </ng-container>
+                    <ng-container *ngIf="!isAddingMember(m.id) && hoursFor() !== m.id">
                       <svg lucidePlus size="13"></svg>
                       <span>Add{{ inviteRole() === 'MEMBER' ? '' : ' as ' + inviteRoleLabel() }}</span>
                     </ng-container>
@@ -1340,6 +1346,23 @@
         [suppressHorizontalScroll]="true"
         [defaultColDef]="{ resizable: true, sortable: true }">
       </ag-grid-angular>
+      <!-- Point 5 (4 Dec 2026): status list from the Tasks table, same rules as the task window -->
+      <div class="list-status-backdrop" *ngIf="listStatusMenu()" (click)="listStatusMenu.set(null)"></div>
+      <div class="trello-popover status-popover list-status-menu" *ngIf="listStatusMenu() as lm" [style.left.px]="lm.x" [style.top.px]="lm.y" (click)="$event.stopPropagation()">
+        <div class="popover-header">
+          <span>Select Column</span>
+          <button class="btn-icon-tiny" (click)="listStatusMenu.set(null)"><svg lucideX size="14"></svg></button>
+        </div>
+        <div class="popover-body">
+          <button class="popover-item" *ngFor="let col of taskModalColumns()" [class.selected]="lm.issue.columnId === col.id"
+                  [class.disabled]="isStatusMoveBlocked(col.id, lm.issue)" [disabled]="isStatusMoveBlocked(col.id, lm.issue)"
+                  [title]="isStatusMoveBlocked(col.id, lm.issue) ? statusMoveBlockedMessage(col.id) : ''" (click)="pickListStatus(col.id)">
+            <span class="status-dot" [ngClass]="getStatusDotClass(col.id)"></span>
+            <div class="item-text" style="flex: 1;"><strong>{{ col.name }}</strong></div>
+            <svg *ngIf="lm.issue.columnId === col.id" lucideCheck size="16" style="color: #0c66e4;"></svg>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Filter Pipeline Drawer (slides in from the left) -->

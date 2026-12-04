@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { SearchableSelectComponent, SearchableSelectOption } from '../../shared/components/searchable-select/searchable-select.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 import {
   LucideAlertTriangle,
   LucideArrowLeft,
@@ -42,6 +43,7 @@ const BADGE: Record<string, SearchableSelectOption['badgeType']> = { 'h-red': 'd
     FormsModule,
     RouterModule,
     SearchableSelectComponent,
+    PageHeaderComponent,
     LucideClock,
     LucideIndianRupee,
     LucideCheckCircle,

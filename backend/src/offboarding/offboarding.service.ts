@@ -1,4 +1,5 @@
 import { signIkUrl } from '../upload/imagekit-sign';
+import { isLeaveHalfOn } from '../common/leave-half';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -705,7 +706,7 @@ export class OffboardingService {
         this.prisma.attendance.findMany({ where: { employeeId: empId, date: { gte: start, lte: lwd } }, select: { date: true, status: true } }),
         this.prisma.leaveRequest.findMany({
           where: { employeeId: empId, status: 'APPROVED', deletedAt: null, startDate: { lte: new Date(lwd.getTime() + pad) }, endDate: { gte: new Date(start.getTime() - pad) } },
-          select: { startDate: true, endDate: true, isHalfDay: true, leaveType: { select: { isPaid: true } } },
+          select: { startDate: true, endDate: true, isHalfDay: true, startHalf: true, endHalf: true, dayParts: true, leaveType: { select: { isPaid: true } } },
         }),
         this.prisma.holiday.findMany({ where: { companyId, isOptional: false, date: { gte: new Date(start.getTime() - pad), lte: new Date(lwd.getTime() + pad) } }, select: { date: true } }),
         this.prisma.shiftRosterEntry.findMany({ where: { employeeId: empId, date: { gte: start, lte: lwd } }, select: { date: true, isDayOff: true } }),
@@ -733,8 +734,9 @@ export class OffboardingService {
           const st = attBy.get(k);
           let miss = 0;
           if (lv) {
-            if (lv.leaveType?.isPaid === false) miss = lv.isHalfDay ? (st === 'PRESENT' || st === 'HALF_DAY' ? 0.5 : 1) : 1;
-            else miss = lv.isHalfDay && !st ? 0.5 : 0;
+            const lvHalf = isLeaveHalfOn({ ...lv, startDate: this.dKey(lv.startDate), endDate: this.dKey(lv.endDate) }, k);
+            if (lv.leaveType?.isPaid === false) miss = lvHalf ? (st === 'PRESENT' || st === 'HALF_DAY' ? 0.5 : 1) : 1;
+            else miss = lvHalf && !st ? 0.5 : 0;
           } else if (st === 'PRESENT') miss = 0;
           else if (st === 'HALF_DAY') miss = 0.5;
           else if (k > today) { projected++; miss = 0; }

@@ -668,7 +668,7 @@
                   </ng-container>
                   <ng-container *ngIf="!missedState(day.record)">
                   <svg *ngIf="day.status === 'Present'" lucideCheck class="status-present status-icon"></svg>
-                  <svg *ngIf="day.status === 'Half Day'" lucideStarHalf class="status-half-day status-icon"></svg>
+                  <svg *ngIf="day.status === 'Half Day'" lucideStarHalf class="status-half-day status-icon" [class.hd-icon-leave]="halfSrcTag(day.record) === 'Leave'"></svg>
                   <svg *ngIf="day.status === 'Late'" lucideAlertCircle class="status-late status-icon"></svg>
                   <svg *ngIf="day.status === 'Absent'" lucideX class="status-absent status-icon"></svg>
                   <svg *ngIf="day.status === 'On Meeting'" lucideUsers class="status-meeting status-icon"></svg>
@@ -677,6 +677,9 @@
                   <svg *ngIf="day.status === 'Day Off'" lucideCalendar class="status-day-off status-icon"></svg>
                   <svg *ngIf="day.status === 'Missed Clock Out'" lucideTimerOff class="status-clockoff-full status-icon" title="Clock-out approval pending"></svg>
                   </ng-container>
+                  <!-- Point 3 (4 Dec 2026): where a half day came from — L = leave, late = orange -->
+                  <span *ngIf="halfSrcTag(day.record) as hdTag" class="hd-cell-badge" [class.hd-cell-leave]="hdTag === 'Leave'"
+                        [attr.title]="'Half day · ' + (halfSrc(day.record)?.text || hdTag)">{{ hdTag === 'Leave' ? 'L' : hdTag === 'HR' ? 'HR' : 'LT' }}</span>
                   <!-- Field Visit / Onsite badge (Top-Right) -->
                   <span *ngIf="isFieldVisit(day.record)" class="day-badge-corner day-badge-onsite" [class.day-badge-fvmiss]="fvNotAttended(day.record)" [title]="fvNotAttended(day.record) ? 'Approved field visit — not attended (no clock-in). Counts as 1 day loss of pay.' : 'Field Visit / On-site'">
                     <svg lucideCar class="day-badge-icon"></svg>
@@ -743,7 +746,7 @@
               'tip-day-off': tip.day.status === 'Day Off'
             }">
         <span class="tip-status-dot" aria-hidden="true"></span>
-        <span>{{ tip.day.status }}</span>
+        <span>{{ tip.day.status }}<ng-container *ngIf="halfSrcTag(tip.day.record) as t"> · {{ tip.day.status === 'Half Day' ? t : 'Half · ' + t }}</ng-container></span>
       </span>
       <span class="cell-tooltip-date">
         <svg lucideCalendar [size]="11" aria-hidden="true"></svg>
@@ -751,6 +754,7 @@
       </span>
     </div>
 
+    <div class="cell-tip-hd" *ngIf="halfSrc(tip.day.record) as h" [class.leave]="h.kind === 'LEAVE'">{{ h.kind === 'LEAVE' ? 'Half day from leave' : h.kind === 'HR' ? 'Half day set by HR' : 'Half day from attendance' }}: {{ h.text }}</div>
     <ng-container *ngIf="tip.day.record && tooltipTimeline(tip.day.record) as tl">
       <div class="cell-tooltip-body" *ngIf="tl.clockIn">
         <div class="cell-tip-punch-grid">
@@ -891,6 +895,7 @@
                     [title]="recordReason(r) || recordDayStatus(r)">
                 <span class="status-indicator-dot"></span>
                 {{ recordDayStatus(r) }}
+                <span *ngIf="halfSrcTag(r) as tag" class="hd-src" [class.hd-src-leave]="tag === 'Leave'">· {{ recordDayStatus(r) === 'Half Day' ? tag : 'Half · ' + tag }}</span>
               </span>
             </td>
 
@@ -1000,8 +1005,13 @@
           'status-dayoff-badge': selectedDayDetails()?.status === 'Day Off'
         }">
           <span class="status-dot"></span>
-          {{ selectedDayDetails()?.status }}
+          {{ selectedDayDetails()?.status }}<ng-container *ngIf="halfSrcTag(selectedDayDetails()?.durationRecord) as t"> · {{ selectedDayDetails()?.status === 'Half Day' ? t : 'Half · ' + t }}</ng-container>
         </span>
+      </div>
+      <!-- Point 3 (4 Dec 2026): why this is a half day -->
+      <div class="hd-modal-reason" *ngIf="halfSrc(selectedDayDetails()?.durationRecord) as h" [class.leave]="h.kind === 'LEAVE'">
+        <b>{{ h.kind === 'LEAVE' ? 'Half day from leave' : h.kind === 'HR' ? 'Half day set by HR' : 'Half day from attendance' }}</b>
+        <span>{{ h.text }}</span>
       </div>
 
       <!-- Manually corrected day (13 Nov 2026) -->

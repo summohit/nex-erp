@@ -310,6 +310,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     { value: '', label: 'All Statuses', icon: '', bgClass: '', iconClass: '' },
     { value: 'Present', label: 'Present', icon: 'check', bgClass: 'bg-present', iconClass: 'status-present' },
     { value: 'Half Day', label: 'Half Day', icon: 'star-half', bgClass: 'bg-half-day', iconClass: 'status-half-day' },
+    { value: 'Half Day · Leave', label: 'Half Day · Leave', icon: 'star-half', bgClass: 'bg-half-day', iconClass: 'status-half-day hd-icon-leave' },
+    { value: 'Half Day · Late', label: 'Half Day · Late / HR', icon: 'star-half', bgClass: 'bg-half-day', iconClass: 'status-half-day' },
     { value: 'Late', label: 'Late', icon: 'alert-circle', bgClass: 'bg-late', iconClass: 'status-late' },
     { value: 'Absent', label: 'Absent', icon: 'x', bgClass: 'bg-absent', iconClass: 'status-absent' },
     { value: 'On Meeting', label: 'On Meeting', icon: 'users', bgClass: 'bg-meeting', iconClass: 'status-meeting' },
@@ -979,7 +981,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
           countsWorking = !isDayOff && !holiday;
         } else if (record?.status === 'HALF_DAY') {
           status = 'Half Day';
-          tooltip = record.clockIn ? 'Half Day' : 'Half Day (set from Team Timeline)';
+          tooltip = `Half Day · ${this.halfSrc(record)?.text || (record.clockIn ? 'Half Day' : 'set from Team Timeline')}`;
           countsPresent = true;
           countsWorking = !isDayOff && !holiday;
         } else if (record && record.fieldVisit && !record.clockIn) {
@@ -2078,7 +2080,36 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
 
   /** The hover reason for a table row, which has no prebuilt day cell. */
   recordReason(r: AttendanceRecord): string {
-    return this.statusReason(this.recordDayStatus(r), r);
+    const h = this.halfSrc(r);
+    const base = this.statusReason(this.recordDayStatus(r), r);
+    return h ? `Half day · ${h.text}${base ? ' — ' + base : ''}` : base;
+  }
+
+  /**
+   * Point 3 (4 Dec 2026): where a half day came from. 'LEAVE' = approved
+   * half-day leave; 'LATE' = late clock-in / early or missed clock-out;
+   * 'HR' = set by hand. The server sends it; older rows are worked out here.
+   */
+  halfSrc(r: any): { kind: 'LEAVE' | 'LATE' | 'HR'; text: string } | null {
+    if (!r) return null;
+    const t = (d: any) => d ? new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+    if (r.halfDaySource === 'LEAVE' || (r.status === 'ON_LEAVE' && r.isHalfDay)) {
+      return { kind: 'LEAVE', text: r.halfDayReason || `${r.leaveType || 'Leave'} · ${r.halfDayPeriod === 'PM' ? 'Afternoon off' : 'Morning off'}` };
+    }
+    if (r.halfDaySource === 'HR' || r.halfDaySource === 'LATE') return { kind: r.halfDaySource, text: r.halfDayReason || 'Half day' };
+    if (r.status === 'HALF_DAY') {
+      const note = String(r.clockOutReviewNote || '');
+      if (note.startsWith('Corrected to Half Day') || !r.clockIn) return { kind: 'HR', text: note ? note.replace(/^Corrected to Half Day /, 'Marked ') : 'Marked by HR' };
+      if (r.isEarlyLeave) return { kind: 'LATE', text: `Early clock-out${r.clockOut ? ' (' + t(r.clockOut) + ')' : ''}` };
+      return { kind: 'LATE', text: `Late clock-in (${t(r.clockIn)})` };
+    }
+    if (this.clockOutHalfDay(r)) return { kind: 'LATE', text: 'Missed clock-out (not approved)' };
+    return null;
+  }
+
+  halfSrcTag(r: any): string {
+    const h = this.halfSrc(r);
+    return !h ? '' : h.kind === 'LEAVE' ? 'Leave' : h.kind === 'HR' ? 'HR' : 'Late';
   }
 
   isMissedClockOut(r: AttendanceRecord): boolean {
@@ -2133,6 +2164,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     if (f === 'Missed Clock Out') return this.missedMatches(day.record);
     if (f === 'Field Visit') return this.isFieldVisit(day.record);
     if (f === 'Regularization Applied') return !!day.pendingRegularization;
+    if (f === 'Half Day · Leave') return this.halfSrcTag(day.record) === 'Leave';
+    if (f === 'Half Day · Late') return ['Late', 'HR'].includes(this.halfSrcTag(day.record));
     return day.status === f;
   }
 
@@ -2244,7 +2277,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       return;
     }
     const rows = [
-      ['Employee', 'Department', 'Date', 'Status', 'Clock In', 'Clock Out', 'Duration', 'Late', 'Early Leave'],
+      ['Employee', 'Department', 'Date', 'Status', 'Clock In', 'Clock Out', 'Duration', 'Late', 'Early Leave', 'Half day from', 'Half day reason'],
       ...data.map(r => [
         `${r.employee?.firstName || ''} ${r.employee?.lastName || ''}`.trim(),
         r.employee?.department?.name || '—',
@@ -2252,6 +2285,7 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
         r.status || '', this.formatTime(r.clockIn), this.formatTime(r.clockOut),
         this.calculateWorkHours(r.clockIn, r.clockOut).text,
         r.isLate ? 'Yes' : 'No', r.isEarlyLeave ? 'Yes' : 'No',
+        this.halfSrcTag(r), this.halfSrc(r)?.text || '',
       ]),
     ];
     // Blob URLs avoid constructing a large encoded data URL on the UI thread.

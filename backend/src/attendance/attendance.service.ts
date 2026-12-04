@@ -9,6 +9,7 @@ import { ShiftRosterService, EffectiveShift } from './shift-roster.service';
 import { ShiftPeriod, resolvePeriod, datesInRange } from './shift-period-summary';
 import { CLOCK_OUT_APPROVAL, UNQUEUED_CLOCKOUT_FROM } from './clock-out-approval';
 import { isHalfDayStart } from './half-day-rule';
+import { isLeaveHalfOn, leaveHalfPeriodOn } from '../common/leave-half';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { APPROVAL_WORKFLOW } from '../approvals/approval-workflows';
 import { isSuperAdmin, isHrAdmin } from '../common/company-roles';
@@ -107,6 +108,20 @@ export class AttendanceService {
    * roster/branch day off. The unique attendanceId ledger row is the guard
    * against duplicate credits when a clock-out is retried or later approved.
    */
+  /** { halfDaySource: 'LEAVE' | 'LATE' | 'HR', halfDayReason } for a half day, else {}. */
+  halfDayReason(row: any, leave?: { leaveType: string | null; isHalfDay: boolean; period?: 'AM' | 'PM' | null }): Record<string, string> {
+    const t = (d: any) => d ? new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+    if (leave?.isHalfDay) {
+      const part = leave.period === 'PM' ? 'Afternoon off' : 'Morning off';
+      return { halfDaySource: 'LEAVE', halfDayReason: `${leave.leaveType || 'Leave'} · ${part}` };
+    }
+    if (row?.status !== 'HALF_DAY') return {};
+    const note = String(row.clockOutReviewNote || '');
+    if (note.startsWith('Corrected to Half Day')) return { halfDaySource: 'HR', halfDayReason: note.replace(/^Corrected to Half Day /, 'Marked ') };
+    if (row.isEarlyLeave) return { halfDaySource: 'LATE', halfDayReason: `Early clock-out${row.clockOut ? ' (' + t(row.clockOut) + ')' : ''}` };
+    return { halfDaySource: 'LATE', halfDayReason: `Late clock-in${row.clockIn ? ' (' + t(row.clockIn) + ')' : ''}` };
+  }
+
   private async grantCompOffIfEligible(attendanceId: number): Promise<void> {
     const attendance = await this.prisma.attendance.findUnique({
       where: { id: attendanceId },
@@ -247,9 +262,11 @@ export class AttendanceService {
     if (employeeId && this.prisma.leaveRequest?.findFirst) {
       const leave = await this.prisma.leaveRequest.findFirst({
         where: { employeeId, status: 'APPROVED', deletedAt: null, isHalfDay: false, startDate: { lt: end }, endDate: { gte: day } },
-        select: { leaveType: { select: { name: true } } },
+        select: { startDate: true, endDate: true, startHalf: true, endHalf: true, dayParts: true, leaveType: { select: { name: true } } },
       });
-      if (leave) return `On leave: ${leave.leaveType?.name || 'approved leave'}`;
+      // A multi-day leave that starts in the afternoon / ends at lunch leaves
+      // the other half of that day to work (4 Dec 2026).
+      if (leave && !isLeaveHalfOn(leave, day)) return `On leave: ${leave.leaveType?.name || 'approved leave'}`;
     }
     const holiday = await this.prisma.holiday.findFirst({
       where: { companyId, date: { gte: day, lt: end } }, select: { name: true, isOptional: true },
@@ -1267,7 +1284,7 @@ export class AttendanceService {
       }),
       this.prisma.leaveRequest.findMany({
         where: { employeeId: { in: ids }, status: 'APPROVED', deletedAt: null, startDate: { lt: tomorrow }, endDate: { gte: today } },
-        select: { employeeId: true, isHalfDay: true, leaveType: { select: { name: true } } },
+        select: { employeeId: true, isHalfDay: true, startDate: true, endDate: true, startHalf: true, endHalf: true, dayParts: true, leaveType: { select: { name: true } } },
       }),
       this.prisma.shiftRosterEntry.findMany({
         where: { employeeId: { in: ids }, date: today, isDayOff: true },
@@ -1299,7 +1316,7 @@ export class AttendanceService {
         avatarUrl: p?.avatarUrl ?? null, department: p?.department?.name ?? null, designation: p?.designation?.name ?? null,
         clockIn: r?.clockIn ?? null, clockOut: r?.clockOut ?? null, isLate: !!r?.isLate, status: r?.status ?? null,
         where: r ? (r.isOnsite ? 'On site' : r.clockInOutside ? 'WFH / outside' : 'Office') : null,
-        leaveType: l?.leaveType?.name ?? null, halfDayLeave: !!l?.isHalfDay,
+        leaveType: l?.leaveType?.name ?? null, halfDayLeave: !!l && isLeaveHalfOn(l, today),
         pendingLeave: pl ? { leaveType: pl.leaveType?.name ?? 'Leave', reason: pl.reason, isHalfDay: !!pl.isHalfDay } : null,
       };
     };
@@ -2428,13 +2445,13 @@ export class AttendanceService {
         const e = l.approvedBy?.employee;
         return e ? `${e.firstName} ${e.lastName || ''}`.trim() : (l.approvedBy?.email || null);
       };
-      const leaveInfo = new Map<string, { leaveType: string | null; leaveApprovedBy: string | null; isHalfDay: boolean }>();
+      const leaveInfo = new Map<string, { leaveType: string | null; leaveApprovedBy: string | null; isHalfDay: boolean; period?: 'AM' | 'PM' | null }>();
       for (const leave of approvedLeaves) {
         const start = new Date(Math.max(leave.startDate.getTime(), rangeStart.getTime()));
         const end = new Date(Math.min(leave.endDate.getTime(), rangeEnd.getTime()));
         for (let day = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())); day <= end; day.setUTCDate(day.getUTCDate() + 1)) {
           leaveInfo.set(`${leave.employeeId}_${day.toISOString().slice(0, 10)}`, {
-            leaveType: leave.leaveType?.name ?? null, leaveApprovedBy: approverName(leave), isHalfDay: !!leave.isHalfDay,
+            leaveType: leave.leaveType?.name ?? null, leaveApprovedBy: approverName(leave), isHalfDay: isLeaveHalfOn(leave as any, day), period: leaveHalfPeriodOn(leave as any, day),
           });
         }
       }
@@ -2442,6 +2459,12 @@ export class AttendanceService {
         if (row.status !== 'ON_LEAVE') continue;
         const info = leaveInfo.get(`${row.employeeId}_${row.date.toISOString().slice(0, 10)}`);
         if (info) { row.leaveType = row.leaveType ?? info.leaveType; row.leaveApprovedBy = info.leaveApprovedBy; }
+      }
+      // Point 3 (4 Dec 2026): say where a half day came from — an approved
+      // half-day leave, or late / early / HR correction.
+      for (const row of records as any[]) {
+        const info = leaveInfo.get(`${row.employeeId}_${row.date.toISOString().slice(0, 10)}`);
+        Object.assign(row, this.halfDayReason(row, info));
       }
       for (const leave of approvedLeaves) {
         const start = new Date(Math.max(leave.startDate.getTime(), rangeStart.getTime()));
@@ -2451,7 +2474,8 @@ export class AttendanceService {
           if (!actualDays.has(key)) markerDays.set(key, {
             id: -(100000000 + leave.id), employeeId: leave.employeeId, date: new Date(day), status: 'ON_LEAVE',
             clockIn: null, clockOut: null, isLate: false, isEarlyLeave: false, employee: leave.employee,
-            leaveType: leave.leaveType?.name, isHalfDay: leave.isHalfDay, leaveApprovedBy: approverName(leave),
+            leaveType: leave.leaveType?.name, isHalfDay: isLeaveHalfOn(leave as any, day), halfDayPeriod: leaveHalfPeriodOn(leave as any, day), leaveApprovedBy: approverName(leave),
+            ...this.halfDayReason({}, { leaveType: leave.leaveType?.name ?? null, isHalfDay: isLeaveHalfOn(leave as any, day), period: leaveHalfPeriodOn(leave as any, day) }),
           });
         }
       }

@@ -1,71 +1,260 @@
 <div class="re-page">
-  <div class="re-head">
-    <div>
-      <h1>Resource estimate</h1>
-      <p>Price a project's people before it exists. Preview only — nothing is saved to a project.</p>
-    </div>
-    <div class="re-head-actions">
-      <button type="button" class="re-btn" (click)="reset()">Start over</button>
-      <button type="button" class="re-btn primary" [disabled]="downloading()" (click)="download()">{{ downloading() ? 'Building PDF…' : 'Download PDF' }}</button>
-    </div>
+  <app-page-header
+    icon="wallet"
+    section="Delivery"
+    heading="Resource Estimate"
+    subtitle="Price a project's people before it exists. Preview only — nothing is saved to a project.">
+    <button type="button" class="re-hdr-btn" (click)="reset()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+        <path d="M3 3v5h5"/>
+      </svg>
+      <span>Start over</span>
+    </button>
+    <button type="button" class="re-hdr-btn primary" [disabled]="downloading()" (click)="download()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span>{{ downloading() ? 'Building PDF…' : 'Download PDF' }}</span>
+    </button>
+  </app-page-header>
+
+  <div class="re-denied" *ngIf="denied()" role="alert">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    <span>Only the Super Admin and project managers can make resource estimates.</span>
   </div>
 
-  <div class="re-denied" *ngIf="denied()">Only the Super Admin and project managers can make resource estimates.</div>
-
   <ng-container *ngIf="!denied()">
-    <div class="re-card re-meta">
-      <label class="re-field wide"><span>Project name <b>*</b></span><input type="text" [(ngModel)]="name" placeholder="e.g. Plant 3 network refresh" maxlength="120"></label>
-      <label class="re-field"><span>Start date</span><input type="date" [(ngModel)]="startDate" (ngModelChange)="changed()"></label>
-      <label class="re-field"><span>End date</span><input type="date" [(ngModel)]="endDate" (ngModelChange)="changed()"></label>
-      <label class="re-field"><span>Budget (₹, optional)</span><input type="number" min="0" [(ngModel)]="budget" (ngModelChange)="changed()" placeholder="0"></label>
-    </div>
-
-    <div class="re-card">
-      <div class="re-row re-th"><span>Person</span><span>Role</span><span>Hours</span><span>Cost</span><span></span></div>
-      <div class="re-line" *ngFor="let l of lines(); trackBy: trackKey">
-        <div class="re-row">
-          <span class="re-who">
-            <app-searchable-select [options]="peopleFor(l)" [value]="l.employeeId" placeholder="Pick a person…" [fullWidth]="true" (valueChange)="patch(l.key, { employeeId: $event })"></app-searchable-select>
-            <span class="re-warn" *ngIf="warningsFor(l.employeeId).length" [title]="warnText(l.employeeId)">⚠ overload</span>
-          </span>
-          <select class="re-select" [ngModel]="l.role" (ngModelChange)="patch(l.key, { role: $event })">
-            <option *ngFor="let r of roles" [value]="r.value">{{ r.label }}</option>
-          </select>
-          <span class="re-hours">
-            <ng-container *ngIf="!l.split"><input type="number" min="0" class="re-num" [ngModel]="l.hours" (ngModelChange)="patch(l.key, { hours: $event })" placeholder="0"><em>h</em></ng-container>
-            <b *ngIf="l.split">{{ lineHours(l) }}h</b>
-          </span>
-          <span class="re-cost">
-            <ng-container *ngIf="person(l.employeeId) as p; else noC">{{ p.cost == null ? 'No rate' : money(p.cost) }}<small *ngIf="result()?.showRate && p.hourlyCost != null">₹{{ p.hourlyCost }}/h</small></ng-container>
-            <ng-template #noC><span class="muted">—</span></ng-template>
-          </span>
-          <span class="re-acts">
-            <button type="button" class="re-link" *ngIf="months().length > 1" (click)="patch(l.key, { split: !l.split })">{{ l.split ? 'Use total' : 'Split by month' }}</button>
-            <button type="button" class="re-x" (click)="removeLine(l.key)" aria-label="Remove">✕</button>
-          </span>
-        </div>
-        <div class="re-months" *ngIf="l.split">
-          <label *ngFor="let m of months()"><span>{{ monthLabel(m) }}</span><input type="number" min="0" class="re-num sm" [ngModel]="l.months[m]" (ngModelChange)="setMonth(l.key, m, $event)"></label>
+    <!-- Live KPI Summary Strip -->
+    <div class="re-kpis">
+      <div class="re-kpi">
+        <span class="re-kpi-ico is-blue" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </span>
+        <div class="re-kpi-copy">
+          <span class="re-kpi-label">Team members</span>
+          <b>{{ assignedCount() }}</b>
         </div>
       </div>
-      <button type="button" class="re-add" (click)="addLine()">+ Add person</button>
 
-      <div class="re-row re-total" *ngIf="result() as r">
-        <span>Total · {{ r.people?.length || 0 }} {{ r.people?.length === 1 ? 'person' : 'people' }}<small *ngIf="busy()"> · updating…</small></span><span></span>
-        <span>{{ r.totalHours }}h</span><span>{{ money(r.totalCost) }}</span><span></span>
+      <div class="re-kpi">
+        <span class="re-kpi-ico is-indigo" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+        </span>
+        <div class="re-kpi-copy">
+          <span class="re-kpi-label">Planned hours</span>
+          <b>{{ result() ? result().totalHours : totalPlannedHours() }}h</b>
+        </div>
+      </div>
+
+      <div class="re-kpi">
+        <span class="re-kpi-ico is-emerald" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>
+          </svg>
+        </span>
+        <div class="re-kpi-copy">
+          <span class="re-kpi-label">Estimated cost <small *ngIf="busy()">· updating…</small></span>
+          <b class="t-emerald">{{ result() ? money(result().totalCost) : '₹0' }}</b>
+        </div>
+      </div>
+
+      <div class="re-kpi" [class.is-over]="budgetTone() === 'over'" [class.is-near]="budgetTone() === 'near'">
+        <span class="re-kpi-ico" [class.is-slate]="!budgetTone()" [class.is-emerald]="budgetTone() === 'ok'" [class.is-amber]="budgetTone() === 'near'" [class.is-red]="budgetTone() === 'over'" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>
+          </svg>
+        </span>
+        <div class="re-kpi-copy">
+          <span class="re-kpi-label">Budget status</span>
+          <ng-container *ngIf="result()?.budget; else noBudgetKpi">
+            <b [class.t-emerald]="budgetTone() === 'ok'" [class.t-amber]="budgetTone() === 'near'" [class.t-red]="budgetTone() === 'over'">
+              {{ result().overBudget ? 'Over ' + money(result().totalCost - result().budget) : money(result().remaining) + ' left' }}
+            </b>
+          </ng-container>
+          <ng-template #noBudgetKpi><b class="t-muted">Not set</b></ng-template>
+        </div>
       </div>
     </div>
 
-    <div class="re-card re-budget {{ budgetTone() }}" *ngIf="result()?.budget">
-      <div class="re-budget-top"><span>Budget {{ money(result().budget) }}</span>
-        <b>{{ result().overBudget ? 'Over by ' + money(result().totalCost - result().budget) : 'Left ' + money(result().remaining) }}</b></div>
+    <!-- Project Details Card -->
+    <section class="re-card">
+      <div class="re-card-head">
+        <div class="re-card-title">
+          <h2>Project details</h2>
+          <span class="re-pill-soft">Preview only</span>
+        </div>
+        <span class="re-pill-info" *ngIf="months().length > 1">{{ months().length }} months timeline</span>
+      </div>
+      <div class="re-meta">
+        <label class="re-field wide">
+          <span>Project name <b>*</b></span>
+          <input type="text" [(ngModel)]="name" placeholder="e.g. Plant 3 network refresh" maxlength="120">
+        </label>
+        <label class="re-field">
+          <span>Start date</span>
+          <input type="date" [(ngModel)]="startDate" (ngModelChange)="changed()">
+        </label>
+        <label class="re-field">
+          <span>End date</span>
+          <input type="date" [(ngModel)]="endDate" (ngModelChange)="changed()">
+        </label>
+        <label class="re-field">
+          <span>Budget (optional)</span>
+          <div class="re-money-wrap">
+            <span class="re-money-prefix">₹</span>
+            <input type="number" min="0" [(ngModel)]="budget" (ngModelChange)="changed()" placeholder="0">
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <!-- Resource Allocation Table Card -->
+    <section class="re-card re-table-card">
+      <div class="re-card-head re-table-card-head">
+        <div class="re-card-title">
+          <h2>Team &amp; planned hours</h2>
+          <span class="re-count-badge">{{ lines().length }} {{ lines().length === 1 ? 'row' : 'rows' }}</span>
+        </div>
+        <button type="button" class="re-add-inline" (click)="addLine()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Add person</span>
+        </button>
+      </div>
+
+      <div class="re-row re-th">
+        <span>Person</span>
+        <span>Role</span>
+        <span>Hours</span>
+        <span>Estimated cost</span>
+        <span class="re-th-right">Actions</span>
+      </div>
+
+      <div class="re-lines">
+        <div class="re-line" *ngFor="let l of lines(); trackBy: trackKey">
+          <div class="re-row">
+            <span class="re-who">
+              <app-searchable-select
+                [options]="peopleFor(l)"
+                [value]="l.employeeId"
+                placeholder="Pick a person…"
+                [fullWidth]="true"
+                [floating]="true"
+                (valueChange)="patch(l.key, { employeeId: $event })">
+              </app-searchable-select>
+              <span class="re-warn" *ngIf="warningsFor(l.employeeId).length" [title]="warnText(l.employeeId)">⚠ Overload</span>
+            </span>
+
+            <select class="re-select" [ngModel]="l.role" (ngModelChange)="patch(l.key, { role: $event })">
+              <option *ngFor="let r of roles" [value]="r.value">{{ r.label }}</option>
+            </select>
+
+            <span class="re-hours">
+              <div class="re-num-wrap" *ngIf="!l.split">
+                <input type="number" min="0" class="re-num" [ngModel]="l.hours" (ngModelChange)="patch(l.key, { hours: $event })" placeholder="0">
+                <em>h</em>
+              </div>
+              <span class="re-split-total" *ngIf="l.split">{{ lineHours(l) }}h</span>
+            </span>
+
+            <span class="re-cost">
+              <ng-container *ngIf="person(l.employeeId) as p; else noC">
+                <b *ngIf="p.cost != null">{{ money(p.cost) }}</b>
+                <span class="re-norate" *ngIf="p.cost == null">No rate</span>
+                <small *ngIf="result()?.showRate && p.hourlyCost != null">₹{{ p.hourlyCost }}/h</small>
+              </ng-container>
+              <ng-template #noC><span class="muted">—</span></ng-template>
+            </span>
+
+            <span class="re-acts">
+              <button type="button" class="re-split-btn" *ngIf="months().length > 1" (click)="patch(l.key, { split: !l.split })">
+                {{ l.split ? 'Use total' : 'Split by month' }}
+              </button>
+              <button type="button" class="re-x" (click)="removeLine(l.key)" aria-label="Remove person" title="Remove row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </span>
+          </div>
+
+          <div class="re-months" *ngIf="l.split">
+            <span class="re-months-label">Monthly hours:</span>
+            <div class="re-months-grid">
+              <label *ngFor="let m of months()">
+                <span>{{ monthLabel(m) }}</span>
+                <input type="number" min="0" class="re-num sm" [ngModel]="l.months[m]" (ngModelChange)="setMonth(l.key, m, $event)" placeholder="0">
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="re-table-foot">
+        <button type="button" class="re-add" (click)="addLine()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Add person</span>
+        </button>
+
+        <div class="re-total-summary" *ngIf="result() as r">
+          <span class="re-total-meta">
+            Total · <b>{{ r.people?.length || 0 }} {{ r.people?.length === 1 ? 'person' : 'people' }}</b>
+            <small *ngIf="busy()"> · updating…</small>
+          </span>
+          <span class="re-total-hours">{{ r.totalHours }}h</span>
+          <span class="re-total-cost">{{ money(r.totalCost) }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Budget Utilization Card -->
+    <section class="re-card re-budget {{ budgetTone() }}" *ngIf="result()?.budget">
+      <div class="re-budget-top">
+        <div class="re-budget-left">
+          <span class="re-budget-title">Budget utilization</span>
+          <span class="re-budget-cap">of {{ money(result().budget) }}</span>
+        </div>
+        <div class="re-budget-right">
+          <span class="re-budget-pct">{{ budgetPct() | number:'1.0-0' }}%</span>
+          <b>{{ result().overBudget ? 'Over by ' + money(result().totalCost - result().budget) : 'Remaining ' + money(result().remaining) }}</b>
+        </div>
+      </div>
       <div class="re-bar"><i [style.width.%]="budgetPct()"></i></div>
-      <small>{{ budgetPct() | number:'1.0-0' }}% of the budget</small>
-    </div>
+    </section>
 
-    <div class="re-chips" *ngIf="result()?.monthTotals && months().length > 1">
-      <span class="re-chip" *ngFor="let m of months()"><b>{{ monthLabel(m) }}</b>{{ result().monthTotals[m] || 0 }}h<ng-container *ngIf="result().monthCost"> · {{ money(result().monthCost[m]) }}</ng-container></span>
+    <!-- Monthly Breakdown Card -->
+    <section class="re-card re-monthly-card" *ngIf="result()?.monthTotals && months().length > 1">
+      <div class="re-card-head">
+        <h2>Monthly breakdown</h2>
+      </div>
+      <div class="re-chips">
+        <div class="re-chip" *ngFor="let m of months()">
+          <b>{{ monthLabel(m) }}</b>
+          <span>{{ result().monthTotals[m] || 0 }}h</span>
+          <span class="re-chip-cost" *ngIf="result().monthCost">{{ money(result().monthCost[m]) }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Unrated Warning Banner -->
+    <div class="re-note" *ngIf="result()?.unrated?.length">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      <span>{{ result().unrated.length }} {{ result().unrated.length === 1 ? 'person has' : 'people have' }} no hourly cost set, so their hours are not included in the total cost.</span>
     </div>
-    <p class="re-note" *ngIf="result()?.unrated?.length">{{ result().unrated.length }} {{ result().unrated.length === 1 ? 'person has' : 'people have' }} no hourly cost set, so their hours are not costed.</p>
   </ng-container>
 </div>

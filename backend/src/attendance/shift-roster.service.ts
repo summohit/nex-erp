@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { isLeaveHalfOn } from '../common/leave-half';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -228,7 +229,7 @@ export class ShiftRosterService {
       for (let d = new Date(l.startDate); d <= l.endDate; d.setUTCDate(d.getUTCDate() + 1)) {
         leaveBy.set(`${l.employeeId}|${toKey(d)}`, {
           name: l.leaveType?.name || 'Leave',
-          isHalfDay: l.isHalfDay,
+          isHalfDay: isLeaveHalfOn(l as any, toKey(d)),
         });
       }
     }

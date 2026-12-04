@@ -1,4 +1,5 @@
 import { decryptValue } from '../common/field-crypto';
+import { isLeaveHalfOn } from '../common/leave-half';
 import { clPayoutByRequest } from '../leaves/cl-sl-policy';
 import { personalDaysOff } from '../common/weekly-offs';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
@@ -645,12 +646,12 @@ export class PayrollService {
   }
 
   /** Paid leave offsets loss of pay; two complementary half-day leaves make a full day. */
-  private paidLeaveCredit(dateKey: string, leaves: Array<{ startDate: Date; endDate: Date; isHalfDay?: boolean }>): number {
+  private paidLeaveCredit(dateKey: string, leaves: Array<{ startDate: Date; endDate: Date; isHalfDay?: boolean; startHalf?: string | null; endHalf?: string | null; dayParts?: unknown }>): number {
     let credit = 0;
     for (const leave of leaves) {
       const start = this.payrollDateKey(leave.startDate);
       const end = this.payrollDateKey(leave.endDate);
-      if (dateKey >= start && dateKey <= end) credit += leave.isHalfDay ? 0.5 : 1;
+      if (dateKey >= start && dateKey <= end) credit += isLeaveHalfOn({ ...leave, startDate: start, endDate: end }, dateKey) ? 0.5 : 1;
     }
     return Math.min(1, credit);
   }
@@ -779,7 +780,7 @@ export class PayrollService {
           employeeId: emp.id, status: 'APPROVED', deletedAt: null, leaveType: { isPaid: true },
           startDate: { lte: endDate }, endDate: { gte: startDate },
         },
-        select: { startDate: true, endDate: true, isHalfDay: true },
+        select: { startDate: true, endDate: true, isHalfDay: true, startHalf: true, endHalf: true, dayParts: true },
       });
 
       let absences = 0;
@@ -884,7 +885,7 @@ export class PayrollService {
           startDate: { lte: endDate },
           endDate: { gte: startDate },
         },
-        select: { startDate: true, endDate: true, isHalfDay: true },
+        select: { startDate: true, endDate: true, isHalfDay: true, startHalf: true, endHalf: true, dayParts: true },
       });
 
       let absences = 0;

@@ -1,7 +1,9 @@
 .dr-page {
-  padding: 20px 24px 44px;
-  max-width: 1420px;
+  padding: 0 0 48px;
+  max-width: 1320px;
   margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
   font-family: 'Inter', system-ui, sans-serif;
   color: #0f172a;
 }

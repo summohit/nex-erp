@@ -8789,3 +8789,15 @@ app-page-header { display: block; margin-bottom: 16px; }
 .day-mode { display: inline-flex; background: #f1f5f9; border-radius: 10px; padding: 3px; gap: 3px; margin-bottom: 16px; }
 .day-mode button { border: 0; background: none; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; }
 .day-mode button.on { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+
+/* 4 Dec 2026: half day on the first / last day of a multi-day leave */
+.lv-multi-halves { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 18px; }
+.lv-multi-halves-note { grid-column: 1 / -1; font-size: 12px; color: #64748b; }
+@media (max-width: 520px) { .lv-multi-halves { grid-template-columns: 1fr; } }
+.lv-days-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin: 16px 0 18px; background: #f8fafc; }
+.lv-days-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #334155; font-weight: 500; }
+.lv-days-toggle { background: none; border: none; color: #2563eb; font-weight: 600; font-size: 13px; cursor: pointer; padding: 2px 4px; }
+.lv-days-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.lv-day-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lv-day-date { font-size: 13px; color: #0f172a; white-space: nowrap; }
+.lv-day-select { max-width: 230px; height: 36px; padding: 4px 8px; }

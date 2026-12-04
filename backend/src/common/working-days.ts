@@ -1,3 +1,4 @@
+import { leaveHalfPeriodOn } from './leave-half';
 import { personalDaysOff } from './weekly-offs';
 import { isRestDay, RestDayRosterEntry } from './rest-day';
 
@@ -24,11 +25,15 @@ export function countWorkingDays(
   isHalfDay: boolean,
   roster: Map<string, RestDayRosterEntry>,
   holidayDates?: Set<string>,
+  halves?: { startHalf?: string | null; endHalf?: string | null; dayParts?: unknown },
 ): number {
   const dayOf = (d: Date) =>
     new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const current = dayOf(start);
   const last = dayOf(end);
+  const startDay = dayOf(start);
+  const startKey = startDay.toISOString().split('T')[0];
+  const endKey = last.toISOString().split('T')[0];
 
   // The person's own weekly off wins over shift and branch (21 Oct 2026).
   const own = personalDaysOff(employee as any);
@@ -44,6 +49,10 @@ export function countWorkingDays(
     );
     if (!rest && !(holidayDates && holidayDates.has(dateStr))) {
       count++;
+      // Multi-day leave can have half days (4 Dec 2026). A half on an off
+      // day is ignored, because the off day is not counted at all.
+      if (!isHalfDay && halves && startKey !== endKey
+          && leaveHalfPeriodOn({ ...halves, startDate: startKey, endDate: endKey }, dateStr)) count -= 0.5;
     }
     current.setUTCDate(current.getUTCDate() + 1);
   }

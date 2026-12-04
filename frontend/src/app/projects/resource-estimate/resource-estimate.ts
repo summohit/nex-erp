@@ -6,6 +6,7 @@ import { HotToastService } from '@ngneat/hot-toast';
 import { environment } from '../../../environments/environment';
 import { EmployeeService } from '../../services/employee.service';
 import { SearchableSelectComponent, SearchableSelectOption } from '../../shared/components/searchable-select/searchable-select.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header';
 
 type Line = { key: number; employeeId: number | null; role: string; hours: number | null; split: boolean; months: Record<string, number | null> };
 
@@ -16,7 +17,7 @@ type Line = { key: number; employeeId: number | null; role: string; hours: numbe
 @Component({
   selector: 'app-resource-estimate',
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchableSelectComponent],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent, PageHeaderComponent],
   templateUrl: './resource-estimate.html',
   styleUrls: ['./resource-estimate.css'],
 })
@@ -89,6 +90,8 @@ export class ResourceEstimateComponent implements OnInit {
   }
   budgetPct = computed(() => { const r = this.result(); return r?.budget ? Math.min(100, (r.totalCost / r.budget) * 100) : 0; });
   budgetTone = computed(() => { const r = this.result(); if (!r?.budget) return ''; return r.totalCost > r.budget ? 'over' : r.totalCost / r.budget >= 0.8 ? 'near' : 'ok'; });
+  assignedCount = computed(() => this.lines().filter((l) => l.employeeId != null).length);
+  totalPlannedHours = computed(() => this.lines().reduce((sum, l) => sum + this.lineHours(l), 0));
   money(n: any) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
 
   download() {

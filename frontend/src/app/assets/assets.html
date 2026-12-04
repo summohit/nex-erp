@@ -1540,7 +1540,7 @@
           <div class="form-group" data-inv-field="category">
             <div class="category-label-row">
               <label class="form-label">Category <span class="text-danger">*</span></label>
-              <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('CATEGORY')" *ngIf="!isAddingInventoryCategory()">
+              <button type="button" class="add-category-button" [class.acc-hide]="!isSuperAdmin()" (click)="openOptionDialog('CATEGORY')" *ngIf="!isAddingInventoryCategory()">
                 <svg lucidePlus size="14"></svg> Add
               </button>
             </div>
@@ -1556,7 +1556,7 @@
           <div class="form-group subcategory-field" data-inv-field="subcategory">
             <div class="category-label-row">
               <label class="form-label">Sub Category <span class="label-hint">(optional)</span></label>
-              <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('SUBCATEGORY')" *ngIf="!isAddingInventorySubcategory()">
+              <button type="button" class="add-category-button" [class.acc-hide]="!isSuperAdmin()" (click)="openOptionDialog('SUBCATEGORY')" *ngIf="!isAddingInventorySubcategory()">
                 <svg lucidePlus size="14"></svg> Add
               </button>
             </div>
@@ -1581,7 +1581,7 @@
           <div class="form-group">
             <div class="category-label-row">
               <label class="form-label">Brand</label>
-              <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('BRAND')" *ngIf="!isAddingInventoryBrand()">
+              <button type="button" class="add-category-button" [class.acc-hide]="!isSuperAdmin()" (click)="openOptionDialog('BRAND')" *ngIf="!isAddingInventoryBrand()">
                 <svg lucidePlus size="14"></svg> Add
               </button>
             </div>
@@ -1641,7 +1641,7 @@
             <div class="form-group">
               <div class="category-label-row">
                 <label class="form-label">Supplier / Vendor</label>
-                <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('VENDOR')" *ngIf="!isAddingInventoryVendor()">
+                <button type="button" class="add-category-button" [class.acc-hide]="!isSuperAdmin()" (click)="openOptionDialog('VENDOR')" *ngIf="!isAddingInventoryVendor()">
                   <svg lucidePlus size="14"></svg> Add
                 </button>
               </div>
@@ -2168,7 +2168,7 @@
         <div class="form-group col-6 restock-searchable-group" data-restock-field="supplier">
           <div class="category-label-row restock-label-row">
             <label class="form-label">Supplier / vendor <span class="label-hint">(optional)</span></label>
-            <button type="button" class="add-category-button" [class.acc-hide]="!can('ADD')" (click)="openOptionDialog('VENDOR')" [disabled]="invRestockSubmitting()">
+            <button type="button" class="add-category-button" [class.acc-hide]="!isSuperAdmin()" (click)="openOptionDialog('VENDOR')" [disabled]="invRestockSubmitting()">
               <svg lucidePlus size="14"></svg> Add
             </button>
           </div>

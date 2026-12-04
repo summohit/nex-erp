@@ -718,6 +718,25 @@
         </div>
       </div>
 
+      <!-- 4 Dec 2026: each day of a multi-day leave can be full or half -->
+      <div class="lv-days-box" *ngIf="requestForm.startDate && requestForm.endDate && requestForm.endDate > requestForm.startDate && selectedLeaveTypeAllowsHalfDay()">
+        <div class="lv-days-head">
+          <span>{{ halfDayCount() ? halfDayCount() + ' half day' + (halfDayCount() === 1 ? '' : 's') + ', rest full days' : 'All full days' }}</span>
+          <button type="button" class="lv-days-toggle" (click)="showDayParts = !showDayParts">{{ showDayParts ? 'Hide days' : 'Change days' }}</button>
+        </div>
+        <div class="lv-days-list" *ngIf="showDayParts">
+          <div class="lv-day-row" *ngFor="let d of leaveDaysInRange()">
+            <span class="lv-day-date">{{ d | date:'EEE, d MMM' }}</span>
+            <select class="leave-form-input lv-day-select" [ngModel]="requestForm.dayParts[d] || ''" (ngModelChange)="setDayPart(d, $event)">
+              <option value="">Full day</option>
+              <option value="AM">Morning off (half day)</option>
+              <option value="PM">Afternoon off (half day)</option>
+            </select>
+          </div>
+          <div class="lv-multi-halves-note">Your days off (week offs, roster offs, holidays) are not shown and not counted.</div>
+        </div>
+      </div>
+
       </ng-container>
 
       <!-- Dynamic Working Days Preview Pill -->
@@ -727,6 +746,7 @@
           <span>
             <strong>{{ calculatedWorkingDays() }} {{ calculatedWorkingDays() === 1 ? 'Working Day' : 'Working Days' }}</strong> requested
             <span *ngIf="requestForm.isHalfDay">({{ requestForm.halfDayPeriod === 'AM' ? 'Morning Session' : 'Afternoon Session' }})</span>
+            <span *ngIf="halvesText(requestForm)">({{ halvesText(requestForm) }})</span>
           </span>
         </div>
       </div>

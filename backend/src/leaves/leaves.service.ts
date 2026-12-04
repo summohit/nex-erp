@@ -1,6 +1,8 @@
 import { countWorkingDays } from '../common/working-days';
+import { isLeaveHalfOn, leaveDayParts } from '../common/leave-half';
 import { compOffUsedDays } from '../common/comp-off-used';
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FieldVisitActivationService } from '../field-visits/requests/field-visit-activation.service';
@@ -336,7 +338,7 @@ export class LeavesService {
     };
   }
 
-  async requestLeave(userId: number, data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string }) {
+  async requestLeave(userId: number, data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
     const employee = await this.prisma.employee.findUnique({ 
       where: { userId },
       include: { user: true, branch: true, shift: { select: { workingDays: true } }, manager: { include: { user: true } } }
@@ -359,7 +361,7 @@ export class LeavesService {
    */
   private async createLeaveRequestFor(
     employee: any,
-    data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string },
+    data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null },
     onBehalf?: { raisedByUserId: number },
   ) {
     const startDate = new Date(data.startDate);
@@ -397,6 +399,16 @@ export class LeavesService {
       if (!leaveType.allowHalfDay) {
         throw new BadRequestException(`Half-day leave is not allowed for "${leaveType.name}".`);
       }
+    }
+    // Multi-day halves (4 Dec 2026): first day from the afternoon, last day till lunch.
+    const multiDay = startDate.toISOString().split('T')[0] !== endDate.toISOString().split('T')[0];
+    const startHalf = !isHalfDay && multiDay && data.startHalf === 'PM' ? 'PM' : null;
+    const endHalf = !isHalfDay && multiDay && data.endHalf === 'AM' ? 'AM' : null;
+    // Each day of a multi-day leave may be a half (4 Dec 2026): { date: 'AM' | 'PM' }.
+    const dayParts = !isHalfDay && multiDay ? this.cleanDayParts(data.dayParts, startDate, endDate) : null;
+    if (startHalf || endHalf || dayParts) {
+      const lt = await this.prisma.leaveType.findFirst({ where: { id: data.leaveTypeId, companyId: employee.companyId } });
+      if (lt && !lt.allowHalfDay) throw new BadRequestException(`Half-day leave is not allowed for "${lt.name}".`);
     }
 
     const today = new Date();
@@ -454,7 +466,7 @@ export class LeavesService {
       throw new BadRequestException(`Leave already applied for ${from} to ${to}`);
     }
 
-    const workingDays = await this.calculateWorkingDays(startDate, endDate, employee, data.isHalfDay || false, await this.getHolidayDates(employee.companyId, startDate, endDate));
+    const workingDays = await this.calculateWorkingDays(startDate, endDate, employee, data.isHalfDay || false, await this.getHolidayDates(employee.companyId, startDate, endDate), { startHalf, endHalf, dayParts });
     if (workingDays === 0) {
       throw new BadRequestException('Leave duration evaluates to 0 working days.');
     }
@@ -477,6 +489,9 @@ export class LeavesService {
         attachmentUrl: data.attachmentUrl,
         isHalfDay: data.isHalfDay || false,
         halfDayPeriod: data.halfDayPeriod || null,
+        startHalf,
+        endHalf,
+        dayParts: dayParts ?? undefined,
         raisedById: onBehalf?.raisedByUserId ?? null
       }
     }).then(async (request) => {
@@ -675,7 +690,7 @@ export class LeavesService {
 
   /** Editing a leave request changes its dates and therefore its approval
    * context. It is intentionally reserved for the company owner. */
-  async updateRequest(userId: number, role: string, requestId: number, data: { startDate?: string, endDate?: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string }) {
+  async updateRequest(userId: number, role: string, requestId: number, data: { startDate?: string, endDate?: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
     if (!isSuperAdmin(role)) {
       throw new ForbiddenException('Only a Super Admin can edit leave requests');
     }
@@ -704,6 +719,16 @@ export class LeavesService {
     const newIsHalfDay = data.isHalfDay !== undefined ? data.isHalfDay : request.isHalfDay;
     const newStart = updateData.startDate || request.startDate;
     const newEnd = updateData.endDate || request.endDate;
+    {
+      const multi = new Date(newStart).toISOString().split('T')[0] !== new Date(newEnd).toISOString().split('T')[0];
+      const sh = data.startHalf !== undefined ? data.startHalf : request.startHalf;
+      const eh = data.endHalf !== undefined ? data.endHalf : request.endHalf;
+      updateData.startHalf = !newIsHalfDay && multi && sh === 'PM' ? 'PM' : null;
+      updateData.endHalf = !newIsHalfDay && multi && eh === 'AM' ? 'AM' : null;
+      const dp = data.dayParts !== undefined ? data.dayParts : (request as any).dayParts;
+      const cleaned = !newIsHalfDay && multi ? this.cleanDayParts(dp, new Date(newStart), new Date(newEnd)) : null;
+      updateData.dayParts = cleaned ?? Prisma.DbNull;
+    }
     if (newIsHalfDay) {
       const sameDay = new Date(newStart).toISOString().split('T')[0] === new Date(newEnd).toISOString().split('T')[0];
       if (!sameDay) {
@@ -785,7 +810,7 @@ export class LeavesService {
       if (request.status === 'APPROVED') {
         const start = new Date(request.startDate);
         const end = new Date(request.endDate);
-        const diffDays = await this.calculateWorkingDays(start, end, request.employee, request.isHalfDay, await this.getHolidayDates(request.employee.companyId, start, end));
+        const diffDays = await this.calculateWorkingDays(start, end, request.employee, request.isHalfDay, await this.getHolidayDates(request.employee.companyId, start, end), request as any);
         
         await tx.leaveBalance.updateMany({
           where: {
@@ -860,18 +885,18 @@ export class LeavesService {
         if (single) {
           await tx.leaveRequest.update({ where: { id: l.id }, data: { status: 'CANCELLED', rejectionReason: `Overridden by Super Admin: ${note}` } });
         } else if (l.startDate.getTime() === day.getTime()) {
-          await tx.leaveRequest.update({ where: { id: l.id }, data: { startDate: next } });
+          await tx.leaveRequest.update({ where: { id: l.id }, data: { startDate: next, startHalf: null } });
         } else if (l.endDate.getTime() === day.getTime()) {
-          await tx.leaveRequest.update({ where: { id: l.id }, data: { endDate: prev } });
+          await tx.leaveRequest.update({ where: { id: l.id }, data: { endDate: prev, endHalf: null } });
         } else {
           // The day is in the middle: keep both sides as approved leave.
-          await tx.leaveRequest.update({ where: { id: l.id }, data: { endDate: prev } });
+          await tx.leaveRequest.update({ where: { id: l.id }, data: { endDate: prev, endHalf: null } });
           const { id, createdAt, updatedAt, ...rest } = l as any;
-          await tx.leaveRequest.create({ data: { ...rest, startDate: next } });
+          await tx.leaveRequest.create({ data: { ...rest, startDate: next, startHalf: null } });
         }
         await tx.leaveBalance.updateMany({
           where: { employeeId: employee.id, leaveTypeId: l.leaveTypeId, year: day.getUTCFullYear() },
-          data: { used: { decrement: l.isHalfDay ? 0.5 : 1 } },
+          data: { used: { decrement: isLeaveHalfOn(l, day) ? 0.5 : 1 } },
         });
       }
       if (leaves.length) {
@@ -958,7 +983,7 @@ export class LeavesService {
     actorUserId: number,
     data: {
       employeeId: number, leaveTypeId: number, startDate: string, endDate: string,
-      reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string,
+      reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null,
     },
   ) {
     const actor = await this.prisma.user.findUnique({
@@ -1030,7 +1055,7 @@ export class LeavesService {
         const start = new Date(request.startDate);
         const end = new Date(request.endDate);
         const days = await this.calculateWorkingDays(start, end, request.employee, request.isHalfDay,
-          await this.getHolidayDates(request.employee.companyId, start, end),
+          await this.getHolidayDates(request.employee.companyId, start, end), request as any,
         );
         await tx.leaveBalance.updateMany({
           where: {
@@ -1169,7 +1194,7 @@ export class LeavesService {
       if (status === 'APPROVED' && request.status !== 'APPROVED') {
         const start = new Date(request.startDate);
         const end = new Date(request.endDate);
-        const diffDays = await this.calculateWorkingDays(start, end, request.employee, request.isHalfDay, await this.getHolidayDates(request.employee.companyId, start, end));
+        const diffDays = await this.calculateWorkingDays(start, end, request.employee, request.isHalfDay, await this.getHolidayDates(request.employee.companyId, start, end), request as any);
         
         await tx.leaveBalance.updateMany({
           where: {
@@ -1197,7 +1222,7 @@ export class LeavesService {
       } else if (status === 'REJECTED' && request.status === 'APPROVED') {
         const start = new Date(request.startDate);
         const end = new Date(request.endDate);
-        const diffDays = await this.calculateWorkingDays(start, end, request.employee, request.isHalfDay, await this.getHolidayDates(request.employee.companyId, start, end));
+        const diffDays = await this.calculateWorkingDays(start, end, request.employee, request.isHalfDay, await this.getHolidayDates(request.employee.companyId, start, end), request as any);
         
         await tx.leaveBalance.updateMany({
           where: {
@@ -1261,10 +1286,19 @@ export class LeavesService {
    * walked by calendar date in UTC, the way leave dates and holidays are
    * stored, so the server's own timezone cannot shift a day.
    */
+  /** Keeps only dates inside the leave with 'AM' / 'PM'; null when nothing is half. */
+  private cleanDayParts(raw: unknown, start: Date, end: Date): Record<string, 'AM' | 'PM'> | null {
+    const s = start.toISOString().slice(0, 10), e = end.toISOString().slice(0, 10);
+    const out: Record<string, 'AM' | 'PM'> = {};
+    for (const [k, v] of Object.entries(leaveDayParts({ dayParts: raw }))) if (k >= s && k <= e) out[k] = v;
+    return Object.keys(out).length ? out : null;
+  }
+
   private async calculateWorkingDays(
     start: Date, end: Date,
     employee: { id: number; weeklyOffs?: string | null; shift?: { workingDays?: string | null } | null; branch?: { weeklyOffs?: string | null } | null },
     isHalfDay: boolean, holidayDates?: Set<string>,
+    halves?: { startHalf?: string | null; endHalf?: string | null; dayParts?: unknown },
   ): Promise<number> {
     const dayOf = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
     const current = dayOf(start);
@@ -1282,7 +1316,40 @@ export class LeavesService {
       : [];
     const roster = new Map(rows.map((r) => [r.date.toISOString().slice(0, 10), r]));
 
-    return countWorkingDays(start, end, employee, isHalfDay, roster, holidayDates);
+    return countWorkingDays(start, end, employee, isHalfDay, roster, holidayDates, halves);
+  }
+
+  /**
+   * Off days (roster day off, weekly off, holiday) between two dates for the
+   * person the leave is for (4 Dec 2026). The leave form hides these, since a
+   * day off is never leave. Self, or someone allowed to apply on their behalf.
+   */
+  async offDaysFor(companyId: number, role: string, actorEmployeeId: number | null, employeeId: number | null, startStr: string, endStr: string) {
+    const targetId = employeeId ?? actorEmployeeId;
+    if (!targetId) throw new BadRequestException('Employee not found');
+    if (targetId !== actorEmployeeId && !(await this.mayActOnBehalf(companyId, role, actorEmployeeId))) {
+      throw new ForbiddenException('You cannot view this person\'s days off.');
+    }
+    const start = new Date(String(startStr).slice(0, 10) + 'T00:00:00Z');
+    const end = new Date(String(endStr).slice(0, 10) + 'T00:00:00Z');
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) return { offDays: [] };
+    if (end.getTime() - start.getTime() > 370 * 86400000) throw new BadRequestException('Range too long');
+    const employee = await this.prisma.employee.findFirst({
+      where: { id: targetId, companyId },
+      include: { shift: { select: { workingDays: true } }, branch: { select: { weeklyOffs: true } } },
+    });
+    if (!employee) throw new BadRequestException('Employee not found');
+    const holidays = await this.getHolidayDates(companyId, start, end);
+    const rows = await this.prisma.shiftRosterEntry.findMany({
+      where: { employeeId: employee.id, date: { gte: start, lte: end } },
+      select: { date: true, isDayOff: true, onsiteApprovalStatus: true },
+    });
+    const roster = new Map(rows.map((r) => [r.date.toISOString().slice(0, 10), r]));
+    const offDays: string[] = [];
+    for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+      if (countWorkingDays(d, d, employee as any, false, roster as any, holidays) === 0) offDays.push(d.toISOString().slice(0, 10));
+    }
+    return { offDays };
   }
 
   private async getHolidayDates(companyId: number, start: Date, end: Date): Promise<Set<string>> {

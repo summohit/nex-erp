@@ -74,6 +74,9 @@ export interface LeaveRequest {
   rejectionReason?: string | null;
   isHalfDay?: boolean;
   halfDayPeriod?: string | null;
+  startHalf?: string | null;
+  endHalf?: string | null;
+  dayParts?: Record<string, string> | null;
   leaveType: {
     id?: number;
     name: string;
@@ -159,7 +162,7 @@ export class LeavesService {
     return this.http.get<QuotaReport>(`${this.apiUrl}/reports/quota`, { params });
   }
 
-  requestLeave(data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string }): Observable<LeaveRequestResult> {
+  requestLeave(data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }): Observable<LeaveRequestResult> {
     return this.http.post<LeaveRequestResult>(`${this.apiUrl}/request`, data);
   }
 
@@ -194,7 +197,7 @@ export class LeavesService {
     return this.http.put<LeaveRequest>(`${this.apiUrl}/requests/${id}/status`, { status, rejectionReason });
   }
 
-  updateRequest(id: number, data: { startDate?: string, endDate?: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string }) {
+  updateRequest(id: number, data: { startDate?: string, endDate?: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
     return this.http.put<LeaveRequest>(`${this.apiUrl}/requests/${id}`, data);
   }
 
@@ -217,7 +220,7 @@ export class LeavesService {
    */
   requestLeaveOnBehalf(data: {
     employeeId: number, leaveTypeId: number, startDate: string, endDate: string,
-    reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string,
+    reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null,
   }): Observable<LeaveRequestResult> {
     return this.http.post<LeaveRequestResult>(`${this.apiUrl}/request/on-behalf`, data);
   }

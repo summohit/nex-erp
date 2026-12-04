@@ -81,7 +81,7 @@ export class LeavesController {
   }
 
   @Post('request')
-  requestLeave(@Request() req, @Body() data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string }) {
+  requestLeave(@Request() req, @Body() data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
     return this.leavesService.requestLeave(req.user.sub, data);
   }
 
@@ -91,7 +91,7 @@ export class LeavesController {
   @Post('request/on-behalf')
   requestLeaveOnBehalf(
     @Request() req,
-    @Body() data: { employeeId: number, leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string },
+    @Body() data: { employeeId: number, leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null },
   ) {
     return this.leavesService.requestLeaveOnBehalf(req.user.sub, data);
   }
@@ -104,6 +104,11 @@ export class LeavesController {
         req.user.companyId, req.user.role, req.user.employeeId ?? null,
       ),
     };
+  }
+
+  @Get('off-days')
+  offDays(@Request() req, @Query('start') start: string, @Query('end') end: string, @Query('employeeId') employeeId?: string) {
+    return this.leavesService.offDaysFor(req.user.companyId, req.user.role, req.user.employeeId ?? null, employeeId ? Number(employeeId) : null, start, end);
   }
 
   @Get('requests/me')
@@ -134,7 +139,7 @@ export class LeavesController {
   }
 
   @Put('requests/:id')
-  updateRequest(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: { startDate?: string, endDate?: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string }) {
+  updateRequest(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: { startDate?: string, endDate?: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
     return this.leavesService.updateRequest(req.user.sub, req.user.role, id, data);
   }
 

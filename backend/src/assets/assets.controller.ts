@@ -139,17 +139,23 @@ export class AssetsController {
   @Post('inventory-options')
   @AssetAction('ADD')
   @Permissions('assets/inventory')
-  createInventoryOption(@Request() req, @Body() body: any) { return this.assetsService.createInventoryOption(req.user.companyId, req.user.sub, body); }
+  createInventoryOption(@Request() req, @Body() body: any) { 
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can change the Category, Sub Category, Brand, Supplier / Vendor and Office lists.');
+    return this.assetsService.createInventoryOption(req.user.companyId, req.user.sub, body); }
 
   @Put('inventory-options/:id')
   @AssetAction('EDIT')
   @Permissions('assets/inventory')
-  updateInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.assetsService.updateInventoryOption(req.user.companyId, req.user.sub, id, body); }
+  updateInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { 
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can change the Category, Sub Category, Brand, Supplier / Vendor and Office lists.');
+    return this.assetsService.updateInventoryOption(req.user.companyId, req.user.sub, id, body); }
 
   @Delete('inventory-options/:id')
   @AssetAction('DELETE')
   @Permissions('assets/inventory')
-  deleteInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.assetsService.deleteInventoryOption(req.user.companyId, req.user.sub, id); }
+  deleteInventoryOption(@Request() req, @Param('id', ParseIntPipe) id: number) { 
+    if (req.user?.role !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can change the Category, Sub Category, Brand, Supplier / Vendor and Office lists.');
+    return this.assetsService.deleteInventoryOption(req.user.companyId, req.user.sub, id); }
 
   @Get('inventory')
   @Permissions('assets/inventory')

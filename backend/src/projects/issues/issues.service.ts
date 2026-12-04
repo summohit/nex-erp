@@ -558,6 +558,19 @@ export class IssuesService {
     // left was the assignee's manager chain. An administrator with nobody
     // reporting to them could not close a general task at all.
     if (role === 'SUPERADMIN') return;
+    // 4 Dec 2026: a task assigned to a Project Manager is closed only by the
+    // project Owner (or a Super Admin, above) — never by another PM.
+    if (issue.projectId && issue.assigneeId) {
+      const assigneeIsPm = await this.prisma.projectMember.findFirst({
+        where: { projectId: issue.projectId, employeeId: issue.assigneeId, role: 'PROJECT_MANAGER' },
+        select: { id: true },
+      });
+      if (assigneeIsPm) {
+        const proj = await this.prisma.project.findUnique({ where: { id: issue.projectId }, select: { leadId: true } });
+        if (proj?.leadId === actorEmployeeId) return;
+        throw new ForbiddenException('This task is assigned to a Project Manager, so only the project owner or a Super Admin can complete or cancel it.');
+      }
+    }
     const projectManager = issue.projectId
       ? await this.prisma.projectMember.findFirst({
           where: { projectId: issue.projectId, employeeId: actorEmployeeId, role: 'PROJECT_MANAGER' },
@@ -1297,6 +1310,23 @@ export class IssuesService {
           || (status === 'CANCELLED' && (type === 'CANCELLED' || name.includes('cancel')));
       });
       if (target) updateData.columnId = target.id;
+    }
+
+    // 4 Dec 2026: proof is required to send a task to In Review or Completed,
+    // on the server too (the board's proof pop-up uploads it just before the
+    // move). A file attached to this task in the last 2 hours counts.
+    {
+      const nextStatus = String(updateData.status ?? data.status ?? '').toUpperCase();
+      if ((nextStatus === 'IN_REVIEW' || nextStatus === 'DONE') && oldIssue.status !== nextStatus) {
+        const since = new Date(Date.now() - 2 * 60 * 60 * 1000);
+        const proof = await this.prisma.issueAttachment.findFirst({
+          where: { issueId, createdAt: { gte: since } },
+          select: { id: true },
+        });
+        if (!proof) {
+          throw new BadRequestException('Upload proof (at least one file) before moving this task to In Review or Completed.');
+        }
+      }
     }
 
     if (isCancelTarget && !isRestrictedTarget && oldIssue.status !== 'CANCELLED') {

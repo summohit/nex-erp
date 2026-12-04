@@ -12019,3 +12019,8 @@ input[type=text], input[type=email], input[type=password] {
 .ahb-im-bar.near i { background: #f59e0b; } .ahb-im-bar.over i { background: #ef4444; }
 .ahb-im-warn { color: #b45309; background: #fffbeb; border-radius: 6px; padding: 4px 8px; font-size: 11.5px; }
 .ahb-im-ok { color: #15803d; font-size: 11.5px; }
+.btn-add-member-pill.is-cancel { background: #fff !important; color: #475569 !important; border: 1px solid #cbd5e1 !important; box-shadow: none !important; }
+
+/* Point 5 (4 Dec 2026): status list opened from the Tasks table */
+.list-status-backdrop { position: fixed; inset: 0; z-index: 1190; }
+.list-status-menu { position: fixed !important; z-index: 1200 !important; width: 230px; margin: 0 !important; transform: none !important; }

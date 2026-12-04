@@ -1,28 +1,23 @@
 <div class="dr-page">
-  <div class="dr-head no-print-hide">
-    <div class="dr-head-copy">
-      <span class="dr-eyebrow">{{ report() ? 'Project Delivery Report' : 'Portfolio Delivery Report' }}</span>
-      <h1>{{ report() ? report().project.name : 'Delivery report' }}</h1>
-      <p class="dr-sub">
-        {{ report() ? (report().project.key + ' · Lead ' + report().project.lead + (report().project.client ? ' · Client ' + report().project.client : '')) : 'All projects · Internal, Super Admin only' }}
-        <span class="dr-period-pill">{{ periodLabel() }}</span>
-      </p>
-    </div>
-    <div class="dr-head-actions no-print">
-      <button type="button" class="dr-btn" *ngIf="projectId()" (click)="pickProject(null)">
-        <svg lucideArrowLeft size="14"></svg>
-        <span>All projects</span>
-      </button>
-      <a class="dr-btn" *ngIf="projectId()" [routerLink]="['/projects', projectId()]">
-        <svg lucideExternalLink size="14"></svg>
-        <span>Open board</span>
-      </a>
-      <button type="button" class="dr-btn primary" (click)="print()">
-        <svg lucidePrinter size="14"></svg>
-        <span>Print / Save PDF</span>
-      </button>
-    </div>
-  </div>
+  <app-page-header
+    class="no-print-hide"
+    icon="chart"
+    section="Delivery"
+    [heading]="report() ? report().project.name : 'Delivery Report'"
+    [subtitle]="(report() ? (report().project.key + ' · Lead ' + report().project.lead + (report().project.client ? ' · Client ' + report().project.client : '')) : 'All projects · Internal, Super Admin only') + (periodLabel() ? ' · ' + periodLabel() : '')"
+    [showBack]="!!projectId()"
+    backLabel="All projects"
+    (back)="pickProject(null)">
+    <span class="dr-period-pill" *ngIf="periodLabel()">{{ periodLabel() }}</span>
+    <a class="dr-btn no-print" *ngIf="projectId()" [routerLink]="['/projects', projectId()]">
+      <svg lucideExternalLink size="14"></svg>
+      <span>Open board</span>
+    </a>
+    <button type="button" class="dr-btn primary no-print" (click)="print()">
+      <svg lucidePrinter size="14"></svg>
+      <span>Print / Save PDF</span>
+    </button>
+  </app-page-header>
 
   <!-- Filters Card -->
   <div class="dr-filters no-print">

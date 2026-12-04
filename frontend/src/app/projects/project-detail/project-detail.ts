@@ -3515,8 +3515,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     return this.isReviewColumn(columnId) || this.isDoneOrArchiveColumn(columnId);
   }
 
-  isStatusMoveBlocked(columnId: number): boolean {
-    const issue = this.selectedIssue();
+  isStatusMoveBlocked(columnId: number, forIssue?: any): boolean {
+    const issue = forIssue ?? this.selectedIssue();
     if (!issue) return false;
     if (!this.canMoveTaskToColumn(issue, columnId)) return true;
     if ((this.isReviewColumn(columnId) || this.isDoneOrArchiveColumn(columnId)) && !this.canMoveIntoReviewOrDone(issue, columnId)) return true;
@@ -3606,6 +3606,35 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         this.toast.error('Failed to reorder columns');
         this.loadBoardAndIssues(); // Revert
       }
+    });
+  }
+
+  /** Point 5 (4 Dec 2026): status list opened from the Tasks table. */
+  listStatusMenu = signal<{ x: number; y: number; issue: any } | null>(null);
+
+  pickListStatus(columnId: number) {
+    const menu = this.listStatusMenu();
+    this.listStatusMenu.set(null);
+    const issue = menu?.issue;
+    if (!issue || issue.columnId === columnId) return;
+    if (this.isStatusMoveBlocked(columnId, issue)) {
+      this.toast.error(this.statusMoveBlockedMessage(columnId));
+      return;
+    }
+    // In Review / Completed need proof — the same pop-up as the board.
+    if (this.needsProofUpload(columnId)) {
+      this.openProofModal(issue, columnId, 0);
+      return;
+    }
+    this.optimisticallyUpdateIssueColumn(issue.id, columnId);
+    this.setIssueUpdating(issue.id, true);
+    this.projectsService.updateIssue(this.projectId, issue.id, { columnId }).subscribe({
+      next: () => { this.setIssueUpdating(issue.id, false); this.toast.success('Status updated'); this.loadBoardAndIssues(); },
+      error: (err) => {
+        this.setIssueUpdating(issue.id, false);
+        this.reportMoveFailure(err, 'Could not update the status — the server did not respond.');
+        this.loadBoardAndIssues();
+      },
     });
   }
 
@@ -4784,9 +4813,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       // Wide enough for the badge plus the two icon approval buttons beside it.
       width: 215,
       minWidth: 215,
-      editable: () => this.canManageTask,
-      cellEditor: 'agSelectCellEditor',
-      cellEditorParams: { values: ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'] },
+      // Point 5 (4 Dec 2026): a click opens the same status list as the task window.
       valueGetter: (params: any) => {
         const i = params.data;
         if (this.isAwaitingApproval(i)) return i.approvalState;
@@ -4823,7 +4850,12 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         else if (val === 'IN_PROGRESS') { label = 'In Progress'; color = '#2563eb'; bg = '#dbeafe'; }
         else if (val === 'IN_REVIEW') { label = 'In Review'; color = '#9333ea'; bg = '#f3e8ff'; }
         else if (val === 'ARCHIVED') { label = 'Archived'; color = '#94a3b8'; bg = '#f1f5f9'; }
-        return `<span style="background-color: ${bg}; color: ${color}; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; line-height: 16px; display: inline-block; white-space: nowrap;">${label}</span>`;
+        const pick = val !== 'ARCHIVED' && !(i as any)?._subproject;
+        // Same "Timer Active" sign as the board card.
+        const timer = this.getIssueTimeSummary(i)?.isRunning
+          ? `<span title="Timer running" style="margin-left:6px;display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:9999px;font-size:11px;font-weight:600;line-height:16px;background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;white-space:nowrap;"><span style="width:6px;height:6px;border-radius:50%;background:#22c55e;"></span>Timer Active</span>`
+          : '';
+        return `<span ${pick ? 'data-status-pick="1" title="Change status"' : ''} style="background-color: ${bg}; color: ${color}; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; line-height: 16px; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;${pick ? ' cursor: pointer;' : ''}">${label}${pick ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="pointer-events:none"><path d="m6 9 6 6 6-6"/></svg>' : ''}</span>${timer}`;
       }
     },
     { 
@@ -4875,7 +4907,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
           const name = `${emp.firstName || ''} ${emp.lastName || ''}`.trim();
           const marginLeft = index === 0 ? '0px' : '-8px';
           const avatar = emp.avatarUrl 
-            ? `<img src="${emp.avatarUrl}" title="${name}" style="width: 26px; height: 26px; border-radius: 50%; border: 2px solid white; margin-left: ${marginLeft}; object-fit: cover; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">` 
+            // An expired photo link (they last 10 minutes) falls back to the initial.
+            ? `<img src="${emp.avatarUrl}" title="${name}" onerror="this.outerHTML='<div title=&quot;${name.replace(/["'<>&]/g, '')}&quot; style=&quot;width:26px;height:26px;border-radius:50%;border:2px solid white;margin-left:${marginLeft};background:#6366f1;color:white;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;&quot;>${(emp.firstName || 'U')[0].replace(/["'<>&]/g, '')}</div>'" style="width: 26px; height: 26px; border-radius: 50%; border: 2px solid white; margin-left: ${marginLeft}; object-fit: cover; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">` 
             : `<div title="${name}" style="width: 26px; height: 26px; border-radius: 50%; border: 2px solid white; margin-left: ${marginLeft}; background: #6366f1; color: white; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">${(emp.firstName || 'U')[0]}</div>`;
           membersHtml += avatar;
         });
@@ -5043,6 +5076,15 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   ];
 
   onListGridCellClicked(event: CellClickedEvent) {
+    // Point 5 (4 Dec 2026): the status pill opens the status list.
+    const pickEl = (event.event?.target as HTMLElement | undefined)?.closest?.('[data-status-pick]') as HTMLElement | null;
+    if (pickEl && event.data) {
+      const rect = pickEl.getBoundingClientRect();
+      const menuH = 260;
+      const below = rect.bottom + menuH + 8 < window.innerHeight;
+      this.listStatusMenu.set({ x: Math.min(rect.left, window.innerWidth - 240), y: below ? rect.bottom + 6 : Math.max(8, rect.top - menuH - 6), issue: event.data });
+      return;
+    }
     // A subproject's task belongs to that subproject's board: open it there.
     const sub = (event.data as any)?._subproject;
     if (sub) {

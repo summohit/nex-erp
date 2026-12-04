@@ -1,4 +1,5 @@
 import { isRestDay } from '../common/rest-day';
+import { isLeaveHalfOn, leaveHalfPeriodOn } from '../common/leave-half';
 import { personalDaysOff } from '../common/weekly-offs';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -139,7 +140,7 @@ export class TimesheetsService {
     const [leaves, holidays, people] = await Promise.all([
       this.prisma.leaveRequest.findMany({
         where: { employeeId: { in: ids }, status: 'APPROVED', deletedAt: null, startDate: { lte: new Date(end.getTime() + pad) }, endDate: { gte: new Date(start.getTime() - pad) } },
-        select: { employeeId: true, startDate: true, endDate: true, isHalfDay: true, halfDayPeriod: true, leaveType: { select: { name: true, isPaid: true } } },
+        select: { employeeId: true, startDate: true, endDate: true, isHalfDay: true, halfDayPeriod: true, startHalf: true, endHalf: true, dayParts: true, leaveType: { select: { name: true, isPaid: true } } },
       }),
       this.prisma.holiday.findMany({
         where: { companyId, date: { gte: new Date(start.getTime() - pad), lte: new Date(end.getTime() + pad) } },
@@ -161,11 +162,14 @@ export class TimesheetsService {
         const lv = mine.find((l) => this.dateColumnKey(l.startDate) <= d.date && this.dateColumnKey(l.endDate) >= d.date);
         if (lv) {
           const name = lv.leaveType?.name ?? 'Leave';
+          const lvKeys = { ...lv, startDate: this.dateColumnKey(lv.startDate), endDate: this.dateColumnKey(lv.endDate) };
+          const half = isLeaveHalfOn(lvKeys, d.date);
+          const period = leaveHalfPeriodOn(lvKeys, d.date);
           d.offDay = {
             type: lv.leaveType?.isPaid === false ? 'LOP' : 'LEAVE',
-            label: `On leave · ${name}${lv.isHalfDay ? ` (half day${lv.halfDayPeriod ? ' ' + lv.halfDayPeriod : ''})` : ''}`,
-            short: lv.isHalfDay ? 'Half leave' : 'Leave',
-            halfDay: !!lv.isHalfDay,
+            label: `On leave · ${name}${half ? ` (half day${period ? ' ' + period : ''})` : ''}`,
+            short: half ? 'Half leave' : 'Leave',
+            halfDay: half,
           };
           continue;
         }
