@@ -2234,3 +2234,13 @@ body.menu-arranging .main-content {
 }
 body.menu-arranging app-sidebar-v2,
 body.menu-arranging app-sidebar { position: relative; z-index: 60; }
+
+/* 4 Dec 2026: the CES Tech company account's photo is a wide logo — show the whole
+   logo inside round avatars everywhere instead of cropping it. If that account's
+   photo is replaced, update the file name below. */
+img[src*="eee3182594595d694283c65a6b247d44_TbYHKDryl"] {
+  object-fit: contain !important;
+  background: #fff !important;
+  padding: 3px !important;
+  box-sizing: border-box !important;
+}

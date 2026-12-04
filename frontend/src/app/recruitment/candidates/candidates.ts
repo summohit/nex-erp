@@ -695,8 +695,10 @@ export class CandidatesComponent implements OnInit {
 
   filteredEmployees = computed(() => {
     const query = this.empSearchQuery().toLowerCase();
-    if (!query) return this.employees();
-    return this.employees().filter(e => {
+    // 4 Dec 2026: people who have left are not offered as interviewers.
+    const active = this.employees().filter((e: any) => !e?.user?.status || e.user.status === 'ACTIVE');
+    if (!query) return active;
+    return active.filter(e => {
       const matchName = `${e.firstName} ${e.lastName}`.toLowerCase().includes(query);
       const matchDept = e.department?.name?.toLowerCase().includes(query);
       const matchRole = e.designation?.name?.toLowerCase().includes(query);
@@ -975,11 +977,11 @@ export class CandidatesComponent implements OnInit {
     });
     if (this.drawerOnly) {
       this.loadJobs();
-      this.http.get<any[]>(`${environment.apiUrl}/employees`).subscribe({ next: emps => this.employees.set(emps || []), error: () => {} });
+      this.http.get<any[]>(`${environment.apiUrl}/employees/basic-list`).subscribe({ next: emps => this.employees.set(emps || []), error: () => {} });
       return;
     }
     this.loadJobs();
-    this.http.get<any[]>(`${environment.apiUrl}/employees`).subscribe({ next: emps => this.employees.set(emps || []), error: () => {} });
+    this.http.get<any[]>(`${environment.apiUrl}/employees/basic-list`).subscribe({ next: emps => this.employees.set(emps || []), error: () => {} });
     // Company-wide, not per-job: an approver should see everything waiting on
     // them regardless of which job the board is filtered to.
     this.loadPendingApprovals();
@@ -1281,7 +1283,7 @@ export class CandidatesComponent implements OnInit {
 
     // Also load employees for interviewer dropdown if not loaded
     if (this.employees().length === 0) {
-      this.http.get<any[]>(`${environment.apiUrl}/employees`).subscribe(emps => {
+      this.http.get<any[]>(`${environment.apiUrl}/employees/basic-list`).subscribe(emps => {
         this.employees.set(emps);
       });
     }

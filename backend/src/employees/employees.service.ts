@@ -112,7 +112,7 @@ export class EmployeesService {
         isProjectManager: true,
         department: { select: { id: true, name: true } },
         designation: { select: { id: true, name: true } },
-        user: { select: { email: true, role: true } },
+        user: { select: { email: true, role: true, status: true } },
         // Which days are this person's own. The attendance grid was assuming
         // Saturday and Sunday for everybody, which is not what any branch here
         // actually has — and a wrong day off is not cosmetic: a real working
