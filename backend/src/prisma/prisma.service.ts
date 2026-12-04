@@ -1,3 +1,4 @@
+import { encryptFields } from '../common/field-crypto';
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -32,6 +33,33 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const adapter = new PrismaPg(globalForPrisma.pgPool);
     super({ adapter });
     this.pgPool = globalForPrisma.pgPool;
+    this.encryptEmployeeWrites();
+  }
+
+  /**
+   * DPDP (4 Dec 2026): every Employee write stores ID / bank numbers encrypted,
+   * including writes inside interactive transactions. Reads return the stored
+   * form; API responses are decrypted by MaskSensitiveInterceptor, and server
+   * code that needs a plain number calls decryptFields().
+   */
+  private encryptEmployeeWrites() {
+    const wrapDelegate = (d: any) => new Proxy(d, {
+      get(t, p) {
+        const v = t[p];
+        if (typeof v !== 'function') return v;
+        if (p === 'create' || p === 'update' || p === 'updateMany') return (args: any, ...rest: any[]) => { if (args?.data) encryptFields(args.data); return v.call(t, args, ...rest); };
+        if (p === 'createMany') return (args: any, ...rest: any[]) => { const d2 = args?.data; (Array.isArray(d2) ? d2 : [d2]).forEach((x: any) => x && encryptFields(x)); return v.call(t, args, ...rest); };
+        if (p === 'upsert') return (args: any, ...rest: any[]) => { if (args?.create) encryptFields(args.create); if (args?.update) encryptFields(args.update); return v.call(t, args, ...rest); };
+        return v.bind(t);
+      },
+    });
+    const wrapTx = (tx: any) => new Proxy(tx, { get(t, p) { const v = t[p]; return p === 'employee' ? wrapDelegate(v) : (typeof v === 'function' ? v.bind(t) : v); } });
+    Object.defineProperty(this, 'employee', { value: wrapDelegate((this as any).employee), configurable: true });
+    const origTx = (this as any).$transaction.bind(this);
+    Object.defineProperty(this, '$transaction', {
+      value: (arg: any, ...rest: any[]) => (typeof arg === 'function' ? origTx((tx: any) => arg(wrapTx(tx)), ...rest) : origTx(arg, ...rest)),
+      configurable: true,
+    });
   }
 
   async onModuleInit() {

@@ -85,6 +85,7 @@ export function ctcFromLetter(html: string | null | undefined): number | null {
   return null;
 }
 
+import { decryptFields, encryptFields } from '../../common/field-crypto';
 @Injectable()
 export class PayProfilesService {
   constructor(
@@ -309,11 +310,13 @@ export class PayProfilesService {
     const data: Record<string, any> = this.cleanStatutory(body) ?? {};
     if (!Object.keys(data).length) return before;
     // A changed number hasn't been checked against its document yet.
-    if ('panNumber' in data && data.panNumber !== before.panNumber) data.panVerifiedAt = null;
-    if ('uanNumber' in data && data.uanNumber !== before.uanNumber) data.uanVerifiedAt = null;
-    if (('bankAccountNumber' in data && data.bankAccountNumber !== before.bankAccountNumber) || ('ifscCode' in data && data.ifscCode !== before.ifscCode)) {
+    const plainBefore: any = decryptFields(before as any); // stored encrypted (4 Dec 2026); audit keeps the encrypted form
+    if ('panNumber' in data && data.panNumber !== plainBefore.panNumber) data.panVerifiedAt = null;
+    if ('uanNumber' in data && data.uanNumber !== plainBefore.uanNumber) data.uanVerifiedAt = null;
+    if (('bankAccountNumber' in data && data.bankAccountNumber !== plainBefore.bankAccountNumber) || ('ifscCode' in data && data.ifscCode !== plainBefore.ifscCode)) {
       data.bankVerifiedAt = null;
     }
+    encryptFields(data);
     const after = await this.prisma.employee.update({
       where: { id: employeeId },
       data,
@@ -341,6 +344,7 @@ export class PayProfilesService {
       select: { panNumber: true, uanNumber: true, bankName: true, bankAccountNumber: true, ifscCode: true },
     });
     if (!before) throw new NotFoundException('Employee not found');
+    Object.assign(before, decryptFields(before as any)); // stored encrypted (4 Dec 2026)
 
     const input =
       detail === 'PAN' ? { panNumber: body.panNumber ?? before.panNumber }
@@ -355,7 +359,7 @@ export class PayProfilesService {
 
     const confirmed: Record<string, string | null> = { PAN: data.panNumber ?? null, UAN: data.uanNumber ?? null, BANK_ACCOUNT: data.bankAccountNumber ?? null, IFSC: data.ifscCode ?? null, BANK_NAME: data.bankName ?? null };
     await this.prisma.$transaction(async (tx) => {
-      await tx.employee.update({ where: { id: employeeId }, data });
+      await tx.employee.update({ where: { id: employeeId }, data: encryptFields({ ...data }) });
       const open = await tx.employeeDetailSuggestion.findMany({
         where: { companyId, employeeId, status: 'SUGGESTED', field: { in: DETAIL_FIELDS[detail] } },
       });

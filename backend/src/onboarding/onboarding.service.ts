@@ -1,3 +1,4 @@
+import { decryptValue } from '../common/field-crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -400,7 +401,7 @@ export class OnboardingService {
       avatarUrl: text(e.avatarUrl),
       personalEmail: text(e.personalEmail),
       dateOfBirth: !!e.dateOfBirth,
-      phone: text(e.phone), bankName: text(e.bankName), bankAccountNumber: text(e.bankAccountNumber), ifscCode: text(e.ifscCode),
+      phone: text(e.phone), bankName: text(e.bankName), bankAccountNumber: text(decryptValue(e.bankAccountNumber)), ifscCode: text(e.ifscCode),
       country: text(e.country), state: !statesExpected || text(e.state), city: !statesExpected || text(e.city),
       zipCode: text(e.zipCode), address: text(e.address),
     };

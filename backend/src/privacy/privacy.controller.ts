@@ -1,3 +1,4 @@
+import { decryptValue } from '../common/field-crypto';
 import { Body, Controller, ForbiddenException, Get, Post, Query, Req, Res, UseGuards, BadRequestException, Param, ParseIntPipe } from '@nestjs/common';
 import axios from 'axios';
 import { signIkUrl } from '../upload/imagekit-sign';
@@ -50,7 +51,7 @@ export class PrivacyController {
     if (!emp) throw new BadRequestException('Employee not found');
     if (req.user.role !== 'SUPERADMIN' && emp.userId !== req.user.sub) throw new ForbiddenException('Only the person or the Super Admin can see the full number.');
     await this.logAccess(req, { employeeId: emp.id, action: 'UNMASK', detail: `${fields[field]} of ${emp.firstName} ${emp.lastName || ''}`.trim() });
-    return { field, value: emp[field] || null };
+    return { field, value: decryptValue(emp[field]) || null };
   }
 
   /**

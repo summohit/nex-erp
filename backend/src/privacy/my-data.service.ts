@@ -1,3 +1,4 @@
+import { decryptFields } from '../common/field-crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TicketsService } from '../tickets/tickets.service';
@@ -32,6 +33,7 @@ export class MyDataService {
       } as any,
     });
     if (!e) throw new NotFoundException('Your login is not linked to an employee record');
+    Object.assign(e, decryptFields(e)); // stored encrypted (4 Dec 2026)
     const year = new Date().getFullYear();
     const [balances, attendance, payslips, consents] = await Promise.all([
       this.prisma.leaveBalance.findMany({ where: { employeeId: e.id, year }, include: { leaveType: { select: { name: true } } } }),

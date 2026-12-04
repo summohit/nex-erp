@@ -1,3 +1,4 @@
+import { decryptValue } from '../common/field-crypto';
 import { clPayoutByRequest } from '../leaves/cl-sl-policy';
 import { personalDaysOff } from '../common/weekly-offs';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
@@ -1543,7 +1544,7 @@ export class PayrollService {
         p.totalEarnings,
         ...deductionCols.map((c) => sumOf(p, 'DEDUCTION', c) || null),
         p.lossOfPay || null, Math.round((p.totalDeductions + p.lossOfPay) * 100) / 100, p.netPay,
-        e?.bankName ?? '', e?.bankAccountNumber ?? '', e?.ifscCode ?? '', p.paidOn ?? null,
+        e?.bankName ?? '', decryptValue(e?.bankAccountNumber) ?? '', e?.ifscCode ?? '', p.paidOn ?? null,
       ]);
     }
 

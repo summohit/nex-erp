@@ -13,6 +13,8 @@ import { PayrollService } from '../payroll/payroll.service';
 import * as crypto from 'crypto';
 import { forgetAccountStatus } from '../auth/auth.guard';
 
+import { ENCRYPTED_FIELDS, encryptValue } from '../common/field-crypto';
+
 @Injectable()
 export class EmployeesService {
   constructor(
@@ -768,7 +770,8 @@ export class EmployeesService {
     // Blank input means "clear this field", so '' collapses to null. Absent means
     // "leave alone", so the key is never added to updateData at all.
     const setText = (key: string, source: string = key) => {
-      if (data[source] !== undefined) updateData[key] = data[source] || null;
+      // ID / bank numbers are stored encrypted (DPDP, 4 Dec 2026).
+      if (data[source] !== undefined) updateData[key] = ENCRYPTED_FIELDS.includes(key) ? encryptValue(data[source] || null) : (data[source] || null);
     };
     const setDate = (key: string, source: string = key) => {
       if (data[source] !== undefined) updateData[key] = data[source] ? new Date(data[source]) : null;
