@@ -1,3 +1,5 @@
+import { getImpersonation, handOffImpersonation, clearTokens } from '../../core/token-storage';
+import { EmployeeService } from '../../services/employee.service';
 import { forkJoin } from 'rxjs';
 import { Component, inject, signal, effect, OnInit, ViewChild, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -87,6 +89,59 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
 
   isNotificationOpen = signal<boolean>(false);
   isProfileMenuOpen = signal<boolean>(false);
+
+  // ── Super Admin "log in as" (5 Dec 2026) ──
+  readonly impersonation = getImpersonation();
+  loginAsOpen = signal(false);
+  loginAsQuery = signal('');
+  loginAsPeople = signal<any[]>([]);
+  loginAsBusy = signal<number | null>(null);
+  private employeeService = inject(EmployeeService);
+
+  canLoginAs(): boolean { return this.authService.currentUser()?.role === 'SUPERADMIN' && !this.impersonation; }
+
+  openLoginAs() {
+    this.isProfileMenuOpen.set(false);
+    this.loginAsQuery.set('');
+    this.loginAsOpen.set(true);
+    if (!this.loginAsPeople().length) {
+      this.employeeService.getEmployees().subscribe({
+        next: (list: any[]) => this.loginAsPeople.set((list || [])
+          .filter((e: any) => e.userId && e.user?.role !== 'SUPERADMIN')
+          .sort((a: any, b: any) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`))),
+        error: () => this.toast.error('Could not load people'),
+      });
+    }
+  }
+
+  loginAsFiltered(): any[] {
+    const q = this.loginAsQuery().trim().toLowerCase();
+    const list = this.loginAsPeople();
+    if (!q) return list;
+    return list.filter((e: any) => `${e.firstName} ${e.lastName ?? ''} ${e.user?.email ?? ''} ${e.employeeCode ?? ''}`.toLowerCase().includes(q));
+  }
+
+  loginAs(e: any) {
+    // Open the window now (inside the click) so the browser does not block it.
+    const win = window.open('about:blank', '_blank');
+    this.loginAsBusy.set(e.id);
+    this.authService.impersonate(e.userId).subscribe({
+      next: (r) => {
+        handOffImpersonation(r);
+        if (win) win.location.href = '/dashboard?as=1';
+        else window.open('/dashboard?as=1', '_blank');
+        this.loginAsBusy.set(null);
+        this.loginAsOpen.set(false);
+      },
+      error: (err: any) => { win?.close(); this.loginAsBusy.set(null); this.toast.error(err?.error?.message || 'Could not log in as this user'); },
+    });
+  }
+
+  exitLoginAs() {
+    const done = () => { clearTokens(); window.close(); setTimeout(() => (window.location.href = '/login'), 300); };
+    this.authService.endImpersonation(this.impersonation?.logId).subscribe({ next: done, error: done });
+  }
+
 
   // Systray Attendance
   isClockedIn = signal<boolean>(false);

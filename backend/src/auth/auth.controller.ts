@@ -107,4 +107,19 @@ export class AuthController {
   resetPasswordEmail(@Req() req: any) {
     return this.authService.sendResetCodeToUser(req.user.sub);
   }
+
+  /** 5 Dec 2026: Super Admin "log in as" another user (opens in a new window). */
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('impersonate')
+  impersonate(@Req() req: any, @Body() body: { userId: number }) {
+    return this.authService.impersonate(req.user, Number(body?.userId), { ip: req.ip, ua: req.headers?.['user-agent'] });
+  }
+
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('impersonate/end')
+  endImpersonation(@Req() req: any, @Body() body: { logId?: number }) {
+    return this.authService.endImpersonation(req.user, body?.logId);
+  }
 }

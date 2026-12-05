@@ -8749,3 +8749,53 @@ app-page-header, .payroll-container app-page-header { position: relative; z-inde
   background: #fef2f2;
   border-color: #f87171;
 }
+
+/* Absent days modal (5 Dec 2026) */
+.abs-link { background: none; border: 0; padding: 2px 8px; font: inherit; color: inherit; text-decoration: underline dotted; cursor: pointer; border-radius: 6px; }
+.abs-link:hover { background: rgba(19, 115, 229, .08); }
+.abs-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; z-index: 1200; }
+.abs-modal { background: #fff; border-radius: 16px; width: min(620px, 94vw); max-height: 82vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.2); }
+.abs-head { display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 22px; border-bottom: 1px solid #eef0f4; }
+.abs-head h3 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.abs-sub { font-size: .82rem; color: #64748b; }
+.abs-x { border: 0; background: #f1f5f9; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; }
+.abs-body { padding: 12px 22px 20px; overflow: auto; }
+.abs-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.abs-table th { text-align: left; font-size: .75rem; color: #64748b; padding: 8px 6px; border-bottom: 1px solid #eef0f4; }
+.abs-table td { padding: 9px 6px; border-bottom: 1px solid #f4f5f8; }
+.abs-table tfoot td { border-bottom: 0; font-weight: 600; }
+.abs-table .r { text-align: right; }
+.abs-empty { text-align: center; color: #94a3b8; padding: 14px; }
+.abs-warn { margin: 12px 0 0; padding: 8px 12px; border-radius: 8px; background: #fff7e6; color: #92400e; font-size: .84rem; }
+
+.abs-modal { width: min(760px, 95vw); }
+.abs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.abs-chips span { font-size: .78rem; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+.abs-chips .g { background: #e8f7ee; color: #166534; } .abs-chips .a { background: #fff4e0; color: #9a5b00; }
+.abs-chips .r { background: #fdecec; color: #b42318; } .abs-chips .b { background: #e8f1fd; color: #1d4ed8; }
+.abs-chips .p { background: #f1ecfd; color: #6b3fd6; }
+.abs-kind { display: inline-block; font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #f1f5f9; margin-bottom: 3px; }
+.k-ABSENT .abs-kind { background: #fdecec; color: #b42318; } .k-HALF .abs-kind { background: #fff4e0; color: #9a5b00; }
+.k-LEAVE .abs-kind { background: #e8f1fd; color: #1d4ed8; } .k-HOLIDAY .abs-kind { background: #f1ecfd; color: #6b3fd6; }
+.k-PRESENT .abs-kind { background: #e8f7ee; color: #166534; }
+.abs-reason { font-weight: 600; color: #1e293b; }
+.abs-details { margin: 3px 0 0; padding-left: 16px; color: #64748b; font-size: .8rem; }
+.abs-table td { vertical-align: top; } .nowrap { white-space: nowrap; }
+
+.abs-modal { width: min(640px, 95vw); }
+.abs-list { display: flex; flex-direction: column; gap: 10px; }
+.abs-card { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border: 1px solid #eef0f4; border-left: 4px solid #e11d48; border-radius: 12px; background: #fff; }
+.abs-card.k-HALF { border-left-color: #f59e0b; }
+.abs-date { min-width: 46px; text-align: center; background: #f8fafc; border-radius: 10px; padding: 6px 4px; display: flex; flex-direction: column; }
+.abs-dnum { font-size: 1.15rem; font-weight: 700; color: #0f172a; line-height: 1.1; }
+.abs-dmon { font-size: .7rem; color: #64748b; text-transform: uppercase; }
+.abs-main { flex: 1; min-width: 0; }
+.abs-main .abs-reason { font-weight: 600; font-size: .92rem; color: #0f172a; margin-bottom: 6px; }
+.abs-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.abs-tag { font-size: .74rem; background: #f1f5f9; color: #475569; padding: 3px 8px; border-radius: 6px; }
+.abs-count { text-align: center; min-width: 44px; }
+.abs-count b { display: block; font-size: 1.2rem; color: #e11d48; }
+.abs-card.k-HALF .abs-count b { color: #d97706; }
+.abs-count span { font-size: .7rem; color: #94a3b8; }
+.abs-total { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fdf2f4; font-weight: 600; }
+.abs-total b { font-size: 1.3rem; color: #e11d48; }

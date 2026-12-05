@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Put, Delete, Body, Param, Query,
-  UseGuards, Request, ParseIntPipe,
+  UseGuards, Request, Res, ParseIntPipe,
 } from '@nestjs/common';
 import { LettersService } from './letters.service';
 import { AuthGuard } from '../auth/auth.guard';
@@ -73,6 +73,27 @@ export class LettersController {
   @Permissions('settings/letter-templates')
   generate(@Request() req, @Body() data: any) {
     return this.lettersService.generate(req.user.companyId, req.user.sub, data);
+  }
+
+  @Get(':id/pdf')
+  @Permissions('settings/letter-templates')
+  async letterPdf(@Request() req, @Param('id', ParseIntPipe) id: number, @Res() res: any) {
+    const f = await this.lettersService.letterPdfFile(req.user.companyId, id);
+    res.setHeader('Content-Type', f.isPdf ? 'application/pdf' : 'text/html');
+    res.setHeader('Content-Disposition', `inline; filename="${f.fileName}"`);
+    res.send(f.buffer);
+  }
+
+  @Get(':id/send')
+  @Permissions('settings/letter-templates')
+  sendOptions(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    return this.lettersService.sendOptions(req.user.companyId, id);
+  }
+
+  @Post(':id/send')
+  @Permissions('settings/letter-templates')
+  sendLetter(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { to?: string; cc?: string[] }) {
+    return this.lettersService.sendLetter(req.user.companyId, req.user.sub, id, body);
   }
 
   @Delete(':id')

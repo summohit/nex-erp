@@ -294,6 +294,11 @@ export class PayrollService {
     return this.http.put<Payslip>(`${this.apiUrl}/payslips/${id}/items`, body);
   }
 
+  getAbsentDays(employeeId: number, month: number, year: number) {
+    return this.http.get<any>(
+      `${this.apiUrl}/payslips/absent-days`, { params: { employeeId, month, year } as any });
+  }
+
   getPayslipDetail(id: number): Observable<Payslip> {
     return this.http.get<Payslip>(`${this.apiUrl}/payslips/${id}/detail`);
   }

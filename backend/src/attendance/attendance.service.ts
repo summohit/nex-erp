@@ -1720,6 +1720,10 @@ export class AttendanceService {
         clockOutApprovedById: approverEmployeeId ?? null,
         clockOutApprovedAt: new Date(),
         clockOutReviewNote: note || null,
+        // 5 Dec 2026: a Super Admin approving the clock-out decides the whole
+        // day, so an outside-office clock still waiting is approved with it.
+        ...(!rejecting && role === 'SUPERADMIN' && record.geofenceApproval === 'PENDING'
+          ? this.autoGeofenceApproval(approverEmployeeId) : {}),
       },
       include: { logs: true },
     });
@@ -1745,6 +1749,17 @@ export class AttendanceService {
   // Super Admins and Admins rule on clock-ins and clock-outs made outside the
   // office radius. A rejection only flags the day — status, hours and pay are
   // left exactly as recorded; what to do about it is HR's call.
+
+  /** Fields that approve a pending outside-office clock along with the day. */
+  autoGeofenceApproval(approverEmployeeId?: number | null) {
+    return {
+      geofenceApproval: 'APPROVED',
+      status: 'PRESENT',
+      geofenceReviewedById: approverEmployeeId ?? null,
+      geofenceReviewedAt: new Date(),
+      geofenceReviewNote: 'Auto-approved with day marked Present',
+    };
+  }
 
   mayApproveGeofence(role?: string | null): boolean {
     return isSuperAdmin(role);
@@ -2224,6 +2239,8 @@ export class AttendanceService {
     companyId: number,
     data: { employeeId: number; date: string; status: string; note?: string },
     actorUserId?: number,
+    actorRole?: string | null,
+    actorEmployeeId?: number | null,
   ) {
     const employeeId = Number(data.employeeId);
     const date = String(data.date ?? '');
@@ -2245,8 +2262,11 @@ export class AttendanceService {
     const attendanceDate = new Date(`${date}T00:00:00.000Z`);
     const existing = await this.prisma.attendance.findUnique({
       where: { employeeId_date: { employeeId, date: attendanceDate } },
-      select: { id: true, clockIn: true, clockOut: true, shiftId: true },
+      select: { id: true, clockIn: true, clockOut: true, shiftId: true, geofenceApproval: true },
     });
+    // 5 Dec 2026: Super Admin marking Present also approves a waiting outside-office clock.
+    const settleGeo = status === 'PRESENT' && actorRole === 'SUPERADMIN' && existing?.geofenceApproval === 'PENDING'
+      ? this.autoGeofenceApproval(actorEmployeeId) : {};
 
     // A timeline correction is an administrative attendance entry, not an
     // actual device punch. For worked statuses, show the employee's scheduled
@@ -2314,6 +2334,7 @@ export class AttendanceService {
         shiftId,
         isLate: false,
         isEarlyLeave: false,
+        ...settleGeo,
       },
       include: { logs: true },
     });

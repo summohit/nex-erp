@@ -258,14 +258,16 @@ export class AuthService {
    * The one place a real session is minted. Extracted so the plain login path
    * and the post-two-factor path cannot drift apart.
    */
-  async issueTokens(user: { id: number; email: string; role: string; companyId: number; employee?: { id: number } | null }) {
-    const payload = {
+  async issueTokens(user: { id: number; email: string; role: string; companyId: number; employee?: { id: number } | null }, impersonatedBy?: number | null) {
+    const payload: any = {
       sub: user.id,
       email: user.email,
       role: user.role,
       companyId: user.companyId,
       employeeId: user.employee?.id ?? null
     };
+    // 5 Dec 2026: a Super Admin "log in as" session carries who started it.
+    if (impersonatedBy) payload.impersonatedBy = impersonatedBy;
 
     // Eight hours covers a working day, so the ordinary case is one renewal
     // rather than eight. The refresh token below still bounds the session at a
@@ -305,6 +307,16 @@ export class AuthService {
       include: { employee: true, twoFactor: { select: { confirmedAt: true } } },
     });
 
+    // A Super Admin "log in as" session keeps going whatever the person's own
+    // status or 2FA, as long as the Super Admin who started it still is one.
+    if (payload.impersonatedBy) {
+      const actor = await this.prisma.user.findUnique({ where: { id: payload.impersonatedBy }, select: { role: true, status: true } });
+      if (!user || actor?.role !== 'SUPERADMIN' || actor.status !== 'ACTIVE') {
+        throw new UnauthorizedException('Session is no longer valid. Please sign in again.');
+      }
+      return this.issueTokens(user, payload.impersonatedBy);
+    }
+
     if (!user || user.status !== 'ACTIVE') {
       throw new UnauthorizedException('Session is no longer valid. Please sign in again.');
     }
@@ -314,6 +326,33 @@ export class AuthService {
     }
 
     return this.issueTokens(user);
+  }
+
+  /** 5 Dec 2026: Super Admin opens a session as another user. Logged. */
+  async impersonate(actor: { sub: number; role: string; companyId: number; impersonatedBy?: number }, targetUserId: number, meta: { ip?: string; ua?: string }) {
+    if (actor.role !== 'SUPERADMIN' || actor.impersonatedBy) throw new UnauthorizedException('Only the Super Admin can log in as another user.');
+    const user = await this.prisma.user.findFirst({ where: { id: targetUserId, companyId: actor.companyId }, include: { employee: true } });
+    if (!user) throw new UnauthorizedException('User not found.');
+    if (user.id === actor.sub) throw new UnauthorizedException('That is your own account.');
+    const log = await this.prisma.auditLog.create({ data: {
+      companyId: actor.companyId, actorId: actor.sub, action: 'LOGIN_AS_STARTED', entityType: 'User', entityId: String(user.id),
+      newValue: { email: user.email, role: user.role, name: user.employee ? `${user.employee.firstName} ${user.employee.lastName ?? ''}`.trim() : user.email } as any,
+      ipAddress: meta.ip ?? null, userAgent: meta.ua ?? null,
+    } });
+    const tokens = await this.issueTokens(user, actor.sub);
+    return { ...tokens, logId: log.id, name: user.employee ? `${user.employee.firstName} ${user.employee.lastName ?? ''}`.trim() : user.email, email: user.email };
+  }
+
+  /** Closing the "log in as" window records how long it lasted. */
+  async endImpersonation(session: { sub: number; companyId: number; impersonatedBy?: number }, logId?: number) {
+    if (!session.impersonatedBy) return { ok: true };
+    const start = logId ? await this.prisma.auditLog.findFirst({ where: { id: Number(logId), companyId: session.companyId, action: 'LOGIN_AS_STARTED', actorId: session.impersonatedBy } }) : null;
+    const minutes = start ? Math.round((Date.now() - start.createdAt.getTime()) / 60000) : null;
+    await this.prisma.auditLog.create({ data: {
+      companyId: session.companyId, actorId: session.impersonatedBy, action: 'LOGIN_AS_ENDED', entityType: 'User', entityId: String(session.sub),
+      newValue: { startedLogId: start?.id ?? null, minutes } as any,
+    } });
+    return { ok: true, minutes };
   }
 
   async verifyEmail(token: string) {

@@ -1,6 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ViewChild, ElementRef, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import { QuillModule } from 'ngx-quill';
@@ -72,6 +72,13 @@ export class LetterTemplatesComponent implements OnInit {
   generateOpen = signal(false);
   genForm: any = { templateId: null, employeeId: null, signatoryEmployeeId: null, title: '' };
   genPreview = signal<string>('');
+  // 5 Dec 2026: every tag in the letter as an editable field, plus free text edit.
+  genFields = signal<any[]>([]);
+  genMissing = signal<string[]>([]);
+  genOverrides: Record<string, string> = {};
+  genEditText = signal(false);
+  private genKey = '';
+  @ViewChild('genEditSheet') genEditSheet?: ElementRef<HTMLElement>;
 
   // Searchable Target Employee Dropdown State
   targetEmpDropdownOpen = signal(false);
@@ -423,7 +430,12 @@ export class LetterTemplatesComponent implements OnInit {
 
   /** Wrap merge tags so they stand out in the read-only template preview. */
   highlightTags(body: string | undefined | null): SafeHtml {
-    return this.trustHtml((body || '').replace(/##[A-Z_]+##/g,
+    // 5 Dec 2026: imported templates glue words with &nbsp; / nowrap, so lines
+    // ran off the page. The preview lets them wrap like normal text.
+    const wrapped = (body || '')
+      .replace(/&nbsp;|\u00a0/g, ' ')
+      .replace(/white-space\s*:\s*(nowrap|pre)[^;"']*;?/gi, '');
+    return this.trustHtml(wrapped.replace(/##[A-Z_]+##/g,
       m => `<span class="tag-mark">${m}</span>`));
   }
 
@@ -469,6 +481,36 @@ export class LetterTemplatesComponent implements OnInit {
     this.generateOpen.set(true);
   }
 
+  /** Value for a date input (yyyy-mm-dd) from "15 Jun 2026". */
+  fieldDateValue(v: string): string {
+    const d = v ? new Date(v) : null;
+    return d && !isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
+  }
+
+  setField(f: any, raw: string) {
+    let v = raw;
+    if (f.type === 'date' && raw) {
+      const d = new Date(raw + 'T00:00:00');
+      v = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    this.genOverrides = { ...this.genOverrides, [f.tag]: v };
+    this.refreshPreview();
+  }
+
+  resetField(f: any) {
+    const { [f.tag]: _, ...rest } = this.genOverrides;
+    this.genOverrides = rest;
+    this.refreshPreview();
+  }
+
+  isOverridden(f: any): boolean { return f.tag in this.genOverrides; }
+
+  toggleEditText() {
+    if (this.genEditText() && !confirm('Stop editing the text? Your text changes will be lost and the letter re-rendered from the fields.')) return;
+    this.genEditText.set(!this.genEditText());
+    if (!this.genEditText()) this.refreshPreview();
+  }
+
   closeGenerate() {
     this.generateOpen.set(false);
     this.targetEmpDropdownOpen.set(false);
@@ -478,12 +520,16 @@ export class LetterTemplatesComponent implements OnInit {
 
   refreshPreview() {
     const { templateId, employeeId, signatoryEmployeeId } = this.genForm;
-    if (!templateId || !employeeId) { this.genPreview.set(''); return; }
+    if (!templateId || !employeeId) { this.genPreview.set(''); this.genFields.set([]); return; }
+    // A different person or template starts from their own data again.
+    const key = `${templateId}-${employeeId}-${signatoryEmployeeId || ''}`;
+    if (key !== this.genKey) { this.genKey = key; this.genOverrides = {}; this.genEditText.set(false); }
     this.lettersService.preview({
       templateId: +templateId, employeeId: +employeeId,
       signatoryEmployeeId: signatoryEmployeeId ? +signatoryEmployeeId : undefined,
+      overrides: this.genOverrides,
     }).subscribe({
-      next: r => this.genPreview.set(r.body),
+      next: r => { this.genPreview.set(r.body); this.genFields.set(r.fields || []); this.genMissing.set(r.missing || []); },
       error: (e) => this.toast.error(e.error?.message || 'Preview failed'),
     });
   }
@@ -491,16 +537,23 @@ export class LetterTemplatesComponent implements OnInit {
   submitGenerate() {
     const { templateId, employeeId, signatoryEmployeeId, title } = this.genForm;
     if (!templateId || !employeeId) { this.toast.error('Pick a template and an employee'); return; }
+    const missing = this.genMissing();
+    if (missing.length && !confirm(`These are empty and will be left blank in the letter:\n\n• ${missing.join('\n• ')}\n\nGenerate anyway?`)) return;
+    const finalBody = this.genEditText() ? this.genEditSheet?.nativeElement.innerHTML : undefined;
     this.lettersService.generate({
       templateId: +templateId, employeeId: +employeeId,
       signatoryEmployeeId: signatoryEmployeeId ? +signatoryEmployeeId : undefined,
       title: title?.trim() || undefined,
+      overrides: this.genOverrides,
+      finalBody,
     }).subscribe({
-      next: () => {
+      next: (created: any) => {
         this.toast.success('Letter generated');
         this.closeGenerate();
         this.setTab('issued');
         this.loadLetters();
+        // 5 Dec 2026: straight on to emailing it.
+        if (created?.id) this.openSend(created);
       },
       error: (e) => this.toast.error(e.error?.message || 'Failed to generate letter'),
     });
@@ -509,12 +562,37 @@ export class LetterTemplatesComponent implements OnInit {
   // ── issued letters ──────────────────────────────────────────────────────
   openLetter(l: GeneratedLetter) {
     this.lettersService.getLetter(l.id, l.source).subscribe({
-      next: full => { this.viewLetter.set(full); this.viewOpen.set(true); },
+      next: full => {
+        this.viewLetter.set(full); this.viewOpen.set(true);
+        // 5 Dec 2026: show the official PDF (letterhead, logo, stamp) inside the popup.
+        if (full.source !== 'OFFER') this.loadViewPdf(full.id);
+      },
       error: () => this.toast.error('Failed to load letter'),
     });
   }
 
-  closeLetter() { this.viewOpen.set(false); this.viewLetter.set(null); }
+  viewPdfUrl = signal<SafeResourceUrl | null>(null);
+  viewPdfState = signal<'idle' | 'loading' | 'error'>('idle');
+  private viewPdfRaw: string | null = null;
+
+  private loadViewPdf(id: number) {
+    this.viewPdfState.set('loading');
+    this.lettersService.letterPdf(id).subscribe({
+      next: (blob) => {
+        if (!this.viewOpen()) return;
+        this.viewPdfRaw = URL.createObjectURL(blob);
+        this.viewPdfUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.viewPdfRaw + '#toolbar=0&view=FitH'));
+        this.viewPdfState.set('idle');
+      },
+      error: () => this.viewPdfState.set('error'),
+    });
+  }
+
+  closeLetter() {
+    this.viewOpen.set(false); this.viewLetter.set(null);
+    this.viewPdfUrl.set(null); this.viewPdfState.set('idle');
+    if (this.viewPdfRaw) { URL.revokeObjectURL(this.viewPdfRaw); this.viewPdfRaw = null; }
+  }
 
   printLetter() {
     const l = this.viewLetter();
@@ -525,14 +603,56 @@ export class LetterTemplatesComponent implements OnInit {
       else this.toast.error('No PDF is attached to this offer letter');
       return;
     }
+    this.openOfficialPdf(l.id);
+  }
+
+  /** 5 Dec 2026: the official PDF (logo letterhead + stamp), same as the email. */
+  openOfficialPdf(id: number) {
     const w = window.open('', '_blank');
-    if (!w) { this.toast.error('Allow pop-ups to print'); return; }
-    w.document.write(`<!doctype html><title>${l.title}</title>` +
-      `<style>body{font-family:Georgia,serif;line-height:1.6;padding:20mm;max-width:210mm;margin:auto}</style>` +
-      (l.body || ''));
-    w.document.close();
-    w.focus();
-    w.print();
+    if (w) w.document.write('<p style="font-family:Arial;padding:24px;color:#64748b">Preparing the letter…</p>');
+    this.lettersService.letterPdf(id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        if (w) w.location.href = url; else window.open(url, '_blank');
+      },
+      error: () => { w?.close(); this.toast.error('Could not create the PDF'); },
+    });
+  }
+
+  // ── send by email (5 Dec 2026) ──
+  sendFor = signal<any | null>(null);
+  sending = signal(false);
+  sendTo = '';
+  sendCc = '';
+
+  openSend(l: { id: number }) {
+    this.lettersService.sendOptions(l.id).subscribe({
+      next: (o) => {
+        const last = o.history?.[0]?.to;
+        this.sendTo = last || o.personalEmail || o.workEmail || '';
+        this.sendCc = '';
+        this.sendFor.set({ id: l.id, ...o, history: o.history || [] });
+      },
+      error: (e) => this.toast.error(e.error?.message || 'Could not open send'),
+    });
+  }
+
+  closeSend() { this.sendFor.set(null); }
+
+  submitSend() {
+    const sf = this.sendFor();
+    if (!sf) return;
+    const cc = this.sendCc.split(',').map((x) => x.trim()).filter(Boolean);
+    this.sending.set(true);
+    this.lettersService.sendLetter(sf.id, this.sendTo.trim(), cc).subscribe({
+      next: () => {
+        this.sending.set(false);
+        this.toast.success(`${sf.history.length ? 'Resent' : 'Sent'} to ${this.sendTo.trim()}`);
+        this.closeSend();
+        this.loadLetters();
+      },
+      error: (e) => { this.sending.set(false); this.toast.error(e.error?.message || 'Could not send the letter'); },
+    });
   }
 
   deleteLetter(l: GeneratedLetter) {
@@ -594,19 +714,7 @@ export class LetterTemplatesComponent implements OnInit {
       }
       return;
     }
-    this.lettersService.getLetter(l.id, l.source).subscribe({
-      next: full => {
-        const w = window.open('', '_blank');
-        if (!w) { this.toast.error('Allow pop-ups to print'); return; }
-        w.document.write(`<!doctype html><title>${full.title}</title>` +
-          `<style>body{font-family:Georgia,serif;line-height:1.6;padding:20mm;max-width:210mm;margin:auto}</style>` +
-          (full.body || ''));
-        w.document.close();
-        w.focus();
-        w.print();
-      },
-      error: () => this.toast.error('Failed to print letter')
-    });
+    this.openOfficialPdf(l.id);
   }
 
   countTags(body: string): number {

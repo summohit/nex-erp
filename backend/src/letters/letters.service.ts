@@ -1,5 +1,10 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
+import { CONFIG_DEFAULTS } from '../recruitment/offer-letters.service';
+import { signIkUrl } from '../upload/imagekit-sign';
+import axios from 'axios';
+import * as fs from 'fs';
 
 /**
  * Merge tags follow Worksuite's ##NAME## convention, so templates imported from
@@ -19,6 +24,17 @@ export const MERGE_TAGS: { tag: string; label: string; group: string }[] = [
   { tag: '##EMPLOYEE_NOTICE_PERIOD_END_DATE##', label: 'Notice End', group: 'Employee' },
   { tag: '##PROBATION_END_DATE##', label: 'Probation End Date', group: 'Employee' },
   { tag: '##CONFIRMATION_DATE##', label: 'Confirmation Date', group: 'Employee' },
+  // 5 Dec 2026: salary, last working date and pronouns.
+  { tag: '##LAST_WORKING_DATE##', label: 'Last Working Date', group: 'Employee' },
+  { tag: '##WEEKLY_HOURS##', label: 'Hours per Week', group: 'Employee' },
+  { tag: '##EMPLOYEE_CTC##', label: 'Annual CTC', group: 'Salary' },
+  { tag: '##EMPLOYEE_MONTHLY_GROSS##', label: 'Monthly Gross', group: 'Salary' },
+  { tag: '##HE_SHE##', label: 'he / she', group: 'Pronouns' },
+  { tag: '##HE_SHE_CAP##', label: 'He / She', group: 'Pronouns' },
+  { tag: '##HIS_HER##', label: 'his / her', group: 'Pronouns' },
+  { tag: '##HIS_HER_CAP##', label: 'His / Her', group: 'Pronouns' },
+  { tag: '##HIM_HER##', label: 'him / her', group: 'Pronouns' },
+  { tag: '##MR_MS##', label: 'Mr. / Ms.', group: 'Pronouns' },
   { tag: '##COMPANY_NAME##', label: 'Company Name', group: 'Company' },
   { tag: '##CONTACT_ADDRESS##', label: 'Company Address', group: 'Company' },
   { tag: '##CURRENT_DATE##', label: "Today's Date", group: 'Company' },
@@ -104,7 +120,7 @@ const PROBATION_LETTERS = {
 
 @Injectable()
 export class LettersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private mailService: MailService) {}
 
   getMergeTags(scope?: string) {
     return (scope || '').toUpperCase() === 'CANDIDATE' ? CANDIDATE_MERGE_TAGS : MERGE_TAGS;
@@ -205,6 +221,7 @@ export class LettersService {
         user: { select: { email: true } },
         department: { select: { name: true } },
         designation: { select: { name: true } },
+        shift: { select: { startTime: true, endTime: true, totalHours: true, workingDays: true } },
       },
     });
     if (!employee) throw new BadRequestException('Employee not found');
@@ -228,8 +245,49 @@ export class LettersService {
     }
 
     const e: any = employee;
+    // Salary from the pay profile in force today; monthly gross falls back to
+    // the latest payslip's gross, then CTC / 12.
+    const profile = await this.prisma.employeePayProfile.findFirst({
+      where: { employeeId, companyId, effectiveFrom: { lte: new Date() } },
+      orderBy: [{ effectiveFrom: 'desc' }, { version: 'desc' }],
+    });
+    const lastSlip = profile?.grossMonthly ? null : await this.prisma.payslip.findFirst({
+      where: { employeeId, companyId }, orderBy: [{ year: 'desc' }, { month: 'desc' }], select: { totalEarnings: true },
+    });
+    const inr = (v?: number | null) => v ? `INR ${Math.round(v).toLocaleString('en-IN')}/-` : '';
+    const monthly = profile?.grossMonthly ?? lastSlip?.totalEarnings ?? (profile?.annualCtc ? profile.annualCtc / 12 : null);
+    const fnf = await this.prisma.fnfSettlement.findFirst({ where: { employeeId, companyId }, orderBy: { id: 'desc' }, select: { lastWorkingDay: true } });
+    const g = String(e.gender || '').trim().toUpperCase();
+    const female = g.startsWith('F'), male = g.startsWith('M');
+    const pick = (m: string, f: string, n: string) => male ? m : female ? f : n;
+    // Hours per week from the shift: daily hours × working days, less
+    // personal weekly offs (an alternate-Saturday off counts as half a day).
+    const sh = e.shift;
+    const toMin = (t?: string | null) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+    let daily = sh?.totalHours ?? null;
+    if (daily == null && toMin(sh?.startTime) != null && toMin(sh?.endTime) != null) {
+      let diff = toMin(sh.endTime)! - toMin(sh.startTime)!; if (diff <= 0) diff += 1440; daily = diff / 60;
+    }
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const shiftDays = sh?.workingDays ? String(sh.workingDays).split(',').map((d: string) => dayNames.indexOf(d.trim())).filter((d: number) => d >= 0) : [0, 1, 2, 3, 4, 5, 6];
+    let days = shiftDays.length;
+    for (const rule of String(e.weeklyOffs || '').split(',').filter(Boolean)) {
+      const [d, cond = 'all'] = rule.split(':'); if (!shiftDays.includes(+d)) continue;
+      days -= cond === 'all' ? 1 : 0.5;
+    }
+    const weekly = daily ? Math.round(daily * Math.max(days, 0)) : null;
     return {
-      '##EMPLOYEE_NAME##': [e.firstName, e.lastName].filter(Boolean).join(' '),
+      '##WEEKLY_HOURS##': weekly ? `${weekly} hours per week` : '',
+      '##LAST_WORKING_DATE##': fmtDate(fnf?.lastWorkingDay ?? lastDay),
+      '##EMPLOYEE_CTC##': profile?.annualCtc ? `${inr(profile.annualCtc)} per annum` : '',
+      '##EMPLOYEE_MONTHLY_GROSS##': monthly ? `${inr(monthly)} per month` : '',
+      '##HE_SHE##': pick('he', 'she', 'they'),
+      '##HE_SHE_CAP##': pick('He', 'She', 'They'),
+      '##HIS_HER##': pick('his', 'her', 'their'),
+      '##HIS_HER_CAP##': pick('His', 'Her', 'Their'),
+      '##HIM_HER##': pick('him', 'her', 'them'),
+      '##MR_MS##': pick('Mr.', 'Ms.', ''),
+      '##EMPLOYEE_NAME##': [e.firstName, e.lastName].map((x: any) => String(x ?? '').trim()).filter((x: string) => x && x !== '.').join(' '),
       '##EMPLOYEE_ID##': e.employeeCode || '',
       '##EMPLOYEE_DESIGNATION##': e.designation?.name || '',
       '##EMPLOYEE_DEPARTMENT##': e.department?.name || '',
@@ -251,22 +309,61 @@ export class LettersService {
     } as Record<string, string>;
   }
 
-  private render(body: string, values: Record<string, string>): string {
-    // Replace the longest tags first so ##EMPLOYEE_NOTICE_PERIOD_START_DATE##
-    // isn't clipped by a shorter tag that shares its prefix.
-    const tags = Object.keys(values).sort((a, b) => b.length - a.length);
-    let out = body || '';
-    for (const t of tags) {
-      out = out.split(t).join(values[t] ?? '');
+  /** Labels for the "not set" placeholders and the fill-in fields (5 Dec 2026). */
+  private tagLabel(tag: string): string {
+    return MERGE_TAGS.find((t) => t.tag === tag)?.label
+      ?? tag.replace(/#/g, '').toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  }
+
+  /** Overrides typed on the Generate screen win over the record, for this letter only. */
+  private applyOverrides(values: Record<string, string>, overrides?: Record<string, string>) {
+    const out = { ...values };
+    for (const [k, v] of Object.entries(overrides || {})) {
+      if (/^##[A-Z_]+##$/.test(k) && typeof v === 'string') out[k] = v.trim();
     }
     return out;
   }
 
+  /** Every tag a template uses, with its value, so the Generate screen can edit them. */
+  private fieldsFor(body: string, values: Record<string, string>) {
+    const used = [...new Set((body || '').match(/##[A-Z_]+##/g) || [])];
+    return used.map((tag) => ({
+      tag,
+      label: this.tagLabel(tag),
+      value: values[tag] ?? '',
+      missing: !(values[tag] ?? '').trim(),
+      type: /DATE/.test(tag) ? 'date' : 'text',
+    }));
+  }
+
+  private render(body: string, values: Record<string, string>, markMissing = false): string {
+    // Replace the longest tags first so ##EMPLOYEE_NOTICE_PERIOD_START_DATE##
+    // isn't clipped by a shorter tag that shares its prefix.
+    const tags = Object.keys(values).sort((a, b) => b.length - a.length);
+    // 5 Dec 2026: imported templates glue every word with &nbsp;, which made
+    // whole paragraphs one unbreakable word. Plain spaces wrap normally.
+    let out = (body || '').replace(/&nbsp;|\u00a0/g, ' ');
+    for (const t of tags) {
+      const v = values[t] ?? '';
+      out = out.split(t).join(!v.trim() && markMissing
+        ? `<span class="tag-missing" data-tag="${t}">[${this.tagLabel(t)} not set]</span>` : v);
+    }
+    // Tags with no value source at all still show as missing in a preview.
+    if (markMissing) out = out.replace(/##[A-Z_]+##/g, (t) => `<span class="tag-missing" data-tag="${t}">[${this.tagLabel(t)} not set]</span>`);
+    return out;
+  }
+
   /** Render a template against an employee without saving anything. */
-  async preview(companyId: number, data: { templateId: number; employeeId: number; signatoryEmployeeId?: number }) {
+  async preview(companyId: number, data: { templateId: number; employeeId: number; signatoryEmployeeId?: number; overrides?: Record<string, string> }) {
     const template = await this.findTemplate(companyId, data.templateId);
-    const values = await this.buildValues(companyId, data.employeeId, data.signatoryEmployeeId);
-    return { title: template.title, body: this.render(template.body, values) };
+    const values = this.applyOverrides(await this.buildValues(companyId, data.employeeId, data.signatoryEmployeeId), data.overrides);
+    const fields = this.fieldsFor(template.body, values);
+    return {
+      title: template.title,
+      body: this.render(template.body, values, true),
+      fields,
+      missing: fields.filter((f) => f.missing).map((f) => f.label),
+    };
   }
 
   // ── issued letters ─────────────────────────────────────────────────────
@@ -301,9 +398,11 @@ export class LettersService {
       },
     });
 
+    const sends = await this.sendHistory(companyId, generated.map((g) => g.id));
     const rows: any[] = generated.map(g => ({
       ...g,
       source: 'TEMPLATE',
+      sends: sends.get(g.id) || [],
       employee: {
         id: g.employee?.id ?? null,
         firstName: g.employee?.firstName,
@@ -482,11 +581,15 @@ export class LettersService {
     templateId: number; employeeId: number; signatoryEmployeeId?: number;
     title?: string; body?: string;
     marginTop?: number; marginBottom?: number; marginLeft?: number; marginRight?: number;
+    overrides?: Record<string, string>; finalBody?: string;
   }) {
     const template = await this.findTemplate(companyId, data.templateId);
-    const values = await this.buildValues(companyId, data.employeeId, data.signatoryEmployeeId);
-    // An edited body from the preview screen wins over the stored template.
-    const body = this.render(data.body ?? template.body, values);
+    const values = this.applyOverrides(await this.buildValues(companyId, data.employeeId, data.signatoryEmployeeId), data.overrides);
+    // 5 Dec 2026: text edited on the Generate screen is saved exactly as shown
+    // (minus any "not set" markers); otherwise the template is rendered.
+    const body = data.finalBody?.trim()
+      ? data.finalBody.replace(/<span class="tag-missing"[^>]*>[^<]*<\/span>/g, '')
+      : this.render(data.body ?? template.body, values);
 
     return this.prisma.generatedLetter.create({
       data: {
@@ -569,6 +672,156 @@ export class LettersService {
     return { issued: titles.length, titles };
   }
 
+  // ── sending by email (5 Dec 2026) ───────────────────────────────────────
+  /** Who a letter went to and when: from the audit log, plus exit letters sent from offboarding. */
+  async sendHistory(companyId: number, ids: number[]) {
+    const out = new Map<number, { at: Date; to: string; cc?: string[]; by?: number | null }[]>();
+    if (!ids.length) return out;
+    const logs = await this.prisma.auditLog.findMany({
+      where: { companyId, action: 'LETTER_EMAILED', entityType: 'GeneratedLetter', entityId: { in: ids.map(String) } },
+      orderBy: { createdAt: 'desc' },
+    });
+    for (const l of logs) {
+      const v: any = l.newValue || {};
+      const k = Number(l.entityId);
+      out.set(k, [...(out.get(k) || []), { at: l.createdAt, to: v.to, cc: v.cc, by: l.actorId }]);
+    }
+    const exits = await this.prisma.resignation.findMany({
+      where: { companyId, exitLetterId: { in: ids }, exitLetterSentAt: { not: null } },
+      select: { exitLetterId: true, exitLetterSentAt: true, exitLetterTo: true },
+    });
+    for (const r of exits) {
+      const k = r.exitLetterId!;
+      out.set(k, [...(out.get(k) || []), { at: r.exitLetterSentAt!, to: r.exitLetterTo || '' }]);
+    }
+    return out;
+  }
+
+  /** Addresses offered on the Send screen. */
+  async sendOptions(companyId: number, id: number) {
+    const letter = await this.prisma.generatedLetter.findFirst({
+      where: { id, companyId },
+      select: { id: true, title: true, employee: { select: { firstName: true, lastName: true, personalEmail: true, user: { select: { email: true } } } } },
+    });
+    if (!letter) throw new NotFoundException('Letter not found');
+    const history = (await this.sendHistory(companyId, [id])).get(id) || [];
+    return {
+      title: letter.title,
+      personalEmail: letter.employee?.personalEmail || null,
+      workEmail: letter.employee?.user?.email || null,
+      history,
+    };
+  }
+
+  private async imageDataUri(url?: string | null) {
+    if (!url) return null;
+    if (url.startsWith('data:')) return url;
+    try {
+      const res = await axios.get(signIkUrl(url), { responseType: 'arraybuffer', timeout: 8000 });
+      return `data:${res.headers['content-type'] || 'image/png'};base64,${Buffer.from(res.data).toString('base64')}`;
+    } catch { return null; }
+  }
+
+  private async letterPdf(html: string, header?: string, footer?: string): Promise<{ buffer: Buffer; isPdf: boolean }> {
+    try {
+      const puppeteer = require('puppeteer');
+      const systemChrome = [process.env.PUPPETEER_EXECUTABLE_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium'].find((x) => x && fs.existsSync(x));
+      const launch = (executablePath?: string) => puppeteer.launch({ headless: true, executablePath, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+      const browser = await launch().catch((err: any) => (systemChrome ? launch(systemChrome) : Promise.reject(err)));
+      const page = await browser.newPage();
+      await page.setContent(html, { waitUntil: 'networkidle0' });
+      const pdf = await page.pdf({ format: 'A4', printBackground: true, displayHeaderFooter: !!(header || footer), headerTemplate: header || '<span></span>', footerTemplate: footer || '<span></span>', margin: { top: '26mm', right: '12mm', bottom: '26mm', left: '12mm' } });
+      await browser.close();
+      return { buffer: Buffer.from(pdf), isPdf: true };
+    } catch {
+      return { buffer: Buffer.from(html, 'utf-8'), isPdf: false };
+    }
+  }
+
+  /**
+   * 5 Dec 2026: the official look — company logo letterhead, company details,
+   * stamp above the signatory block, A4 portrait. Used for download and email.
+   */
+  async officialPdf(companyId: number, body: string, title: string) {
+    const company: any = await this.prisma.company.findUnique({ where: { id: companyId } });
+    const settings: any = await this.prisma.systemSetting.findUnique({ where: { companyId } }).catch(() => null);
+    // Same letterhead and footer as offer letters (company settings → offer letter config).
+    const cfg: any = { ...CONFIG_DEFAULTS, ...((settings?.offerLetterConfig as any) || {}) };
+    // Stamp: the CEO stamp, else the company stamp used on quotations.
+    const [logo, stamp] = await Promise.all([
+      this.imageDataUri(company?.logoUrl),
+      this.imageDataUri(settings?.ceoStampUrl || settings?.quotationSignatureUrl),
+    ]);
+    let content = String(body || '').replace(/&nbsp;|\u00a0/g, ' ').replace(/(<p>(\s|<br\s*\/?>)*<\/p>\s*)+/g, '<p style="margin:0;line-height:0.8"><br></p>');
+    const stampHtml = stamp ? `<div class="stamp"><img src="${stamp}"></div>` : '';
+    // Sign-off (Regards → name → company) stays together on one page, stamp under the company line.
+    const m = /<p[^>]*>\s*(?:<[^>]+>\s*)*(?:Regards|Sincerely|Yours (?:sincerely|faithfully)|Thanks? (?:&amp; |and )?Regards)[^<]*/i.exec(content);
+    if (m) content = content.slice(0, m.index) + `<div class="sign-block">${content.slice(m.index).replace(/(<p>(\s|<br\s*\/?>)*<\/p>\s*)+$/, '')}${stampHtml}</div>`;
+    else content += `<div class="sign-block">${stampHtml}</div>`;
+    const watermark = logo ? `<div class="wm"><img src="${logo}"></div>` : '';
+    const esc = (x: any) => String(x ?? '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' } as any)[c]);
+    const header = `<div style="width:100%;font-family:Arial,sans-serif;padding:0 12mm;box-sizing:border-box;">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:7px;border-bottom:2px solid #1f3a8a;">
+        <div>${logo ? `<img src="${logo}" style="height:40px;object-fit:contain;" />` : `<span style="font-size:15px;font-weight:700;color:#0f172a;">${esc(company?.name)}</span>`}</div>
+        <div style="font-size:8px;color:#9ca3af;text-align:right;letter-spacing:0.04em;">${esc(cfg.tagline)}</div>
+      </div></div>`;
+    const line1 = [cfg.legalEntityName || company?.name, cfg.cin ? `CIN No. ${cfg.cin}` : ''].filter(Boolean).map(esc).join('&nbsp;&nbsp;|&nbsp;&nbsp;');
+    const line2 = [cfg.contactPhone, cfg.website, cfg.contactEmail || company?.email].filter(Boolean).map(esc).join('&nbsp;&nbsp;|&nbsp;&nbsp;');
+    const footer = `<div style="width:100%;font-family:Arial,sans-serif;padding:0 12mm;box-sizing:border-box;font-size:7.5px;color:#475569;">
+      <div style="border-top:1px solid #cbd5e1;padding-top:5px;text-align:center;">
+        <div style="font-weight:700;">${line1}</div><div style="margin-top:2px;">${line2}</div>
+        <div style="margin-top:2px;color:#94a3b8;">${esc(cfg.officeAddress || company?.address)}</div>
+        <div style="margin-top:3px;color:#94a3b8;">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>
+      </div></div>`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+      body{margin:0;font-family:Georgia,'Times New Roman',serif;font-size:11pt;line-height:1.45;color:#1a1a1a}
+      .page{padding:0 8mm}
+      .ql-align-center{text-align:center}.ql-align-right{text-align:right}.ql-align-justify{text-align:justify}
+      p{margin:0 0 6px}
+      .stamp{margin:4px 0 0}.stamp img{max-height:90px;max-width:170px}
+      .sign-block{break-inside:avoid;page-break-inside:avoid}
+      .wm{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;z-index:-1;pointer-events:none}
+      .wm img{width:62%;opacity:0.06;transform:rotate(-28deg)}
+    </style></head><body>${watermark}<div class="page">${content}</div></body></html>`;
+    return this.letterPdf(html, header, footer);
+  }
+
+  /** The official PDF for download (5 Dec 2026). */
+  async letterPdfFile(companyId: number, id: number) {
+    const letter = await this.prisma.generatedLetter.findFirst({ where: { id, companyId }, include: { employee: { select: { firstName: true, lastName: true } } } });
+    if (!letter) throw new NotFoundException('Letter not found');
+    const { buffer, isPdf } = await this.officialPdf(companyId, letter.body || '', letter.title);
+    const who = `${letter.employee?.firstName ?? ''} ${letter.employee?.lastName ?? ''}`.replace(/\s+\.?\s*$/, '').trim();
+    return { buffer, isPdf, fileName: `${letter.title.replace(/[^\w]+/g, '-')}-${who.replace(/\s+/g, '-')}.${isPdf ? 'pdf' : 'html'}` };
+  }
+
+  /** Email a generated letter as a PDF on letterhead. Sending again = resend. */
+  async sendLetter(companyId: number, actorUserId: number, id: number, body: { to?: string; cc?: string[] }) {
+    const isEmail = (x: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
+    const to = String(body?.to || '').trim();
+    if (!isEmail(to)) throw new BadRequestException('Add a valid email address.');
+    const cc = (Array.isArray(body?.cc) ? body.cc : []).map((x) => String(x).trim()).filter(Boolean);
+    if (cc.some((x) => !isEmail(x))) throw new BadRequestException('One of the CC addresses is not valid.');
+    const letter = await this.prisma.generatedLetter.findFirst({
+      where: { id, companyId },
+      include: { employee: { select: { firstName: true, lastName: true, employeeCode: true } } },
+    });
+    if (!letter) throw new NotFoundException('Letter not found');
+    const { buffer, isPdf } = await this.officialPdf(companyId, letter.body || '', letter.title);
+    const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { name: true } });
+    const empName = `${letter.employee?.firstName ?? ''} ${letter.employee?.lastName ?? ''}`.replace(/\s+\.?\s*$/, '').trim();
+    const before = (await this.sendHistory(companyId, [id])).get(id) || [];
+    await this.mailService.sendHrLetterEmail({
+      to, cc, employeeName: empName || 'Sir/Madam', companyName: company?.name || 'CES Tech', title: letter.title,
+      pdf: buffer, fileName: `${letter.title.replace(/[^\w]+/g, '-')}-${empName.replace(/\s+/g, '-')}.${isPdf ? 'pdf' : 'html'}`, isPdf,
+    });
+    await this.prisma.auditLog.create({ data: {
+      companyId, actorId: actorUserId, action: 'LETTER_EMAILED', entityType: 'GeneratedLetter', entityId: String(id),
+      newValue: { to, cc, title: letter.title, resend: before.length > 0, asPdf: isPdf } as any,
+    } });
+    return { ok: true, history: (await this.sendHistory(companyId, [id])).get(id) || [] };
+  }
+
   async deleteLetter(companyId: number, id: number, source?: string) {
     // Offer letters are recruitment records with a signature trail; they are
     // managed from the candidate, not deleted from the letters list.
@@ -576,6 +829,10 @@ export class LettersService {
       throw new BadRequestException('Offer letters are managed from the candidate record and cannot be deleted here');
     }
     await this.findLetter(companyId, id);
+    // 5 Dec 2026: a letter that has been emailed is a record — nobody deletes it.
+    if (((await this.sendHistory(companyId, [id])).get(id) || []).length) {
+      throw new BadRequestException('This letter has been sent by email and can no longer be deleted.');
+    }
     await this.prisma.generatedLetter.delete({ where: { id } });
     return { success: true };
   }

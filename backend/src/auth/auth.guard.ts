@@ -59,7 +59,8 @@ export class AuthGuard implements CanActivate {
     if (status === null) {
       throw new UnauthorizedException({ code: 'ACCOUNT_DELETED', message: 'This account no longer exists.' });
     }
-    if (status === 'SUSPENDED' || status === 'INACTIVE' || status === 'BLOCKED') {
+    // A Super Admin "log in as" session (5 Dec 2026) is allowed past the person's own status.
+    if (!payload.impersonatedBy && (status === 'SUSPENDED' || status === 'INACTIVE' || status === 'BLOCKED')) {
       throw new UnauthorizedException({ code: 'ACCOUNT_INACTIVE', message: 'This account has been deactivated.' });
     }
 

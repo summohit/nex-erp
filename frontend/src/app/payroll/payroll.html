@@ -765,7 +765,8 @@
 
                 <!-- 4. Absent -->
                 <td class="text-center font-bold td-num" [ngClass]="(p.absentDays || 0) > 0 ? 'text-rose' : 'text-slate-400'">
-                  {{ p.absentDays || 0 }}
+                  <button *ngIf="(p.absentDays || 0) > 0; else zeroAbs" type="button" class="abs-link" title="See which days" (click)="$event.stopPropagation(); openAbsentDays(p)">{{ p.absentDays }}</button>
+                  <ng-template #zeroAbs>0</ng-template>
                 </td>
 
                 <!-- 5. Gross Pay -->
@@ -1286,7 +1287,8 @@
 
                 <!-- 4. Absent -->
                 <td class="text-center font-bold td-num" [ngClass]="(p.absentDays || 0) > 0 ? 'text-rose' : 'text-slate-400'">
-                  {{ p.absentDays || 0 }}
+                  <button *ngIf="(p.absentDays || 0) > 0; else zeroAbs" type="button" class="abs-link" title="See which days" (click)="$event.stopPropagation(); openAbsentDays(p)">{{ p.absentDays }}</button>
+                  <ng-template #zeroAbs>0</ng-template>
                 </td>
 
                 <!-- 5. Gross Pay -->
@@ -4184,3 +4186,54 @@
 <button type="button" class="pg-reopen" *ngIf="progress()?.running && !progressOpen()" (click)="progressOpen.set(true)">
   {{ progress().kind === 'EMAIL' ? 'Emailing' : 'Generating' }} {{ progress().done }}/{{ progress().total }}
 </button>
+
+<!-- 5 Dec 2026: which days make up the Absent count -->
+<div class="abs-backdrop" *ngIf="absentModal() as m" (click)="absentModal.set(null)">
+  <div class="abs-modal" (click)="$event.stopPropagation()">
+    <div class="abs-head">
+      <div>
+        <h3>Unpaid days · {{ m.name }}</h3>
+        <span class="abs-sub">{{ m.monthLabel }} · Payslip shows {{ m.payslipCount }}</span>
+      </div>
+      <button type="button" class="abs-x" (click)="absentModal.set(null)">✕</button>
+    </div>
+    <div class="abs-body">
+      <div *ngIf="m.loading" class="abs-empty">Loading…</div>
+      <div *ngIf="m.error" class="abs-empty">{{ m.error }}</div>
+      <div *ngIf="!m.loading && !m.error && m.summary as su" class="abs-chips">
+        <span>Working days <b>{{ su.workingDays }}</b></span>
+        <span class="g">Present <b>{{ su.present }}</b></span>
+        <span class="a">Half days <b>{{ su.halfDays }}</b></span>
+        <span class="r">Absent <b>{{ su.absent }}</b></span>
+      </div>
+      <div *ngIf="!m.loading && !m.error" class="abs-list">
+        <ng-container *ngFor="let d of m.days">
+          <div *ngIf="d.count > 0" class="abs-card" [class]="'abs-card k-' + d.kind">
+            <div class="abs-date">
+              <span class="abs-dnum">{{ d.date | date:'d' }}</span>
+              <span class="abs-dmon">{{ d.date | date:'EEE' }}</span>
+            </div>
+            <div class="abs-main">
+              <div class="abs-reason">{{ d.reason }}</div>
+              <div class="abs-tags" *ngIf="d.details?.length">
+                <span *ngFor="let x of d.details" class="abs-tag">{{ x }}</span>
+              </div>
+            </div>
+            <div class="abs-count">
+              <b>{{ d.count }}</b>
+              <span>{{ d.count === 1 ? 'day' : 'days' }}</span>
+            </div>
+          </div>
+        </ng-container>
+        <div *ngIf="!m.total" class="abs-empty">No unpaid days by today's attendance.</div>
+      </div>
+      <div *ngIf="!m.loading && !m.error" class="abs-total">
+        <span>Total unpaid days<span *ngIf="m.lopExempt"> (no loss of pay for this role)</span></span>
+        <b>{{ m.total }}</b>
+      </div>
+      <p *ngIf="!m.loading && !m.error && m.total !== m.payslipCount" class="abs-warn">
+        Attendance has changed since this payslip was generated. Regenerate to update it.
+      </p>
+    </div>
+  </div>
+</div>

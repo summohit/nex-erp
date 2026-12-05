@@ -70,7 +70,7 @@ export interface OfferLetterConfig {
  */
 const SALARY_TABLE_TOKEN = '##SALARY_TABLE##';
 
-const CONFIG_DEFAULTS: Required<Omit<OfferLetterConfig,
+export const CONFIG_DEFAULTS: Required<Omit<OfferLetterConfig,
   'legalEntityName' | 'cin' | 'officeAddress' | 'contactPhone' | 'contactEmail' | 'website' | 'tagline'>> = {
   variablePayPercent: 20,
   reportingTime: '9:30 AM',

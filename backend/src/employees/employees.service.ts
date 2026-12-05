@@ -72,6 +72,7 @@ export class EmployeesService {
         designation: { select: { name: true } },
         branch: { select: { name: true } },
         shift: { select: { id: true, name: true, startTime: true, endTime: true, colorCode: true } },
+        manager: { select: { id: true, firstName: true, lastName: true } },
         documents: true,
         // The directory only needs the latest exit request to show the
         // offboarding milestone and link into its full history.
@@ -490,6 +491,36 @@ export class EmployeesService {
    * makes the person's hours unpriced rather than free — the project rollup
    * reports those hours separately so the cost is never quietly understated.
    */
+  /** 5 Dec 2026: Super Admin changes role / reporting manager from the directory table. */
+  async setRoleOrManager(id: number, companyId: number, actorRole: string, actorUserId: number, data: { role?: string; managerId?: number | null }) {
+    if (actorRole !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can change role or reporting manager.');
+    const emp = await this.prisma.employee.findFirst({ where: { id, companyId }, select: { id: true, managerId: true, userId: true, user: { select: { role: true } } } });
+    if (!emp) throw new BadRequestException('Employee not found');
+    const ROLES = ['SUPERADMIN', 'ADMIN', 'HR', 'FINANCE', 'OPERATIONS_MANAGER', 'SALES', 'EMPLOYEE', 'OFFICE_STAFF'];
+    const changes: any = {};
+    if (data.role !== undefined) {
+      const r = String(data.role).toUpperCase();
+      if (!ROLES.includes(r)) throw new BadRequestException('Unknown role.');
+      if (emp.userId) await this.prisma.user.update({ where: { id: emp.userId }, data: { role: r } });
+      changes.role = { from: emp.user?.role ?? null, to: r };
+    }
+    if (data.managerId !== undefined) {
+      const m = data.managerId === null ? null : Number(data.managerId);
+      if (m !== null) {
+        if (m === id) throw new BadRequestException('A person cannot report to themselves.');
+        const mgr = await this.prisma.employee.findFirst({ where: { id: m, companyId }, select: { id: true } });
+        if (!mgr) throw new BadRequestException('Manager not found.');
+      }
+      await this.prisma.employee.update({ where: { id }, data: { managerId: m } });
+      changes.managerId = { from: emp.managerId, to: m };
+    }
+    await this.prisma.auditLog.create({ data: {
+      companyId, actorId: actorUserId, action: 'EMPLOYEE_ROLE_MANAGER_CHANGED', entityType: 'Employee', entityId: String(id),
+      oldValue: JSON.stringify({ role: emp.user?.role, managerId: emp.managerId }), newValue: JSON.stringify(changes),
+    } as any }).catch(() => undefined);
+    return this.prisma.employee.findFirst({ where: { id }, include: { user: { select: { email: true, role: true, status: true } }, manager: { select: { id: true, firstName: true, lastName: true } } } });
+  }
+
   async setCostRate(id: number, companyId: number, role: string, rate: number | null) {
     if (!this.canSeeCostRate(role)) {
       throw new ForbiddenException('Only the Super Admin can set a cost rate');

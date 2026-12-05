@@ -475,6 +475,76 @@ export class EmployeeListComponentV2 implements OnInit {
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
+  // ── 5 Dec 2026: role + reporting manager editable in the table (Super Admin only) ──
+  readonly editRoles = ['SUPERADMIN', 'ADMIN', 'HR', 'FINANCE', 'OPERATIONS_MANAGER', 'SALES', 'EMPLOYEE', 'OFFICE_STAFF'];
+  pendingChange = signal<{ emp: any; kind: 'role' | 'manager'; value: any; fromLabel: string; toLabel: string } | null>(null);
+  savingChange = signal(false);
+
+  isSuperAdminUser(): boolean { return this.authService.currentUser()?.role === 'SUPERADMIN'; }
+
+  managerName(e: any): string {
+    const m = e?.manager;
+    return m ? [m.firstName, m.lastName].filter(Boolean).join(' ') : '';
+  }
+
+  /** Plain text for everyone; a dropdown for the Super Admin. */
+  pickerCell(e: any, kind: 'role' | 'manager'): HTMLElement | string {
+    if (!e) return '';
+    const label = kind === 'role' ? this.roleLabel(e.user?.role) : (this.managerName(e) || '—');
+    if (!this.isSuperAdminUser()) {
+      const span = document.createElement('span');
+      span.textContent = label;
+      span.style.cssText = 'font-size:13px;color:' + (label === '—' ? '#94A3B8' : '#0F172A');
+      return span;
+    }
+    const sel = document.createElement('select');
+    sel.className = 'emp-inline-select';
+    sel.style.cssText = 'width:100%;max-width:100%;padding:5px 8px;border:1px solid #E2E8F0;border-radius:8px;background:#fff;font-size:13px;color:#0F172A;cursor:pointer;';
+    const add = (value: string, text: string) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
+    if (kind === 'role') {
+      this.editRoles.forEach((r) => add(r, this.roleLabel(r)));
+      sel.value = String(e.user?.role || 'EMPLOYEE').toUpperCase();
+    } else {
+      add('', '— None —');
+      this.employees()
+        .filter((x: any) => x.id !== e.id && x.user?.status !== 'SUSPENDED')
+        .map((x: any) => ({ id: x.id, name: [x.firstName, x.lastName].filter(Boolean).join(' ') }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach((x) => add(String(x.id), x.name));
+      sel.value = e.manager?.id ? String(e.manager.id) : '';
+    }
+    const original = sel.value;
+    sel.addEventListener('click', (ev) => ev.stopPropagation());
+    sel.addEventListener('change', (ev) => {
+      ev.stopPropagation();
+      const value = sel.value;
+      const toLabel = sel.options[sel.selectedIndex]?.text || '';
+      sel.value = original; // only changes after confirming
+      if (value === original) return;
+      this.pendingChange.set({ emp: e, kind, value, fromLabel: label, toLabel });
+    });
+    return sel;
+  }
+
+  confirmChange() {
+    const p = this.pendingChange();
+    if (!p) return;
+    this.savingChange.set(true);
+    const body = p.kind === 'role' ? { role: p.value } : { managerId: p.value ? Number(p.value) : null };
+    this.employeeService.setRoleOrManager(p.emp.id, body).subscribe({
+      next: (res: any) => {
+        this.employees.update((list: any[]) => list.map((x: any) => x.id === p.emp.id
+          ? { ...x, user: { ...x.user, role: res?.user?.role ?? x.user?.role }, manager: res?.manager ?? null, managerId: res?.manager?.id ?? null }
+          : x));
+        this.savingChange.set(false);
+        this.pendingChange.set(null);
+        this.toast.success(p.kind === 'role' ? 'Role updated' : 'Reporting manager updated');
+        setTimeout(() => this.gridApi?.refreshCells({ force: true }));
+      },
+      error: (err: any) => { this.savingChange.set(false); this.toast.error(err?.error?.message || 'Could not save'); },
+    });
+  }
+
   colDefs: ColDef[] = [
     { 
       headerName: 'Employee Name',
@@ -584,6 +654,20 @@ export class EmployeeListComponentV2 implements OnInit {
           </div>
         `;
       }
+    },
+    {
+      colId: 'roleEdit',
+      headerName: 'Role',
+      width: 170, minWidth: 150, flex: 0.9,
+      valueGetter: (p: any) => this.roleLabel(p.data?.user?.role),
+      cellRenderer: (p: any) => this.pickerCell(p.data, 'role'),
+    },
+    {
+      colId: 'managerEdit',
+      headerName: 'Reporting manager',
+      width: 200, minWidth: 170, flex: 1,
+      valueGetter: (p: any) => this.managerName(p.data),
+      cellRenderer: (p: any) => this.pickerCell(p.data, 'manager'),
     },
     {
       field: 'department.name',
@@ -1037,6 +1121,8 @@ export class EmployeeListComponentV2 implements OnInit {
         { colId: 'employeeCode' },
         { colId: 'firstName' },
         { colId: 'deptDesig' },
+        { colId: 'roleEdit' },
+        { colId: 'managerEdit' },
         { colId: 'user.status' },
         { colId: 'employment' },
         { colId: 'offboardingStatus' },

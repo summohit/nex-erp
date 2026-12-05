@@ -309,6 +309,9 @@
                     <svg lucideFileText size="11"></svg>
                     <span>Official</span>
                   </span>
+                  <span class="sent-badge" *ngIf="l.sends?.length" [title]="'Last sent to ' + l.sends![0].to">
+                    ✉ Sent{{ l.sends!.length > 1 ? ' ×' + l.sends!.length : '' }} · {{ l.sends![0].at | date:'d MMM' }}
+                  </span>
                 </div>
               </div>
             </td>
@@ -357,12 +360,17 @@
                     <span class="menu-item-text">{{ l.source === 'OFFER' ? 'Open PDF' : 'Print / Download' }}</span>
                   </button>
 
-                  <div class="menu-item-divider" *ngIf="l.source !== 'OFFER'"></div>
+                  <button mat-menu-item class="menu-action-item" *ngIf="l.source !== 'OFFER'" (click)="openSend(l)">
+                    <svg lucideSend size="15" class="menu-item-icon"></svg>
+                    <span class="menu-item-text">{{ l.sends?.length ? 'Resend by email' : 'Send by email' }}</span>
+                  </button>
+
+                  <div class="menu-item-divider" *ngIf="l.source !== 'OFFER' && !l.sends?.length"></div>
 
                   <button 
                     mat-menu-item 
                     class="menu-action-item danger" 
-                    *ngIf="l.source !== 'OFFER'"
+                    *ngIf="l.source !== 'OFFER' && !l.sends?.length"
                     (click)="deleteLetter(l)">
                     <svg lucideTrash2 size="15" class="menu-item-icon text-danger"></svg>
                     <span class="menu-item-text text-danger">Delete</span>
@@ -741,6 +749,26 @@
           [(ngModel)]="genForm.title">
       </div>
 
+      <!-- 5 Dec 2026: every value in the letter, editable for this letter only -->
+      <div class="gen-fields" *ngIf="genFields().length">
+        <div class="gen-fields-head">
+          <span>Letter details</span>
+          <small>Filled from the employee's record. Change any value for this letter only.</small>
+        </div>
+        <div class="gen-missing-warn" *ngIf="genMissing().length">
+          ⚠ Not set: <b>{{ genMissing().join(', ') }}</b>. Fill them in below or they'll be blank.
+        </div>
+        <div class="gen-fields-grid">
+          <label *ngFor="let f of genFields()" class="gen-field" [class.is-missing]="f.missing" [class.is-changed]="isOverridden(f)">
+            <span class="gen-field-label">{{ f.label }}
+              <button *ngIf="isOverridden(f)" type="button" class="gen-reset" (click)="$event.preventDefault(); resetField(f)" title="Back to the record's value">↺</button>
+            </span>
+            <input *ngIf="f.type === 'date'" type="date" class="form-control" [value]="fieldDateValue(f.value)" [disabled]="genEditText()" (change)="setField(f, $any($event.target).value)">
+            <input *ngIf="f.type !== 'date'" type="text" class="form-control" [value]="f.value" [placeholder]="f.label + ' not set'" [disabled]="genEditText()" (change)="setField(f, $any($event.target).value)">
+          </label>
+        </div>
+      </div>
+
       <!-- Realistic Live Preview Pane -->
       <div class="live-preview-section">
         <div class="preview-header-bar">
@@ -748,10 +776,13 @@
             <svg lucideEye size="13"></svg>
             <span>Live Document Preview</span>
           </div>
-          <span class="preview-note" *ngIf="genPreview()">Rendered with employee merge tags</span>
+          <button *ngIf="genPreview()" type="button" class="gen-edit-btn" [class.is-on]="genEditText()" (click)="toggleEditText()">
+            {{ genEditText() ? '✓ Editing text — click to stop' : '✎ Edit letter text' }}
+          </button>
         </div>
         <div class="document-paper-wrapper small-paper">
-          <div class="document-paper-sheet preview-body" *ngIf="genPreview()" [innerHTML]="trustHtml(genPreview())"></div>
+          <div class="document-paper-sheet preview-body" *ngIf="genPreview() && !genEditText()" [innerHTML]="trustHtml(genPreview())"></div>
+          <div #genEditSheet class="document-paper-sheet preview-body gen-editing" *ngIf="genPreview() && genEditText()" contenteditable="true" [innerHTML]="trustHtml(genPreview())"></div>
           <div class="preview-empty-state" *ngIf="!genPreview()">
             <div class="empty-preview-icon">
               <svg lucideFileText size="32"></svg>
@@ -877,9 +908,14 @@
           <p class="no-pdf" *ngIf="!vl.pdfUrl">No PDF is attached to this offer letter.</p>
         </div>
 
-        <div class="document-paper-wrapper" *ngIf="vl.source !== 'OFFER'">
-          <div class="document-paper-sheet preview-body" [innerHTML]="trustHtml(vl.body)"></div>
-        </div>
+        <ng-container *ngIf="vl.source !== 'OFFER'">
+          <iframe *ngIf="viewPdfUrl() as pdf" class="view-pdf-frame" [src]="pdf" title="Letter PDF"></iframe>
+          <div class="view-pdf-loading" *ngIf="!viewPdfUrl() && viewPdfState() === 'loading'">Preparing the official letter…</div>
+          <!-- Fallback: plain text if the PDF could not be made -->
+          <div class="document-paper-wrapper" *ngIf="!viewPdfUrl() && viewPdfState() === 'error'">
+            <div class="document-paper-sheet preview-body" [innerHTML]="trustHtml(vl.body)"></div>
+          </div>
+        </ng-container>
       </ng-container>
     </div>
 
@@ -1048,6 +1084,38 @@
       <button type="button" class="btn-modal-cancel" (click)="closeEditor()">Cancel</button>
       <button type="button" class="btn-modal-primary" (click)="saveTemplate()">
         {{ editorMode() === 'create' ? 'Create Template' : 'Save Changes' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 5 Dec 2026: send / resend a letter by email (PDF attached) -->
+<div class="modal-overlay" *ngIf="sendFor() as sf" (click)="closeSend()">
+  <div class="modal-card slide-in send-card" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div><h3 class="send-title">{{ sf.history.length ? 'Resend' : 'Send' }} · {{ sf.title }}</h3>
+        <small class="send-sub">Goes as a PDF on letterhead. Once sent, the letter can't be deleted.</small></div>
+      <button class="btn-close-modal" (click)="closeSend()" title="Close">✕</button>
+    </div>
+    <div class="modal-body send-body">
+      <label class="section-label">Send to</label>
+      <div class="send-opts">
+        <label *ngIf="sf.personalEmail" class="send-opt"><input type="radio" name="sendTo" [checked]="sendTo === sf.personalEmail" (change)="sendTo = sf.personalEmail"> Personal · {{ sf.personalEmail }}</label>
+        <label *ngIf="sf.workEmail" class="send-opt"><input type="radio" name="sendTo" [checked]="sendTo === sf.workEmail" (change)="sendTo = sf.workEmail"> Official · {{ sf.workEmail }}</label>
+      </div>
+      <input type="email" class="form-control" [(ngModel)]="sendTo" placeholder="Email address">
+      <label class="section-label" style="margin-top:12px">CC <span class="muted-note">(optional, comma separated)</span></label>
+      <input type="text" class="form-control" [(ngModel)]="sendCc" placeholder="hr@company.com">
+      <div class="send-history" *ngIf="sf.history.length">
+        <div class="section-label">Sent before</div>
+        <div *ngFor="let h of sf.history" class="send-h-row">✉ {{ h.at | date:'d MMM y, h:mm a' }} → {{ h.to }}<span *ngIf="h.cc?.length"> (cc {{ h.cc.join(', ') }})</span></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-modal-cancel" (click)="closeSend()">Cancel</button>
+      <button type="button" class="btn-modal-primary" (click)="submitSend()" [disabled]="sending() || !sendTo">
+        <svg lucideSend size="14"></svg>
+        <span>{{ sending() ? 'Sending…' : (sf.history.length ? 'Resend' : 'Send') }}</span>
       </button>
     </div>
   </div>

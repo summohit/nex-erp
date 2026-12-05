@@ -595,3 +595,21 @@
     </footer>
   </div>
 </div>
+
+<!-- 5 Dec 2026: confirm a role / reporting manager change -->
+<div class="rm-backdrop" *ngIf="pendingChange() as p" (click)="pendingChange.set(null)">
+  <div class="rm-modal" (click)="$event.stopPropagation()">
+    <h3>{{ p.kind === 'role' ? 'Change role?' : 'Change reporting manager?' }}</h3>
+    <p class="rm-who">{{ p.emp.firstName }} {{ p.emp.lastName }}</p>
+    <div class="rm-diff">
+      <span class="rm-from">{{ p.fromLabel || '—' }}</span>
+      <span class="rm-arrow">→</span>
+      <span class="rm-to">{{ p.toLabel }}</span>
+    </div>
+    <p class="rm-note" *ngIf="p.kind === 'role'">Their access changes to what the new role allows, from their next page load.</p>
+    <div class="rm-actions">
+      <button type="button" class="rm-btn" (click)="pendingChange.set(null)" [disabled]="savingChange()">Cancel</button>
+      <button type="button" class="rm-btn rm-primary" (click)="confirmChange()" [disabled]="savingChange()">{{ savingChange() ? 'Saving…' : 'Yes, change' }}</button>
+    </div>
+  </div>
+</div>

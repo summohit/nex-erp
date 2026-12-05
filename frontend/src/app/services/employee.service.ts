@@ -81,6 +81,11 @@ export class EmployeeService {
    * off the ordinary profile payload means an unauthorised save cannot
    * silently drop it either.
    */
+  /** Super Admin only (5 Dec 2026): role and/or reporting manager from the directory table. */
+  setRoleOrManager(employeeId: number, data: { role?: string; managerId?: number | null }) {
+    return this.http.put<any>(`${this.apiUrl}/${employeeId}/role-manager`, data);
+  }
+
   setCostRate(employeeId: number, hourlyCostRate: number | null) {
     return this.http.put<{ id: number; hourlyCostRate: number | null }>(
       `${this.apiUrl}/${employeeId}/cost-rate`,

@@ -656,6 +656,88 @@ export class PayrollService {
     return Math.min(1, credit);
   }
 
+  /**
+   * 5 Dec 2026: the days behind a payslip's Absent count, same rules as
+   * generation, so payroll can check which day cost what.
+   */
+  async absentDayBreakdown(companyId: number, employeeId: number, month: number, year: number) {
+    const emp = await this.prisma.employee.findFirst({
+      where: { id: employeeId, companyId },
+      include: { branch: true, shift: { select: { workingDays: true } }, user: { select: { role: true } } },
+    });
+    if (!emp) throw new BadRequestException('Employee not found');
+    const total = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const start = this.payrollDate(year, month, 1);
+    const end = this.payrollDate(year, month, total);
+    const holidayKeys = await this.payrollHolidayKeys(companyId, start, end);
+    const restDay = await this.restDayCheck(emp as any, start, end);
+    const [atts, leaves, allLeaves, holidays, dbl] = await Promise.all([
+      this.prisma.attendance.findMany({ where: { employeeId, date: { gte: start, lte: end } } }),
+      this.prisma.leaveRequest.findMany({
+        where: { employeeId, status: 'APPROVED', deletedAt: null, leaveType: { isPaid: true }, startDate: { lte: end }, endDate: { gte: start } },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: { employeeId, deletedAt: null, startDate: { lte: end }, endDate: { gte: start } },
+        include: { leaveType: { select: { name: true, isPaid: true } } },
+      }),
+      this.prisma.holiday.findMany({ where: { companyId, date: { gte: start, lte: end } }, select: { date: true, name: true } }),
+      this.doubleLopContext(employeeId, start, end),
+    ]);
+    const byDay = new Map(atts.map((a) => [this.payrollDateKey(a.date), a]));
+    const holName = new Map(holidays.map((h) => [this.payrollDateKey(h.date), h.name]));
+    const ist = (d?: Date | null) => d ? new Date(d.getTime() + 330 * 60000).toISOString().slice(11, 16) : null;
+    const leaveOn = (key: string) => allLeaves.find((l) => key >= this.payrollDateKey(l.startDate) && key <= this.payrollDateKey(l.endDate));
+    type Row = { date: string; kind: string; count: number; reason: string; details: string[] };
+    const days: Row[] = [];
+    const sum = { workingDays: 0, present: 0, halfDays: 0, absent: 0, paidLeave: 0, holidays: 0, daysOff: 0, notJoined: 0 };
+    for (let d = 1; d <= total; d++) {
+      const date = this.payrollDate(year, month, d);
+      const key = this.payrollDateKey(date);
+      if (this.beforeJoining(emp, date)) { sum.notJoined++; continue; }
+      if (holidayKeys.has(key)) { sum.holidays++; days.push({ date: key, kind: 'HOLIDAY', count: 0, reason: `Holiday: ${holName.get(key) || 'Company holiday'}`, details: ['Paid, not a working day'] }); continue; }
+      if (restDay(date)) { sum.daysOff++; continue; }
+      sum.workingDays++;
+      const rec: any = byDay.get(key);
+      const st = payableDayStatus(rec);
+      const credit = this.attendanceCredit(st ?? undefined);
+      const leaveCr = this.paidLeaveCredit(key, leaves as any);
+      const payable = Math.min(1, credit + leaveCr);
+      const extra = this.doubleLopExtra(key, credit, payable, dbl);
+      const count = 1 - payable + extra;
+      const details: string[] = [];
+      if (rec?.clockIn) details.push(`Clock in ${ist(rec.clockIn)}${rec.clockOut ? ' · out ' + ist(rec.clockOut) + (this.payrollDateKey(new Date(rec.clockOut.getTime() + 330 * 60000)) !== key ? ' (later day)' : '') : ' · no clock out'}`);
+      if (rec?.isLate) details.push('Late');
+      if (rec?.isEarlyLeave) details.push('Left early');
+      if (rec?.clockOutApproval) details.push(`Clock-out ${String(rec.clockOutApproval).toLowerCase()}${rec.clockOutReason ? ': “' + rec.clockOutReason + '”' : ''}`);
+      if (rec?.clockInOutside || rec?.clockOutOutside) details.push(`Outside office ${rec.clockInDistanceKm ?? rec.clockOutDistanceKm ?? '?'} km · ${String(rec.geofenceApproval || 'pending').toLowerCase()}${rec.clockInOutsideReason ? ': “' + rec.clockInOutsideReason + '”' : ''}`);
+      if (rec?.clockOutReviewNote) details.push(String(rec.clockOutReviewNote));
+      const lv = leaveOn(key);
+      if (lv) details.push(`Leave: ${lv.leaveType?.name || 'Leave'} (${String(lv.status).toLowerCase()}${lv.leaveType?.isPaid ? ', paid' : ', unpaid'})`);
+      if (credit === 1) { sum.present++; if (!details.some((x) => x !== 'Late' && !x.startsWith('Clock in'))) continue; }
+      let kind: string, reason: string;
+      if (leaveCr >= 1 && credit < 1) { kind = 'LEAVE'; reason = 'Paid leave'; sum.paidLeave++; }
+      else if (credit === 1) { kind = 'PRESENT'; reason = 'Present (with notes)'; }
+      else if (credit === 0.5) {
+        sum.halfDays++; kind = 'HALF';
+        reason = rec?.status === 'HALF_DAY' ? 'Half day (short hours / marked half)' : (clockOutHalfDayReason(rec) || 'Half day');
+        if (leaveCr) reason += ' · other half on paid leave';
+      } else {
+        sum.absent++; kind = 'ABSENT';
+        if (!rec) reason = 'No attendance';
+        else if (!rec.clockIn) reason = 'Marked absent';
+        else if (rec.geofenceApproval === 'PENDING') reason = 'Outside-office clock-in waiting for approval';
+        else if (rec.geofenceApproval === 'REJECTED') reason = 'Outside-office clock-in rejected';
+        else reason = 'Marked absent';
+        if (leaveCr === 0.5) reason += ' · half paid leave';
+      }
+      if (extra) reason += ' · no approved leave, counted double';
+      days.push({ date: key, kind, count, reason, details });
+    }
+    const lopExempt = isLopExempt(emp.user?.role);
+    const totalCount = lopExempt ? 0 : days.reduce((t, x) => t + x.count, 0);
+    return { days, total: totalCount, lopExempt, summary: sum };
+  }
+
   private attendanceCredit(status?: string): number {
     if (status === 'PRESENT') return 1;
     if (status === 'HALF_DAY') return 0.5;
@@ -741,7 +823,8 @@ export class PayrollService {
     // approved): they were there, so never doubled.
     if (ctx.clockedIn.has(key)) return 0;
     if (ctx.fieldVisitDays?.has(key)) return 0;
-    if (ctx.stuck.has(key)) return 0;
+    // 5 Dec 2026: an open session from an earlier day no longer protects a
+    // day with no clock-in — it still counts double.
     if (ctx.approved.some((l) => key >= l.from && key <= l.to)) return 0;
     return 1;
   }

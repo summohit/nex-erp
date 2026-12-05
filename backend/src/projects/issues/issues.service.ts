@@ -1153,12 +1153,22 @@ export class IssuesService {
    * Approving and rejecting go through their own path and deliberately do not
    * call this.
    */
-  private async assertNotAwaitingApproval(issueId: number, what: string) {
+  private async assertNotAwaitingApproval(
+    issueId: number,
+    what: string,
+    /** Super Admin and the project's PMs may still edit a pending task (decided 5 Dec 2026); it stays pending. */
+    manager?: { companyId: number; projectId: number; employeeId?: number; role?: string },
+  ) {
     const issue = await this.prisma.issue.findUnique({
       where: { id: issueId },
       select: { approvalState: true },
     });
     if (issue && isAwaitingApproval(issue.approvalState)) {
+      if (manager && (manager.role === 'SUPERADMIN'
+          || (manager.employeeId !== undefined
+            && await this.mayManageTask(manager.companyId, manager.projectId, manager.employeeId, manager.role)))) {
+        return;
+      }
       throw new ForbiddenException(
         `This task is waiting for approval, so it cannot be ${what} yet.`,
       );
@@ -1169,7 +1179,7 @@ export class IssuesService {
     const oldIssue = await this.prisma.issue.findUnique({ where: { id: issueId, companyId, projectId } });
     if (!oldIssue) throw new NotFoundException('Issue not found');
 
-    await this.assertNotAwaitingApproval(issueId, 'changed');
+    await this.assertNotAwaitingApproval(issueId, 'changed', { companyId, projectId, employeeId, role });
     await this.assertWorksOnTask(companyId, projectId, issueId, employeeId, employeeId, role);
     await this.assertDeliveryLeadMayMove(companyId, projectId, employeeId, oldIssue, data, role);
 
@@ -1415,6 +1425,21 @@ export class IssuesService {
       data: updateData
     });
 
+    // 5 Dec 2026: a task with exactly one location keeps that location's dates
+    // in step with its own. Several locations each keep their own dates.
+    if ('startDate' in updateData || 'dueDate' in updateData) {
+      const locs = await this.prisma.issueLocation.findMany({
+        where: { issueId, removedAt: null },
+        select: { id: true },
+      });
+      if (locs.length === 1) {
+        const locData: any = {};
+        if ('startDate' in updateData) locData.startDate = updateData.startDate;
+        if ('dueDate' in updateData) locData.dueDate = updateData.dueDate;
+        await this.prisma.issueLocation.update({ where: { id: locs[0].id }, data: locData });
+      }
+    }
+
     // §30: a task that came from a ticket updates that ticket when it is
     // finished — and pulls it back if the task is reopened. Fire-and-forget by
     // design: bookkeeping on a ticket must never fail somebody's attempt to
@@ -1564,7 +1589,7 @@ export class IssuesService {
   }
 
   async toggleArchive(companyId: number, employeeId: number, projectId: number, issueId: number, role?: string) {
-    await this.assertNotAwaitingApproval(issueId, 'archived');
+    await this.assertNotAwaitingApproval(issueId, 'archived', { companyId, projectId, employeeId, role });
     const oldIssue = await this.prisma.issue.findUnique({ where: { id: issueId, companyId, projectId } });
     if (!oldIssue) throw new NotFoundException('Issue not found');
 
@@ -2445,7 +2470,7 @@ export class IssuesService {
   }
 
   async toggleIssueMember(companyId: number, projectId: number, issueId: number, employeeId: number, actorEmployeeId?: number, actorRole?: string) {
-    await this.assertNotAwaitingApproval(issueId, 'assigned');
+    await this.assertNotAwaitingApproval(issueId, 'assigned', { companyId, projectId, employeeId: actorEmployeeId, role: actorRole });
     const issue = await this.prisma.issue.findUnique({ where: { id: issueId, companyId, projectId } });
     if (!issue) throw new NotFoundException('Issue not found');
 

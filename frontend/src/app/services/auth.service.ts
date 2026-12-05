@@ -199,4 +199,13 @@ export class AuthService {
     }
     return this.refreshInFlight;
   }
+
+  /** 5 Dec 2026: Super Admin opens a session as another user. */
+  impersonate(userId: number) {
+    return this.http.post<{ access_token: string; refresh_token: string; logId: number; name: string; email: string }>(`${this.apiUrl}/impersonate`, { userId });
+  }
+
+  endImpersonation(logId?: number) {
+    return this.http.post(`${this.apiUrl}/impersonate/end`, { logId });
+  }
 }

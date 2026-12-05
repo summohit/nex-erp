@@ -113,6 +113,11 @@ export class EmployeesController {
    * §23. Separate from PUT :id so a commercial rate cannot ride in alongside
    * an ordinary profile edit; the service re-checks the role regardless.
    */
+  @Put(':id/role-manager')
+  setRoleOrManager(@Request() req, @Param('id') id: string, @Body() data: { role?: string; managerId?: number | null }) {
+    return this.employeesService.setRoleOrManager(+id, req.user.companyId, req.user.role, req.user.sub, data);
+  }
+
   @Put(':id/cost-rate')
   setCostRate(@Request() req, @Param('id') id: string, @Body('hourlyCostRate') rate: number | null) {
     return this.employeesService.setCostRate(

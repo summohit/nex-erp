@@ -2002,8 +2002,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         this.toast.success('Dates updated');
         this.loadBoardAndIssues();
       },
-      error: () => {
-        this.toast.error('Failed to update dates');
+      error: (err: any) => {
+        this.toast.error(err?.error?.message || 'Failed to update dates');
         this.loadBoardAndIssues();
       }
     });
@@ -3688,7 +3688,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
           this.loadBoardAndIssues();
         },
         error: (err) => {
-          this.toast.error('Failed to update priority');
+          this.toast.error(err?.error?.message || 'Failed to update priority');
         }
       });
     }
@@ -4468,7 +4468,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         this.editingChecklistId.set(null);
         this.toast.success('Checklist title updated');
       },
-      error: () => this.toast.error('Failed to update title')
+      error: (err: any) => this.toast.error(err?.error?.message || 'Failed to update title')
     });
   }
 
@@ -6763,13 +6763,13 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
           this.toast.success('Start date updated');
         }
       },
-      error: () => {
+      error: (err: any) => {
         // Rollback on failure
         this.selectedIssue.update(i => i ? { ...i, startDate: prevStartDate, dueDate: prevDueDate } : null);
         this.issueForm.startDate = prevStartDate;
         this.issueForm.dueDate = prevDueDate;
         this.allIssues.update(issues => issues.map(i => i.id === issue.id ? { ...i, startDate: prevStartDate, dueDate: prevDueDate } : i));
-        this.toast.error('Failed to update start date');
+        this.toast.error(err?.error?.message || 'Failed to update start date');
       }
     });
   }
@@ -6817,12 +6817,12 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       next: () => {
         this.toast.success('Due date updated');
       },
-      error: () => {
+      error: (err: any) => {
         // Rollback on failure
         this.selectedIssue.update(i => i ? { ...i, dueDate: prevDueDate } : null);
         this.issueForm.dueDate = prevDueDate;
         this.allIssues.update(issues => issues.map(i => i.id === issue.id ? { ...i, dueDate: prevDueDate } : i));
-        this.toast.error('Failed to update due date');
+        this.toast.error(err?.error?.message || 'Failed to update due date');
       }
     });
   }
@@ -7373,8 +7373,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
           return next;
         });
       },
-      error: () => {
-        this.toast.error('Failed to update member assignment');
+      error: (err: any) => {
+        this.toast.error(err?.error?.message || 'Failed to update member assignment');
         this.loadingMemberIds.update(s => {
           const next = new Set(s);
           next.delete(member.id);

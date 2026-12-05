@@ -282,6 +282,12 @@ export class PayrollController {
     return this.payrollService.markPayslipsPaid(req.user.companyId, Number(body.month), Number(body.year), body.paidOn);
   }
 
+  @Get('payslips/absent-days')
+  getAbsentDays(@Request() req, @Query('employeeId') employeeId: string, @Query('month') month: string, @Query('year') year: string) {
+    this.assertPayrollOperator(req);
+    return this.payrollService.absentDayBreakdown(req.user.companyId, Number(employeeId), Number(month), Number(year));
+  }
+
   @Get('payslips/:id/detail')
   getPayslipDetail(@Request() req, @Param('id', ParseIntPipe) id: number) {
     return this.payrollService.getPayslipDetail(req.user.companyId, id, this.readerScope(req));

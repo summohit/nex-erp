@@ -1569,6 +1569,18 @@ export class PayrollComponent implements OnInit {
   });
 
   // AG Grid columns for Salary Processing
+  /** 5 Dec 2026: day-by-day view of a payslip's Absent count. */
+  absentModal = signal<any | null>(null);
+  openAbsentDays(p: any) {
+    const name = [p.employee?.firstName, p.employee?.lastName].filter(Boolean).join(' ');
+    const monthLabel = new Date(Date.UTC(p.year, p.month - 1, 1)).toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    this.absentModal.set({ name, monthLabel, payslipCount: p.absentDays, loading: true, days: [], total: 0 });
+    this.payrollService.getAbsentDays(p.employeeId, p.month, p.year).subscribe({
+      next: (r) => this.absentModal.update((m) => m && { ...m, loading: false, ...r }),
+      error: (e) => this.absentModal.update((m) => m && { ...m, loading: false, error: e?.error?.message || 'Could not load the days' }),
+    });
+  }
+
   processingColDefs: ColDef[] = [
     {
       field: 'employee',

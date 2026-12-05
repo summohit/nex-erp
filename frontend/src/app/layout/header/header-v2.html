@@ -1,3 +1,8 @@
+<!-- 5 Dec 2026: Super Admin is viewing as someone else -->
+<div class="imp-bar" *ngIf="impersonation as imp">
+  <span>⚠ Viewing as <b>{{ imp.name }}</b> ({{ imp.email }}). Everything you do here is done as them.</span>
+  <button type="button" (click)="exitLoginAs()">Exit</button>
+</div>
 <header class="topbar">
   <!-- Spotlight Search Component -->
   <app-spotlight-search></app-spotlight-search>
@@ -202,6 +207,10 @@
           <svg lucideLock size="15"></svg>
           <span>My data & privacy</span>
         </a>
+        <button *ngIf="canLoginAs()" type="button" class="menu-link" (click)="openLoginAs()">
+          <svg lucideLogOut size="15"></svg>
+          <span>Log in as user</span>
+        </button>
         <button type="button" class="menu-link" (click)="openChangePasswordModal()">
           <svg lucideLock size="15"></svg>
           <span>Change Password</span>
@@ -344,4 +353,23 @@
       </div>
     </footer>
   </section>
+</div>
+
+<!-- 5 Dec 2026: pick who to log in as -->
+<div class="la-backdrop" *ngIf="loginAsOpen()" (click)="loginAsOpen.set(false)">
+  <div class="la-modal" (click)="$event.stopPropagation()">
+    <div class="la-head">
+      <div><h3>Log in as user</h3><span>Opens a new window as that person, with exactly their access. Logged.</span></div>
+      <button type="button" class="la-x" (click)="loginAsOpen.set(false)">✕</button>
+    </div>
+    <input class="la-search" type="text" placeholder="Search name, email or ID" [value]="loginAsQuery()" (input)="loginAsQuery.set($any($event.target).value)" autofocus>
+    <div class="la-list">
+      <button type="button" class="la-row" *ngFor="let e of loginAsFiltered()" (click)="loginAs(e)" [disabled]="loginAsBusy() !== null">
+        <span class="la-name">{{ e.firstName }} {{ e.lastName }}<small>{{ e.user?.email }}</small></span>
+        <span class="la-meta">{{ e.employeeCode || '' }} · {{ e.user?.role }}<em *ngIf="e.user?.status !== 'ACTIVE'"> · {{ e.user?.status | lowercase }}</em></span>
+        <span class="la-go">{{ loginAsBusy() === e.id ? 'Opening…' : 'Log in →' }}</span>
+      </button>
+      <div *ngIf="!loginAsFiltered().length" class="la-empty">No one found</div>
+    </div>
+  </div>
 </div>

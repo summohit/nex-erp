@@ -1539,3 +1539,18 @@
 .in-prev-av { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .in-prev-i { background: #2563eb; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; }
 .in-prev-msg { margin: 0; white-space: pre-wrap; font-size: 14px; color: #334155; line-height: 1.55; }
+
+/* Role / reporting manager confirm (5 Dec 2026) */
+.rm-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; z-index: 1300; }
+.rm-modal { background: #fff; border-radius: 16px; width: min(420px, 92vw); padding: 22px 24px; box-shadow: 0 20px 50px rgba(0,0,0,.2); }
+.rm-modal h3 { margin: 0 0 4px; font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+.rm-who { margin: 0 0 14px; color: #64748b; font-size: .88rem; }
+.rm-diff { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; background: #f8fafc; border-radius: 10px; }
+.rm-from { color: #64748b; text-decoration: line-through; }
+.rm-arrow { color: #94a3b8; }
+.rm-to { font-weight: 700; color: #1d4ed8; }
+.rm-note { font-size: .8rem; color: #92400e; background: #fff7e6; padding: 8px 10px; border-radius: 8px; margin: 12px 0 0; }
+.rm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.rm-btn { padding: 8px 16px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; font-weight: 600; cursor: pointer; }
+.rm-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.rm-btn:disabled { opacity: .6; cursor: default; }

@@ -26,6 +26,8 @@ export interface MergeTag {
 
 export interface GeneratedLetter {
   id: number;
+  /** Emails sent for this letter, newest first (5 Dec 2026). */
+  sends?: { at: string; to: string; cc?: string[] }[];
   title: string;
   body?: string | null;
   pdfUrl?: string | null;
@@ -94,8 +96,8 @@ export class LettersService {
     return this.http.delete<void>(`${this.apiUrl}/templates/${id}`);
   }
 
-  preview(data: { templateId: number; employeeId: number; signatoryEmployeeId?: number }) {
-    return this.http.post<{ title: string; body: string }>(`${this.apiUrl}/preview`, data);
+  preview(data: { templateId: number; employeeId: number; signatoryEmployeeId?: number; overrides?: Record<string, string> }) {
+    return this.http.post<{ title: string; body: string; fields: LetterField[]; missing: string[] }>(`${this.apiUrl}/preview`, data);
   }
 
   getLetters(employeeId?: number): Observable<GeneratedLetter[]> {
@@ -111,8 +113,21 @@ export class LettersService {
   generate(data: {
     templateId: number; employeeId: number; signatoryEmployeeId?: number;
     title?: string; body?: string;
+    overrides?: Record<string, string>; finalBody?: string;
   }): Observable<GeneratedLetter> {
     return this.http.post<GeneratedLetter>(this.apiUrl, data);
+  }
+
+  letterPdf(id: number) {
+    return this.http.get(`${this.apiUrl}/${id}/pdf`, { responseType: 'blob' });
+  }
+
+  sendOptions(id: number) {
+    return this.http.get<{ title: string; personalEmail: string | null; workEmail: string | null; history: any[] }>(`${this.apiUrl}/${id}/send`);
+  }
+
+  sendLetter(id: number, to: string, cc: string[]) {
+    return this.http.post<{ ok: boolean; history: any[] }>(`${this.apiUrl}/${id}/send`, { to, cc });
   }
 
   deleteLetter(id: number, source?: string): Observable<void> {
@@ -120,3 +135,6 @@ export class LettersService {
     return this.http.delete<void>(`${this.apiUrl}/${id}${qs}`);
   }
 }
+
+/** One merge tag used by a template, editable on the Generate screen (5 Dec 2026). */
+export interface LetterField { tag: string; label: string; value: string; missing: boolean; type: 'date' | 'text' }

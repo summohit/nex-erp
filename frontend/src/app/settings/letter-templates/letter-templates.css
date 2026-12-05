@@ -1596,6 +1596,11 @@
   max-width: 100%;
 }
 
+/* 5 Dec 2026: long lines wrap to the page instead of scrolling sideways */
+.document-paper-sheet { overflow-wrap: break-word; word-break: normal; white-space: normal; max-width: 100%; }
+.preview-body ::ng-deep * { white-space: normal !important; max-width: 100%; overflow-wrap: break-word; word-break: normal !important; }
+.preview-body ::ng-deep .tag-mark { white-space: nowrap !important; }
+
 /* Dynamic Merge Tags Styling */
 .preview-body ::ng-deep .tag-mark,
 .tag-mark {
@@ -2450,3 +2455,35 @@
   color: #94a3b8;
   font-style: italic;
 }
+
+/* Generate: editable letter details (5 Dec 2026) */
+.gen-fields { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; background: #fbfcfe; }
+.gen-fields-head { display: flex; flex-direction: column; margin-bottom: 10px; }
+.gen-fields-head span { font-weight: 700; color: #0f172a; }
+.gen-fields-head small { color: #64748b; font-size: .78rem; }
+.gen-missing-warn { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 12px; font-size: .84rem; margin-bottom: 12px; }
+.gen-fields-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; }
+.gen-field { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.gen-field-label { font-size: .75rem; font-weight: 600; color: #475569; display: flex; align-items: center; gap: 6px; }
+.gen-field.is-missing .form-control { border-color: #f87171; background: #fff5f5; }
+.gen-field.is-changed .form-control { border-color: #60a5fa; background: #f0f7ff; }
+.gen-reset { border: 0; background: none; color: #2563eb; cursor: pointer; font-size: .85rem; padding: 0; }
+.gen-edit-btn { margin-left: auto; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 8px; padding: 4px 10px; font-size: .78rem; font-weight: 600; cursor: pointer; }
+.gen-edit-btn.is-on { background: #4338ca; color: #fff; border-color: #4338ca; }
+.gen-editing { outline: 2px dashed #818cf8; outline-offset: 4px; cursor: text; }
+.preview-body ::ng-deep .tag-missing { background: #fee2e2; color: #b91c1c; border: 1px dashed #f87171; border-radius: 4px; padding: 0 5px; font-weight: 700; font-family: inherit; white-space: nowrap !important; }
+
+/* Send by email (5 Dec 2026) */
+.sent-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: .72rem; font-weight: 600; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 999px; padding: 2px 8px; }
+.send-card { max-width: 520px; }
+.send-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.send-sub { color: #64748b; }
+.send-body { display: flex; flex-direction: column; gap: 6px; }
+.send-opts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.send-opt { display: flex; align-items: center; gap: 8px; font-size: .88rem; color: #334155; cursor: pointer; }
+.send-history { margin-top: 14px; padding: 10px 12px; background: #f8fafc; border-radius: 10px; }
+.send-h-row { font-size: .82rem; color: #475569; padding: 3px 0; }
+
+/* 5 Dec 2026: official PDF inside the View Letter popup */
+.view-pdf-frame { width: 100%; height: 72vh; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; display: block; }
+.view-pdf-loading { height: 72vh; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 13px; }

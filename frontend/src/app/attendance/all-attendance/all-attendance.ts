@@ -207,6 +207,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
       lines: { label: string; km: string; reason: string }[];
       state: string;
       proofUrl: string | null;
+      recordId?: number;
+      pending?: boolean;
     } | null;
     pendingRegularization?: any;
   } | null>(null);
@@ -487,6 +489,22 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     }
     return map;
   });
+
+  /** Approve a waiting outside-office clock from the day modal (Super Admin only). */
+  geoBusy = signal(false);
+  approveLocation(id?: number) {
+    if (!id) return;
+    this.geoBusy.set(true);
+    this.attendanceService.reviewGeofence(id, 'APPROVE').subscribe({
+      next: () => {
+        this.geoBusy.set(false);
+        this.toast.success('Location approved: day marked Present.');
+        this.isDetailsModalOpen.set(false);
+        this.load();
+      },
+      error: (e: any) => { this.geoBusy.set(false); this.toast.error(e?.error?.message || 'Could not approve the location'); },
+    });
+  }
 
   /** Allowed to see the pending queue = allowed to decide (the server checks again). */
   canResolveReg = signal(false);
@@ -2424,7 +2442,8 @@ export class AllAttendanceComponent implements OnInit, OnDestroy {
     const state = record.geofenceApproval === 'APPROVED' ? 'Approved'
       : record.geofenceApproval === 'REJECTED' ? `Rejected${record.geofenceReviewNote ? ' — ' + record.geofenceReviewNote : ''}`
       : 'Pending approval';
-    return { lines, state, proofUrl: record.clockInOutsideProofUrl || record.clockOutOutsideProofUrl || null };
+    return { lines, state, proofUrl: record.clockInOutsideProofUrl || record.clockOutOutsideProofUrl || null,
+      recordId: record.id, pending: record.geofenceApproval === 'PENDING' };
   }
 
   closeDayDetailsModal() {

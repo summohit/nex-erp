@@ -43,7 +43,50 @@ function store(): Storage {
   return getRememberMe() ? localStorage : sessionStorage;
 }
 
+// ── Super Admin "log in as" (5 Dec 2026) ───────────────────────────────────
+// The other person's session lives ONLY in this tab's sessionStorage, so the
+// Super Admin's own tab (localStorage) is never touched.
+const IMP = 'impersonation';
+const HANDOFF = 'impersonate_handoff';
+
+export interface Impersonation { name: string; email: string; logId: number }
+
+export function getImpersonation(): Impersonation | null {
+  return safe(() => { const v = sessionStorage.getItem(IMP); return v ? JSON.parse(v) : null; }, null);
+}
+
+/** Called by the Super Admin's tab just before opening the new window. */
+export function handOffImpersonation(data: { access_token: string; refresh_token: string; name: string; email: string; logId: number }): void {
+  safe(() => localStorage.setItem(HANDOFF, JSON.stringify({ ...data, at: Date.now() })), undefined);
+}
+
+/** Runs before the app starts: the new window picks up the handed-off session. */
+export function adoptImpersonationHandoff(): void {
+  safe(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('as') !== '1') return;
+    const raw = localStorage.getItem(HANDOFF);
+    localStorage.removeItem(HANDOFF);
+    url.searchParams.delete('as');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    if (!raw) return;
+    const h = JSON.parse(raw);
+    if (!h?.access_token || Date.now() - Number(h.at || 0) > 60_000) return;
+    sessionStorage.setItem(PREFERENCE, '0');
+    sessionStorage.setItem(ACCESS, h.access_token);
+    sessionStorage.setItem(REFRESH, h.refresh_token);
+    sessionStorage.setItem(IMP, JSON.stringify({ name: h.name, email: h.email, logId: h.logId }));
+  }, undefined);
+}
+
 export function setTokens(accessToken?: string, refreshToken?: string): void {
+  if (getImpersonation()) {
+    safe(() => {
+      if (accessToken) sessionStorage.setItem(ACCESS, accessToken);
+      if (refreshToken) sessionStorage.setItem(REFRESH, refreshToken);
+    }, undefined);
+    return;
+  }
   const target = store();
   const other = target === localStorage ? sessionStorage : localStorage;
   safe(() => {
@@ -65,6 +108,11 @@ export function getRefreshToken(): string | null {
 }
 
 export function clearTokens(): void {
+  if (getImpersonation()) {
+    // Ending a "log in as" window must not sign the Super Admin out elsewhere.
+    safe(() => { for (const k of [ACCESS, REFRESH, IMP, PREFERENCE]) sessionStorage.removeItem(k); }, undefined);
+    return;
+  }
   safe(() => {
     for (const s of [localStorage, sessionStorage]) {
       s.removeItem(ACCESS);
