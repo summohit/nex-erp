@@ -453,82 +453,19 @@ export class MenusService implements OnModuleInit {
       return formattedMenus;
     }
 
-    // 4. Fetch RolePermissions for standard roles
-    const rolePermissions = await this.prisma.rolePermission.findMany({
-      where: { companyId, role: roleName, action: 'VIEW' }
-    });
-    
-    const allowedModules = new Set(rolePermissions.map(p => p.module));
-    
-    // Always allow overview (dashboard), profile, and tickets (all employees can raise/view tickets)
-    allowedModules.add('overview');
-    allowedModules.add('employees/me/profile');
-    allowedModules.add('dashboard');
-    allowedModules.add('crm/tickets');
-    // Anybody can be sent on a field visit, and the geofenced clock lives on
-    // this screen — so it is granted like the profile rather than through the
-    // projects permission, which most people on a trip do not have.
-    allowedModules.add('field-visits/my');
-    // Self-service account security (two-factor setup). Every role manages their
-    // own, so it is granted alongside the profile rather than via RolePermission.
-    allowedModules.add('settings/security');
-
-    // HR publishes company announcements. Notice Board posting is enforced by
-    // the Notices service; this grant makes the board visible in HR's sidebar
-    // even when no explicit RolePermission row exists yet.
-    if (roleName === 'HR') allowedModules.add('notices');
-
-    // Approvals: anyone who can decide something — every role but a plain
-    // employee, and a plain employee who manages people (19 Oct 2026).
-    if (roleName !== 'EMPLOYEE') allowedModules.add('approvals');
-    else {
-      const me = await this.prisma.employee.findFirst({ where: { userId }, select: { id: true } });
-      if (me && (await this.prisma.employee.count({ where: { managerId: me.id } })) > 0) allowedModules.add('approvals');
-    }
-
-    // Who has documents or details missing: the report HR and admins follow
-    // up with (the endpoint allows the same roles).
-    // Super Admin only since 12 Nov 2026 (the super admin sees every module anyway).
-    allowedModules.delete('employees/profile-completion');
-    // Pay profiles: Finance and admins change them, HR looks (the API enforces which).
-    if (['ADMIN', 'HR', 'FINANCE'].includes(roleName)) allowedModules.add('payroll/pay-profiles');
-
-    // Live journeys map: finance (the super admin sees every module anyway).
-    // The endpoint enforces the same rule.
-    if (roleName === 'FINANCE') allowedModules.add('field-visits/live');
-
-    // The Delivery section's children all ride on the single 'projects'
-    // permission. Renaming the sidebar entry must not quietly revoke access:
-    // every role that could reach Projects before can reach all of Delivery
-    // now, and there is nothing new for an administrator to grant.
-    //
-    // Field Visits was already doing this — a visit is always logged against a
-    // project — and Tasks and Timesheet are the same work seen from a
-    // different angle, not a separate permission surface.
-    if (allowedModules.has('projects')) {
-      ['field-visits', 'field-visits/requests', 'tasks', 'timesheets']
-        .forEach((m) => allowedModules.add(m));
-    }
-
-    // The leave quota report is a read-only view of balances that the
-    // attendance permission already covers, and the endpoint scopes anyone who
-    // is not an admin or HR to their own row — so there is nothing extra for an
-    // administrator to grant, and no separate module to invent.
-    if (allowedModules.has('attendance')) allowedModules.add('attendance/leave-quota');
-
-    // If role has NO permissions defined yet, apply a safe default fallback
-    if (rolePermissions.length === 0) {
-      if (['ADMIN', 'HR', 'FINANCE'].includes(roleName)) {
-        ['assets', 'assets/inventory', 'assets/assignments', 'assets/requests', 'clients', 'careers'].forEach(m => allowedModules.add(m));
-      } else {
-        ['assets', 'assets/requests', 'careers'].forEach(m => allowedModules.add(m));
-      }
-    }
+    // 4. What the role opens (shared with Roles & Permissions → User Access, 5 Dec 2026)
+    const allowedModules = await this.permissionsService.roleMenuModules(companyId, userId, roleName);
 
     // Website Chat is never granted by the role alone here: the super admin's
     // per-person overrides win over the role (PermissionsService.websiteChatTabs).
     for (const m of [...allowedModules]) if (m.startsWith('website-chat')) allowedModules.delete(m);
     (await this.permissionsService.websiteChatTabs(companyId, userId, roleName)).forEach((t) => allowedModules.add(t));
+
+    // 5 Dec 2026: the person's own Allow / Deny wins over the role.
+    for (const [key, granted] of await this.permissionsService.userOverrides(userId)) {
+      if (key.includes('#') || key.startsWith('website-chat')) continue;
+      if (granted) allowedModules.add(key); else allowedModules.delete(key);
+    }
 
     // 5. Filter the formatted menus
     const filteredMenus = formattedMenus.map(section => {

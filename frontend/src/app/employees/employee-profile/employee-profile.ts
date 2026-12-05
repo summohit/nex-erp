@@ -1,3 +1,4 @@
+import { PermissionsService } from '../../services/permissions.service';
 import { Component, computed, ElementRef, EventEmitter, HostListener, inject, Input, OnInit, Output, signal, ViewChild } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -111,6 +112,9 @@ export class EmployeeProfileComponent implements OnInit {
   }
   private route = inject(ActivatedRoute);
   private employeeService = inject(EmployeeService);
+  private permissionsService = inject(PermissionsService);
+  /** 5 Dec 2026: Roles & Permissions → Employees actions for the signed-in person. */
+  empActions = signal<string[]>([]);
   private jobsService = inject(JobsService);
   private authService = inject(AuthService);
   private router = inject(Router);
@@ -134,9 +138,9 @@ export class EmployeeProfileComponent implements OnInit {
   canChangeLoginEmail(): boolean {
     const role = this.authService.currentUser()?.role;
     const u = this.employeeData()?.user;
-    if (!u || (role !== 'SUPERADMIN' && role !== 'HR')) return false;
+    if (!u || !(role === 'SUPERADMIN' || this.empActions().includes('SEND_EMAILS'))) return false;
     if (String(u.email || '').toLowerCase() === 'hr@ces-pl.com') return false;
-    return !(role === 'HR' && u.role === 'SUPERADMIN');
+    return !(role !== 'SUPERADMIN' && u.role === 'SUPERADMIN');
   }
 
   /** The dialog lives in the directory; open it there for this person. */
@@ -372,6 +376,7 @@ export class EmployeeProfileComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.permissionsService.getMyActions('employees').subscribe((a) => this.empActions.set(a));
     // New joiners fill in Personal first; Work and History are HR's (16 Nov 2026).
     if (this.onboarding) this.activeTab.set('personal');
     if (this.employeeId != null) {

@@ -1,3 +1,4 @@
+import { PermissionsService } from '../../services/permissions.service';
 import { MultiSelectComponent } from '../../shared/components/multi-select/multi-select.component';
 import { Component, inject, OnInit, signal, HostListener, computed, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -80,6 +81,16 @@ export class EmployeeListComponentV2 implements OnInit {
   private profileModal = inject(ProfileModalService);
   private route = inject(ActivatedRoute);
   public authService = inject(AuthService);
+  private permissionsService = inject(PermissionsService);
+
+  // 5 Dec 2026: buttons follow Roles & Permissions → Employees actions.
+  empActions = signal<string[]>([]);
+  can(a: string): boolean { return this.authService.currentUser()?.role === 'SUPERADMIN' || this.empActions().includes(a); }
+  private need(a: string): boolean {
+    if (this.can(a)) return true;
+    this.toast.error("You don't have permission for this. Ask the Super Admin.");
+    return false;
+  }
 
   employees = signal<Employee[]>([]);
   isLoading = signal<boolean>(true);
@@ -275,8 +286,7 @@ export class EmployeeListComponentV2 implements OnInit {
   gridApi: any;
 
   isAdmin(): boolean {
-    const role = this.authService.currentUser()?.role;
-    return role === 'ADMIN' || role === 'HR' || role === 'SUPERADMIN';
+    return this.can('ADD') || this.can('EDIT');
   }
 
   openBulkUpload() {
@@ -491,7 +501,7 @@ export class EmployeeListComponentV2 implements OnInit {
   pickerCell(e: any, kind: 'role' | 'manager'): HTMLElement | string {
     if (!e) return '';
     const label = kind === 'role' ? this.roleLabel(e.user?.role) : (this.managerName(e) || '—');
-    if (!this.isSuperAdminUser()) {
+    if (!this.can('CHANGE_ROLE')) {
       const span = document.createElement('span');
       span.textContent = label;
       span.style.cssText = 'font-size:13px;color:' + (label === '—' ? '#94A3B8' : '#0F172A');
@@ -754,8 +764,8 @@ export class EmployeeListComponentV2 implements OnInit {
       filter: false,
       cellRenderer: ActionCellRendererComponent,
       cellRendererParams: {
-        onEdit: (data: any) => this.openDrawer(data),
-        onDelete: (data: any) => this.deleteEmployee(data),
+        onEdit: (data: any) => this.need('EDIT') && this.openDrawer(data),
+        onDelete: (data: any) => this.need('DELETE') && this.deleteEmployee(data),
         deleteLabel: (data: any) => data?.user?.status === 'SUSPENDED' ? 'Activate' : 'Deactivate',
         onViewProfile: (data: any) => this.openProfile(data),
         onResendVerification: (data: any) => this.resendVerification(data),
@@ -821,7 +831,7 @@ export class EmployeeListComponentV2 implements OnInit {
   introStep: 'compose' | 'preview' = 'compose';
   introBusy = false;
 
-  canIntro(): boolean { return ['SUPERADMIN', 'HR'].includes(this.authService.currentUser()?.role || ''); }
+  canIntro(): boolean { return this.can('SEND_EMAILS'); }
 
   sendWelcome(data: any, force = false) {
     const name = `${data?.firstName ?? ''} ${data?.lastName ?? ''}`.trim();
@@ -899,9 +909,9 @@ export class EmployeeListComponentV2 implements OnInit {
 
   canChangeEmail(data: any): boolean {
     const role = this.authService.currentUser()?.role;
-    if (role !== 'SUPERADMIN' && role !== 'HR') return false;
+    if (!this.can('SEND_EMAILS')) return false;
     if (!data?.user || EmployeeListComponentV2Shared.isShared(data.user.email)) return false;
-    return !(role === 'HR' && data.user.role === 'SUPERADMIN');
+    return !(role !== 'SUPERADMIN' && data.user.role === 'SUPERADMIN');
   }
 
   openEmailChange(data: any) {
@@ -1035,6 +1045,10 @@ export class EmployeeListComponentV2 implements OnInit {
     }
     this.loadEmployees();
     this.loadMasterData();
+    this.permissionsService.getMyActions('employees').subscribe((a) => {
+      this.empActions.set(a);
+      this.gridApi?.refreshCells?.({ force: true });
+    });
   }
 
   getFilteredEmployees(): Employee[] {

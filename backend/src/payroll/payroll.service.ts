@@ -1062,8 +1062,10 @@ export class PayrollService {
     const individual = Array.isArray(opts.employeeIds) && opts.employeeIds.length > 0;
     const existingPayslips = await this.prisma.payslip.findMany({
       where: { companyId, month: Number(month), year: Number(year) },
-      select: { employeeId: true, status: true, generatedIndividually: true }
+      select: { employeeId: true, status: true, generatedIndividually: true, frozen: true }
     });
+    // 5 Dec 2026: frozen slips are never regenerated; unfreeze first.
+    const frozenIds = new Set(existingPayslips.filter(p => p.frozen).map(p => p.employeeId));
 
     // Chosen people: their finalized/paid slips stay locked, the rest go ahead.
     // Company-wide: any finalized slip blocks the run, as before.
@@ -1072,11 +1074,11 @@ export class PayrollService {
       throw new BadRequestException('Blocked or overrides existing DRAFT. Cannot override FINALIZED.');
     }
     const keepIndividual = new Set(
-      individual || opts.overwriteIndividual ? [] : existingPayslips.filter(p => p.generatedIndividually && p.status === 'DRAFT').map(p => p.employeeId),
+      [...(individual || opts.overwriteIndividual ? [] : existingPayslips.filter(p => p.generatedIndividually && p.status === 'DRAFT').map(p => p.employeeId)), ...frozenIds],
     );
-    const onlyIds = individual ? opts.employeeIds!.map(Number).filter(id => !locked.has(id)) : null;
+    const onlyIds = individual ? opts.employeeIds!.map(Number).filter(id => !locked.has(id) && !frozenIds.has(id)) : null;
     if (individual && onlyIds!.length === 0) {
-      throw new BadRequestException('Every chosen person already has a finalized or paid payslip for this month.');
+      throw new BadRequestException('Every chosen person already has a finalized, paid or frozen payslip for this month.');
     }
     const genMeta = {
       generatedIndividually: individual,
@@ -1743,7 +1745,40 @@ export class PayrollService {
     });
   }
 
+  /** 5 Dec 2026: a frozen slip cannot be edited by hand (status changes still allowed). */
+  private async assertNotFrozen(companyId: number, id: number) {
+    const p = await this.prisma.payslip.findFirst({ where: { id, companyId }, select: { frozen: true } });
+    if (p?.frozen) throw new BadRequestException('This payslip is frozen. Unfreeze it before editing.');
+  }
+
+  /** Freeze / unfreeze chosen payslips. Logged in the audit log. */
+  async setFrozen(companyId: number, actorUserId: number, ids: number[], frozen: boolean, note?: string) {
+    const slips = await this.prisma.payslip.findMany({ where: { companyId, id: { in: ids } }, select: { id: true, frozen: true, employeeId: true, month: true, year: true } });
+    const change = slips.filter((p) => p.frozen !== frozen);
+    if (change.length) {
+      await this.prisma.payslip.updateMany({
+        where: { id: { in: change.map((p) => p.id) } },
+        data: frozen ? { frozen: true, frozenAt: new Date(), frozenById: actorUserId, frozenNote: note?.trim() || null } : { frozen: false, frozenAt: null, frozenById: null, frozenNote: null },
+      });
+      await this.prisma.auditLog.createMany({ data: change.map((p) => ({
+        companyId, actorId: actorUserId, action: frozen ? 'PAYSLIP_FROZEN' : 'PAYSLIP_UNFROZEN', entityType: 'Payslip', entityId: String(p.id),
+        newValue: { employeeId: p.employeeId, month: p.month, year: p.year, note: frozen ? note?.trim() || null : null } as any,
+      })) }).catch(() => null);
+    }
+    return { changed: change.length, skipped: slips.length - change.length };
+  }
+
+  /** Finalize or mark paid only the chosen payslips (bulk bar). */
+  async bulkStatus(companyId: number, ids: number[], status: 'FINALIZED' | 'PAID', paidOn?: string | null) {
+    const where: any = { companyId, id: { in: ids } };
+    if (status === 'FINALIZED') where.status = 'DRAFT';
+    else where.status = { not: 'PAID' };
+    const r = await this.prisma.payslip.updateMany({ where, data: status === 'PAID' ? { status: 'PAID', paidOn: paidOn ? new Date(paidOn) : new Date() } : { status: 'FINALIZED' } });
+    return { changed: r.count, skipped: ids.length - r.count };
+  }
+
   async updatePayslip(companyId: number, id: number, data: { lossOfPay?: number; totalEarnings?: number; totalDeductions?: number; expenseAmount?: number; status?: string; paidOn?: string | null }) {
+    if (['lossOfPay', 'totalEarnings', 'totalDeductions', 'expenseAmount'].some((k) => (data as any)[k] !== undefined)) await this.assertNotFrozen(companyId, id);
     const payslip = await this.prisma.payslip.findFirst({ where: { id, companyId } });
     if (!payslip) throw new NotFoundException('Payslip not found');
 
@@ -2252,6 +2287,7 @@ export class PayrollService {
   ) {
     const payslip = await this.prisma.payslip.findFirst({ where: { id, companyId } });
     if (!payslip) throw new NotFoundException('Payslip not found');
+    if (payslip.frozen) throw new BadRequestException('This payslip is frozen. Unfreeze it before editing.');
     // A PAID payslip is not refused — correcting a genuine error on an issued
     // slip is legitimate — but it is a record the person has already been
     // given, so the edit is noted rather than made silently.

@@ -596,6 +596,7 @@
           <thead>
             <tr>
               <!-- 1. Employee Name & Department -->
+              <th class="th-check" (click)="$event.stopPropagation()"><input type="checkbox" class="row-check" [checked]="allSelected()" [indeterminate]="someSelected()" (change)="toggleAll()" title="Select all"></th>
               <th class="th-sortable th-emp" (click)="toggleProcessingSort('name')">
                 <div class="th-content">
                   <span>Employee</span>
@@ -708,7 +709,7 @@
             <ng-container *ngIf="!isLoadingPayslips()">
               <!-- Empty state -->
               <tr *ngIf="filteredProcessingPayslips().length === 0">
-                <td colspan="9" class="text-center py-5">
+                <td colspan="10" class="text-center py-5">
                   <div class="empty-table-state">
                     <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     <p class="mt-2 text-secondary font-medium">
@@ -731,7 +732,9 @@
               <tr 
                 *ngFor="let p of filteredProcessingPayslips()" 
                 class="salary-row processing-row"
+                [class.row-selected]="isSel(p.id)"
                 [class.payroll-row-inactive]="p.employee.user?.status === 'SUSPENDED'">
+                <td class="td-check"><input type="checkbox" class="row-check" [checked]="isSel(p.id)" (change)="toggleSel(p.id)"></td>
                 
                 <!-- 1. Employee Profile (Avatar, Name, Designation, Department below) -->
                 <td class="td-employee">
@@ -794,6 +797,7 @@
                   </span>
                   <div class="paid-on-note" *ngIf="p.status === 'PAID' && p.paidOn">{{ p.paidOn | date:'d MMM y':'+0530' }}</div>
                   <div class="indiv-note" *ngIf="p.generatedIndividually" [title]="p.generationNote || ''">Generated individually{{ p.generationMode === 'NO_ATTENDANCE' ? ' · without attendance' : '' }}</div>
+                  <div class="frozen-pill" *ngIf="p.frozen" [title]="(p.frozenNote ? 'Reason: ' + p.frozenNote + ' · ' : '') + 'Frozen ' + (p.frozenAt | date:'d MMM y, h:mm a') + '. Regenerate and editing skip it.'">❄ Frozen</div>
                 </td>
 
                 <!-- 10. Actions (32px Outlined Icon Buttons) -->
@@ -802,7 +806,7 @@
                     <button type="button" class="g-icon-btn" (click)="openPayslipDetail(p)" title="View / Print Payslip" aria-label="View Payslip">
                       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                     </button>
-                    <button type="button" class="g-icon-btn" (click)="openPayslipEdit(p)" title="Edit Payslip" aria-label="Edit Payslip">
+                    <button type="button" class="g-icon-btn" [class.is-locked]="p.frozen" (click)="openPayslipEdit(p)" [title]="p.frozen ? 'Frozen — unfreeze to edit' : 'Edit Payslip'" aria-label="Edit Payslip">
                       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                     </button>
                     <button 
@@ -4234,6 +4238,57 @@
       <p *ngIf="!m.loading && !m.error && m.total !== m.payslipCount" class="abs-warn">
         Attendance has changed since this payslip was generated. Regenerate to update it.
       </p>
+    </div>
+  </div>
+</div>
+
+
+<!-- 5 Dec 2026: bulk bar for selected payslips (Salary Processing) -->
+<div class="bulk-bar" *ngIf="selectedIds().size > 0">
+  <div class="bb-left">
+    <span class="bb-num">{{ selectedIds().size }}</span>
+    <span class="bb-label">selected<ng-container *ngIf="selFrozenCount()"> · <span class="bb-frz">{{ selFrozenCount() }} frozen</span></ng-container></span>
+    <button class="bb-link" (click)="clearSel()" [disabled]="bulkBusy()">Clear</button>
+  </div>
+  <div class="bb-actions">
+    <button class="bb-btn bb-freeze" (click)="bulkFreeze(true)" [disabled]="bulkBusy()" title="Regenerate and edits will skip these">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/></svg>Freeze</button>
+    <button class="bb-btn" (click)="bulkFreeze(false)" [disabled]="bulkBusy() || !selFrozenCount()">Unfreeze</button>
+    <span class="bb-sep"></span>
+    <button class="bb-btn" (click)="bulkRegenerate()" [disabled]="bulkBusy()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Regenerate</button>
+    <button class="bb-btn" (click)="bulkFinalize()" [disabled]="bulkBusy()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>Finalize</button>
+    <button class="bb-btn" (click)="bulkPaid()" [disabled]="bulkBusy()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>Mark paid</button>
+    <span class="bb-sep"></span>
+    <button class="bb-icon" (click)="bulkDownload()" [disabled]="bulkBusy()" title="Download PDFs">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></button>
+    <button class="bb-icon" (click)="bulkExport()" [disabled]="bulkBusy()" title="Export to spreadsheet">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></button>
+  </div>
+</div>
+
+<div class="fz-overlay" *ngIf="freezeModalOpen()" (click)="freezeModalOpen.set(false)">
+  <div class="fz-box" (click)="$event.stopPropagation()">
+    <div class="fz-head">
+      <div class="fz-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/></svg></div>
+      <div>
+        <h3>Freeze {{ selectedIds().size }} payslip{{ selectedIds().size === 1 ? '' : 's' }}</h3>
+        <p>{{ getMonthName(+selectedMonth()) }} {{ selectedYear() }}</p>
+      </div>
+      <button class="fz-x" (click)="freezeModalOpen.set(false)">&times;</button>
+    </div>
+    <ul class="fz-points">
+      <li><b>Regenerate</b> will skip them, so their salary stays as it is now.</li>
+      <li>They can't be edited until you unfreeze them.</li>
+      <li>You can still <b>finalize</b> and <b>mark them paid</b>.</li>
+    </ul>
+    <label class="fz-label">Reason <span>(optional)</span></label>
+    <textarea [(ngModel)]="freezeNote" rows="3" placeholder="e.g. Salary agreed with Finance, do not recalculate"></textarea>
+    <div class="fz-foot">
+      <button class="fz-cancel" (click)="freezeModalOpen.set(false)" [disabled]="bulkBusy()">Cancel</button>
+      <button class="fz-ok" (click)="confirmFreeze()" [disabled]="bulkBusy()">{{ bulkBusy() ? 'Freezing…' : 'Freeze ' + selectedIds().size }}</button>
     </div>
   </div>
 </div>

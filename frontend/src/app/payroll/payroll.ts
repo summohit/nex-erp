@@ -1954,6 +1954,7 @@ export class PayrollComponent implements OnInit {
   }
 
   loadPayslips() {
+    this.selectedIds?.set(new Set());
     if (this.isAdmin()) this.loadReviewStatus();
     this.isLoadingPayslips.set(true);
     this.payrollService.getPayslips(this.selectedMonth(), this.selectedYear()).subscribe({
@@ -2465,7 +2466,79 @@ export class PayrollComponent implements OnInit {
     { name: 'Unpaid Days Deduction', type: 'DEDUCTION' },
   ];
 
+  // ── 5 Dec 2026: row checkboxes + bulk bar (freeze, finalize, paid, regenerate, download) ──
+  selectedIds = signal<Set<number>>(new Set());
+  bulkBusy = signal(false);
+  freezeModalOpen = signal(false);
+  freezeNote = '';
+  isSel(id: number) { return this.selectedIds().has(id); }
+  toggleSel(id: number) { const s = new Set(this.selectedIds()); s.has(id) ? s.delete(id) : s.add(id); this.selectedIds.set(s); }
+  allSelected = computed(() => { const rows = this.filteredProcessingPayslips(); return rows.length > 0 && rows.every((r: any) => this.selectedIds().has(r.id)); });
+  someSelected = computed(() => this.selectedIds().size > 0 && !this.allSelected());
+  toggleAll() { this.selectedIds.set(this.allSelected() ? new Set() : new Set(this.filteredProcessingPayslips().map((r: any) => r.id))); }
+  clearSel() { this.selectedIds.set(new Set()); }
+  selectedRows(): any[] { const ids = this.selectedIds(); return this.payslips().filter((p: any) => ids.has(p.id)); }
+  selFrozenCount = computed(() => this.selectedRows().filter((p) => p.frozen).length);
+
+  private afterBulk(msg: string) { this.bulkBusy.set(false); this.toast.success(msg); this.clearSel(); this.loadPayslips(); }
+  private bulkErr = (e: any) => { this.bulkBusy.set(false); this.toast.error(e?.error?.message || 'Something went wrong'); };
+
+  bulkFreeze(frozen: boolean) {
+    const ids = [...this.selectedIds()];
+    if (frozen) { this.freezeNote = ''; this.freezeModalOpen.set(true); return; }
+    this.bulkBusy.set(true);
+    this.payrollService.freezePayslips(ids, false).subscribe({ next: (r) => this.afterBulk(`Unfroze ${r.changed} payslip${r.changed === 1 ? '' : 's'}`), error: this.bulkErr });
+  }
+  confirmFreeze() {
+    const ids = [...this.selectedIds()];
+    this.bulkBusy.set(true);
+    this.payrollService.freezePayslips(ids, true, this.freezeNote).subscribe({
+      next: (r) => { this.freezeModalOpen.set(false); this.afterBulk(`Froze ${r.changed} payslip${r.changed === 1 ? '' : 's'}. Regenerate will skip them.`); },
+      error: this.bulkErr,
+    });
+  }
+  bulkFinalize() {
+    const ids = [...this.selectedIds()];
+    if (!confirm(`Finalize ${ids.length} selected payslip(s)? Only drafts change.`)) return;
+    this.bulkBusy.set(true);
+    this.payrollService.bulkStatus(ids, 'FINALIZED').subscribe({ next: (r) => this.afterBulk(`Finalized ${r.changed}${r.skipped ? ` · ${r.skipped} skipped (not draft)` : ''}`), error: this.bulkErr });
+  }
+  bulkPaid() {
+    const ids = [...this.selectedIds()];
+    if (!confirm(`Mark ${ids.length} selected payslip(s) as paid today?`)) return;
+    this.bulkBusy.set(true);
+    this.payrollService.bulkStatus(ids, 'PAID').subscribe({ next: (r) => this.afterBulk(`Marked ${r.changed} paid${r.skipped ? ` · ${r.skipped} already paid` : ''}`), error: this.bulkErr });
+  }
+  bulkRegenerate() {
+    const rows = this.selectedRows();
+    const ok = rows.filter((p) => !p.frozen && p.status === 'DRAFT');
+    const skip = rows.length - ok.length;
+    if (!ok.length) { this.toast.error('Nothing to regenerate: the selected payslips are frozen, finalized or paid.'); return; }
+    if (!confirm(`Regenerate ${ok.length} selected draft payslip(s) from attendance?${skip ? `\n${skip} will be skipped (frozen, finalized or paid).` : ''}`)) return;
+    this.bulkBusy.set(true);
+    this.payrollService.generatePayslips(+this.selectedMonth(), +this.selectedYear(), false, { employeeIds: ok.map((p) => p.employeeId) })
+      .subscribe({ next: () => this.afterBulk(`Regenerated ${ok.length} payslip${ok.length === 1 ? '' : 's'}`), error: this.bulkErr });
+  }
+  bulkDownload() {
+    const rows = this.selectedRows();
+    if (rows.length > 10 && !confirm(`Download ${rows.length} PDFs one by one?`)) return;
+    rows.forEach((p, i) => setTimeout(() => this.downloadPayslip(p), i * 700));
+  }
+  bulkExport() {
+    const rows = this.selectedRows();
+    const head = ['Employee', 'Code', 'Month', 'Working days', 'Present', 'Absent', 'Gross', 'LOP', 'Deductions', 'Net pay', 'Status', 'Frozen'];
+    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = rows.map((p) => [
+      `${p.employee?.firstName ?? ''} ${p.employee?.lastName ?? ''}`.trim(), p.employee?.employeeCode ?? '', `${this.getMonthName(p.month)} ${p.year}`,
+      p.workingDays, p.presentDays, p.absentDays, p.totalEarnings, p.lossOfPay, p.totalDeductions, p.netPay, p.status, p.frozen ? 'Yes' : 'No',
+    ].map(esc).join(','));
+    const blob = new Blob(['\ufeff' + [head.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `payroll-selected-${this.getMonthName(+this.selectedMonth())}-${this.selectedYear()}.csv`; a.click();
+  }
+
   openPayslipEdit(p: Payslip) {
+    if ((p as any).frozen) { this.toast.error('This payslip is frozen. Unfreeze it before editing.'); return; }
     const existing = (p.items || []).map((i) => ({
       componentName: i.componentName,
       type: i.type,

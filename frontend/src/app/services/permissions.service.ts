@@ -65,6 +65,44 @@ export class PermissionsService {
     return this.http.get<WebsiteChatUserAccess[]>(`${this.apiUrl}/website-chat/users`);
   }
 
+  // ── 5 Dec 2026: every menu + action, and one person's Allow / Deny ──
+  /** What the signed-in person may do in a module (buttons follow this). */
+  getMyActions(module: string): Observable<string[]> {
+    return this.http.get<{ actions: string[] }>(`${this.apiUrl}/me/actions`, { params: { module } }).pipe(
+      map(r => r.actions || []),
+      catchError(() => of([]))
+    );
+  }
+
+  getUsersWithAccess(): Observable<UserWithAccess[]> {
+    return this.http.get<UserWithAccess[]>(`${this.apiUrl}/users-with-access`);
+  }
+
+  revokeUserAccess(userId: number): Observable<{ removed: number }> {
+    return this.http.delete<{ removed: number }>(`${this.apiUrl}/users/${userId}/access`);
+  }
+
+  /** Who changed what and when: for one person (userId) or one role. */
+  getHistory(q: { userId?: number; role?: string }): Observable<AccessHistoryItem[]> {
+    const params: any = {};
+    if (q.userId) params.userId = q.userId;
+    if (q.role) params.role = q.role;
+    return this.http.get<AccessHistoryItem[]>(`${this.apiUrl}/history`, { params });
+  }
+
+  getCatalogue(): Observable<AccessModule[]> {
+    return this.http.get<AccessModule[]>(`${this.apiUrl}/catalogue`).pipe(catchError(() => of([])));
+  }
+
+  getUserAccess(userId: number): Observable<UserAccess> {
+    return this.http.get<UserAccess>(`${this.apiUrl}/users/${userId}/access`);
+  }
+
+  /** granted: true = Allow, false = Deny, null = follow the role. */
+  setUserAccess(userId: number, module: string, action: string, granted: boolean | null): Observable<any> {
+    return this.http.put(`${this.apiUrl}/users/${userId}/access`, { module, action, granted });
+  }
+
   /** granted: true = show, false = hide, null = follow the role. */
   setWebsiteChatUser(userId: number, granted: boolean | null): Observable<any> {
     return this.http.put(`${this.apiUrl}/website-chat/users/${userId}`, { granted });
@@ -84,4 +122,30 @@ export interface WebsiteChatUserAccess {
   fromRole: boolean;
   override: boolean | null;
   hasAccess: boolean;
+}
+
+export interface AccessCell { fromRole: boolean; override: boolean | null; }
+export interface AccessModule {
+  module: string; title: string; section: string;
+  children: { module: string; title: string; view?: AccessCell }[];
+  actions: { key: string; label: string; fromRole?: boolean; override?: boolean | null }[];
+  view?: AccessCell;
+}
+export interface UserAccess {
+  user: { id: number; name: string; email: string; role: string; avatarUrl: string | null };
+  modules: AccessModule[];
+  overrideCount: number;
+}
+
+export interface AccessHistoryItem {
+  id: number; at: string; kind: 'person' | 'role'; target: string;
+  menu: string; what: string; from: boolean | null; to: boolean | null;
+  by: { name: string; avatarUrl: string | null };
+}
+
+export interface UserWithAccess {
+  userId: number; name: string; email: string; role: string; isActive: boolean;
+  avatarUrl: string | null; department: string | null;
+  allowed: string[]; denied: string[];
+  lastChangedAt: string; lastChangedBy: string | null;
 }

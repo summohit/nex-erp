@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Body, Param, UseGuards, Request, Query, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Request, Query, ForbiddenException } from '@nestjs/common';
 import { PermissionsService } from './permissions.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
@@ -31,7 +31,8 @@ export class PermissionsController {
       body.role,
       body.module,
       body.action,
-      body.enabled
+      body.enabled,
+      req.user.sub,
     );
   }
 
@@ -54,6 +55,57 @@ export class PermissionsController {
     this.assertSuperadmin(req);
     const granted = body?.granted === true ? true : body?.granted === false ? false : null;
     return this.permissionsService.setUserModuleAccess(req.user.companyId, Number(userId), 'website-chat', granted);
+  }
+
+  // ── 5 Dec 2026: per-person access (Super Admin) ──
+  /** What I may do in a module, e.g. ?module=employees (buttons follow this). */
+  @Get('me/actions')
+  async myActions(@Request() req: any, @Query('module') module: string) {
+    return { module, actions: await this.permissionsService.myActions(req.user, module) };
+  }
+
+  /** Menus and their actions, read from the live menu list. */
+  @Get('catalogue')
+  catalogue(@Request() req: any) {
+    return this.permissionsService.catalogue(req.user.companyId);
+  }
+
+  /** People with their own Allow / Deny (Super Admin). */
+  @Get('users-with-access')
+  usersWithAccess(@Request() req: any) {
+    this.assertSuperadminAll(req);
+    return this.permissionsService.usersWithAccess(req.user.companyId);
+  }
+
+  /** Revoke all of one person's own Allow / Deny (Super Admin). */
+  @Delete('users/:userId/access')
+  revokeUserAccess(@Request() req: any, @Param('userId') userId: string) {
+    this.assertSuperadminAll(req);
+    return this.permissionsService.revokeUserAccess(req.user.companyId, req.user.sub, Number(userId));
+  }
+
+  /** History: ?userId= or ?role= (Super Admin). */
+  @Get('history')
+  history(@Request() req: any, @Query('userId') userId?: string, @Query('role') role?: string) {
+    this.assertSuperadminAll(req);
+    return this.permissionsService.accessHistory(req.user.companyId, { userId: userId ? Number(userId) : undefined, role });
+  }
+
+  @Get('users/:userId/access')
+  userAccess(@Request() req: any, @Param('userId') userId: string) {
+    this.assertSuperadminAll(req);
+    return this.permissionsService.userAccess(req.user.companyId, Number(userId));
+  }
+
+  @Put('users/:userId/access')
+  setUserAccess(@Request() req: any, @Param('userId') userId: string, @Body() body: { module: string; action?: string; granted: boolean | null }) {
+    this.assertSuperadminAll(req);
+    const granted = body?.granted === true ? true : body?.granted === false ? false : null;
+    return this.permissionsService.setUserAccess(req.user.companyId, req.user.sub, Number(userId), body?.module, body?.action || 'VIEW', granted);
+  }
+
+  private assertSuperadminAll(req: any) {
+    if (req.user.role !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can change a person\'s access.');
   }
 
   private assertSuperadmin(req: any) {

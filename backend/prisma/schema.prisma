@@ -1293,6 +1293,11 @@ model Payslip {
   generationMode  String?
   /// Why the slip was generated without attendance (required then).
   generationNote  String?
+  /// 5 Dec 2026: frozen = Regenerate and manual edits skip it (Finalize / Mark paid still work).
+  frozen          Boolean           @default(false)
+  frozenAt        DateTime?
+  frozenById      Int?
+  frozenNote      String?
   items           PayslipItem[]
   encashments     LeaveEncashment[]
   companyId       Int

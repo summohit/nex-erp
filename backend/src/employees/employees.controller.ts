@@ -9,6 +9,7 @@ import { EmployeesService } from './employees.service';
 import { EmployeeActivityService } from './employee-activity.service';
 import { EmployeesImportService } from './employees-import.service';
 import { AuthGuard } from '../auth/auth.guard';
+import { PermissionsService } from '../permissions/permissions.service';
 
 /**
  * Adding, editing, importing and deactivating employees belongs to the people
@@ -35,7 +36,37 @@ export class EmployeesController {
     private readonly employeesImportService: EmployeesImportService,
     private readonly profileCompleteness: ProfileCompletenessService,
     private readonly activity: EmployeeActivityService,
+    private readonly permissions: PermissionsService,
   ) {}
+
+  // ── 5 Dec 2026: Employees actions follow Roles & Permissions ──
+  private static LABEL: Record<string, string> = {
+    ADD: 'add employees', IMPORT: 'import employees', EDIT: "edit other people's profiles", DOCUMENTS: "manage other people's documents",
+    SEND_EMAILS: 'send login or welcome emails', CHANGE_ROLE: 'change role or reporting manager', DELETE: 'deactivate or delete employees',
+  };
+
+  /** Must be allowed (role ticked, or the person's Allow). */
+  private async must(req: any, action: string, grantRole?: string | null) {
+    if ((await this.permissions.decide(req.user, 'employees', action)) !== true) {
+      throw new ForbiddenException(`You don't have permission to ${EmployeesController.LABEL[action]}. Ask the Super Admin.`);
+    }
+    if (grantRole === 'SUPERADMIN' && req.user.role !== 'SUPERADMIN') throw new ForbiddenException('Only a super admin can grant the super admin role.');
+  }
+
+  /**
+   * For routes whose service still has its own rules (self-edit, designation
+   * "can edit profiles"): a Deny stops it, an Allow lets the person act as HR
+   * for this call, and nothing set keeps the old rules.
+   */
+  private async actAs(req: any, action: string, targetId?: number): Promise<string> {
+    const role = req.user.role;
+    if (role === 'SUPERADMIN') return role;
+    if (targetId && Number(req.user.employeeId) === Number(targetId) && (action === 'EDIT' || action === 'DOCUMENTS')) return role; // own profile
+    const d = await this.permissions.decide(req.user, 'employees', action);
+    if (d === false) throw new ForbiddenException(`You don't have permission to ${EmployeesController.LABEL[action]}. Ask the Super Admin.`);
+    if (d === true) return 'HR';
+    return role;
+  }
 
   @Post('bulk-upload')
   @UseInterceptors(FileInterceptor('file'))
@@ -46,7 +77,7 @@ export class EmployeesController {
     @Body('designationId') designationId?: string,
     @Body('role') role?: string
   ) {
-    requireDirectoryManager(req, role);
+    await this.must(req, 'IMPORT', role);
     if (!file) {
       throw new BadRequestException('No file uploaded.');
     }
@@ -73,8 +104,8 @@ export class EmployeesController {
   }
 
   @Post('send-welcome-emails')
-  sendWelcomeEmails(@Request() req, @Body('employeeIds') employeeIds: number[]) {
-    requireDirectoryManager(req);
+  async sendWelcomeEmails(@Request() req, @Body('employeeIds') employeeIds: number[]) {
+    await this.must(req, 'SEND_EMAILS');
     if (!Array.isArray(employeeIds) || employeeIds.length === 0) {
       throw new BadRequestException('employeeIds must be a non-empty array.');
     }
@@ -92,8 +123,8 @@ export class EmployeesController {
   }
 
   @Post()
-  create(@Request() req, @Body() data: any) {
-    requireDirectoryManager(req, data?.role);
+  async create(@Request() req, @Body() data: any) {
+    await this.must(req, 'ADD', data?.role);
     return this.employeesService.create(req.user.companyId, data);
   }
 
@@ -104,8 +135,8 @@ export class EmployeesController {
   }
 
   @Put(':id')
-  update(@Request() req, @Param('id') id: string, @Body() data: any) {
-    requireDirectoryManager(req, data?.role);
+  async update(@Request() req, @Param('id') id: string, @Body() data: any) {
+    await this.must(req, 'EDIT', data?.role);
     return this.employeesService.update(+id, req.user.companyId, data);
   }
 
@@ -114,8 +145,9 @@ export class EmployeesController {
    * an ordinary profile edit; the service re-checks the role regardless.
    */
   @Put(':id/role-manager')
-  setRoleOrManager(@Request() req, @Param('id') id: string, @Body() data: { role?: string; managerId?: number | null }) {
-    return this.employeesService.setRoleOrManager(+id, req.user.companyId, req.user.role, req.user.sub, data);
+  async setRoleOrManager(@Request() req, @Param('id') id: string, @Body() data: { role?: string; managerId?: number | null }) {
+    await this.must(req, 'CHANGE_ROLE', data?.role ? String(data.role).toUpperCase() : null);
+    return this.employeesService.setRoleOrManager(+id, req.user.companyId, 'SUPERADMIN', req.user.sub, data, req.user.role);
   }
 
   @Put(':id/cost-rate')
@@ -129,8 +161,8 @@ export class EmployeesController {
   }
 
   @Delete(':id')
-  delete(@Request() req, @Param('id') id: string) {
-    requireDirectoryManager(req);
+  async delete(@Request() req, @Param('id') id: string) {
+    await this.must(req, 'DELETE');
     return this.employeesService.delete(+id, req.user.companyId);
   }
 
@@ -235,23 +267,23 @@ export class EmployeesController {
   }
 
   @Post(':id/welcome-email')
-  sendWelcome(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { force?: boolean }) {
-    return this.employeesService.sendWelcome(req.user.companyId, req.user.role, req.user.sub ?? null, id, !!body?.force);
+  async sendWelcome(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { force?: boolean }) {
+    return this.employeesService.sendWelcome(req.user.companyId, await this.actAs(req, 'SEND_EMAILS'), req.user.sub ?? null, id, !!body?.force);
   }
 
   @Post(':id/intro-email')
-  sendIntro(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
-    return this.employeesService.sendIntro(req.user.companyId, req.user.role, req.user.sub ?? null, id, body || {});
+  async sendIntro(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
+    return this.employeesService.sendIntro(req.user.companyId, await this.actAs(req, 'SEND_EMAILS'), req.user.sub ?? null, id, body || {});
   }
 
   @Post(':id/login-email/resend')
-  resendLoginEmailNotice(@Request() req, @Param('id', ParseIntPipe) id: number) {
-    return this.employeesService.resendLoginEmailNotice(req.user.companyId, req.user.role, req.user.sub ?? null, id);
+  async resendLoginEmailNotice(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    return this.employeesService.resendLoginEmailNotice(req.user.companyId, await this.actAs(req, 'SEND_EMAILS'), req.user.sub ?? null, id);
   }
 
   @Post(':id/login-email')
-  changeLoginEmail(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { email: string }) {
-    return this.employeesService.changeLoginEmail(req.user.companyId, req.user.role, req.user.sub ?? null, id, body?.email);
+  async changeLoginEmail(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { email: string }) {
+    return this.employeesService.changeLoginEmail(req.user.companyId, await this.actAs(req, 'SEND_EMAILS'), req.user.sub ?? null, id, body?.email);
   }
 
   /** Super Admin: move the shared HR login to another person (16 Nov 2026). */
@@ -266,8 +298,8 @@ export class EmployeesController {
   }
 
   @Get(':id/profile')
-  getProfile(@Request() req, @Param('id') id: string) {
-    return this.employeesService.getProfile(+id, req.user.companyId, req.user.sub, req.user.role);
+  async getProfile(@Request() req, @Param('id') id: string) {
+    return this.employeesService.getProfile(+id, req.user.companyId, req.user.sub, req.user.role, await this.permissions.decide(req.user, 'employees', 'DOCUMENTS'));
   }
 
   /** Profile Activity tab (17 Nov 2026): one timeline from existing records. */
@@ -284,78 +316,78 @@ export class EmployeesController {
   }
 
   @Put(':id/profile')
-  updateProfile(@Request() req, @Param('id') id: string, @Body() data: any) {
-    return this.employeesService.updateProfile(+id, req.user.companyId, req.user.sub, req.user.role, data);
+  async updateProfile(@Request() req, @Param('id') id: string, @Body() data: any) {
+    return this.employeesService.updateProfile(+id, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id), data);
   }
 
   @Post(':id/contacts')
-  addContact(@Request() req, @Param('id') id: string, @Body() data: any) {
-    return this.employeesService.addContact(+id, req.user.companyId, req.user.sub, req.user.role, data);
+  async addContact(@Request() req, @Param('id') id: string, @Body() data: any) {
+    return this.employeesService.addContact(+id, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id), data);
   }
 
   @Put(':id/contacts/:contactId')
-  updateContact(@Request() req, @Param('id') id: string, @Param('contactId') contactId: string, @Body() data: any) {
-    return this.employeesService.updateContact(+id, +contactId, req.user.companyId, req.user.sub, req.user.role, data);
+  async updateContact(@Request() req, @Param('id') id: string, @Param('contactId') contactId: string, @Body() data: any) {
+    return this.employeesService.updateContact(+id, +contactId, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id), data);
   }
 
   @Delete(':id/contacts/:contactId')
-  deleteContact(@Request() req, @Param('id') id: string, @Param('contactId') contactId: string) {
-    return this.employeesService.deleteContact(+id, +contactId, req.user.companyId, req.user.sub, req.user.role);
+  async deleteContact(@Request() req, @Param('id') id: string, @Param('contactId') contactId: string) {
+    return this.employeesService.deleteContact(+id, +contactId, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id));
   }
 
   @Post(':id/documents')
-  addDocument(@Request() req, @Param('id') id: string, @Body() data: any) {
-    return this.employeesService.addDocument(+id, req.user.companyId, req.user.sub, req.user.role, data);
+  async addDocument(@Request() req, @Param('id') id: string, @Body() data: any) {
+    return this.employeesService.addDocument(+id, req.user.companyId, req.user.sub, await this.actAs(req, 'DOCUMENTS', +id), data);
   }
 
   @Post(':id/documents/bulk')
-  addDocuments(@Request() req, @Param('id') id: string, @Body() data: any) {
-    return this.employeesService.addDocuments(+id, req.user.companyId, req.user.sub, req.user.role, data);
+  async addDocuments(@Request() req, @Param('id') id: string, @Body() data: any) {
+    return this.employeesService.addDocuments(+id, req.user.companyId, req.user.sub, await this.actAs(req, 'DOCUMENTS', +id), data);
   }
 
   /** { documentType } — re-file an uploaded document, e.g. one saved as "Other". */
   @Put(':id/documents/:documentId/verify')
-  verifyDocument(@Request() req, @Param('id', ParseIntPipe) id: number, @Param('documentId', ParseIntPipe) documentId: number, @Body() body: { status: string; note?: string }) {
-    return this.employeesService.verifyDocument(id, documentId, req.user.companyId, req.user.sub, req.user.role, body?.status, body?.note);
+  async verifyDocument(@Request() req, @Param('id', ParseIntPipe) id: number, @Param('documentId', ParseIntPipe) documentId: number, @Body() body: { status: string; note?: string }) {
+    return this.employeesService.verifyDocument(id, documentId, req.user.companyId, req.user.sub, await this.actAs(req, 'DOCUMENTS', +id), body?.status, body?.note);
   }
 
   @Put(':id/documents/:documentId')
-  updateDocumentType(@Request() req, @Param('id') id: string, @Param('documentId') documentId: string, @Body() body: { documentType?: string; fileName?: string }) {
-    return this.employeesService.updateDocumentType(+id, +documentId, req.user.companyId, req.user.sub, req.user.role, body?.documentType ?? '', body?.fileName);
+  async updateDocumentType(@Request() req, @Param('id') id: string, @Param('documentId') documentId: string, @Body() body: { documentType?: string; fileName?: string }) {
+    return this.employeesService.updateDocumentType(+id, +documentId, req.user.companyId, req.user.sub, await this.actAs(req, 'DOCUMENTS', +id), body?.documentType ?? '', body?.fileName);
   }
 
   @Delete(':id/documents/:documentId')
-  deleteDocument(@Request() req, @Param('id') id: string, @Param('documentId') documentId: string) {
-    return this.employeesService.deleteDocument(+id, +documentId, req.user.companyId, req.user.sub, req.user.role);
+  async deleteDocument(@Request() req, @Param('id') id: string, @Param('documentId') documentId: string) {
+    return this.employeesService.deleteDocument(+id, +documentId, req.user.companyId, req.user.sub, await this.actAs(req, 'DOCUMENTS', +id));
   }
 
   @Post(':id/skills')
-  addSkill(@Request() req, @Param('id') id: string, @Body() data: any) {
-    return this.employeesService.addSkill(+id, req.user.companyId, req.user.sub, req.user.role, data);
+  async addSkill(@Request() req, @Param('id') id: string, @Body() data: any) {
+    return this.employeesService.addSkill(+id, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id), data);
   }
 
   @Put(':id/skills/:skillId')
-  updateSkill(@Request() req, @Param('id') id: string, @Param('skillId') skillId: string, @Body() data: any) {
-    return this.employeesService.updateSkill(+id, +skillId, req.user.companyId, req.user.sub, req.user.role, data);
+  async updateSkill(@Request() req, @Param('id') id: string, @Param('skillId') skillId: string, @Body() data: any) {
+    return this.employeesService.updateSkill(+id, +skillId, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id), data);
   }
 
   @Delete(':id/skills/:skillId')
-  deleteSkill(@Request() req, @Param('id') id: string, @Param('skillId') skillId: string) {
-    return this.employeesService.deleteSkill(+id, +skillId, req.user.companyId, req.user.sub, req.user.role);
+  async deleteSkill(@Request() req, @Param('id') id: string, @Param('skillId') skillId: string) {
+    return this.employeesService.deleteSkill(+id, +skillId, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id));
   }
 
   @Post(':id/resume-lines')
-  addResumeLine(@Request() req, @Param('id') id: string, @Body() data: any) {
-    return this.employeesService.addResumeLine(+id, req.user.companyId, req.user.sub, req.user.role, data);
+  async addResumeLine(@Request() req, @Param('id') id: string, @Body() data: any) {
+    return this.employeesService.addResumeLine(+id, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id), data);
   }
 
   @Put(':id/resume-lines/:lineId')
-  updateResumeLine(@Request() req, @Param('id') id: string, @Param('lineId') lineId: string, @Body() data: any) {
-    return this.employeesService.updateResumeLine(+id, +lineId, req.user.companyId, req.user.sub, req.user.role, data);
+  async updateResumeLine(@Request() req, @Param('id') id: string, @Param('lineId') lineId: string, @Body() data: any) {
+    return this.employeesService.updateResumeLine(+id, +lineId, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id), data);
   }
 
   @Delete(':id/resume-lines/:lineId')
-  deleteResumeLine(@Request() req, @Param('id') id: string, @Param('lineId') lineId: string) {
-    return this.employeesService.deleteResumeLine(+id, +lineId, req.user.companyId, req.user.sub, req.user.role);
+  async deleteResumeLine(@Request() req, @Param('id') id: string, @Param('lineId') lineId: string) {
+    return this.employeesService.deleteResumeLine(+id, +lineId, req.user.companyId, req.user.sub, await this.actAs(req, 'EDIT', +id));
   }
 }

@@ -6,10 +6,13 @@
       Department Mapping
     </button>
     <button class="tab-btn" [class.active]="activeTab === 'matrix'" (click)="setTab('matrix')">
-      Permissions Matrix
+      Roles <span class="tab-dot" *ngIf="pending.size">{{ pending.size }}</span>
+    </button>
+    <button class="tab-btn" *ngIf="isSuperadmin" [class.active]="activeTab === 'user-access'" (click)="setTab('user-access')">
+      User Access
     </button>
     <button class="tab-btn" *ngIf="isSuperadmin" [class.active]="activeTab === 'chat-access'" (click)="setTab('chat-access')">
-      Website Chat Access
+      Website Chat
     </button>
   </div>
 
@@ -85,8 +88,10 @@
     <!-- Right Content: Permissions Matrix -->
     <div class="permissions-content">
       <div class="content-header">
-        <h2>{{ selectedRole }} Permissions</h2>
-        <p>Manage which sections users with the <strong>{{ selectedRole }}</strong> role can access, including whether Delivery shows every company project.</p>
+        <div class="role-head-row"><h2>{{ selectedRole }} permissions</h2>
+          <button class="ux-btn" *ngIf="isSuperadmin && selectedRole !== 'SUPERADMIN'" (click)="openHistory({ role: selectedRole }, selectedRole + ' role')">History</button></div>
+        <p *ngIf="selectedRole !== 'SUPERADMIN'">Which menus people with the <strong>{{ selectedRole }}</strong> role can open, and what they can do inside them. Changes are not live until you press <strong>Save</strong>.</p>
+        <p *ngIf="selectedRole === 'SUPERADMIN'" class="sa-note">The Super Admin always has full access to everything. Nothing to change here.</p>
       </div>
 
       <div class="loading-state" *ngIf="isLoadingMatrix">
@@ -98,19 +103,21 @@
           
           <!-- Category Header -->
           <div class="module-header">
-            <div class="cat-title" (click)="toggleExpand(cat)" [ngStyle]="{'cursor': (cat.subItems && cat.subItems.length > 0) || cat.viewAllEnabled !== undefined ? 'pointer' : 'default'}">
-              <ng-container *ngIf="(cat.subItems && cat.subItems.length > 0) || cat.viewAllEnabled !== undefined">
+            <div class="cat-title" (click)="toggleExpand(cat)" [ngStyle]="{'cursor': cardTotal(cat) > 0 ? 'pointer' : 'default'}">
+              <ng-container *ngIf="cardTotal(cat) > 0">
                 <svg *ngIf="cat.isExpanded" lucideChevronDown size="20"></svg>
                 <svg *ngIf="!cat.isExpanded" lucideChevronRight size="20"></svg>
               </ng-container>
-              <div *ngIf="!(cat.subItems && cat.subItems.length > 0) && cat.viewAllEnabled === undefined" style="width: 20px;"></div>
+              <div *ngIf="cardTotal(cat) === 0" style="width: 20px;"></div>
               <h3>{{ cat.title }}</h3>
+              <span class="card-count" *ngIf="cardTotal(cat) > 0" [class.none]="cardCount(cat) === 0">{{ cardCount(cat) }} / {{ cardTotal(cat) }}</span>
+              <span class="card-changed" *ngIf="cardChanged(cat)">Unsaved</span>
               <span class="superadmin-only-hint" *ngIf="cat.superadminOnly">Super admin only</span>
             </div>
             <label class="toggle-switch">
               <input
                 type="checkbox"
-                [disabled]="!!cat.superadminOnly && !isSuperadmin"
+                [disabled]="(!!cat.superadminOnly && !isSuperadmin) || selectedRole === 'SUPERADMIN'"
                 [ngModel]="cat.enabled"
                 (ngModelChange)="toggleCategory(cat, $event)">
               <span class="slider"></span>
@@ -126,7 +133,7 @@
               <label class="toggle-switch">
                 <input
                   type="checkbox"
-                  [disabled]="!!cat.superadminOnly && !isSuperadmin"
+                  [disabled]="(!!cat.superadminOnly && !isSuperadmin) || selectedRole === 'SUPERADMIN'"
                   [ngModel]="sub.enabled"
                   (ngModelChange)="toggleSubItem(sub, cat, $event)">
                 <span class="slider"></span>
@@ -142,15 +149,57 @@
               <label class="toggle-switch">
                 <input
                   type="checkbox"
+                  [disabled]="selectedRole === 'SUPERADMIN'"
                   [ngModel]="cat.viewAllEnabled"
                   (ngModelChange)="toggleViewAll(cat, $event)">
                 <span class="slider"></span>
+              </label>
+            </div>
+
+            <!-- 5 Dec 2026: what this role may do inside the menu -->
+            <div class="role-actions" *ngIf="cat.actions?.length">
+              <span class="role-actions-label">Actions</span>
+              <label class="ra-chip" *ngFor="let a of cat.actions" [class.on]="a.enabled">
+                <input type="checkbox" [disabled]="selectedRole === 'SUPERADMIN'" [ngModel]="a.enabled" (ngModelChange)="toggleRoleAction(cat, a, $event)"> {{ a.label }}
               </label>
             </div>
           </div>
         </div>
       </div>
 
+    </div>
+
+    <!-- 5 Dec 2026: unsaved changes bar -->
+    <div class="draft-bar" *ngIf="pending.size">
+      <span class="draft-dot"></span>
+      <span><b>{{ pending.size }}</b> unsaved change{{ pending.size === 1 ? '' : 's' }} for <b>{{ selectedRole }}</b></span>
+      <button class="db-ghost" (click)="discardDraft()" [disabled]="savingDraft">Discard</button>
+      <button class="db-ghost" (click)="reviewOpen = true" [disabled]="savingDraft">Review</button>
+      <button class="db-primary" (click)="reviewOpen = true" [disabled]="savingDraft">Save</button>
+    </div>
+  </div>
+
+  <!-- Review before saving -->
+  <div class="rv-overlay" *ngIf="reviewOpen" (click)="reviewOpen = false">
+    <div class="rv-box" (click)="$event.stopPropagation()">
+      <div class="rv-head">
+        <div>
+          <h3>Review changes for {{ selectedRole }}</h3>
+          <p>These apply to everyone with the {{ selectedRole }} role, unless a person has their own Allow / Deny on User Access.</p>
+        </div>
+        <button class="rv-x" (click)="reviewOpen = false">&times;</button>
+      </div>
+      <div class="rv-body">
+        <div class="rv-group" *ngFor="let g of pendingGroups">
+          <div class="rv-gtitle">{{ g.group }}</div>
+          <div class="rv-line on" *ngIf="g.on.length"><span class="rv-tag">Giving</span>{{ g.on.join(', ') }}</div>
+          <div class="rv-line off" *ngIf="g.off.length"><span class="rv-tag">Taking away</span>{{ g.off.join(', ') }}</div>
+        </div>
+      </div>
+      <div class="rv-foot">
+        <button class="db-ghost" (click)="reviewOpen = false" [disabled]="savingDraft">Back</button>
+        <button class="db-primary" (click)="saveDraft()" [disabled]="savingDraft">{{ savingDraft ? 'Saving…' : 'Save ' + pending.size + ' change' + (pending.size === 1 ? '' : 's') }}</button>
+      </div>
     </div>
   </div>
   <!-- TAB 3: Website Chat per-person access (super admin only) -->
@@ -385,6 +434,256 @@
       </table>
     </div>
   </div>
+
+  <!-- TAB 4: one person's access (Super Admin only, 5 Dec 2026) -->
+  <div class="tab-content ux" *ngIf="activeTab === 'user-access' && isSuperadmin">
+    <div class="ux-hero">
+      <div class="ux-hero-icon"><svg lucideKeyRound size="20"></svg></div>
+      <div class="ux-hero-text">
+        <h3>Give or take away access for one person</h3>
+        <p>Starts from what their role gives. Click a box to cycle: role → <b class="t-allow">Allow</b> → <b class="t-deny">Deny</b> → role. Press <b>Save</b> to apply; every change is recorded in the audit log.</p>
+      </div>
+      <button class="db-primary ux-assign" (click)="openAssign()">+ Assign access</button>
+    </div>
+
+    <!-- People with their own access -->
+    <div class="ux-table-card" *ngIf="!uaSelected && !uaLoading">
+      <div class="ux-table-head">
+        <div><b>People with custom access</b><small>{{ uaList.length }} {{ uaList.length === 1 ? 'person' : 'people' }} with access different from their role</small></div>
+        <div class="ux-filter"><svg lucideSearch size="14"></svg><input placeholder="Search people…" [(ngModel)]="uaListSearch"></div>
+      </div>
+      <div class="ux-empty" *ngIf="uaListLoading"><div class="spinner"></div> Loading…</div>
+      <div class="ux-empty" *ngIf="!uaListLoading && !uaList.length">
+        <svg lucideUsers size="28"></svg>
+        <span>Nobody has custom access yet. Use <b>Assign access</b> to give or take away something for one person.</span>
+      </div>
+      <table class="ux-table" *ngIf="!uaListLoading && uaListShown.length">
+        <thead><tr><th>Person</th><th>Role</th><th>Custom access</th><th>Last changed</th><th class="ta-r">Actions</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let u of uaListShown">
+            <td>
+              <div class="ux-tperson">
+                <ng-container *ngTemplateOutlet="avatarTpl; context: { name: u.name, url: u.avatarUrl, size: 34 }"></ng-container>
+                <div><b>{{ u.name }}</b><small>{{ u.department || u.email }}</small></div>
+              </div>
+            </td>
+            <td><span class="ux-role">{{ u.role }}</span><span class="ux-inactive" *ngIf="!u.isActive">Inactive</span></td>
+            <td>
+              <div class="ux-tchips">
+                <span class="ux-tchip allow" *ngIf="u.allowed.length" [title]="u.allowed.join('\n')">{{ u.allowed.length }} allowed</span>
+                <span class="ux-tchip deny" *ngIf="u.denied.length" [title]="u.denied.join('\n')">{{ u.denied.length }} denied</span>
+              </div>
+              <div class="ux-tsummary">{{ u.allowed.concat(u.denied).slice(0, 3).join(', ') }}<ng-container *ngIf="u.allowed.length + u.denied.length > 3"> +{{ u.allowed.length + u.denied.length - 3 }} more</ng-container></div>
+            </td>
+            <td><div class="ux-tdate">{{ u.lastChangedAt | date: 'd MMM y, h:mm a' }}</div><small class="ux-tby" *ngIf="u.lastChangedBy">by {{ u.lastChangedBy }}</small></td>
+            <td class="ta-r">
+              <div class="ux-tact">
+                <button class="ux-btn" (click)="openHistory({ userId: u.userId }, u.name)">History</button>
+                <button class="ux-btn" (click)="pickUser(u.userId)">Edit</button>
+                <button class="ux-btn danger" (click)="revokeAll(u)">Revoke</button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="ux-empty" *ngIf="uaLoading"><div class="spinner"></div> Loading access…</div>
+
+    <ng-container *ngIf="uaSelected && !uaLoading">
+      <div class="ux-person ux-sticky">
+        <button class="ux-btn ux-back" (click)="backToList()">← All people</button>
+        <ng-container *ngTemplateOutlet="avatarTpl; context: { name: uaSelected.user.name, url: uaSelected.user.avatarUrl, size: 44 }"></ng-container>
+        <div class="ux-pinfo">
+          <b>{{ uaSelected.user.name }}</b>
+          <small>{{ uaSelected.user.email }} <span class="ux-role">{{ uaSelected.user.role }}</span></small>
+        </div>
+        <span class="ux-count" *ngIf="uaChangeCount > 0">{{ uaChangeCount }} change{{ uaChangeCount === 1 ? '' : 's' }} from role</span>
+        <button class="ux-btn" (click)="openHistory({ userId: uaSelected.user.id }, uaSelected.user.name)">History</button>
+        <button class="ux-btn" *ngIf="uaChangeCount > 0" (click)="uaResetAll()">Reset to role</button>
+        <div class="ux-filter"><svg lucideFilter size="14"></svg><input placeholder="Filter menus…" [(ngModel)]="uaFilter"></div>
+      </div>
+
+      <div class="ux-legend">
+        <span><i class="lg has"></i>Shown / has it (from role)</span>
+        <span><i class="lg no"></i>Hidden / doesn't have it</span>
+        <span><i class="lg allow"></i>Allowed for this person</span>
+        <span><i class="lg deny"></i>Denied for this person</span>
+      </div>
+
+      <div class="ux-list">
+        <div class="ux-mod" *ngFor="let m of uaModules" [class.open]="uaIsOpen(m.module)">
+          <div class="ux-row ux-main" (click)="uaToggle(m.module)">
+            <div class="ux-ic">
+              <ng-container [ngSwitch]="m.module">
+                <svg *ngSwitchCase="'dashboard'" lucideLayoutGrid size="17"></svg>
+                <svg *ngSwitchCase="'employees'" lucideUsers size="17"></svg>
+                <svg *ngSwitchCase="'approvals'" lucideCircleCheck size="17"></svg>
+                <svg *ngSwitchCase="'recruitment'" lucideBriefcase size="17"></svg>
+                <svg *ngSwitchCase="'projects'" lucideFolderKanban size="17"></svg>
+                <svg *ngSwitchCase="'performance'" lucideTarget size="17"></svg>
+                <svg *ngSwitchCase="'attendance'" lucideCalendarCheck size="17"></svg>
+                <svg *ngSwitchCase="'offboarding'" lucideDoorOpen size="17"></svg>
+                <svg *ngSwitchCase="'appreciation'" lucideTrophy size="17"></svg>
+                <svg *ngSwitchCase="'clients'" lucideBuilding2 size="17"></svg>
+                <svg *ngSwitchCase="'payroll'" lucideWallet size="17"></svg>
+                <svg *ngSwitchCase="'assets'" lucideLaptop size="17"></svg>
+                <svg *ngSwitchCase="'notices'" lucideMegaphone size="17"></svg>
+                <svg *ngSwitchCase="'crm'" lucideFunnel size="17"></svg>
+                <svg *ngSwitchCase="'sales'" lucideShoppingCart size="17"></svg>
+                <svg *ngSwitchCase="'settings'" lucideSettings size="17"></svg>
+                <svg *ngSwitchDefault lucideLayoutGrid size="17"></svg>
+              </ng-container>
+            </div>
+            <div class="ux-name"><b>{{ m.title }}</b><small>{{ m.children.length ? m.children.length + ' sub-menus' : m.section }}<ng-container *ngIf="m.actions.length"> · {{ m.actions.length }} actions</ng-container></small></div>
+            <div class="ux-cells" (click)="$event.stopPropagation()">
+              <ng-container *ngTemplateOutlet="cellTpl; context: { mod: m.module, act: 'VIEW', label: null, cell: m.view }"></ng-container>
+            </div>
+            <span class="ux-chev" *ngIf="m.children.length || m.actions.length">
+              <svg *ngIf="uaIsOpen(m.module)" lucideChevronDown size="18"></svg>
+              <svg *ngIf="!uaIsOpen(m.module)" lucideChevronRight size="18"></svg>
+            </span>
+            <span class="ux-chev" *ngIf="!m.children.length && !m.actions.length"></span>
+          </div>
+          <ng-container *ngIf="uaIsOpen(m.module)">
+            <div class="ux-row ux-actions" *ngIf="m.actions.length">
+              <div class="ux-name ux-sub-name">Actions</div>
+              <div class="ux-cells">
+                <ng-container *ngFor="let a of m.actions">
+                  <ng-container *ngTemplateOutlet="cellTpl; context: { mod: m.module, act: a.key, label: a.label, cell: a }"></ng-container>
+                </ng-container>
+              </div>
+            </div>
+            <div class="ux-row ux-sub" *ngFor="let c of m.children">
+              <div class="ux-name ux-sub-name">{{ c.title }}</div>
+              <div class="ux-cells">
+                <ng-container *ngTemplateOutlet="cellTpl; context: { mod: c.module, act: 'VIEW', label: null, cell: c.view }"></ng-container>
+              </div>
+            </div>
+          </ng-container>
+        </div>
+      </div>
+    </ng-container>
+
+    <div class="rv-overlay" *ngIf="assignOpen" (click)="assignOpen = false">
+      <div class="rv-box as-box" (click)="$event.stopPropagation()">
+        <div class="rv-head">
+          <div><h3>Assign access</h3><p>Pick a person. You'll then choose what to allow or deny for them, and save.</p></div>
+          <button class="rv-x" (click)="assignOpen = false">&times;</button>
+        </div>
+        <div class="as-body">
+          <div class="ux-search as-search">
+            <svg lucideSearch size="15" class="ux-search-ic"></svg>
+            <input placeholder="Search by name, email or department…" [(ngModel)]="uaSearch" autofocus>
+          </div>
+          <div class="as-list">
+            <button *ngFor="let u of uaCandidates" (click)="assignPick(u.userId)">
+              <ng-container *ngTemplateOutlet="avatarTpl; context: { name: u.name, url: u.avatarUrl, size: 34 }"></ng-container>
+              <span class="ux-r-text"><b>{{ u.name }}</b><small>{{ u.role }}<ng-container *ngIf="u.department"> · {{ u.department }}</ng-container></small></span>
+              <span class="as-go">Select →</span>
+            </button>
+            <div class="as-hint" *ngIf="!uaSearch.trim()">Start typing to find a person.</div>
+            <div class="as-hint" *ngIf="uaSearch.trim() && !uaCandidates.length">No active person matches.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="draft-bar ux-bar" *ngIf="uaPending.size">
+      <span class="draft-dot"></span>
+      <span><b>{{ uaPending.size }}</b> unsaved change{{ uaPending.size === 1 ? '' : 's' }} for <b>{{ uaSelected?.user?.name }}</b></span>
+      <button class="db-ghost" (click)="uaDiscard()" [disabled]="uaSavingAll">Discard</button>
+      <button class="db-ghost" (click)="uaReviewOpen = true" [disabled]="uaSavingAll">Review</button>
+      <button class="db-primary" (click)="uaReviewOpen = true" [disabled]="uaSavingAll">Save</button>
+    </div>
+
+    <div class="rv-overlay" *ngIf="uaReviewOpen" (click)="uaReviewOpen = false">
+      <div class="rv-box ur-box" (click)="$event.stopPropagation()" *ngIf="uaReview as r">
+        <div class="ur-head">
+          <ng-container *ngTemplateOutlet="avatarTpl; context: { name: uaSelected?.user?.name, url: uaSelected?.user?.avatarUrl, size: 44 }"></ng-container>
+          <div class="ur-title">
+            <h3>Review changes</h3>
+            <p>{{ uaSelected?.user?.name }} <span class="ux-role">{{ uaSelected?.user?.role }}</span></p>
+          </div>
+          <button class="rv-x" (click)="uaReviewOpen = false">&times;</button>
+        </div>
+        <div class="ur-stats">
+          <div class="ur-stat give" *ngIf="r.give"><b>{{ r.give }}</b> giving</div>
+          <div class="ur-stat take" *ngIf="r.take"><b>{{ r.take }}</b> taking away</div>
+          <div class="ur-stat back" *ngIf="r.back"><b>{{ r.back }}</b> back to role</div>
+          <span class="ur-note">Only this person is affected.</span>
+        </div>
+        <div class="rv-body ur-body">
+          <div class="ur-group" *ngFor="let g of r.groups">
+            <div class="ur-gtitle"><span class="ux-ic ur-ic"><svg lucideLayoutGrid size="14"></svg></span>{{ g.title }}<span class="ur-gcount">{{ g.items.length }}</span></div>
+            <div class="ur-item" *ngFor="let it of g.items">
+              <span class="ur-what">{{ it.what || 'Menu' }}</span>
+              <span class="ur-chg">
+                <span class="ur-state" [class.yes]="it.before" [class.no]="!it.before">{{ it.beforeWord }}</span>
+                <span class="ur-arrow">→</span>
+                <span class="ur-state" [class.yes]="it.after" [class.no]="!it.after">{{ it.afterWord }}</span>
+              </span>
+              <span class="ur-why" [class.allow]="it.to === true" [class.deny]="it.to === false">{{ it.to === true ? 'Allowed' : it.to === false ? 'Denied' : 'From role' }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="rv-foot ur-foot">
+          <span class="ur-audit">Saved to the audit log</span>
+          <button class="db-ghost" (click)="uaReviewOpen = false" [disabled]="uaSavingAll">Back</button>
+          <button class="db-primary" (click)="uaSaveAll()" [disabled]="uaSavingAll">{{ uaSavingAll ? 'Saving…' : 'Save ' + uaPending.size + ' change' + (uaPending.size === 1 ? '' : 's') }}</button>
+        </div>
+      </div>
+    </div>
+
+    <ng-template #avatarTpl let-name="name" let-url="url" let-size="size">
+      <img *ngIf="url && !uaBrokenImg.has(url)" class="ux-av" [src]="url" [alt]="name" [style.width.px]="size" [style.height.px]="size" (error)="uaBrokenImg.add(url)">
+      <span *ngIf="!url || uaBrokenImg.has(url)" class="ux-av ux-av-txt" [style.width.px]="size" [style.height.px]="size" [style.fontSize.px]="size * 0.36" [style.background]="getAvatarBg(name)">{{ getInitials(name) }}</span>
+    </ng-template>
+
+    <ng-template #cellTpl let-mod="mod" let-act="act" let-label="label" let-cell="cell">
+      <button class="ux-cell"
+        [class.has]="uaHas(cell) && cell?.override == null"
+        [class.allow]="cell?.override === true"
+        [class.deny]="cell?.override === false"
+        [class.pending]="uaPending.has(mod + '#' + act)"
+        [title]="cell?.override === true ? 'Allowed for this person — click to Deny' : cell?.override === false ? 'Denied for this person — click to follow the role' : (cell?.fromRole ? 'Has it from role' : 'Role does not give it') + ' — click to Allow'"
+        (click)="uaCycle(mod, act, cell)">
+        <svg *ngIf="uaHas(cell)" lucideCheck size="13"></svg>
+        <svg *ngIf="!uaHas(cell)" lucideX size="13"></svg>
+        {{ label ?? (uaHas(cell) ? 'Shown' : 'Hidden') }}
+      </button>
+    </ng-template>
+  </div>
+</div>
+
+
+
+<!-- Access history panel (5 Dec 2026) -->
+<div class="hs-overlay" *ngIf="histOpen" (click)="histOpen = false">
+  <aside class="hs-panel" (click)="$event.stopPropagation()">
+    <div class="hs-head">
+      <div><h3>Access history</h3><p>{{ histTitle }}</p></div>
+      <button class="rv-x" (click)="histOpen = false">&times;</button>
+    </div>
+    <div class="hs-body">
+      <div class="ux-empty" *ngIf="histLoading"><div class="spinner"></div> Loading…</div>
+      <div class="ux-empty" *ngIf="!histLoading && !histItems.length">No changes recorded yet.</div>
+      <ng-container *ngFor="let h of histItems; let i = index">
+        <div class="hs-day" *ngIf="i === 0 || histDay(h.at) !== histDay(histItems[i-1].at)">{{ h.at | date: 'EEE, d MMM y' }}</div>
+        <div class="hs-item">
+          <span class="hs-dot" [class.allow]="h.to === true" [class.deny]="h.to === false"></span>
+          <div class="hs-main">
+            <div class="hs-line"><b>{{ h.menu }}</b> · {{ h.what }}</div>
+            <div class="hs-chg">
+              <span class="ur-state" [class.yes]="h.from === true" [class.no]="h.from !== true">{{ histWord(h, h.from) }}</span>
+              <span class="ur-arrow">→</span>
+              <span class="ur-state" [class.yes]="h.to === true" [class.no]="h.to !== true">{{ histWord(h, h.to) }}</span>
+            </div>
+            <div class="hs-meta">by {{ h.by.name }} · {{ h.at | date: 'h:mm a' }}</div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </aside>
 </div>
 
 <!-- Sync Existing Employees Modal -->

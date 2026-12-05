@@ -121,6 +121,9 @@ export interface PayslipItem {
 export interface Payslip {
   id: number;
   employeeId: number;
+  frozen?: boolean;
+  frozenAt?: string | null;
+  frozenNote?: string | null;
   generatedIndividually?: boolean;
   generationMode?: 'ATTENDANCE' | 'NO_ATTENDANCE' | null;
   generationNote?: string | null;
@@ -307,6 +310,15 @@ export class PayrollService {
   /** The month's salary register as an Excel file. */
   exportPayslips(month: number, year: number): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/payslips/export`, { params: { month, year }, responseType: 'blob' });
+  }
+
+  /** 5 Dec 2026: bulk bar. */
+  freezePayslips(ids: number[], frozen: boolean, note?: string): Observable<{ changed: number; skipped: number }> {
+    return this.http.put<{ changed: number; skipped: number }>(`${this.apiUrl}/payslips/freeze`, { ids, frozen, note });
+  }
+
+  bulkStatus(ids: number[], status: 'FINALIZED' | 'PAID', paidOn?: string): Observable<{ changed: number; skipped: number }> {
+    return this.http.put<{ changed: number; skipped: number }>(`${this.apiUrl}/payslips/bulk-status`, { ids, status, paidOn });
   }
 
   downloadPayslip(id: number): Observable<Blob> {

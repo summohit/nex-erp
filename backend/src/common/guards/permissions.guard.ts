@@ -33,9 +33,15 @@ export class PermissionsGuard implements CanActivate {
     const companyId = user.companyId;
     const userRole = user.role || 'EMPLOYEE';
 
-    // ADMIN role has default access to standard company management endpoints
+    const userId = Number(user.sub) || undefined;
+
+    // ADMIN role has default access to standard company management endpoints,
+    // unless the Super Admin has denied this person that menu (5 Dec 2026).
     if (userRole === 'ADMIN') {
-      return true;
+      if (!userId) return true;
+      const o = await this.permissionsService.userOverrides(userId);
+      if (!requiredPermissions.every((r) => o.get(r.action && r.action !== 'VIEW' ? `${r.module}#${r.action}` : r.module) === false)) return true;
+      throw new ForbiddenException('Access Denied: You do not have permission to execute this operation.');
     }
 
     for (const req of requiredPermissions) {
@@ -45,6 +51,7 @@ export class PermissionsGuard implements CanActivate {
         userRole,
         req.module,
         action,
+        userId,
       );
 
       if (hasPerm) {

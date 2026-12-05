@@ -492,10 +492,12 @@ export class EmployeesService {
    * reports those hours separately so the cost is never quietly understated.
    */
   /** 5 Dec 2026: Super Admin changes role / reporting manager from the directory table. */
-  async setRoleOrManager(id: number, companyId: number, actorRole: string, actorUserId: number, data: { role?: string; managerId?: number | null }) {
+  async setRoleOrManager(id: number, companyId: number, actorRole: string, actorUserId: number, data: { role?: string; managerId?: number | null }, realRole?: string) {
     if (actorRole !== 'SUPERADMIN') throw new ForbiddenException('Only the Super Admin can change role or reporting manager.');
     const emp = await this.prisma.employee.findFirst({ where: { id, companyId }, select: { id: true, managerId: true, userId: true, user: { select: { role: true } } } });
     if (!emp) throw new BadRequestException('Employee not found');
+    // Someone given "Change role & manager" (5 Dec 2026) cannot touch a super admin's role.
+    if (realRole && realRole !== 'SUPERADMIN' && data.role !== undefined && emp.user?.role === 'SUPERADMIN') throw new ForbiddenException("Only a super admin can change a super admin's role.");
     const ROLES = ['SUPERADMIN', 'ADMIN', 'HR', 'FINANCE', 'OPERATIONS_MANAGER', 'SALES', 'EMPLOYEE', 'OFFICE_STAFF'];
     const changes: any = {};
     if (data.role !== undefined) {
@@ -664,7 +666,7 @@ export class EmployeesService {
     return { ...employee, isOwner: true, canManageDocuments: true };
   }
 
-  async getProfile(id: number, companyId: number, currentUserId: number, role: string) {
+  async getProfile(id: number, companyId: number, currentUserId: number, role: string, docsAccess: boolean | null = null) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
       include: {
@@ -691,7 +693,8 @@ export class EmployeesService {
     // the owner and to the people who are already allowed to add and delete them
     // — HR, admins and designation-level profile editors — but not to every
     // colleague who merely has directory access.
-    const canViewDocuments = isOwner || (await this.canManageEmployeeDocuments(companyId, currentUserId, role));
+    // 5 Dec 2026: Roles & Permissions → Employees → Manage documents wins when set.
+    const canViewDocuments = isOwner || (docsAccess ?? (await this.canManageEmployeeDocuments(companyId, currentUserId, role)));
     if (!canViewDocuments) {
       employee.documents = [];
     }

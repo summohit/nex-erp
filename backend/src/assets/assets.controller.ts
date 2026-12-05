@@ -19,7 +19,7 @@ export class AssetsController {
   /** What I may do in Assets (buttons follow this). */
   @Get('access/me')
   async myAssetAccess(@Request() req) {
-    return { actions: await assetActionsFor(this.prisma, req.user.companyId, req.user.role, Number(req.user.employeeId) || null) };
+    return { actions: await assetActionsFor(this.prisma, req.user.companyId, req.user.role, Number(req.user.employeeId) || null, Number(req.user.sub) || null) };
   }
 
   /** Super Admin: everyone given access, with names. */
@@ -307,11 +307,13 @@ export class AssetsController {
   }
 
   @Delete('requests/:id')
-  cancelHardwareRequest(
+  async cancelHardwareRequest(
     @Request() req,
     @Param('id', ParseIntPipe) id: number
   ) {
-    return this.assetsService.cancelHardwareRequest(req.user.companyId, id, req.user.sub, req.user.role);
+    // 5 Dec 2026: anyone given Assets → Delete manages requests like the Super Admin.
+    const mine = await assetActionsFor(this.prisma, req.user.companyId, req.user.role, Number(req.user.employeeId) || null, Number(req.user.sub) || null);
+    return this.assetsService.cancelHardwareRequest(req.user.companyId, id, req.user.sub, req.user.role, mine.includes('DELETE'));
   }
 
   @Put('requests/:id/status')

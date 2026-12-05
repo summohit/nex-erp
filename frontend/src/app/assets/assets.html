@@ -932,7 +932,7 @@
       <mat-menu #assignmentActions="matMenu" panelClass="custom-action-menu">
         <button mat-menu-item (click)="editAssignmentFromDetail()" *ngIf="assignment.source === 'ASSET'">Edit assignment</button>
         <button mat-menu-item class="text-primary" [class.acc-hide]="!can('RETURN')" (click)="returnAssignmentFromDetail()">Return assignment</button>
-        <button mat-menu-item class="text-danger" [class.acc-hide]="!isSuperAdmin()" (click)="deleteAssignmentFromDetail()" *ngIf="assignment.source === 'ASSET'">Delete assignment</button>
+        <button mat-menu-item class="text-danger" [class.acc-hide]="!can('DELETE')" (click)="deleteAssignmentFromDetail()" *ngIf="assignment.source === 'ASSET'">Delete assignment</button>
       </mat-menu>
     </header>
 
@@ -1053,7 +1053,7 @@
         <button mat-menu-item (click)="openEditRequestDrawer(request)" *ngIf="isSuperAdmin() || (request.status === 'PENDING' && isSelfRequest(request))">Edit request</button>
         <button mat-menu-item class="text-success" [class.acc-hide]="!can('ASSIGN')" (click)="openFulfillModal(request.id); closeRequestDetail()" *ngIf="request.status === 'PENDING' && isAdmin()">Approve &amp; fulfill</button>
         <button mat-menu-item class="text-danger" (click)="openRejectModal(request.id); closeRequestDetail()" *ngIf="request.status === 'PENDING' && isAdmin()">Reject request</button>
-        <button mat-menu-item class="text-danger" (click)="deleteHardwareRequest(request)" *ngIf="isSuperAdmin()">Delete request</button>
+        <button mat-menu-item class="text-danger" (click)="deleteHardwareRequest(request)" *ngIf="can('DELETE')">Delete request</button>
       </mat-menu>
     </header>
 
@@ -1175,7 +1175,7 @@
             <span class="menu-text">Retire Item</span>
           </button>
           <div class="menu-divider"></div>
-          <button mat-menu-item [class.acc-hide]="!isSuperAdmin()" (click)="deleteInventoryItem(selectedItem()!)">
+          <button mat-menu-item [class.acc-hide]="!can('DELETE')" (click)="deleteInventoryItem(selectedItem()!)">
             <span class="menu-text text-danger">Delete Item</span>
           </button>
         </mat-menu>

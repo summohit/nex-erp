@@ -368,7 +368,7 @@ export class AssetsComponent implements OnInit {
   private need(a: string): boolean {
     if (this.can(a)) return true;
     const what: any = { ADD: 'add', EDIT: 'edit', ASSIGN: 'assign', RETURN: 'take back', STOCK: 'change stock', DELETE: 'delete' };
-    this.toast.error(a === 'DELETE' ? 'Only the Super Admin can delete in Assets.' : `You don't have permission to ${what[a]} in Assets. Ask the Super Admin.`);
+    this.toast.error(`You don't have permission to ${what[a]} in Assets. Ask the Super Admin.`);
     return false;
   }
   // Super Admin: who may do what
@@ -1771,7 +1771,7 @@ export class AssetsComponent implements OnInit {
         onAssign: (data: InventoryItem) => this.openDetailThenAssign(data.id),
         onDelete: (data: InventoryItem) => this.deleteInventoryItem(data),
         canEdit: () => this.can('EDIT'),
-        canDelete: () => this.isSuperAdmin(),
+        canDelete: () => this.can('DELETE'),
         deleteLabel: 'Delete Item'
       }
     }
@@ -1817,7 +1817,7 @@ export class AssetsComponent implements OnInit {
         onAssign: (asset: Asset) => this.openAssignDrawer(asset.id),
         onDelete: (asset: Asset) => this.deleteAsset(asset),
         canEdit: () => this.can('EDIT'),
-        canDelete: () => this.isSuperAdmin()
+        canDelete: () => this.can('DELETE')
       }
     }
   ];
@@ -2632,7 +2632,7 @@ export class AssetsComponent implements OnInit {
         canReturn: (row: any) => !!row && row.status === 'ACTIVE' && this.can('RETURN'),
         returnLabel: 'Return assignment',
         onDelete: (row: any) => this.deleteAssignment(row),
-        canDelete: (row: any) => !!row && row.source === 'ASSET' && row.status === 'ACTIVE' && this.isSuperAdmin(),
+        canDelete: (row: any) => !!row && row.source === 'ASSET' && row.status === 'ACTIVE' && this.can('DELETE'),
         deleteLabel: 'Delete assignment'
       }
     }
@@ -2784,7 +2784,7 @@ export class AssetsComponent implements OnInit {
         canCancel: (data: HardwareRequest) => data.status === 'PENDING' && this.isSelfRequest(data),
         onCancel: (data: HardwareRequest) => this.cancelRequest(data.id),
         deleteLabel: 'Delete Request',
-        canDelete: () => this.isSuperAdmin(),
+        canDelete: () => this.can('DELETE'),
         onDelete: (data: HardwareRequest) => this.deleteHardwareRequest(data),
         canApprove: (data: HardwareRequest) => data.status === 'PENDING' && this.isAdmin() && (!this.isSelfRequest(data) || this.isSuperAdmin()),
         onApprove: (data: HardwareRequest) => {

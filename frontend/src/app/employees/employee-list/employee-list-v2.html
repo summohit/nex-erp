@@ -12,11 +12,11 @@
         </button>
       </div>
 
-      <button class="btn-secondary" (click)="openBulkUpload()" *ngIf="isAdmin()">
+      <button class="btn-secondary" (click)="openBulkUpload()" *ngIf="can('IMPORT')">
         <svg lucideUpload size="16"></svg>
         <span>Bulk import</span>
       </button>
-      <button class="btn-primary" (click)="openDrawer()" *ngIf="isAdmin()">
+      <button class="btn-primary" (click)="openDrawer()" *ngIf="can('ADD')">
         <svg lucidePlus size="16"></svg>
         <span>Add employee</span>
       </button>

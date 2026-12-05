@@ -476,14 +476,14 @@ export class AssetsService {
     return this.presentHardwareRequest(updated);
   }
 
-  async cancelHardwareRequest(companyId: number, id: number, userId: number, userRole?: string) {
+  async cancelHardwareRequest(companyId: number, id: number, userId: number, userRole?: string, canDelete = false) {
     const request = await this.prisma.hardwareRequest.findFirst({
       where: { id, companyId },
       include: { employee: true }
     });
     if (!request) throw new NotFoundException('Hardware request not found');
 
-    const canManageRequests = userRole === 'SUPERADMIN';
+    const canManageRequests = userRole === 'SUPERADMIN' || canDelete;
     if (!canManageRequests && request.employee.userId !== userId) {
       throw new ForbiddenException('You can only cancel your own hardware request');
     }

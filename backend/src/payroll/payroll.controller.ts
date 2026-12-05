@@ -270,6 +270,25 @@ export class PayrollController {
     res.end(buffer);
   }
 
+  /** 5 Dec 2026: bulk bar — freeze / unfreeze chosen payslips. */
+  @Put('payslips/freeze')
+  freezePayslips(@Request() req, @Body() body: { ids: number[]; frozen: boolean; note?: string }) {
+    this.assertPayrollOperator(req, 'freeze payslips');
+    const ids = (Array.isArray(body?.ids) ? body.ids : []).map(Number).filter((n) => n > 0);
+    if (!ids.length) throw new BadRequestException('Pick at least one payslip.');
+    return this.payrollService.setFrozen(req.user.companyId, req.user.sub, ids, !!body.frozen, body.note);
+  }
+
+  /** Bulk bar — finalize or mark paid only the chosen payslips. */
+  @Put('payslips/bulk-status')
+  bulkStatus(@Request() req, @Body() body: { ids: number[]; status: 'FINALIZED' | 'PAID'; paidOn?: string }) {
+    this.assertPayrollOperator(req, 'change payslips');
+    const ids = (Array.isArray(body?.ids) ? body.ids : []).map(Number).filter((n) => n > 0);
+    if (!ids.length) throw new BadRequestException('Pick at least one payslip.');
+    if (body.status !== 'FINALIZED' && body.status !== 'PAID') throw new BadRequestException('Unknown status.');
+    return this.payrollService.bulkStatus(req.user.companyId, ids, body.status, body.paidOn);
+  }
+
   @Put('payslips/finalize-all')
   batchFinalizePayslips(@Request() req, @Body() body: { month: number; year: number }) {
     this.assertPayrollOperator(req, 'finalise payslips');
