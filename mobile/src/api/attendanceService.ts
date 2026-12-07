@@ -51,6 +51,8 @@ export interface RegularizationRequest {
   proposedClockIn?: string;
   proposedClockOut?: string;
   entries?: { date: string; proposedClockIn?: string; proposedClockOut?: string }[];
+  /** Optional proof (screenshot, photo or PDF) from /upload/attendance-proof. */
+  proofUrl?: string;
 }
 
 export interface AttendanceRecord {

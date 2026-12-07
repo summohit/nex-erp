@@ -39,8 +39,9 @@ export default function GradientBg({
             </LinearGradient>
           </Defs>
           <Rect x="0" y="0" width={size.w} height={size.h} fill={`url(#${gid})`} />
-          {glow && <Circle cx={size.w * 0.9} cy={size.h * 0.15} r="85" fill="#FFFFFF" fillOpacity="0.07" />}
-          {glow && <Circle cx={size.w * 0.12} cy={size.h * 0.9} r="65" fill={colors.heroGlow} fillOpacity="0.08" />}
+          {/* Soft rings, as in the Figma design */}
+          {glow && <Circle cx={size.w - 35} cy={40} r="98" fill="none" stroke="#FFFFFF" strokeOpacity="0.08" strokeWidth="24" />}
+          {glow && <Circle cx={size.w + 5} cy={size.h * 0.85} r="58" fill="none" stroke="#FFFFFF" strokeOpacity="0.06" strokeWidth="24" />}
         </Svg>
       )}
     </View>

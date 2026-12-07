@@ -5,6 +5,8 @@ import {
   Alert, Switch, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { ChevronLeft, ChevronRight, Search, X, Check, Copy, Users, MapPin } from 'lucide-react-native';
+import AttendanceChips from '../../components/AttendanceChips';
+import BlueHeader from '../../components/BlueHeader';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar, PersonTap, PersonSheetHost } from '../../components/PersonSheet';
@@ -172,29 +174,13 @@ export default function ShiftRosterScreen() {
 
   const header = (
     <View style={{ gap: 10, marginBottom: 6 }}>
-      <View style={styles.tabs}>
-        <TouchableOpacity style={[styles.tab, tab === 'roster' && styles.tabOn]} onPress={() => setTab('roster')}>
-          <Text style={[styles.tabText, tab === 'roster' && styles.tabTextOn]}>Roster</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.tab, tab === 'onsite' && styles.tabOn]} onPress={() => setTab('onsite')}>
-          <Text style={[styles.tabText, tab === 'onsite' && styles.tabTextOn]}>On-site requests {pending.length}</Text>
-        </TouchableOpacity>
-      </View>
       {tab === 'roster' && (
         <>
-          <View style={styles.weekBar}>
-            <TouchableOpacity style={styles.navBtn} onPress={() => setWeekStart((w) => addDays(w, -7))}><ChevronLeft size={18} color="#334155" /></TouchableOpacity>
-            <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => setWeekStart(monday(new Date()))}>
-              <Text style={styles.weekText}>{weekLabel}</Text>
-              <Text style={styles.sub}>Tap for this week</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.navBtn} onPress={() => setWeekStart((w) => addDays(w, 7))}><ChevronRight size={18} color="#334155" /></TouchableOpacity>
-          </View>
           <View style={styles.search}>
             <Search size={16} color="#94A3B8" />
             <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder="Search person" placeholderTextColor="#94A3B8" autoCorrect={false} clearButtonMode="while-editing" />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 2, padding: 4, backgroundColor: '#EEF2F7', borderRadius: 14 }}>
             {['', ...departments].map((d) => (
               <TouchableOpacity key={d || 'all'} style={[styles.chip, dept === d && styles.chipOn]} onPress={() => setDept(d)}>
                 <Text style={[styles.chipText, dept === d && styles.chipTextOn]}>{d || 'All departments'}</Text>
@@ -225,7 +211,34 @@ export default function ShiftRosterScreen() {
   );
 
   return (
-    <AppScreen showBack title="Shift Roster" subtitle={`${rows.length} people${pending.length ? ` · ${pending.length} on-site pending` : ''}`}>
+    <AppScreen hideHeader>
+      <View style={{ paddingHorizontal: 16 }}>
+        <BlueHeader back crumb="Attendance" title="Shift Roster" subtitle={`${rows.length} people${pending.length ? ` · ${pending.length} on-site pending` : ''}`} overlap={false}>
+          <AttendanceChips active="/attendance/shift-roster" />
+          <View style={{ marginTop: 12 }}>
+      <View style={styles.tabs}>
+        <TouchableOpacity style={[styles.tab, tab === 'roster' && styles.tabOn]} onPress={() => setTab('roster')}>
+          <Text style={[styles.tabText, tab === 'roster' && styles.tabTextOn]}>Roster</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.tab, tab === 'onsite' && styles.tabOn]} onPress={() => setTab('onsite')}>
+          <Text style={[styles.tabText, tab === 'onsite' && styles.tabTextOn]}>On-site requests {pending.length}</Text>
+        </TouchableOpacity>
+      </View>
+          </View>
+          {tab === 'roster' && (
+            <View style={{ marginTop: 12 }}>
+          <View style={styles.weekBar}>
+            <TouchableOpacity style={styles.navBtn} onPress={() => setWeekStart((w) => addDays(w, -7))}><ChevronLeft size={18} color="#FFFFFF" /></TouchableOpacity>
+            <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => setWeekStart(monday(new Date()))}>
+              <Text style={styles.weekText}>{weekLabel}</Text>
+              <Text style={styles.weekSub}>Tap for this week</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.navBtn} onPress={() => setWeekStart((w) => addDays(w, 7))}><ChevronRight size={18} color="#FFFFFF" /></TouchableOpacity>
+          </View>
+            </View>
+          )}
+        </BlueHeader>
+      </View>
       {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : tab === 'roster' ? (
         <FlatList
           data={rows}
@@ -413,44 +426,45 @@ export default function ShiftRosterScreen() {
 
 const CELL = 34;
 const styles = StyleSheet.create({
-  list: { padding: 12, paddingBottom: 120, gap: 6 },
-  tabs: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 3 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 9 },
+  list: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 120, gap: 8 },
+  tabs: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 14, padding: 4, gap: 2 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10 },
   tabOn: { backgroundColor: '#fff' },
-  tabText: { fontSize: 13, fontWeight: '700', color: '#64748B' },
-  tabTextOn: { color: '#0F172A' },
-  weekBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 8 },
-  navBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' },
-  weekText: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 40 },
+  tabText: { fontSize: 13.5, fontWeight: '500', color: '#DBEAFE' },
+  tabTextOn: { color: '#1373E5', fontWeight: '600' },
+  weekBar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  navBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  weekText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+  weekSub: { fontSize: 11, color: '#BFDBFE', marginTop: 1 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, paddingHorizontal: 12, height: 44 },
   searchInput: { flex: 1, fontSize: 14, color: '#0F172A', paddingVertical: 0 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
-  chipOn: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
-  chipText: { fontSize: 12, fontWeight: '700', color: '#475569' },
-  chipTextOn: { color: '#fff' },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
+  chipOn: { backgroundColor: '#fff' },
+  chipText: { fontSize: 13, fontWeight: '500', color: '#64748B' },
+  chipTextOn: { color: '#1373E5', fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 8 },
-  action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 36, borderRadius: 10, backgroundColor: '#EFF6FF' },
-  actionText: { fontSize: 12, fontWeight: '700', color: '#1373E5' },
-  dayHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, paddingTop: 4 },
+  action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 42, borderRadius: 12, backgroundColor: '#EAF3FD' },
+  actionText: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
+  dayHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', paddingVertical: 8, paddingHorizontal: 6 },
   dayCol: { width: CELL, alignItems: 'center' },
-  dayName: { fontSize: 10, fontWeight: '700', color: '#64748B' },
-  dayNum: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
+  dayName: { fontSize: 10, fontWeight: '600', color: '#64748B' },
+  dayNum: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   staff: { fontSize: 9, color: '#94A3B8' },
   todayText: { color: '#1373E5' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', padding: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 6 },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  name: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
+  name: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
   tiny: { fontSize: 10, color: '#94A3B8' },
   sub: { fontSize: 12, color: '#64748B' },
   line: { fontSize: 13, color: '#334155' },
-  cell: { width: CELL, height: CELL, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  cell: { width: CELL, height: CELL, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   dashed: { borderStyle: 'dashed' },
   todayCell: { borderColor: '#1373E5', borderWidth: 1.5 },
-  cellText: { fontSize: 9, fontWeight: '800' },
+  cellText: { fontSize: 9.5, fontWeight: '700' },
   siteDot: { position: 'absolute', top: 2, right: 2, width: 5, height: 5, borderRadius: 3, backgroundColor: '#0D9488' },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 30, paddingHorizontal: 24 },
-  card: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 12, gap: 6 },
-  btn: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  card: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 14, gap: 6 },
+  btn: { flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   reject: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
   rejectText: { color: '#B91C1C', fontWeight: '800' },
   approve: { backgroundColor: '#16A34A' },

@@ -23,7 +23,9 @@ import {
   ArrowDownRight,
   ArrowUpRight,
 } from 'lucide-react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Menu } from 'lucide-react-native';
 import { useTimesheetStore } from '../../../store/timesheetStore';
 import { isRestDay } from '../../../utils/weeklyOffs';
 import GradientBg from '../../../components/GradientBg';
@@ -31,6 +33,7 @@ import GradientBg from '../../../components/GradientBg';
 import RegularizationFormModal from '../modals/RegularizationFormModal';
 import DayDetailModal from '../modals/DayDetailModal';
 import FeedbackModal from '../../../components/FeedbackModal';
+import AttendanceChips from '../../../components/AttendanceChips';
 
 const LEGEND = [
   { label: 'Present', color: '#10B981', bg: '#ECFDF5', border: '#A7F3D0', icon: CheckCircle2 },
@@ -61,7 +64,7 @@ function formatShortTime(iso?: string | null): string {
   });
 }
 
-export default function TimesheetTab() {
+export default function TimesheetTab({ onMenu }: { onMenu?: () => void } = {}) {
   const {
     attendanceHistory,
     regularizations,
@@ -74,6 +77,8 @@ export default function TimesheetTab() {
     roster,
     shiftWorkingDays,
     branchWeeklyOffs,
+    shift,
+    wfh,
   } = useTimesheetStore();
 
   const [showModal, setShowModal] = useState(false);
@@ -272,380 +277,286 @@ export default function TimesheetTab() {
     setShowModal(true);
   };
 
+  // ---------- Figma "03 Attendance" (7 Dec 2026) ----------
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<any>();
+  const [filter, setFilter] = useState<'action' | 'late' | 'half' | 'all'>('action');
+  const [showAll, setShowAll] = useState(false);
+  const [showRegs, setShowRegs] = useState(false);
+
+  const hm = (iso?: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  const addMin = (t: string | null | undefined, m: number) => {
+    if (!t) return null;
+    const [h, mi] = t.split(':').map(Number);
+    const x = h * 60 + mi + m;
+    return `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+  };
+  const lateAfter = addMin(shift?.startTime, shift?.bufferTimeMinutes ?? 15);
+  const wfhDates = useMemo(() => new Set((Array.isArray(wfh) ? wfh : ((wfh as any)?.items || (wfh as any)?.data || [])).filter((w: any) => w.status === 'APPROVED').map((w: any) => String(w.date).slice(0, 10))), [wfh]);
+
+  type Kind = 'present' | 'late' | 'half' | 'leave' | 'wfh' | 'field' | 'missed' | 'absent' | 'off' | 'holiday' | 'future';
+  const kindOf = (d: any): Kind => {
+    const log: any = d.log;
+    if (d.isFuture) return d.status === 'On Leave' ? 'leave' : d.status === 'Holiday' ? 'holiday' : d.status === 'Day Off' ? 'off' : 'future';
+    if (log?.clockIn && (log.missedClockOut || log.autoClockedOut || (!log.clockOut && d.isoDate !== todayIso))) return 'missed';
+    if (d.status === 'On Leave') return 'leave';
+    if (d.status === 'Half Day') return 'half';
+    if (d.status === 'Late') return 'late';
+    if (d.status === 'Present') return wfhDates.has(d.isoDate) ? 'wfh' : log?.isOnsite ? 'field' : 'present';
+    if (d.status === 'Holiday') return 'holiday';
+    if (d.status === 'Day Off') return 'off';
+    // Today is not over yet: no clock-in is not an absence until it is.
+    if (d.isoDate === todayIso) return 'future';
+    return 'absent';
+  };
+  const KIND: Record<Kind, { bg: string; fg: string }> = {
+    present: { bg: '#DCFCE7', fg: '#16A34A' },
+    late: { bg: '#FEF3C7', fg: '#D97706' },
+    half: { bg: '#FEF3C7', fg: '#D97706' },
+    leave: { bg: '#EDE9FE', fg: '#7C3AED' },
+    wfh: { bg: '#DBEAFE', fg: '#1373E5' },
+    field: { bg: '#DBEAFE', fg: '#1373E5' },
+    missed: { bg: '#DC2626', fg: '#FFFFFF' },
+    absent: { bg: '#FEE2E2', fg: '#DC2626' },
+    off: { bg: '#F1F5F9', fg: '#94A3B8' },
+    holiday: { bg: '#F1F5F9', fg: '#94A3B8' },
+    future: { bg: '#FFFFFF', fg: '#CBD5E1' },
+  };
+
+  const rows = useMemo(() => days.map((d) => ({ ...d, kind: kindOf(d) })), [days, wfhDates]); // eslint-disable-line react-hooks/exhaustive-deps
+  const past = rows.filter((d) => !d.isFuture && d.kind !== 'future');
+  const count = (k: Kind) => past.filter((d) => d.kind === k).length;
+  const nPresent = count('present') + count('wfh') + count('field');
+  const nLate = count('late');
+  const nHalf = count('half');
+  const nMissed = count('missed');
+  const nLeave = count('leave');
+  const nOff = past.filter((d) => d.kind === 'off' || d.kind === 'holiday').length;
+  const workingDaysMonth = rows.filter((d) => !d.isWeekend && !d.isHoliday).length;
+  const minutesTotal = Math.round(totalHoursMonth * 60);
+  const workedDays = past.filter((d) => (d.log as any)?.totalHours > 0).length;
+  const avg = workedDays ? Math.round(minutesTotal / workedDays) : 0;
+  const hhmm = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+
+  const listFor = (f: typeof filter) => {
+    const newest = [...past].reverse();
+    if (f === 'action') return newest.filter((d) => d.kind === 'missed' || d.kind === 'late' || d.kind === 'half' || d.kind === 'absent');
+    if (f === 'late') return newest.filter((d) => d.kind === 'late');
+    if (f === 'half') return newest.filter((d) => d.kind === 'half');
+    return newest;
+  };
+  const list = listFor(filter);
+  const shown = showAll ? list : list.slice(0, 4);
+
+  const lineFor = (d: any): { title: string; sub: string; badge?: string } => {
+    const log: any = d.log;
+    const t = log?.clockIn ? `${hm(log.clockIn)} – ${log.clockOut ? hm(log.clockOut) : '…'}` : '';
+    const leaveName = d.leave?.leaveType?.name || 'Leave';
+    switch (d.kind as Kind) {
+      case 'missed': return { title: 'Missed out', sub: `${hm(log.clockIn)} – ${log.clockOut ? `auto ${hm(log.clockOut)}` : 'open'} · no clock-out`, badge: 'Fix' };
+      case 'half': return d.leave
+        ? { title: 'Half day · Leave', sub: `${leaveName} · ${(d.leave as any).halfDayPeriod === 'PM' ? 'afternoon' : 'morning'} off`, badge: 'Half day' }
+        : { title: 'Half day', sub: `${t}${lateAfter ? ` · late > ${addMin(shift?.startTime, 60) || lateAfter}` : ''}`, badge: 'Half day' };
+      case 'late': {
+        const late = log?.clockIn && shift?.startTime ? (() => { const c = new Date(log.clockIn); const [h, m] = shift.startTime!.split(':').map(Number); return c.getHours() * 60 + c.getMinutes() - (h * 60 + m); })() : 0;
+        return { title: 'Late', sub: `${t}${late > 0 ? ` · late by ${late}m` : ''}`, badge: 'Late' };
+      }
+      case 'leave': return { title: `Leave · ${leaveName}`, sub: d.leave?.reason && d.leave.reason !== 'Not specified' ? d.leave.reason : 'Approved leave', badge: 'Leave' };
+      case 'wfh': return { title: 'Work from home', sub: t, badge: 'WFH' };
+      case 'field': return { title: 'Field visit', sub: t, badge: 'Field' };
+      case 'present': return { title: 'Present', sub: `${t}${log?.totalHours ? ` · ${hhmm(Math.round(log.totalHours * 60))}` : ''}` };
+      case 'absent': return { title: 'Absent', sub: 'No attendance recorded', badge: 'Fix' };
+      case 'holiday': return { title: d.holiday?.name || 'Holiday', sub: 'Company holiday' };
+      default: return { title: 'Day off', sub: 'Weekly off' };
+    }
+  };
+
+  const openDay = (d: any) => {
+    if (d.isFuture) return;
+    setSelectedDayData({ ...d, kind: d.kind, line: lineFor(d), shift });
+    setShowDayDetailModal(true);
+  };
+
+  const firstDow = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1).getDay();
+  const cells: (any | null)[] = [...Array(firstDow).fill(null), ...rows];
+  while (cells.length % 7) cells.push(null);
+  const weeks: (any | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+
+  const monthTitle = currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
   return (
     <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.scrollContent}
+      style={m.screen}
+      contentContainerStyle={m.content}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={isLoading} onRefresh={fetchData} colors={['#1373e5']} />}
     >
-      {/* 1. EXECUTIVE MONTHLY ATTENDANCE HERO */}
-      <View style={styles.heroCard}>
+      {/* Blue header: back, total hours, month switcher, shift line */}
+      <View style={[m.header, { paddingTop: insets.top + 14 }]}>
         <GradientBg />
-
-        <View style={styles.heroInner}>
-          {/* Month Switcher + Regularize Button */}
-          <View style={styles.heroTopRow}>
-            <View style={styles.monthPill}>
-              <TouchableOpacity onPress={handlePrevMonth} style={styles.monthArrowBtn} activeOpacity={0.7}>
-                <ChevronLeft size={16} color="#FFFFFF" strokeWidth={2.5} />
-              </TouchableOpacity>
-              <Text style={styles.monthTitleText}>
-                {currentMonth.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
-              </Text>
-              <TouchableOpacity onPress={handleNextMonth} style={styles.monthArrowBtn} activeOpacity={0.7}>
-                <ChevronRight size={16} color="#FFFFFF" strokeWidth={2.5} />
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={styles.heroRegBtn}
-              activeOpacity={0.85}
-              onPress={() => openRegularizeForDate()}
-            >
-              <Plus size={14} color="#0F172A" strokeWidth={2.6} />
-              <Text style={styles.heroRegBtnText}>Regularize</Text>
+        <View style={m.headTop}>
+          {navigation.canGoBack() ? (
+            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={10} style={m.backRow}>
+              <ChevronLeft size={18} color="#FFFFFF" />
+              <Text style={m.backText}>Back</Text>
             </TouchableOpacity>
-          </View>
-
-          {/* Attendance Score & Hours Row */}
-          <View style={styles.heroCenterRow}>
-            <View>
-              <Text style={styles.heroOverline}>ATTENDANCE RATIO</Text>
-              <View style={styles.heroScoreRow}>
-                <Text style={styles.heroBigScore}>{totalPresent}</Text>
-                <Text style={styles.heroScoreSlash}>/ {totalWorkingDays} days</Text>
-              </View>
-            </View>
-
-            <View style={styles.heroHoursBadge}>
-              <Clock size={14} color="#38BDF8" strokeWidth={2.2} />
-              <Text style={styles.heroHoursValue}>{totalHoursMonth.toFixed(1)}h</Text>
-              <Text style={styles.heroHoursLabel}>logged</Text>
-            </View>
-          </View>
-
-          {/* 4-Column Glassmorphic Breakdown */}
-          <View style={styles.heroStatsStrip}>
-            <View style={styles.heroStatCol}>
-              <Text style={[styles.heroStatValue, { color: '#34D399' }]}>{totalPresent}</Text>
-              <Text style={styles.heroStatLabel}>Present</Text>
-            </View>
-            <View style={styles.heroStatDivider} />
-            <View style={styles.heroStatCol}>
-              <Text style={[styles.heroStatValue, { color: '#FBBF24' }]}>{lateOrHalfCount}</Text>
-              <Text style={styles.heroStatLabel}>Late / Half</Text>
-            </View>
-            <View style={styles.heroStatDivider} />
-            <View style={styles.heroStatCol}>
-              <Text style={[styles.heroStatValue, { color: '#38BDF8' }]}>{leaveCount}</Text>
-              <Text style={styles.heroStatLabel}>On Leave</Text>
-            </View>
-            <View style={styles.heroStatDivider} />
-            <View style={styles.heroStatCol}>
-              <Text style={[styles.heroStatValue, { color: '#FCA5A5' }]}>{absentCount}</Text>
-              <Text style={styles.heroStatLabel}>Absent</Text>
-            </View>
-          </View>
+          ) : (
+            <TouchableOpacity onPress={onMenu} hitSlop={10} style={m.backRow}>
+              <Menu size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+          )}
+          <Text style={m.crumb} numberOfLines={1}>Attendance  ›  <Text style={m.crumbHere}>My attendance</Text></Text>
+          <View style={m.hoursPill}><Text style={m.hoursText}>{hhmm(minutesTotal)}</Text></View>
         </View>
+        <View style={m.monthRow}>
+          <TouchableOpacity style={m.arrow} onPress={handlePrevMonth} activeOpacity={0.8}><ChevronLeft size={20} color="#FFFFFF" /></TouchableOpacity>
+          <View style={m.monthMid}>
+            <Text style={m.monthTitle}>{monthTitle} <Text style={m.caret}>▾</Text></Text>
+            <Text style={m.monthSub} numberOfLines={1}>
+              {shift ? `${shift.name}${shift.startTime ? ` · ${shift.startTime}–${shift.endTime}` : ''} · ` : ''}{workingDaysMonth} working days
+            </Text>
+          </View>
+          <TouchableOpacity style={m.arrow} onPress={handleNextMonth} activeOpacity={0.8}><ChevronRight size={20} color="#FFFFFF" /></TouchableOpacity>
+        </View>
+        <View style={{ marginTop: 14 }}><AttendanceChips active="/attendance" /></View>
       </View>
 
-      {/* 2. CALENDAR STRIP CARD */}
-      <View style={styles.calendarCard}>
-        <View style={styles.calendarCardHead}>
-          <Text style={styles.calendarCardTitle}>Monthly Timeline</Text>
-          <Text style={styles.calendarCardHint}>Tap any date for shift details</Text>
+      {/* Summary card */}
+      <View style={[m.card, m.summary]}>
+        <View style={m.tiles}>
+          {[
+            { n: nPresent, l: 'Present', bg: '#DCFCE7', fg: '#16A34A' },
+            { n: nLate, l: 'Late', bg: '#FEF3C7', fg: '#D97706' },
+            { n: nHalf, l: 'Half day', bg: '#FEF3C7', fg: '#D97706' },
+            { n: nMissed, l: 'Missed', bg: '#FEE2E2', fg: '#DC2626' },
+          ].map((x) => (
+            <View key={x.l} style={[m.tile, { backgroundColor: x.bg }]}>
+              <Text style={[m.tileNum, { color: x.fg }]}>{x.n}</Text>
+              <Text style={[m.tileLbl, { color: x.fg }]}>{x.l}</Text>
+            </View>
+          ))}
         </View>
+        <View style={m.strip}>
+          <Text style={[m.stripItem, { color: '#7C3AED' }]}>Leave {nLeave}</Text>
+          <Text style={[m.stripItem, { color: '#1373E5' }]}>WFH {count('wfh')}</Text>
+          <Text style={[m.stripItem, { color: '#1373E5' }]}>Field {count('field')}</Text>
+          <Text style={[m.stripItem, { color: '#475569' }]}>Absent {count('absent')}</Text>
+        </View>
+        <Text style={m.foot}>Avg {hhmm(avg).replace(' ', '')}/day · {nOff} {nOff === 1 ? 'day' : 'days'} off{lateAfter ? ` · Late after ${lateAfter}` : ''}</Text>
+      </View>
 
-        {/* Legend Pills */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.legendScroll}
-        >
-          {LEGEND.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <View key={index} style={[styles.legendPill, { backgroundColor: item.bg, borderColor: item.border }]}>
-                <Icon size={11} color={item.color} strokeWidth={2.4} />
-                <Text style={[styles.legendText, { color: item.color }]}>{item.label}</Text>
-              </View>
-            );
-          })}
-        </ScrollView>
-
-        {/* Horizontal Day Strip */}
-        {isLoading ? (
-          <View style={[styles.calendarStrip, { flexDirection: 'row' }]}>
-            {Array.from({ length: 7 }).map((_, idx) => (
-              <View key={idx} style={styles.dayCol}>
-                <View style={styles.skeletonTextSmall} />
-                <View style={styles.skeletonTextLarge} />
-                <View style={styles.skeletonCircle} />
-              </View>
-            ))}
-          </View>
-        ) : (
-          <FlatList
-            ref={listRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={days}
-            keyExtractor={(item) => item.isoDate}
-            contentContainerStyle={styles.calendarStrip}
-            getItemLayout={(_, index) => ({ length: 50, offset: 12 + index * 50, index })}
-            onScrollToIndexFailed={() => {}}
-            renderItem={({ item }) => {
-              const legend = getLegendItem(item.status);
-              const Icon = legend?.icon;
-              const isToday = item.isoDate === todayIso;
-
+      {/* Calendar */}
+      <View style={m.card}>
+        <View style={m.calHead}>
+          <Text style={m.cardTitle}>Calendar overview</Text>
+          <Text style={m.hint}>Tap a day for details</Text>
+        </View>
+        <View style={m.legend}>
+          {[['#16A34A', 'Present'], ['#D97706', 'Late/Half'], ['#7C3AED', 'Leave'], ['#1373E5', 'WFH/Field'], ['#DC2626', 'Missed']].map(([c, l]) => (
+            <View key={l} style={m.legendItem}><View style={[m.legendDot, { backgroundColor: c }]} /><Text style={m.legendText}>{l}</Text></View>
+          ))}
+        </View>
+        <View style={m.weekRow}>
+          {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => <Text key={i} style={m.dow}>{w}</Text>)}
+        </View>
+        {weeks.map((w, wi) => (
+          <View key={wi} style={m.weekRow}>
+            {w.map((d, di) => {
+              if (!d) return <View key={di} style={m.cellEmpty} />;
+              const k = KIND[d.kind as Kind];
+              const isToday = d.isoDate === todayIso;
               return (
-                <TouchableOpacity
-                  style={[styles.dayCol, isToday && styles.dayColToday]}
-                  activeOpacity={0.75}
-                  onPress={() => {
-                    setSelectedDayData(item);
-                    setShowDayDetailModal(true);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.dayName,
-                      item.isWeekend && { color: '#94A3B8' },
-                      isToday && styles.dayNameToday,
-                    ]}
-                  >
-                    {item.dayName}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.dayStr,
-                      item.isFuture && { color: '#94A3B8' },
-                      isToday && styles.dayStrToday,
-                    ]}
-                  >
-                    {item.dayStr}
-                  </Text>
-                  <View
-                    style={[
-                      styles.statusIndicator,
-                      legend
-                        ? { backgroundColor: legend.bg, borderColor: legend.border, borderWidth: 1 }
-                        : { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', borderWidth: 1 },
-                    ]}
-                  >
-                    {Icon ? <Icon size={12} color={legend.color} strokeWidth={2.4} /> : null}
-                  </View>
+                <TouchableOpacity key={di} style={[m.cell, { backgroundColor: k.bg }, isToday && m.cellToday]} onPress={() => openDay(d)} activeOpacity={0.8} disabled={d.isFuture || d.kind === 'future'}>
+                  <Text style={[m.cellText, { color: k.fg }]}>{d.dayStr}</Text>
                 </TouchableOpacity>
               );
-            }}
-          />
-        )}
+            })}
+          </View>
+        ))}
       </View>
 
-      {/* 3. SEGMENTED SWITCHER: DAILY LOGS vs REGULARIZATIONS */}
-      <View style={styles.segmentedBar}>
-        <TouchableOpacity
-          style={[styles.segmentBtn, subView === 'logs' && styles.segmentBtnActive]}
-          activeOpacity={0.8}
-          onPress={() => setSubView('logs')}
-        >
-          <Text style={[styles.segmentBtnText, subView === 'logs' && styles.segmentBtnTextActive]}>
-            Daily Logs ({pastDaysNewestFirst.length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.segmentBtn, subView === 'regularizations' && styles.segmentBtnActive]}
-          activeOpacity={0.8}
-          onPress={() => setSubView('regularizations')}
-        >
-          <Text
-            style={[
-              styles.segmentBtnText,
-              subView === 'regularizations' && styles.segmentBtnTextActive,
-            ]}
-          >
-            Regularizations ({sortedRegularizations.length})
-          </Text>
-        </TouchableOpacity>
+      {/* Filter chips */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.chips}>
+        {([
+          ['action', `Needs action · ${listFor('action').length}`],
+          ['late', `Late · ${nLate}`],
+          ['half', `Half · ${nHalf}`],
+          ['all', `All · ${past.length}`],
+        ] as [typeof filter, string][]).map(([k, l]) => (
+          <TouchableOpacity key={k} style={[m.chip, filter === k && m.chipOn]} onPress={() => { setFilter(k); setShowAll(false); }} activeOpacity={0.85}>
+            <Text style={[m.chipText, filter === k && m.chipTextOn]}>{l}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {/* Day list */}
+      <View style={[m.card, m.listCard]}>
+        {list.length === 0 ? (
+          <Text style={m.empty}>{filter === 'action' ? 'Nothing needs action this month.' : 'No days here.'}</Text>
+        ) : shown.map((d) => {
+          const k = KIND[d.kind as Kind];
+          const line = lineFor(d);
+          const missed = d.kind === 'missed';
+          const tileBg = missed ? '#FFFFFF' : k.bg;
+          const tileFg = missed ? '#DC2626' : k.fg;
+          return (
+            <TouchableOpacity key={d.isoDate} style={[m.row, missed && m.rowMissed]} onPress={() => (line.badge === 'Fix' ? openRegularizeForDate(d.isoDate) : openDay(d))} activeOpacity={0.85}>
+              <View style={[m.dateTile, { backgroundColor: missed ? 'transparent' : tileBg }]}>
+                <Text style={[m.dateDow, { color: tileFg }]}>{d.date.toLocaleDateString('en-US', { weekday: 'short' })}</Text>
+                <Text style={[m.dateNum, { color: tileFg }]}>{d.dayStr}</Text>
+              </View>
+              <View style={m.flex}>
+                <Text style={m.rowTitle} numberOfLines={1}>{line.title}</Text>
+                {!!line.sub && <Text style={m.rowSub} numberOfLines={1}>{line.sub}</Text>}
+              </View>
+              {line.badge === 'Fix' ? (
+                <Text style={m.fix}>Fix</Text>
+              ) : line.badge ? (
+                <View style={[m.badge, { backgroundColor: d.kind === 'leave' || (d.kind === 'half' && d.leave) ? '#EDE9FE' : k.bg }]}>
+                  <Text style={[m.badgeText, { color: d.kind === 'leave' || (d.kind === 'half' && d.leave) ? '#7C3AED' : k.fg }]}>{line.badge}</Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+        {list.length > 4 || filter !== 'all' ? (
+          <TouchableOpacity onPress={() => (list.length > 4 && !showAll ? setShowAll(true) : (setFilter('all'), setShowAll(true)))} hitSlop={8}>
+            <Text style={m.showAll}>
+              {list.length > 4 && !showAll ? `Show all ${list.length} days ›` : `Show all ${past.length} days (${nPresent} Present · ${nOff} Day off) ›`}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
-      {/* 4. DAILY LOGS OR REGULARIZATIONS LIST */}
-      {subView === 'logs' ? (
-        <View style={styles.logsSection}>
-          {pastDaysNewestFirst.map((d) => {
-            const legend = getLegendItem(d.status);
-            const Icon = legend?.icon || Calendar;
-            const clockIn = d.log?.clockIn;
-            const clockOut = d.log?.clockOut;
-            const hours = d.log?.totalHours;
-            const needsAction = d.status === 'Absent' || d.status === 'Late' || d.status === 'Half Day';
-
+      {/* My regularization requests (web: "My Regularizations") */}
+      <TouchableOpacity onPress={() => setShowRegs((v) => !v)} hitSlop={8} style={m.regsLink}>
+        <Text style={m.showAll}>{showRegs ? 'Hide' : 'My'} regularization requests ({sortedRegularizations.length}) {showRegs ? '˄' : '›'}</Text>
+      </TouchableOpacity>
+      {showRegs && (
+        <View style={[m.card, m.listCard]}>
+          {sortedRegularizations.length === 0 ? <Text style={m.empty}>No requests yet.</Text> : sortedRegularizations.map((reg: any) => {
+            const st = String(reg.status || 'PENDING');
+            const c = st === 'APPROVED' ? KIND.present : st === 'REJECTED' ? KIND.absent : KIND.late;
+            const d = new Date(reg.date);
             return (
-              <TouchableOpacity
-                key={d.isoDate}
-                style={styles.logCard}
-                activeOpacity={0.8}
-                onPress={() => {
-                  setSelectedDayData(d);
-                  setShowDayDetailModal(true);
-                }}
-              >
-                {/* Date Badge Left */}
-                <View style={[styles.logDateBox, d.isoDate === todayIso && styles.logDateBoxToday]}>
-                  <Text style={[styles.logDateNum, d.isoDate === todayIso && styles.logDateNumToday]}>
-                    {d.dayStr}
-                  </Text>
-                  <Text style={[styles.logDateDay, d.isoDate === todayIso && styles.logDateDayToday]}>
-                    {d.dayName}
-                  </Text>
+              <View key={reg.id} style={m.row}>
+                <View style={[m.dateTile, { backgroundColor: '#F1F5F9' }]}>
+                  <Text style={[m.dateDow, { color: '#64748B' }]}>{d.toLocaleDateString('en-US', { weekday: 'short' })}</Text>
+                  <Text style={[m.dateNum, { color: '#0F172A' }]}>{d.getDate()}</Text>
                 </View>
-
-                {/* Center Punch Details */}
-                <View style={styles.logCenterCol}>
-                  <View style={styles.logStatusTopRow}>
-                    <View
-                      style={[
-                        styles.logStatusBadge,
-                        {
-                          backgroundColor: legend?.bg || '#F8FAFC',
-                          borderColor: legend?.border || '#E2E8F0',
-                        },
-                      ]}
-                    >
-                      <Icon size={11} color={legend?.color || '#64748B'} strokeWidth={2.4} />
-                      <Text style={[styles.logStatusText, { color: legend?.color || '#64748B' }]}>
-                        {d.status}
-                      </Text>
-                    </View>
-
-                    {hours ? (
-                      <Text style={styles.logHoursPill}>{hours.toFixed(1)}h</Text>
-                    ) : null}
-                  </View>
-
-                  {clockIn || clockOut ? (
-                    <View style={styles.logTimesRow}>
-                      <ArrowDownRight size={12} color="#16A34A" strokeWidth={2.4} />
-                      <Text style={styles.logTimeValue}>{formatShortTime(clockIn)}</Text>
-                      <Text style={styles.logTimeDash}>→</Text>
-                      <ArrowUpRight size={12} color="#2563EB" strokeWidth={2.4} />
-                      <Text style={styles.logTimeValue}>
-                        {clockOut ? formatShortTime(clockOut) : 'Active'}
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.logMetaNote} numberOfLines={1}>
-                      {d.status === 'Holiday'
-                        ? d.holiday?.name || 'Company Holiday'
-                        : d.status === 'On Leave'
-                          ? d.leave?.leaveType?.name || 'Approved Leave'
-                          : d.status === 'Day Off'
-                            ? 'Weekly rest day'
-                            : 'No punch recorded'}
-                    </Text>
-                  )}
+                <View style={m.flex}>
+                  <Text style={m.rowTitle} numberOfLines={1}>{reg.proposedClockIn ? hm(reg.proposedClockIn) : '—'} – {reg.proposedClockOut ? hm(reg.proposedClockOut) : '—'}</Text>
+                  <Text style={m.rowSub} numberOfLines={1}>{reg.reason}</Text>
                 </View>
-
-                {/* Right Action / Chevron */}
-                {needsAction ? (
-                  <TouchableOpacity
-                    style={styles.logFixBtn}
-                    activeOpacity={0.8}
-                    onPress={() => openRegularizeForDate(d.isoDate)}
-                  >
-                    <FileEdit size={12} color="#1373e5" strokeWidth={2.3} />
-                    <Text style={styles.logFixBtnText}>Fix</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <ChevronRight size={16} color="#CBD5E1" />
-                )}
-              </TouchableOpacity>
+                <View style={[m.badge, { backgroundColor: c.bg }]}><Text style={[m.badgeText, { color: c.fg }]}>{st.charAt(0) + st.slice(1).toLowerCase()}</Text></View>
+              </View>
             );
           })}
-        </View>
-      ) : (
-        <View style={styles.regSection}>
-          {sortedRegularizations.length === 0 ? (
-            <View style={styles.emptyReg}>
-              <View style={styles.emptyRegIconCircle}>
-                <FileEdit size={22} color="#1373e5" />
-              </View>
-              <Text style={styles.emptyRegTitle}>No Regularization Requests</Text>
-              <Text style={styles.emptyRegText}>
-                Missed a clock-in or worked off-site? Submit a regularization request for approval.
-              </Text>
-              <TouchableOpacity
-                style={styles.emptyRegBtn}
-                activeOpacity={0.85}
-                onPress={() => openRegularizeForDate()}
-              >
-                <Plus size={15} color="#FFFFFF" strokeWidth={2.4} />
-                <Text style={styles.emptyRegBtnText}>New Request</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            sortedRegularizations.map((reg) => {
-              const st = (reg.status || 'PENDING').toUpperCase();
-              const statusColors =
-                st === 'APPROVED'
-                  ? { bg: '#ECFDF5', text: '#059669', border: '#A7F3D0' }
-                  : st === 'REJECTED'
-                    ? { bg: '#FEF2F2', text: '#DC2626', border: '#FECACA' }
-                    : { bg: '#FFFBEB', text: '#D97706', border: '#FDE68A' };
-
-              return (
-                <View key={reg.id} style={styles.regCard}>
-                  <View style={styles.regRow}>
-                    <View style={styles.regDateGroup}>
-                      <Calendar size={14} color="#1373e5" strokeWidth={2.2} />
-                      <Text style={styles.regDate}>
-                        {new Date(reg.date).toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.regStatusPill,
-                        { backgroundColor: statusColors.bg, borderColor: statusColors.border },
-                      ]}
-                    >
-                      <Text style={[styles.regStatus, { color: statusColors.text }]}>{st}</Text>
-                    </View>
-                  </View>
-
-                  {(reg.proposedClockIn || reg.proposedClockOut) && (
-                    <View style={styles.regProposedTimesRow}>
-                      {reg.proposedClockIn && (
-                        <View style={styles.regProposedChip}>
-                          <ArrowDownRight size={11} color="#16A34A" />
-                          <Text style={styles.regProposedText}>
-                            In: {formatShortTime(reg.proposedClockIn)}
-                          </Text>
-                        </View>
-                      )}
-                      {reg.proposedClockOut && (
-                        <View style={styles.regProposedChip}>
-                          <ArrowUpRight size={11} color="#2563EB" />
-                          <Text style={styles.regProposedText}>
-                            Out: {formatShortTime(reg.proposedClockOut)}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  )}
-
-                  <Text style={styles.regReason} numberOfLines={2}>
-                    "{reg.reason}"
-                  </Text>
-                </View>
-              );
-            })
-          )}
         </View>
       )}
 
@@ -1194,4 +1105,69 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: 4,
   },
+});
+
+const m = StyleSheet.create({
+  flex: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F8FAFC' },
+  content: { paddingHorizontal: 16, paddingBottom: 32 },
+  header: {
+    marginHorizontal: -16, paddingHorizontal: 20, paddingBottom: 84,
+    borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden', backgroundColor: '#0F5DBA',
+  },
+  crumb: { flex: 1, color: '#BFDBFE', fontSize: 12, fontWeight: '500', marginHorizontal: 10 },
+  crumbHere: { color: '#FFFFFF' },
+  headTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 34 },
+  backText: { color: '#FFFFFF', fontSize: 15, fontWeight: '500' },
+  hoursPill: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  hoursText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  monthRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, gap: 10 },
+  arrow: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  monthMid: { flex: 1, alignItems: 'center' },
+  monthTitle: { color: '#FFFFFF', fontSize: 22, fontWeight: '700' },
+  caret: { fontSize: 13, color: '#FFFFFF' },
+  monthSub: { color: '#DBEAFE', fontSize: 12.5, marginTop: 4 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', marginTop: 14,
+    shadowColor: '#0F172A', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.05, shadowRadius: 16, elevation: 2 },
+  summary: { marginTop: -64, gap: 12 },
+  tiles: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
+  tileNum: { fontSize: 20, fontWeight: '700' },
+  tileLbl: { fontSize: 11.5, fontWeight: '500', marginTop: 2 },
+  strip: { flexDirection: 'row', justifyContent: 'space-between', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 12 },
+  stripItem: { fontSize: 12.5, fontWeight: '600' },
+  foot: { fontSize: 12, color: '#94A3B8', textAlign: 'center' },
+  calHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
+  hint: { fontSize: 12, color: '#94A3B8' },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 7, height: 7, borderRadius: 4 },
+  legendText: { fontSize: 11, color: '#334155' },
+  weekRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  dow: { flex: 1, textAlign: 'center', fontSize: 11.5, color: '#94A3B8' },
+  cell: { flex: 1, aspectRatio: 1.05, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  cellEmpty: { flex: 1, aspectRatio: 1.05 },
+  cellToday: { borderWidth: 1.5, borderColor: '#1373E5' },
+  cellText: { fontSize: 14, fontWeight: '500' },
+  chips: { gap: 8, marginTop: 16, paddingRight: 8 },
+  chip: { borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  chipOn: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
+  chipText: { fontSize: 13, color: '#334155', fontWeight: '500' },
+  chipTextOn: { color: '#FFFFFF' },
+  listCard: { gap: 8, padding: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, padding: 10, backgroundColor: '#FFFFFF' },
+  rowMissed: { backgroundColor: '#FEE2E2', borderColor: '#FEE2E2' },
+  dateTile: { width: 42, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  dateDow: { fontSize: 10.5, fontWeight: '500' },
+  dateNum: { fontSize: 16, fontWeight: '700' },
+  rowTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  rowSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  fix: { fontSize: 13, fontWeight: '600', color: '#DC2626', paddingHorizontal: 6 },
+  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeText: { fontSize: 11.5, fontWeight: '600' },
+  showAll: { fontSize: 13, fontWeight: '600', color: '#1373E5', textAlign: 'center', paddingVertical: 6 },
+  empty: { fontSize: 13, color: '#64748B', textAlign: 'center', paddingVertical: 12 },
+  regsLink: { marginTop: 10 },
 });

@@ -7,6 +7,9 @@ import { useFocusEffect } from '@react-navigation/native';
 import { ShieldCheck, ShieldAlert, Info, Share2, ExternalLink, RefreshCw, Smartphone } from 'lucide-react-native';
 
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
+import ProfileTabs from '../Profile/components/ProfileTabs';
+import { ChangePasswordCard, LoginHistoryCard } from './SecurityCards';
 import { theme } from '../../theme/theme';
 import { twoFactorService, TwoFactorStatus, EnrolmentPayload } from '../../api/twoFactorService';
 
@@ -168,12 +171,17 @@ export default function SecurityScreen() {
   };
 
   return (
-    <AppScreen title="Security" subtitle="Two-factor authentication" crumbs={[{ label: 'Security' }]}>
+    <AppScreen hideHeader showBottomNav>
       <ScrollView
+        style={{ flex: 1, backgroundColor: '#F4F7FB' }}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} colors={[theme.colors.primary]} />}
       >
+        <BlueHeader title="Security" subtitle="2FA, password & login history" crumb="Me" back>
+          <ProfileTabs active="Security" />
+        </BlueHeader>
+        <View style={{ marginTop: -HEADER_OVERLAP }}>
         {loading && !status ? (
           <ActivityIndicator style={styles.loader} color={theme.colors.primary} />
         ) : (
@@ -184,12 +192,15 @@ export default function SecurityScreen() {
                 <View style={[styles.iconWrap, status?.enabled && styles.iconWrapOn]}>
                   {status?.enabled
                     ? <ShieldCheck size={20} color="#059669" />
-                    : <ShieldAlert size={20} color="#6b3fd6" />}
+                    : <ShieldAlert size={20} color="#1373E5" />}
                 </View>
                 <View style={styles.cardTitleGroup}>
-                  <Text style={styles.cardTitle}>
-                    {status?.enabled ? 'Two-factor is on' : 'Two-factor is off'}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={styles.cardTitle}>Two-factor authentication</Text>
+                    <View style={[styles.statePill, status?.enabled && styles.statePillOn]}>
+                      <Text style={[styles.statePillText, status?.enabled && { color: '#15803D' }]}>{status?.enabled ? 'On' : 'Off'}</Text>
+                    </View>
+                  </View>
                   <Text style={styles.cardSubtitle}>
                     {status?.enabled
                       ? `${status.backupCodesRemaining} backup code${status.backupCodesRemaining === 1 ? '' : 's'} left`
@@ -466,23 +477,29 @@ export default function SecurityScreen() {
             )}
           </>
         )}
+        <ChangePasswordCard />
+        <LoginHistoryCard />
+        </View>
       </ScrollView>
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 16, paddingBottom: 120 },
+  statePill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: '#F1F5F9' },
+  statePillOn: { backgroundColor: '#DCFCE7' },
+  statePillText: { fontSize: 12, fontWeight: '700', color: '#64748B' },
   loader: { marginTop: 40 },
 
   card: {
-    backgroundColor: '#FFFFFF', borderRadius: 14, padding: 18,
-    borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 14,
+    backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: '#E8EDF4', marginBottom: 14,
   },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   iconWrap: {
     width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#f3efff', borderWidth: 1, borderColor: '#e0d7ff',
+    backgroundColor: '#E8F1FD', borderWidth: 1, borderColor: '#CFE2FB',
   },
   iconWrapOn: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
   cardTitleGroup: { flex: 1 },

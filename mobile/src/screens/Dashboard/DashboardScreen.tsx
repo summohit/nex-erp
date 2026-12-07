@@ -11,6 +11,7 @@ import {
   Animated,
   Alert,
   Platform,
+  Image,
 } from 'react-native';
 import AppScreen from '../../components/AppScreen';
 import Svg, { Circle, Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
@@ -30,8 +31,10 @@ import {
   HomeTask,
   WorkspaceHubSection,
 } from './HomeSections';
+import { teamService, ShiftDay } from '../../api/teamService';
 import { DashTab, DashTabSwitch, TeamTab, OrgTab, canSeeTeam, canSeeOrg } from './RoleTabs';
 import WorkspaceInsights from './WorkspaceInsights';
+import AdminWorkspace from './AdminWorkspace';
 import { PersonSheetHost } from '../../components/PersonSheet';
 import { CLOCK_ERROR, clockRefusal } from '../../api/attendanceService';
 import {
@@ -50,7 +53,11 @@ import {
   X,
   CheckCircle2,
   Sparkles,
+  Menu,
+  ArrowRight,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import GradientBg from '../../components/GradientBg';
 
 const PulseSkeleton = ({ style }: { style: any }) => {
   const pulseAnim = React.useRef(new Animated.Value(0.5)).current;
@@ -65,14 +72,14 @@ const PulseSkeleton = ({ style }: { style: any }) => {
   return <Animated.View style={[style, { opacity: pulseAnim, backgroundColor: '#E2E8F0' }]} />;
 };
 
-const LiveClock = memo(function LiveClock({ style }: { style?: any }) {
-  const [now, setNow] = useState(() =>
-    new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
-  );
+const LiveClock = memo(function LiveClock({ style, seconds = true }: { style?: any; seconds?: boolean }) {
+  const fmt = () => new Date().toLocaleTimeString('en-US', seconds
+    ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }
+    : { hour: '2-digit', minute: '2-digit', hour12: true });
+  const [now, setNow] = useState(fmt);
 
   useEffect(() => {
-    const tick = () =>
-      setNow(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }));
+    const tick = () => setNow(fmt());
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
@@ -137,6 +144,20 @@ const IMPRECISE_M = 150;
 
 export default function DashboardScreen() {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const unreadCount = useDashboardStore(st => st.unreadCount);
+  // Today's shift (roster first), same source as My Shift.
+  const [todayShift, setTodayShift] = useState<ShiftDay | null>(null);
+  useEffect(() => {
+    teamService.getMySchedule().then(d => setTodayShift(d?.[0] ?? null)).catch(() => {});
+  }, []);
+  const hhmm = (t?: string | null) => {
+    if (!t) return '';
+    const [h, m] = t.split(':').map(Number);
+    return `${String(h).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
+  };
+  const shiftTimes = todayShift?.isDayOff ? 'Day off'
+    : todayShift?.startTime ? `${hhmm(todayShift.startTime)} – ${hhmm(todayShift.endTime)}` : '';
   const { user } = useAuthStore();
   const {
     profile,
@@ -922,12 +943,49 @@ export default function DashboardScreen() {
   };
 
   return (
-    <AppScreen showBottomNav={false} title={displayName} subtitle={greeting}>
+    <AppScreen showBottomNav={false} hideHeader>
+      {({ openDrawer }) => (
+      <>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#1373e5']} />}
       >
+        {/* Blue header (Figma "Dashboard"): greeting, date and role, menu, bell, initials.
+            On My Team / Organization the tabs sit inside it; on My Workspace the clock-in card overlaps it. */}
+        <View style={[styles.dashHeader, { paddingTop: insets.top + 16 }, dashTab !== 'workspace' && showTeam ? styles.dashHeaderTabs : null]}>
+          <GradientBg />
+          <View style={styles.dashHeaderRow}>
+            <View style={styles.flex1}>
+              <Text style={styles.dashGreeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{greeting}, {displayName.split(' ')[0]}</Text>
+              <Text style={styles.dashSub} numberOfLines={1}>
+                {new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                {user?.role ? ` · ${String(user.role).replace(/_/g, ' ').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()).replace('Superadmin', 'Super Admin')}` : ''}
+                {todayShift?.shiftName && !todayShift.isDayOff ? ` · ${todayShift.shiftName}` : ''}
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.dashIconBtn} onPress={openDrawer} activeOpacity={0.8} accessibilityLabel="Open menu">
+              <Menu size={19} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.dashIconBtn} onPress={() => safeNavigate('Notifications')} activeOpacity={0.8} accessibilityLabel="Notifications">
+              <Bell size={19} color="#FFFFFF" />
+              {unreadCount > 0 && <View style={styles.dashBellDot} />}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.dashAvatar} onPress={() => safeNavigate('Profile')} activeOpacity={0.8} accessibilityLabel="Profile">
+              {profile?.avatarUrl
+                ? <Image source={{ uri: profile.avatarUrl }} style={{ width: '100%', height: '100%', borderRadius: 999 }} />
+                : <Text style={styles.dashAvatarText}>
+                    {(displayName.split(' ').map(w => w[0]).join('').slice(0, 2) || 'ME').toUpperCase()}
+                  </Text>}
+            </TouchableOpacity>
+          </View>
+          {showTeam && dashTab !== 'workspace' && !error && !(isLoading && !refreshing) && (
+            <View style={styles.dashHeaderTabWrap}>
+              <DashTabSwitch value={dashTab} onChange={setDashTab} showOrg={showOrg} pending={teamPending} onBlue />
+            </View>
+          )}
+        </View>
+        <View style={styles.dashOverlap}>
         {error ? (
           <View style={styles.errorContainer}>
             <View style={styles.errorIconBox}>
@@ -958,167 +1016,78 @@ export default function DashboardScreen() {
           </View>
         ) : (
           <>
-            {showTeam && (
-              <DashTabSwitch value={dashTab} onChange={setDashTab} showOrg={showOrg} pending={teamPending} />
-            )}
             {showTeam && dashTab === 'team' ? (
               <TeamTab onNavigate={safeNavigate} reloadKey={tabReload} onPendingChange={setTeamPending} />
             ) : showOrg && dashTab === 'org' ? (
-              <OrgTab onNavigate={safeNavigate} reloadKey={tabReload} />
+              <OrgTab onNavigate={safeNavigate} reloadKey={tabReload} isSuperAdmin={user?.role === 'SUPERADMIN'} />
             ) : (
             <>
-            {/* 1. EXECUTIVE GRADIENT SHIFT & ATTENDANCE COMMAND HERO */}
-            <View style={styles.heroAttendanceCard}>
-              <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
-                <Defs>
-                  <LinearGradient id="heroShiftGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <Stop offset="0%" stopColor={isCheckedIn ? '#064E3B' : '#0F172A'} />
-                    <Stop offset="52%" stopColor={isCheckedIn ? '#0F3E47' : '#1E3A8A'} />
-                    <Stop offset="100%" stopColor={isCheckedIn ? '#1D4ED8' : '#1373E5'} />
-                  </LinearGradient>
-                </Defs>
-                <Rect x="0" y="0" width="100%" height="100%" fill="url(#heroShiftGrad)" />
-                <Circle cx="92%" cy="14%" r="105" fill="#FFFFFF" fillOpacity="0.07" />
-                <Circle cx="10%" cy="95%" r="80" fill="#38BDF8" fillOpacity="0.08" />
-              </Svg>
-
-              <View style={styles.heroInnerPad}>
-                {/* Status Pill & Date Header */}
-                <View style={styles.heroHeaderRow}>
-                  <View
-                    style={[
-                      styles.heroShiftBadge,
-                      isCheckedIn ? styles.heroShiftBadgeActive : styles.heroShiftBadgeIdle,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.heroStatusDot,
-                        isCheckedIn ? styles.heroStatusDotActive : styles.heroStatusDotIdle,
-                      ]}
-                    />
-                    <Text style={styles.heroShiftBadgeText}>
-                      {isCheckedIn ? 'ACTIVE SHIFT' : 'OFF SHIFT'}
-                    </Text>
-                  </View>
-
-                  <View style={styles.heroDateChip}>
-                    <CalendarDays size={13} color="#BAE6FD" strokeWidth={2.2} />
-                    <Text style={styles.heroDateText}>
-                      {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Live Clock & Luminous Circular Ring */}
-                <View style={styles.heroCenterRow}>
-                  <View style={styles.heroTimeCol}>
-                    <LiveClock style={styles.heroTimeClock} />
-                    <Text style={styles.heroTargetSubtitle}>
-                      {todayAttendance?.clockIn
-                        ? `Clocked in at ${new Date(todayAttendance.clockIn).toLocaleTimeString('en-US', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}`
-                        : 'Standard shift target · 8h 30m'}
-                    </Text>
-                  </View>
-
-                  <View style={styles.heroRingWrapper}>
-                    <Svg width="74" height="74" viewBox="0 0 74 74">
-                      <Circle
-                        cx="37"
-                        cy="37"
-                        r="30"
-                        stroke="rgba(255,255,255,0.16)"
-                        strokeWidth="6"
-                        fill="none"
-                      />
-                      <Circle
-                        cx="37"
-                        cy="37"
-                        r="30"
-                        stroke={isCheckedIn ? '#34D399' : '#38BDF8'}
-                        strokeWidth="6"
-                        fill="none"
-                        strokeDasharray={`${2 * Math.PI * 30}`}
-                        strokeDashoffset={`${2 * Math.PI * 30 * (1 - progressRatio)}`}
-                        strokeLinecap="round"
-                        rotation="-90"
-                        origin="37, 37"
-                      />
-                    </Svg>
-                    <View style={styles.heroRingCenterContent}>
-                      <Text style={styles.heroRingMainText}>{progressPct}%</Text>
-                      <Text style={styles.heroRingSubText}>Goal</Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* 3-Column Glassmorphic Shift Strip */}
-                <View style={styles.heroGlassStrip}>
-                  <View style={styles.heroGlassMetric}>
-                    <Text style={styles.heroGlassLabel}>CLOCK IN</Text>
-                    <Text style={styles.heroGlassValue}>
-                      {todayAttendance?.clockIn
-                        ? new Date(todayAttendance.clockIn).toLocaleTimeString('en-US', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : '--:--'}
-                    </Text>
-                  </View>
-                  <View style={styles.heroGlassDivider} />
-                  <View style={styles.heroGlassMetric}>
-                    <Text style={styles.heroGlassLabel}>WORKED</Text>
-                    <Text style={styles.heroGlassValue}>
-                      {liveWorkedTime.hours}h {liveWorkedTime.minutes}m
-                    </Text>
-                  </View>
-                  <View style={styles.heroGlassDivider} />
-                  <View style={styles.heroGlassMetric}>
-                    <Text style={styles.heroGlassLabel}>TARGET</Text>
-                    <Text style={styles.heroGlassValue}>8h 30m</Text>
-                  </View>
-                </View>
-
-                {/* Tactile Action Button */}
-                <TouchableOpacity
-                  style={[
-                    styles.heroPunchBtn,
-                    isCheckedIn ? styles.heroPunchBtnOut : styles.heroPunchBtnIn,
-                    isClockingIn && { opacity: 0.78 },
-                  ]}
-                  activeOpacity={0.85}
-                  onPress={handleAttendanceToggle}
-                  disabled={isClockingIn}
-                >
-                  {isClockingIn ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={isCheckedIn ? '#FFFFFF' : '#0F172A'}
-                      style={{ marginRight: 8 }}
-                    />
-                  ) : isCheckedIn ? (
-                    <Square size={15} color="#FFFFFF" fill="#FFFFFF" style={{ marginRight: 8 }} />
-                  ) : (
-                    <Play size={15} color="#0F172A" fill="#0F172A" style={{ marginRight: 8 }} />
-                  )}
-                  <Text
-                    style={[
-                      styles.heroPunchBtnText,
-                      isCheckedIn ? styles.heroPunchBtnTextOut : styles.heroPunchBtnTextIn,
-                    ]}
-                  >
-                    {isClockingIn
-                      ? 'Updating Status…'
-                      : isCheckedIn
-                        ? 'End Shift · Clock Out'
-                        : 'Clock In for Today'}
+            {/* 1. CLOCK-IN CARD (Figma: white card over the blue header) */}
+            <View style={styles.clockCard}>
+              <View style={styles.clockTopRow}>
+                <View style={[styles.clockChip, isCheckedIn ? styles.clockChipOn : styles.clockChipOff]}>
+                  <View style={[styles.clockChipDot, { backgroundColor: isCheckedIn ? '#16A34A' : '#F59E0B' }]} />
+                  <Text style={[styles.clockChipText, { color: isCheckedIn ? '#15803D' : '#B45309' }]}>
+                    {isCheckedIn ? 'Clocked in' : todayAttendance?.clockOut ? 'Shift ended' : 'Not clocked in yet'}
                   </Text>
-                </TouchableOpacity>
+                </View>
+                <Text style={styles.clockMeta}>{shiftTimes || 'Target 8h 30m'}</Text>
               </View>
+
+              <View style={styles.clockMidRow}>
+                <View style={styles.flex1}>
+                  <LiveClock style={styles.clockTime} seconds={false} />
+                  <Text style={styles.clockSub} numberOfLines={1}>
+                    {todayAttendance?.clockIn
+                      ? `In at ${new Date(todayAttendance.clockIn).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}${todayShift?.shiftName ? ` · ${todayShift.shiftName}` : ''}`
+                      : `${todayShift?.shiftName && !todayShift.isDayOff ? `${todayShift.shiftName} · ` : ''}Ready to start`}
+                  </Text>
+                </View>
+                {!!todayAttendance?.clockIn && (
+                  <View style={styles.workedChip}>
+                    <Text style={styles.workedChipText}>{liveWorkedTime.hours}h {liveWorkedTime.minutes}m</Text>
+                    <Text style={styles.workedChipLabel}>worked</Text>
+                  </View>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={[styles.clockBtn, isClockingIn && { opacity: 0.78 }]}
+                activeOpacity={0.88}
+                onPress={handleAttendanceToggle}
+                disabled={isClockingIn}
+              >
+                <View style={StyleSheet.absoluteFill}>
+                  <GradientBg
+                    from={isCheckedIn ? '#DC2626' : '#1373E5'}
+                    via={isCheckedIn ? '#B91C1C' : '#0F5DBA'}
+                    to={isCheckedIn ? '#991B1B' : '#0B4FA3'}
+                  />
+                </View>
+                <View style={[styles.bubble, { width: 46, height: 46, right: 62, top: 14 }]} />
+                <View style={[styles.bubble, { width: 40, height: 40, right: 26, top: 18 }]} />
+                <View style={[styles.bubble, { width: 30, height: 30, right: 6, top: 4 }]} />
+                <View style={[styles.clockKnob, { backgroundColor: isCheckedIn ? '#FFFFFF' : '#FBBF24' }]}>
+                  {isClockingIn
+                    ? <ActivityIndicator size="small" color={isCheckedIn ? '#DC2626' : '#92400E'} />
+                    : isCheckedIn
+                      ? <Square size={16} color="#DC2626" fill="#DC2626" />
+                      : <Play size={16} color="#92400E" fill="#92400E" />}
+                </View>
+                <Text style={styles.clockBtnText}>
+                  {isClockingIn ? 'Updating…' : isCheckedIn ? 'Clock out' : 'Clock in'}
+                </Text>
+                <ArrowRight size={18} color="#FFFFFF" />
+              </TouchableOpacity>
             </View>
+
+            {showTeam && (
+              <DashTabSwitch value={dashTab} onChange={setDashTab} showOrg={showOrg} pending={teamPending} />
+            )}
+
+            {showOrg && (
+              <AdminWorkspace onNavigate={safeNavigate} reloadKey={tabReload} isSuperAdmin={user?.role === 'SUPERADMIN'} />
+            )}
 
             {/* 2. PROMOTED FIELD OPERATIONS ISLAND (When user has a visit today) */}
             {visitDay && renderFieldOperationsIsland()}
@@ -1413,6 +1382,7 @@ export default function DashboardScreen() {
             )}
           </>
         )}
+        </View>
       </ScrollView>
 
       <PersonSheetHost />
@@ -1442,11 +1412,64 @@ export default function DashboardScreen() {
         onCancel={() => setLateClockOut({ visible: false })}
         onSubmit={submitLateClockOut}
       />
+      </>
+      )}
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  flex1: { flex: 1 },
+  dashHeader: {
+    marginHorizontal: -16, marginTop: -8, paddingHorizontal: 20, paddingBottom: 88,
+    borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden', backgroundColor: '#0F5DBA',
+  },
+  dashHeaderTabs: { paddingBottom: 72 },
+  dashHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dashGreeting: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: -0.2 },
+  dashSub: { color: '#DBEAFE', fontSize: 13, marginTop: 3 },
+  dashIconBtn: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  dashBellDot: {
+    position: 'absolute', top: 9, right: 10, width: 9, height: 9, borderRadius: 5,
+    backgroundColor: '#EF4444', borderWidth: 1.5, borderColor: '#1373E5',
+  },
+  dashAvatar: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  dashAvatarText: { color: '#1373E5', fontSize: 13, fontWeight: '800' },
+  dashHeaderTabWrap: { marginTop: 18 },
+  dashOverlap: { marginTop: -64 },
+  clockCard: {
+    backgroundColor: '#FFFFFF', borderRadius: 22, padding: 18, marginBottom: 14, gap: 14,
+    borderWidth: 1, borderColor: '#E2E8F0',
+    shadowColor: '#0F172A', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.1, shadowRadius: 24, elevation: 8,
+  },
+  clockTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  clockChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  clockChipOn: { backgroundColor: '#DCFCE7' },
+  clockChipOff: { backgroundColor: '#FEF3C7' },
+  clockChipDot: { width: 7, height: 7, borderRadius: 4 },
+  clockChipText: { fontSize: 12, fontWeight: '700' },
+  clockMeta: { fontSize: 12.5, color: '#64748B', fontWeight: '600' },
+  clockMidRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  clockTime: { fontSize: 34, fontWeight: '800', color: '#0F172A', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  clockSub: { fontSize: 13, color: '#64748B', marginTop: 2 },
+  workedChip: { alignItems: 'center', backgroundColor: '#F0FDF4', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  workedChipText: { fontSize: 15, fontWeight: '800', color: '#15803D' },
+  workedChipLabel: { fontSize: 11, color: '#16A34A' },
+  bubble: { position: 'absolute', borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.14)' },
+  clockRing: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
+  clockRingText: { position: 'absolute', fontSize: 12, fontWeight: '800', color: '#0F172A' },
+  clockBtn: {
+    height: 56, borderRadius: 28, overflow: 'hidden', flexDirection: 'row', alignItems: 'center',
+    paddingLeft: 6, paddingRight: 20, gap: 8,
+  },
+  clockKnob: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  clockBtnText: { flex: 1, textAlign: 'center', color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginRight: -26 },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 8,

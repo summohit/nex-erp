@@ -87,7 +87,7 @@ describe('TwoFactorController — wrong codes must not log the user out', () => 
 
   it('leaves the sign-in challenge as a 401 — a wrong code there IS a failed login', async () => {
     await expect(
-      controller.verifyChallenge({ challengeToken: 't', code: '000000' }),
+      controller.verifyChallenge({ challengeToken: 't', code: '000000' }, {}),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });

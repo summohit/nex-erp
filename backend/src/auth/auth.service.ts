@@ -185,7 +185,7 @@ export class AuthService {
    * client-supplied and therefore forgeable — see CLIENT_PLATFORM_HEADER. It is
    * used for nothing except the temporary bypass below.
    */
-  async login(email: string, pass: string, clientPlatform?: string) {
+  async login(email: string, pass: string, clientPlatform?: string, meta?: { ip?: string; userAgent?: string }) {
     const user = await this.prisma.user.findFirst({
       where: {
         email: { equals: email, mode: 'insensitive' }
@@ -197,7 +197,10 @@ export class AuthService {
     if (!user) throw new UnauthorizedException('Invalid credentials');
 
     const isMatch = await bcrypt.compare(pass, user.password);
-    if (!isMatch) throw new UnauthorizedException('Invalid credentials');
+    if (!isMatch) {
+      await this.recordLogin(user, false, meta);
+      throw new UnauthorizedException('Invalid credentials');
+    }
 
     if (user.status === 'PENDING_VERIFICATION') {
       throw new UnauthorizedException('Please verify your email address before logging in.');
@@ -235,6 +238,7 @@ export class AuthService {
         `Two-factor bypassed for ${user.email}: the request claimed to be the mobile app. ` +
         'This is unverifiable. Unset ALLOW_MOBILE_2FA_BYPASS to enforce 2FA again.',
       );
+      await this.recordLogin(user, true, meta);
       return this.issueTokens(user);
     }
 
@@ -251,7 +255,42 @@ export class AuthService {
       };
     }
 
+    await this.recordLogin(user, true, meta);
     return this.issueTokens(user);
+  }
+
+  /**
+   * 7 Dec 2026: login history for the mobile Security page. Stored in the
+   * audit log (action LOGIN_SUCCESS / LOGIN_FAILED) so no new table is needed.
+   * Never blocks a login if writing the row fails.
+   */
+  async recordLogin(user: { id: number; companyId: number }, ok: boolean, meta?: { ip?: string; userAgent?: string }) {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          companyId: user.companyId,
+          actorId: user.id,
+          action: ok ? 'LOGIN_SUCCESS' : 'LOGIN_FAILED',
+          entityType: 'User',
+          entityId: String(user.id),
+          ipAddress: meta?.ip?.slice(0, 100) || null,
+          userAgent: meta?.userAgent?.slice(0, 300) || null,
+        },
+      });
+    } catch (e: any) {
+      this.logger.warn(`Could not record login for user ${user.id}: ${e?.message}`);
+    }
+  }
+
+  /** Last 10 sign-ins (successful and failed) for the signed-in user. */
+  async myLoginHistory(userId: number) {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { actorId: userId, entityType: 'User', entityId: String(userId), action: { in: ['LOGIN_SUCCESS', 'LOGIN_FAILED'] } },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { id: true, action: true, ipAddress: true, userAgent: true, createdAt: true },
+    });
+    return rows.map((r) => ({ id: r.id, success: r.action === 'LOGIN_SUCCESS', ip: r.ipAddress, userAgent: r.userAgent, at: r.createdAt }));
   }
 
   /**
@@ -430,7 +469,7 @@ export class AuthService {
    * PUT /employees/:id/profile, whose full-row overwrite then NULLed every profile
    * field the narrow `{ password }` payload had not mentioned.
    */
-  async changeOwnPassword(userId: number, newPassword: string) {
+  async changeOwnPassword(userId: number, newPassword: string, currentPassword?: string) {
     if (!newPassword || newPassword.length < 8) {
       throw new BadRequestException('New password must be at least 8 characters.');
     }
@@ -438,6 +477,11 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new UnauthorizedException('User not found.');
+    }
+    // Checked when the client sends it (mobile Security page). The forced
+    // first-login change on web does not send it, so it stays optional.
+    if (currentPassword !== undefined && !(await bcrypt.compare(currentPassword, user.password))) {
+      throw new BadRequestException('Current password is incorrect.');
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);

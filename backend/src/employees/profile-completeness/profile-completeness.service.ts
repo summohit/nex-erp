@@ -18,6 +18,7 @@ export interface MissingItem {
 export interface Completeness {
   employeeId: number;
   exempt: boolean;
+  percent: number;
   complete: boolean;
   missing: MissingItem[];
   /** Asks about previous employment (not interns). */
@@ -60,8 +61,9 @@ export class ProfileCompletenessService {
     const exempt = EXEMPT_EMAILS.has(email) || !!emp.profileExempt;
     const intern = isIntern(emp.employmentType, emp.designation?.name);
     // HR's document rules (Settings → Document Requirements, 16 Nov 2026).
-    const missing: MissingItem[] = documentProgress(requiredRulesFor(policy, { intern, firstJob: !!emp.firstJob }), emp.documents ?? [],
-      (emp.documentWaivers ?? []).map((w: any) => w.documentType))
+    const docRows = documentProgress(requiredRulesFor(policy, { intern, firstJob: !!emp.firstJob }), emp.documents ?? [],
+      (emp.documentWaivers ?? []).map((w: any) => w.documentType));
+    const missing: MissingItem[] = docRows
       .filter((r) => !r.done)
       .map((r) => {
         const hint = [r.hint, r.count > 1 ? `${r.have} of ${r.count} uploaded` : ''].filter(Boolean).join(' · ');
@@ -82,9 +84,14 @@ export class ProfileCompletenessService {
       missing.push({ key: 'emergency-contact', label: 'Emergency contact', kind: 'details' });
     }
 
+    // Percent for the mobile profile card (8 Dec 2026): each required document,
+    // each personal detail and the emergency contact is one step.
+    const steps = docRows.length + details.length + 1;
+    const stepsDone = steps - docRows.filter((r) => !r.done).length - missingDetails.length - ((emp.emergencyContacts ?? []).length ? 0 : 1);
     return {
       employeeId: emp.id,
       exempt,
+      percent: exempt ? 100 : Math.round((stepsDone / Math.max(1, steps)) * 100),
       complete: exempt || missing.length === 0,
       missing: exempt ? [] : missing,
       canBeFirstJob: !intern,

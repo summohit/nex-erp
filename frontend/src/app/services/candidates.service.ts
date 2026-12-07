@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, Subject, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 export interface JobApplication {
@@ -98,7 +98,17 @@ export class CandidatesService {
   ): Observable<JobApplication> {
     return this.http.put<JobApplication>(`${this.apiUrl}/${id}/status`, {
       status, offeredSalary, rejectionReason, joiningDate, address, approvalReason,
-    });
+    }).pipe(tap((r: any) => this.announceOfferEmail(id, r)));
+  }
+
+  /**
+   * Moving a candidate to Offered emails the offer letter on the server
+   * (8 Dec 2026). Pages listen here to show the outcome and refresh the letter.
+   */
+  readonly offerEmail$ = new Subject<{ applicationId: number; sent: boolean; email?: string; error?: string }>();
+  private announceOfferEmail(applicationId: number, r: any) {
+    const o = r?.offerEmail;
+    if (o?.auto) this.offerEmail$.next({ applicationId, sent: !!o.sent, email: o.email, error: o.error });
   }
 
   getPendingApprovals(): Observable<JobApplication[]> {
@@ -110,7 +120,7 @@ export class CandidatesService {
   }
 
   approveSalary(id: number): Observable<any> {
-    return this.http.post(`${this.apiUrl}/${id}/approve-salary`, {});
+    return this.http.post(`${this.apiUrl}/${id}/approve-salary`, {}).pipe(tap((r: any) => this.announceOfferEmail(id, r)));
   }
 
   rejectSalary(id: number): Observable<any> {
@@ -179,8 +189,8 @@ export class CandidatesService {
     return this.http.delete<any>(`${this.apiUrl}/${applicationId}/offer-letter/draft`);
   }
 
-  generateOfferLetter(applicationId: number): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/${applicationId}/offer-letter`, {});
+  generateOfferLetter(applicationId: number, opts: { variablePayPercent?: number | null; signatoryEmployeeId?: number | null } = {}): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/${applicationId}/offer-letter`, opts);
   }
 
   /** Emails the offer to the candidate with their personal signing link. */

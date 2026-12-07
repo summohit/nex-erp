@@ -18,9 +18,10 @@ export const colors = {
   primaryRing: '#93C5FD',
 
   // Hero gradient (top-left → bottom-right) and its decorative circles
-  heroFrom: '#0F172A',
-  heroVia: '#1E3A8A',
-  heroTo: '#1373E5',
+  // Figma 'MIRA mobile' (Dec 2026): bright blue → deep blue
+  heroFrom: '#1373E5',
+  heroVia: '#0F5DBA',
+  heroTo: '#0B4FA3',
   heroGlow: '#38BDF8',
   heroTextSoft: '#BAE6FD',
   heroTextMuted: 'rgba(224, 242, 254, 0.85)',

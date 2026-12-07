@@ -32,6 +32,7 @@ export interface OfferLetterConfig {
   // Policy constants
   /** Share of CTC paid as performance-linked variable pay, e.g. 20 for 80/20. */
   variablePayPercent?: number;
+  signatoryEmployeeId?: number;   // offer letter signer, picked at generation
   reportingTime?: string;     // e.g. "9:30 AM"
   probationMonths?: number;
   probationNoticeMonths?: number;   // notice required while still on probation
@@ -71,7 +72,7 @@ export interface OfferLetterConfig {
 const SALARY_TABLE_TOKEN = '##SALARY_TABLE##';
 
 export const CONFIG_DEFAULTS: Required<Omit<OfferLetterConfig,
-  'legalEntityName' | 'cin' | 'officeAddress' | 'contactPhone' | 'contactEmail' | 'website' | 'tagline'>> = {
+  'legalEntityName' | 'cin' | 'officeAddress' | 'contactPhone' | 'contactEmail' | 'website' | 'tagline' | 'signatoryEmployeeId'>> = {
   variablePayPercent: 20,
   reportingTime: '9:30 AM',
   probationMonths: 6,
@@ -129,8 +130,7 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
   <p style="margin:0 0 12px;">
     We are pleased to inform you that you have been selected for employment with us as
     <strong>{{jobTitle}}</strong> with {{companyName}} (Unit of {{legalEntityName}}). Your total
-    emoluments are <strong>{{offeredSalary}}</strong>, based on your individual and company
-    performance in half yearly. You may also be assigned and / or deputed to any other
+    annual emoluments are <strong>{{offeredSalary}}</strong>{{payMixSentence}} You may also be assigned and / or deputed to any other
     subsidiary/affiliated companies / Divisions whenever the company may deem fit.
   </p>
 
@@ -163,7 +163,7 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
     the Company&#39;s right to assign, transfer, or redeploy you as outlined above.
   </p>
 
-  <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Compensation and Benefits Salary</h3>
+  <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Compensation and Benefits</h3>
   <p style="margin:0 0 12px;">
     The detailed break-up of your salary and benefits has been set out in Annexure – I and shall be
     governed by the Company&#39;s applicable compensation policies.
@@ -172,8 +172,8 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Health Insurance</h3>
   <p style="margin:0 0 12px;">
     The Company shall extend group health insurance coverage to you with an
-    <strong>annual coverage of INR {{healthCoverAmount}}/- or {{healthCoverAmountAlt}}/-</strong>.
-    Such coverage shall become effective from day 1 and shall be governed by the terms, conditions, and
+    <strong>annual coverage of INR {{healthCoverAmount}}/-</strong>.
+    Such coverage shall become effective from your date of joining and shall be governed by the terms, conditions, and
     limitations of the Company&#39;s insurance policy in force from time to time.
   </p>
 
@@ -208,8 +208,8 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
     You shall be on probation for a period of
     <strong>{{probationMonths}} ({{probationMonths}}) months</strong> from the date of commencement of
     your employment. The probation period may be extended at the sole discretion of the Company. Upon
-    successful completion of the probation period, your employment shall be confirmed in writing on
-    company internal tool.
+    successful completion of the probation period, your employment shall be confirmed in writing through the
+    Company&#39;s internal HR system.
   </p>
 
   <p style="margin:0 0 12px;">
@@ -247,9 +247,9 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Working Hours</h3>
   <p style="margin:0 0 12px;">
     The work timings are at the sole discretion of the Management and would normally consist of
-    <strong>{{monthlyWorkHours}} hours&#39;</strong> work in a month. These are subject to change as per
+    <strong>{{monthlyWorkHours}} hours of</strong> work in a month. These are subject to change as per
     business requirements. The general working hours will be <strong>{{workingHoursText}}</strong>,
-    except second and fourth Saturday and Sunday. Employees may also be expected to work in shifts
+    except the second and fourth Saturdays and all Sundays. Employees may also be expected to work in shifts
     based on business requirements.
   </p>
 
@@ -281,14 +281,14 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
 
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Non-Disclosure</h3>
   <p style="margin:0 0 12px;">
-    Due to the proprietary nature of our products and services, employee is expected to maintain the
+    Due to the proprietary nature of our products and services, you are expected to maintain the
     highest level of confidentiality and will be required to sign an agreement not to disclose any
     information with respect to {{companyName}}.
   </p>
 
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Business Code of Conduct and Ethics</h3>
   <p style="margin:0 0 12px;">
-    Employee is expected to maintain the highest level of ethical conduct and are required to sign our
+    You are expected to maintain the highest level of ethical conduct and are required to sign our
     Code of Ethical Business Conduct and Conflict of Interest certificate. Any instance of improper
     conduct including but not limited to misconduct, gross negligence or abandonment of the position
     to which you have been appointed shall constitute sufficient grounds for immediate termination of
@@ -297,18 +297,19 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
 
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Information Security</h3>
   <p style="margin:0 0 12px;">
-    Employee is required to maintain the confidentiality and integrity of the information assets and
-    comply with the Information Security Policies. Employee is expected to maintain confidentiality of
-    information residing in mobile computing devices such as portable laptops, notebooks, mouse,
-    headphone, pendrive and other equipments provide by company. Employee is responsible for
+    You are required to maintain the confidentiality and integrity of the Company&#39;s information assets
+    and comply with its Information Security Policies. You are expected to maintain the confidentiality
+    of information residing on mobile computing devices such as laptops, notebooks, mice, headphones,
+    pen drives and other equipment provided by the Company. You are responsible for
     maintaining information security outside the premises of the organization and outside the normal
     working hours.
   </p>
 
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Notice for Termination</h3>
   <p style="margin:0 0 12px;">
-    The written notice required for termination of employment will be
-    <strong>{{terminationNoticeMonths}} month&#39;s</strong> notice by either party. You would be
+    As set out under Notice Period above, the written notice required for termination of employment
+    after confirmation will be <strong>{{noticePeriodMonths}} ({{noticePeriodMonths}}) months&#39;</strong>
+    notice by either party. You would be
     required to serve the stipulated notice period and early release would be at the sole discretion
     of the Management. In case you leave your employment without giving requisite notice, no relieving
     letter will be issued and settlement of dues will be at the sole discretion of the Management.
@@ -328,6 +329,13 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
     binding contract. Any termination or breach thereof shall be governed by the terms of the
     applicable Service Agreement, including the penalties stipulated therein. Prior to execution,
     {{companyName}} shall provide you with full clarity and disclosure of the Service Agreement terms.
+  </p>
+
+  <p style="margin:0 0 12px;">
+    <strong>No double recovery.</strong> The cost recovery, Service Commitment &amp; Employee Bond and
+    Service Agreement clauses above are alternatives, not cumulative. For any one separation, the
+    Company shall recover under only one of them, being the applicable clause with the highest amount,
+    and shall not recover the same cost more than once.
   </p>
 
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Exclusive Employment</h3>
@@ -350,7 +358,7 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
 
   <h3 style="font-size:11px; margin:26px 0 9px; color:#111827; text-transform:uppercase; letter-spacing:0.09em; font-weight:700; padding-bottom:5px; border-bottom:1px solid #e5e7eb; text-align:left; page-break-after:avoid; page-break-inside:avoid;">Rotational and Shift Work</h3>
   <p style="margin:0 0 12px;">
-    Based on the future requirements and the nature of your role, you may be required to work
+    Based on future requirements and the nature of your role, you may be required to work
     rotational or shift-based schedules, including night shifts. Any such change in shift timing shall
     be communicated to you in advance. During such assignments you shall continue to be governed by the
     Company&#39;s working hours policy. Where applicable and in force, the Company&#39;s shift allowance
@@ -376,11 +384,11 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
   <p style="margin:0 0 12px;">
     This offer/appointment is subject to the condition that you indemnify and also certify that all the
     information (like educational qualifications, work experience, past salary drawn and all other
-    information) supplied by you to {{companyName}} to get an employment with {{companyName}}, is
-    accurate and nothing has been given untrue. If it is later found that you had supplied
+    information) supplied by you to {{companyName}} to obtain employment with {{companyName}}, is
+    accurate and that nothing untrue has been stated. If it is later found that you had supplied
     inaccurate/incorrect/false information, then {{companyName}} reserves the right to terminate your
     services without any notice and seek appropriate damages or reimbursement of financial expenses
-    incurred towards your training, relaxation, any other allowances, etc. This is without prejudice to
+    incurred towards your training, relocation, any other allowances, etc. This is without prejudice to
     any other rights which {{companyName}} may have against you.
   </p>
 
@@ -400,10 +408,13 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
   </p>
 
   <div style="margin-top:26px; text-align:left; page-break-inside:avoid;">
-    <p style="margin:0 0 26px;">Sincerely,</p>
+    <p style="margin:0 0 10px;">Sincerely,</p>
+    <p style="margin:0 0 4px; font-size:10.5px; color:#374151;">For {{legalEntityName}}</p>
+    {{signatoryStamp}}
     <div style="display:inline-block; border-top:1px solid #9ca3af; padding-top:6px; min-width:230px;">
-      <p style="margin:0; font-weight:700; font-size:11.5px; color:#111827;">Authority Signatory</p>
-      <p style="margin:2px 0 0; color:#6b7280; font-size:10.5px;">{{legalEntityName}}</p>
+      <p style="margin:0; font-weight:700; font-size:11.5px; color:#111827;">{{signatoryName}}</p>
+      <p style="margin:2px 0 0; color:#374151; font-size:10.5px;">{{signatoryDesignation}}</p>
+      <p style="margin:2px 0 0; color:#6b7280; font-size:10.5px;">Authorised Signatory</p>
     </div>
   </div>
 
@@ -438,15 +449,14 @@ const DEFAULT_OFFER_LETTER_TEMPLATE = `
 
     <p style="margin:0 0 40px;">
       By acknowledging this document, you undertake that you shall be solely responsible for any
-      consequences arising due to nonsubmission of your PAN copy and {{companyName}} shall not be
+      consequences arising from non-submission of your PAN copy and {{companyName}} shall not be
       responsible for the same, in any manner whatsoever.
     </p>
 
-    <p style="margin:0 0 26px;">Date:</p>
-
-    <p style="margin:0 0 6px; font-weight:700;">{{candidateName}} &nbsp;&nbsp; Read and accepted</p>
+    <p style="margin:0 0 6px; font-weight:700;">Read and accepted</p>
     <div style="border-bottom:1px solid #94a3b8; width:240px; height:42px;"></div>
-    <p style="margin:6px 0 0; font-size:10px; color:#94a3b8;">Candidate signature</p>
+    <p style="margin:6px 0 18px; font-size:10.5px; color:#374151;">{{candidateName}} &nbsp;·&nbsp; Candidate signature</p>
+    <p style="margin:0;">Date: {{signedDate}}</p>
   </div>
 
 </div>
@@ -592,14 +602,42 @@ export class OfferLettersService {
    *    candidate keeps working and shows the corrected letter. Minting a fresh
    *    token on every rebuild used to break those links silently.
    */
-  async generate(applicationId: number, companyId: number, opts?: { allowResignature?: boolean }) {
+  async generate(
+    applicationId: number,
+    companyId: number,
+    opts?: { allowResignature?: boolean; variablePayPercent?: number | null; signatoryEmployeeId?: number | null },
+  ) {
+    // Picked in the Generate dialog (8 Dec 2026): variable % is per offer, the
+    // signatory becomes the company default for the next letters too.
+    if (opts?.variablePayPercent != null && Number.isFinite(Number(opts.variablePayPercent))) {
+      const app = await this.prisma.jobApplication.findFirst({ where: { id: applicationId, companyId }, select: { compensationStructure: true } });
+      if (app) {
+        const pct = Math.max(0, Math.min(100, Number(opts.variablePayPercent)));
+        await this.prisma.jobApplication.update({
+          where: { id: applicationId },
+          data: { compensationStructure: { ...((app.compensationStructure as any) || {}), variablePayPercent: pct } },
+        });
+      }
+    }
+    if (opts?.signatoryEmployeeId) {
+      const signer = await this.prisma.employee.findFirst({ where: { id: Number(opts.signatoryEmployeeId), companyId }, select: { id: true } });
+      if (!signer) throw new BadRequestException('Signatory not found.');
+      const s = await this.prisma.systemSetting.findUnique({ where: { companyId }, select: { offerLetterConfig: true } });
+      if (s) {
+        await this.prisma.systemSetting.update({
+          where: { companyId },
+          data: { offerLetterConfig: { ...((s.offerLetterConfig as any) || {}), signatoryEmployeeId: signer.id } },
+        });
+      }
+    }
+
     const application = await this.prisma.jobApplication.findFirst({
       where: { id: applicationId, companyId },
       include: { job: { include: { company: true } } },
     });
     if (!application) throw new NotFoundException('Application not found');
-    if (!['OFFERED', 'HIRED'].includes(application.status)) {
-      throw new BadRequestException('An offer letter can only be generated for an OFFERED or HIRED application.');
+    if (!['OFFERED', 'HIRED', 'ONBOARDED'].includes(application.status)) {
+      throw new BadRequestException('An offer letter can only be generated once the candidate is Offered (or later: Hired, Onboarded).');
     }
 
     const existing = await this.prisma.offerLetter.findUnique({ where: { applicationId } });
@@ -610,6 +648,7 @@ export class OfferLettersService {
     }
 
     const settings = await this.prisma.systemSetting.findUnique({ where: { companyId } });
+    this.assertStructureFitsFixed(settings, application);
     const rendered = await this.generateHtmlFromSettings(settings, application);
 
     // A body edited for this candidate replaces the template's, but keeps the
@@ -982,11 +1021,42 @@ export class OfferLettersService {
     // is the point the letter counts as issued.
     const updated = await this.prisma.offerLetter.update({
       where: { id: letter.id },
-      data: { status: letter.status === 'DRAFT' ? 'SENT' : letter.status, issuedAt: letter.issuedAt ?? new Date() },
+      data: { status: letter.status === 'DRAFT' ? 'SENT' : letter.status, issuedAt: letter.issuedAt ?? new Date(), linkSentAt: new Date() },
     });
 
     this.logger.log(`Offer letter for application ${applicationId} emailed to ${app.email}`);
-    return { sent: true, email: app.email, status: updated.status };
+    return { sent: true, email: app.email, status: updated.status, linkExpiresAt: new Date(Date.now() + OfferLettersService.LINK_DAYS * 86400000) };
+  }
+
+  /** Signing links work for this many days after the latest email (8 Dec 2026). */
+  static readonly LINK_DAYS = 7;
+
+  /** A link still waiting on the candidate stops working 7 days after it was last sent. */
+  private assertLinkActive(letter: { status: string; linkSentAt?: Date | null }) {
+    if (letter.status === 'ACCEPTED' || letter.status === 'DECLINED' || !letter.linkSentAt) return;
+    const age = Date.now() - new Date(letter.linkSentAt).getTime();
+    if (age > OfferLettersService.LINK_DAYS * 86400000) {
+      throw new BadRequestException('This offer link has expired. Please ask HR to send you a fresh link.');
+    }
+  }
+
+  /**
+   * Moving a candidate to Offered issues the offer (8 Dec 2026): build the
+   * letter and email the signing link (Accept / Decline). Done only once — a
+   * letter already sent or signed is left alone; HR can still Resend. A failed
+   * email never undoes the move: the reason is returned for HR to see.
+   */
+  async issueOnOffer(applicationId: number, companyId: number, actorUserId?: number) {
+    const existing = await this.prisma.offerLetter.findUnique({ where: { applicationId } });
+    if (existing && existing.status !== 'DRAFT') return { auto: false, reason: 'already-sent' };
+    try {
+      await this.generate(applicationId, companyId);
+      const r = await this.sendToCandidate(applicationId, companyId, actorUserId);
+      return { auto: true, sent: true, email: r.email };
+    } catch (e: any) {
+      this.logger.warn(`Auto offer email for application ${applicationId} failed: ${e?.message}`);
+      return { auto: true, sent: false, error: e?.response?.message || e?.message || 'Could not send the offer email' };
+    }
   }
 
   async getAccessInfo(token: string) {
@@ -995,6 +1065,7 @@ export class OfferLettersService {
       include: { application: { select: { fullName: true, phone: true, job: { select: { title: true } } } } },
     });
     if (!letter) throw new NotFoundException('Offer letter not found');
+    this.assertLinkActive(letter);
 
     const requiresPassword = this.derivePassword(letter.application) !== null;
 
@@ -1015,6 +1086,7 @@ export class OfferLettersService {
       include: { application: { select: { fullName: true, phone: true } } },
     });
     if (!letter) throw new NotFoundException('Offer letter not found');
+    this.assertLinkActive(letter);
 
     const expected = this.derivePassword(letter.application);
 
@@ -1055,6 +1127,7 @@ export class OfferLettersService {
       },
     });
     if (!letter) throw new NotFoundException('Offer letter not found');
+    this.assertLinkActive(letter);
 
     const expected = this.derivePassword(letter.application);
     if (expected !== null && this.normalisePassword(password) !== expected) {
@@ -1186,6 +1259,7 @@ export class OfferLettersService {
       },
     });
     if (!letter) throw new NotFoundException('Offer letter not found');
+    this.assertLinkActive(letter);
     return letter;
   }
 
@@ -1207,6 +1281,7 @@ export class OfferLettersService {
       }
     });
     if (!letter) throw new NotFoundException('Offer letter not found');
+    this.assertLinkActive(letter);
     if (letter.status === 'ACCEPTED' || letter.status === 'DECLINED') {
       throw new BadRequestException(`This offer has already been ${letter.status.toLowerCase()}.`);
     }
@@ -1235,6 +1310,7 @@ export class OfferLettersService {
           settings,
           letter.application,
           letter.issuedAt || new Date(),
+          { signedAt: updatedLetter.respondedAt },
         );
         // The candidate signs the exact body served by getSigningDocument().
         // Never rebuild this from the shared template here: a recruiter may
@@ -1385,7 +1461,7 @@ export class OfferLettersService {
     settings: any,
     application: any,
     issuedDate?: Date,
-    opts?: { keepSalaryTableToken?: boolean },
+    opts?: { keepSalaryTableToken?: boolean; signedAt?: Date | null },
   ): Promise<{ html: string; header: string; footer: string; salaryTableHtml: string }> {
     const company = application.job.company;
     const cfg = { ...CONFIG_DEFAULTS, ...((settings?.offerLetterConfig as OfferLetterConfig) || {}) };
@@ -1394,6 +1470,11 @@ export class OfferLettersService {
       d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
     const annualCtc = Number(application.offeredSalary) || 0;
+    // Variable pay is per offer (8 Dec 2026), falling back to the company default; 0 = all fixed.
+    const rawPct = application.compensationStructure?.variablePayPercent ?? cfg.variablePayPercent ?? 20;
+    const variablePct = Math.max(0, Math.min(100, Number(rawPct) || 0));
+    const variableAnnual = Math.round(annualCtc * variablePct / 100);
+    const fixedAnnual = annualCtc - variableAnnual;
     // The Compensation Annexure wins when somebody has tailored it.
     //
     // The letter used to derive its own table from the company percentages and
@@ -1403,9 +1484,21 @@ export class OfferLettersService {
     // decides; the percentage split remains the fallback for candidates nobody
     // has customised.
     const breakup = annualCtc > 0
-      ? (this.buildBreakupFromStructure(application.compensationStructure, annualCtc)
-         ?? this.buildSalaryBreakup(annualCtc, cfg))
+      ? this.withVariableRow(
+          this.buildBreakupFromStructure(application.compensationStructure, fixedAnnual)
+            ?? this.buildSalaryBreakup(fixedAnnual, cfg),
+          annualCtc, variableAnnual, variablePct)
       : [];
+
+    // Signatory: the employee picked at generation, remembered per company.
+    let signer: any = null;
+    if (cfg.signatoryEmployeeId) {
+      signer = await this.prisma.employee.findFirst({
+        where: { id: Number(cfg.signatoryEmployeeId), companyId: company.id },
+        select: { firstName: true, lastName: true, designation: { select: { name: true } } },
+      });
+    }
+    const stampUri = await this.getLogoDataUri(settings?.ceoStampUrl || settings?.quotationSignatureUrl || null);
 
     // Flat scalars so a .docx template can lay out its own annexure table.
     const salaryFields: Record<string, string> = {};
@@ -1438,10 +1531,19 @@ export class OfferLettersService {
       annualCtc: this.inr(annualCtc),
       monthlyCtc: this.inr(annualCtc / 12),
       // Fixed/variable split, for templates that state one explicitly.
-      fixedCtc: this.inr(annualCtc * (100 - (cfg.variablePayPercent ?? 20)) / 100),
-      variableCtc: this.inr(annualCtc * (cfg.variablePayPercent ?? 20) / 100),
-      fixedPercent: String(100 - (cfg.variablePayPercent ?? 20)),
-      variablePercent: String(cfg.variablePayPercent ?? 20),
+      fixedCtc: this.inr(fixedAnnual),
+      variableCtc: this.inr(variableAnnual),
+      fixedPercent: String(100 - variablePct),
+      variablePercent: String(variablePct),
+      payMixSentence: variablePct > 0 && annualCtc > 0
+        ? `, comprising a fixed component of <strong>INR ${this.inr(fixedAnnual)}/-</strong> (${100 - variablePct}%) and a variable, performance-linked component of up to <strong>INR ${this.inr(variableAnnual)}/-</strong> (${variablePct}%), payable based on your individual and Company performance, reviewed half-yearly.`
+        : '.',
+      signatoryName: signer ? [signer.firstName, signer.lastName].filter(Boolean).join(' ') : '',
+      signatoryDesignation: signer?.designation?.name || '',
+      signatoryStamp: stampUri
+        ? `<div style="margin:2px 0 4px;"><img src="${stampUri}" style="max-height:70px;max-width:180px;object-fit:contain;" /></div>`
+        : '<div style="height:40px;"></div>',
+      signedDate: opts?.signedAt ? fmtDate(opts.signedAt) : '____________________',
       issuedDate: fmtDate(issuedDate || new Date()),
       // Falls back to a readable phrase so a letter issued before the joining date
       // is agreed still reads correctly ("join on your date of joining at 9:30 AM").
@@ -1552,7 +1654,7 @@ export class OfferLettersService {
       // A template that has its own "Annexure I" heading (e.g. "#Annexure I")
       // gets the table there, in place of the heading and the blank lines under
       // it. Otherwise it goes on its own page at the end.
-      const heading = /<(p|h[1-6]|div)[^>]*>(?:\s|&nbsp;|<\/?(?:strong|b|em|u|span)[^>]*>)*#?\s*Annexure\s*(?:[-–—]\s*)?(?:I|1)\b\s*[:.]?(?:\s|&nbsp;|<\/?(?:strong|b|em|u|span)[^>]*>)*<\/\1>(?:\s*<p[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>)*/i;
+      const heading = /(?:<p[^>]*>(?:\s|&nbsp;|<br\s*\/?>|<\/?(?:strong|b|em|u|span)[^>]*>)*<\/p>\s*)*<(p|h[1-6]|div)[^>]*>(?:\s|&nbsp;|<\/?(?:strong|b|em|u|span)[^>]*>)*#?\s*Annexure\s*(?:[-–—]\s*)?(?:I|1)\b\s*[:.]?(?:\s|&nbsp;|<\/?(?:strong|b|em|u|span)[^>]*>)*<\/\1>(?:\s*<p[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>)*/i;
       if (heading.test(merged)) {
         withTable = merged.replace(heading, section);
       } else {
@@ -1730,6 +1832,15 @@ export class OfferLettersService {
     '##VARIABLE_CTC##': 'variableCtc',
     '##FIXED_PERCENT##': 'fixedPercent',
     '##VARIABLE_PERCENT##': 'variablePercent',
+    // Added 8 Dec 2026 for the sign-off, pay split and acceptance date.
+    '##PAY_MIX##': 'payMixSentence',
+    '##SIGNATORY##': 'signatoryName',
+    '##SIGNATORY_DESIGNATION##': 'signatoryDesignation',
+    '##SIGNATORY_STAMP##': 'signatoryStamp',
+    '##SIGNED_DATE##': 'signedDate',
+    '##LEGAL_ENTITY##': 'legalEntityName',
+    '##HEALTH_COVER##': 'healthCoverAmount',
+    '##NOTICE_MONTHS##': 'noticePeriodMonths',
     '##JOINING_DATE##': 'joiningDate',
     '##REPORTING_TIME##': 'reportingTime',
     // Worksuite's own convention for "type the date in by hand". Templates
@@ -1795,14 +1906,30 @@ export class OfferLettersService {
     const fixedTotal = [...earnings, ...contributions]
       .reduce((sum: number, c: any) => sum + (Number(c.monthly) || 0), 0);
     // Auto-balancing can be switched off on the annexure (11 Nov 2026).
-    const balance = structure?.noBalancer ? 0 : Math.max(0, Math.round(monthlyCtc - fixedTotal));
+    let balance = structure?.noBalancer ? 0 : Math.max(0, Math.round(monthlyCtc - fixedTotal));
 
     const rows: SalaryRow[] = [row('CTC', monthlyCtc, { emphasis: true, group: true })];
-    earnings.forEach((c: any) => rows.push(row(String(c.name), Number(c.monthly) || 0)));
-    if (balance > 0) rows.push(row('Other Allowance (Balancing)', balance));
+    rows[0].annual = annualCtc;
+    const earnRows = earnings.map((c: any) => row(String(c.name), Number(c.monthly) || 0));
+    // A few rupees of rounding is folded into the largest earning instead of a ₹1 row.
+    if (balance > 0 && balance < 50 && earnRows.length) {
+      const big = earnRows.reduce((a, b) => (b.monthly > a.monthly ? b : a));
+      big.monthly += balance; big.annual = big.monthly * 12; balance = 0;
+    }
+    rows.push(...earnRows);
+    if (balance > 0) rows.push(row('Other Allowance', balance));
+    // Annual column reconciles exactly to the CTC: the last earning absorbs the rounding.
+    if (!structure?.noBalancer) {
+      const contribAnnual = contributions.reduce((sum: number, c: any) => sum + (Number(c.monthly) || 0) * 12, 0);
+      const earnAnnual = rows.slice(1).reduce((sum, r) => sum + r.annual, 0);
+      const drift = annualCtc - contribAnnual - earnAnnual;
+      if (drift !== 0 && Math.abs(drift) <= 600 && rows.length > 1) rows[rows.length - 1].annual += drift;
+    }
 
-    const grossMonthly = earnings.reduce((sum: number, c: any) => sum + (Number(c.monthly) || 0), 0) + balance;
-    rows.push(row('Gross Salary', grossMonthly, { emphasis: true, group: true }));
+    const grossMonthly = rows.slice(1).reduce((sum, r) => sum + r.monthly, 0);
+    const grossRow = row('Gross Salary', grossMonthly, { emphasis: true, group: true });
+    grossRow.annual = rows.slice(1).reduce((sum, r) => sum + r.annual, 0);
+    rows.push(grossRow);
 
     contributions.forEach((c: any) => rows.push(row(String(c.name), Number(c.monthly) || 0)));
 
@@ -1868,6 +1995,46 @@ export class OfferLettersService {
       { id: 'employee-pf', name: `Employee PF (${cfg.pfPercent}% of PF Base)`, group: 'EMPLOYEE_DEDUCTIONS', kind: 'FIXED', monthly: employeePf },
       { id: 'employee-esic', name: `Employee ESIC (${cfg.employeeEsicPercent}%)`, group: 'EMPLOYEE_DEDUCTIONS', kind: 'FIXED', monthly: employeeEsic },
     ];
+  }
+
+  /**
+   * A salary breakup built for the full CTC cannot sit under a Fixed CTC that
+   * leaves room for variable pay — the letter would add up to more than the
+   * offer. Stop with a clear message instead (8 Dec 2026).
+   */
+  private assertStructureFitsFixed(settings: any, application: any) {
+    const cs = application.compensationStructure;
+    const annualCtc = Number(application.offeredSalary) || 0;
+    if (!Array.isArray(cs?.components) || !annualCtc) return;
+    const cfg = { ...CONFIG_DEFAULTS, ...((settings?.offerLetterConfig as OfferLetterConfig) || {}) };
+    const pct = Math.max(0, Math.min(100, Number(cs.variablePayPercent ?? cfg.variablePayPercent ?? 20) || 0));
+    if (!pct) return;
+    const fixedMonthly = Math.round((annualCtc - Math.round(annualCtc * pct / 100)) / 12);
+    const used = cs.components
+      .filter((c: any) => c?.included !== false && c?.kind !== 'BALANCER' && c?.group !== 'EMPLOYEE_DEDUCTIONS')
+      .reduce((sum: number, c: any) => sum + (Number(c.monthly) || 0), 0);
+    if (used > fixedMonthly + 50) {
+      throw new BadRequestException(
+        `The salary breakup adds up to INR ${this.inr(used)}/month, but with ${pct}% variable pay the fixed part is only INR ${this.inr(fixedMonthly)}/month. ` +
+        `Set variable pay to 0%, or lower the breakup (for example Other Allowance) in the CTC structure and generate again.`,
+      );
+    }
+  }
+
+  /**
+   * Adds the variable pay to the annexure (8 Dec 2026). The rows above are the
+   * fixed part; the CTC row becomes "Fixed CTC" and a variable row plus a total
+   * CTC row follow, so the table adds up to the CTC the letter states.
+   */
+  private withVariableRow(rows: SalaryRow[], annualCtc: number, variableAnnual: number, pct: number): SalaryRow[] {
+    if (!variableAnnual || !rows.length) return rows;
+    const out = rows.map(r => ({ ...r }));
+    if (out[0].label === 'CTC') out[0].label = 'Fixed CTC';
+    out.push(
+      { label: `Variable Pay (${pct}% of CTC, performance-linked, annual)`, monthly: variableAnnual / 12, annual: variableAnnual },
+      { label: 'Total CTC (Fixed + Variable)', monthly: annualCtc / 12, annual: annualCtc, emphasis: true, group: true },
+    );
+    return out;
   }
 
   private buildSalaryBreakup(annualCtc: number, cfg: Required<OfferLetterConfig> | any): SalaryRow[] {

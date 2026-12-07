@@ -19,6 +19,8 @@ import ResumeSkillsTab from './tabs/ResumeSkillsTab';
 import PersonalTab from './tabs/PersonalTab';
 import ContactsTab from './tabs/ContactsTab';
 import DocumentsTab from './tabs/DocumentsTab';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
+import ProfileOverview from './ProfileOverview';
 
 const TAB_CONFIG = [
   { id: 'Work', label: 'Work', icon: Briefcase },
@@ -69,6 +71,10 @@ export default function ProfileScreen() {
   const otherId: number | undefined = route.params?.employeeId;
   const editingOther = !!otherId && otherId !== user?.employeeId;
   const empId = otherId ?? user?.employeeId;
+  // Own profile opens on the read-only overview (Figma 05 Profile, 8 Dec 2026);
+  // Edit on a card switches to the matching editor tab below.
+  const [showOverview, setShowOverview] = useState(!editingOther && !route.params?.initialTab);
+  useFocusEffect(useCallback(() => { if (!editingOther && !route.params?.initialTab) setShowOverview(true); }, [editingOther, route.params?.initialTab]));
   // e.g. "Upload for them" from the documents and completion screens opens on Documents.
   useEffect(() => {
     if (route.params?.initialTab) setActiveTab(route.params.initialTab);
@@ -184,83 +190,95 @@ export default function ProfileScreen() {
 
   const masterData = { employees, departments, designations, branches };
 
+  if (showOverview && !editingOther) {
+    return (
+      <AppScreen hideHeader showBottomNav={false}>
+        <ProfileOverview
+          profile={profileData}
+          refreshing={isLoading}
+          onRefresh={onRefresh}
+          onEdit={(tab) => { setActiveTab(tab); setShowOverview(false); }}
+          onAvatarPress={() => setAvatarPickerVisible(true)}
+          onUploadDocument={() => { setActiveTab('Documents'); setShowOverview(false); setDocPickerVisible(true); }}
+        />
+        <MediaPickerModal
+          visible={avatarPickerVisible}
+          onClose={() => setAvatarPickerVisible(false)}
+          onMediaSelected={handleAvatarSelect}
+          title="Update Profile Picture"
+        />
+        {avatarUploading && (
+          <View style={styles.uploadingOverlay}>
+            <View style={styles.uploadingBox}>
+              <ActivityIndicator size="large" color="#1373e5" />
+              <Text style={styles.uploadingText}>Updating photo...</Text>
+            </View>
+          </View>
+        )}
+      </AppScreen>
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={0}
     >
-    <AppScreen
-      showBottomNav={false}
-      hideTitle={!editingOther}
-      showBack={editingOther}
-      title={editingOther ? `Edit ${profileData?.firstName || 'employee'}` : 'Profile'}
-      subtitle="Employee details"
-      right={
-        <TouchableOpacity
-          activeOpacity={0.8}
-          style={[styles.saveBtn, isSaving && styles.saveBtnLoading]}
-          onPress={handleSave}
-          disabled={isSaving}
-        >
-          <Check color="#FFFFFF" size={16} strokeWidth={3} />
-          <Text style={styles.saveBtnText}>
-            {isSaving ? 'Saving...' : 'Save'}
-          </Text>
-        </TouchableOpacity>
-      }
-    >
+    <AppScreen hideHeader showBottomNav={false}>
 
       <ScrollView
-        style={styles.scrollView}
+        style={[styles.scrollView, { backgroundColor: '#F4F7FB' }]}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 140 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl 
-            refreshing={isLoading} 
-            onRefresh={onRefresh} 
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={onRefresh}
             tintColor="#1373e5"
             colors={['#1373e5']}
           />
         }
       >
-        {/* Profile Header Hero */}
-        {profileData && (
-          <ProfileHeader 
-            profileData={formData} 
-            onAvatarPress={() => setAvatarPickerVisible(true)} 
-          />
-        )}
+        <BlueHeader
+          title={editingOther ? `Edit ${profileData?.firstName || 'employee'}` : 'Edit profile'}
+          subtitle={editingOther ? 'Employee details' : 'Work, resume, personal, contacts & documents'}
+          crumb={editingOther ? 'People' : 'Me'}
+          back
+          onBack={editingOther ? undefined : () => { setShowOverview(true); onRefresh(); }}
+        >
+          <View style={styles.editTrack}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
+              {TAB_CONFIG.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <TouchableOpacity
+                    key={tab.id}
+                    activeOpacity={0.8}
+                    style={[styles.editTab, isActive && styles.editTabOn]}
+                    onPress={() => setActiveTab(tab.id)}
+                  >
+                    <Text style={[styles.editTabText, isActive && styles.editTabTextOn]}>{tab.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </BlueHeader>
 
-        {/* Modern Segmented Tab Bar */}
-        <View style={styles.tabsWrapper}>
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false} 
-            contentContainerStyle={styles.tabsContent}
-          >
-            {TAB_CONFIG.map((tab) => {
-              const isActive = activeTab === tab.id;
-              const Icon = tab.icon;
-              return (
-                <TouchableOpacity
-                  key={tab.id}
-                  activeOpacity={0.8}
-                  style={[styles.tabChip, isActive && styles.tabChipActive]}
-                  onPress={() => setActiveTab(tab.id)}
-                >
-                  <Icon 
-                    size={16} 
-                    color={isActive ? '#FFFFFF' : '#64748B'} 
-                    strokeWidth={isActive ? 2.5 : 2} 
-                  />
-                  <Text style={[styles.tabChipText, isActive && styles.tabChipTextActive]}>
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+        <View style={{ marginTop: -HEADER_OVERLAP }}>
+          {(activeTab === 'Work' || activeTab === 'Personal') && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[styles.saveBarBtn, styles.saveOnHeader, isSaving && { opacity: 0.7 }]}
+              onPress={handleSave}
+              disabled={isSaving}
+            >
+              {isSaving ? <ActivityIndicator color="#1373E5" /> : <Check color="#1373E5" size={18} strokeWidth={3} />}
+              <Text style={[styles.saveBarText, { color: '#1373E5' }]}>{isSaving ? 'Saving…' : 'Save changes'}</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Tab Body Content */}
@@ -336,6 +354,15 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  editTrack: { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 14, padding: 4, marginTop: 14 },
+  editTab: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10 },
+  editTabOn: { backgroundColor: '#FFF' },
+  editTabText: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '600' },
+  editTabTextOn: { color: '#1373E5' },
+  saveOnHeader: { backgroundColor: '#FFFFFF', marginBottom: 14, borderWidth: 1, borderColor: '#E8EDF4', elevation: 3, shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  saveBar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 26, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E8EDF4' },
+  saveBarBtn: { height: 48, borderRadius: 12, backgroundColor: '#1373E5', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  saveBarText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -434,7 +461,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   tabBody: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 0,
     paddingBottom: 40,
   },
   uploadingOverlay: {

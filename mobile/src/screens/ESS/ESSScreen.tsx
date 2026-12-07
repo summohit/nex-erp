@@ -19,6 +19,11 @@ const PulseSkeleton = ({ style }: { style: any }) => {
 };
 
 import AppScreen from '../../components/AppScreen';
+import { useNavigation } from '@react-navigation/native';
+import BlueHeader from '../../components/BlueHeader';
+import AttendanceChips from '../../components/AttendanceChips';
+import ClPayoutCard from './ClPayoutCard';
+import { LeaveDetailSheet, BalanceSheet } from './LeaveSheets';
 import GradientHero from '../../components/GradientHero';
 import { ds, colors as dsColors, status as dsStatus, shadow as dsShadow } from '../../theme/ds';
 import { TeamLeavePanel } from '../Team/TeamLeaveScreen';
@@ -29,6 +34,7 @@ import {
   Calendar, Clock, CheckCircle, XCircle, 
   FileText, Send, HeartPulse, Briefcase, Umbrella, Sparkles, Info, Trash2, AlertCircle,
   UploadCloud, Paperclip, X, ChevronDown,
+  Pencil,
 } from 'lucide-react-native';
 import { useLeaveStore } from '../../store/leaveStore';
 import { leaveService } from '../../api/leaveService';
@@ -70,6 +76,12 @@ export default function ESSScreen({ route }: any) {
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
   const [attachedFile, setAttachedFile] = useState<{ name: string; size: string; url?: string } | null>(null);
+  // Editing a pending request (as on the web): same form, saved with PUT /leaves/requests/:id.
+  const navigation = useNavigation<any>();
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [detailReq, setDetailReq] = useState<any>(null);
+  const [balanceSel, setBalanceSel] = useState<any>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [openStartPicker, setOpenStartPicker] = useState(false);
   const [openEndPicker, setOpenEndPicker] = useState(false);
@@ -228,6 +240,23 @@ export default function ESSScreen({ route }: any) {
     }
   };
 
+  const resetForm = () => {
+    setStartDate(''); setEndDate(''); setReason(''); setLeaveTypeId(null);
+    setAttachedFile(null); setIsHalfDay(false); setEditingId(null);
+  };
+
+  const startEdit = (req: any) => {
+    setEditingId(req.id);
+    setLeaveTypeId(req.leaveTypeId);
+    setStartDate(String(req.startDate).slice(0, 10));
+    setEndDate(String(req.endDate).slice(0, 10));
+    setReason(req.reason && req.reason !== 'Not specified' ? req.reason : '');
+    setAttachedFile(req.attachmentUrl ? { name: 'Attached file', size: '', url: req.attachmentUrl } : null);
+    setIsHalfDay(!!req.isHalfDay);
+    if (req.halfDayPeriod === 'PM') setHalfDayPeriod('PM');
+    setActiveTab('apply');
+  };
+
   const handleSubmit = async () => {
     if (!leaveTypeId) {
       showModal('Leave Type Required', 'Please select a leave type before submitting.', 'error');
@@ -244,6 +273,26 @@ export default function ESSScreen({ route }: any) {
 
     if (noWorkingDays) {
       showModal('No working days', 'These dates are all rest days or holidays for you, so there is nothing to apply for.', 'error');
+      return;
+    }
+
+    if (editingId) {
+      setSavingEdit(true);
+      try {
+        await apiClient.put(`/leaves/requests/${editingId}`, {
+          startDate, endDate,
+          reason: reason || 'Not specified',
+          attachmentUrl: attachedFile?.url || undefined,
+          isHalfDay, halfDayPeriod: isHalfDay ? halfDayPeriod : undefined,
+        });
+        showModal('Request Updated', 'Your leave request has been updated.', 'success');
+        resetForm();
+        setActiveTab('requests');
+        fetchLeaveData();
+      } catch (e: any) {
+        const m = e?.response?.data?.message;
+        showModal('Update Failed', (Array.isArray(m) ? m.join('\n') : m) || 'Could not update the request.', 'error');
+      } finally { setSavingEdit(false); }
       return;
     }
 
@@ -356,56 +405,57 @@ export default function ESSScreen({ route }: any) {
   };
 
   return (
-    <AppScreen
-      showBottomNav={false}
-      title="Attendance"
-      subtitle="Timesheets, leaves & holidays"
-    >
+    <AppScreen showBottomNav={false} hideHeader>
+      {({ openDrawer }) => (
+      <>
       <WfhRequestSheet visible={wfhOpen} onClose={() => setWfhOpen(false)} />
-      {/* --- Main Navigation Tabs --- */}
-      <View style={styles.mainTabsHeader}>
-        <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false} 
-          style={styles.mainTabsScroll}
-          contentContainerStyle={styles.mainTabsContainer}
+      <LeaveDetailSheet req={detailReq} balances={balances} onClose={() => setDetailReq(null)} />
+      <BalanceSheet balance={balanceSel} requests={requests.map((r: any) => ({ ...r, days: r.isHalfDay ? 0.5 : (r.totalDays ?? calculateDays(r.startDate, r.endDate)) }))} onClose={() => setBalanceSel(null)} />
+      {/* Blue header like the Dashboard (7 Dec 2026), with the section tabs inside it. */}
+      {(mainTab === 'holidays' || mainTab === 'expenses' || mainTab === 'quota') && (
+        <BlueHeader
+          back
+          crumb="Attendance"
+          title={({ holidays: 'Holidays', expenses: 'Expenses', quota: 'Leave Quota' } as Record<string, string>)[mainTab]}
+          subtitle={({ quota: 'Leave quota by type', holidays: 'Company holidays', expenses: 'Claims and receipts' } as Record<string, string>)[mainTab]}
+          onMenu={openDrawer}
+          overlap={false}
+          bleed={0}
         >
-          <TouchableOpacity 
-            style={[styles.mainTabButton, mainTab === 'timesheets' && styles.mainTabActive]}
-            onPress={() => setMainTab('timesheets')}
-          >
-            <Text style={[styles.mainTabText, mainTab === 'timesheets' && styles.mainTabTextActive]}>Timesheets</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.mainTabButton, mainTab === 'leaves' && styles.mainTabActive]}
-            onPress={() => setMainTab('leaves')}
-          >
-            <Text style={[styles.mainTabText, mainTab === 'leaves' && styles.mainTabTextActive]}>My Leaves</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.mainTabButton, mainTab === 'quota' && styles.mainTabActive]}
-            onPress={() => setMainTab('quota')}
-          >
-            <Text style={[styles.mainTabText, mainTab === 'quota' && styles.mainTabTextActive]}>Leave Quota</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.mainTabButton, mainTab === 'holidays' && styles.mainTabActive]}
-            onPress={() => setMainTab('holidays')}
-          >
-            <Text style={[styles.mainTabText, mainTab === 'holidays' && styles.mainTabTextActive]}>Holidays</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.mainTabButton, mainTab === 'expenses' && styles.mainTabActive, { marginRight: 20 }]}
-            onPress={() => setMainTab('expenses')}
-          >
-            <Text style={[styles.mainTabText, mainTab === 'expenses' && styles.mainTabTextActive]}>Expenses</Text>
-          </TouchableOpacity>
+          <AttendanceChips active={({ holidays: '/attendance/holidays', expenses: '/payroll/expenses', quota: '/attendance/leave-quota' } as Record<string, string>)[mainTab]} />
+        </BlueHeader>
+      )}
+      {mainTab === 'leaves' && <BlueHeader
+        title={mainTab === 'leaves' ? 'Leaves' : 'Attendance'}
+        subtitle={({ timesheets: 'Your days and hours', leaves: 'Balances and requests', quota: 'Leave quota by type', holidays: 'Company holidays', expenses: 'Claims and receipts' } as Record<string, string>)[mainTab]}
+        onMenu={openDrawer}
+        overlap={false}
+        bleed={0}
+      >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.blueTabs}>
+          {([
+            { key: 'timesheets', label: 'Timesheets' },
+            { key: 'leaves', label: 'My Leaves' },
+            { key: 'quota', label: 'Leave Quota' },
+            { key: 'holidays', label: 'Holidays' },
+            { key: 'expenses', label: 'Expenses' },
+            { key: 'my-shift' as any, label: 'My Shift' },
+          ] as { key: typeof mainTab; label: string }[]).map((t) => (
+            <TouchableOpacity
+              key={t.key}
+              style={[styles.blueTab, mainTab === t.key && styles.blueTabOn]}
+              onPress={() => ((t.key as string) === 'my-shift' ? navigation.navigate('MyShift') : setMainTab(t.key))}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.blueTabText, mainTab === t.key && styles.blueTabTextOn]}>{t.label}</Text>
+            </TouchableOpacity>
+          ))}
         </ScrollView>
-      </View>
+      </BlueHeader>}
 
       <View style={styles.content}>
         {mainTab === 'timesheets' && (
-          <TimesheetTab />
+          <TimesheetTab onMenu={openDrawer} />
         )}
 
         {mainTab === 'holidays' && (
@@ -434,29 +484,34 @@ export default function ESSScreen({ route }: any) {
             <View>
               {/* --- Hero: days left this year (Timesheet design system) --- */}
               <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>
-                <GradientHero
-                  id="lvHeroGrad"
-                  overline="LEAVE AVAILABLE"
-                  value={leaveTotals.left}
-                  unit={`/ ${leaveTotals.allocated} days`}
-                  action={
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TouchableOpacity style={ds.heroButton} onPress={() => setWfhOpen(true)} activeOpacity={0.85}>
-                        <Text style={ds.heroButtonText}>WFH</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={ds.heroButton} onPress={() => setActiveTab('apply')} activeOpacity={0.85}>
-                        <Calendar size={14} color={dsColors.text} />
-                        <Text style={ds.heroButtonText}>Apply</Text>
-                      </TouchableOpacity>
+                <View style={styles.sumCard}>
+                  <View style={styles.sumTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.sumLabel}>Leave available</Text>
+                      <Text style={styles.sumValue}>{leaveTotals.left}<Text style={styles.sumUnit}>  / {leaveTotals.allocated} days</Text></Text>
                     </View>
-                  }
-                  stats={[
-                    { label: 'Used', value: leaveTotals.used },
-                    { label: 'Pending', value: leaveTotals.pending, color: '#FDE68A' },
-                    { label: 'Approved', value: leaveTotals.approved, color: '#A7F3D0' },
-                    { label: 'Rejected', value: leaveTotals.rejected, color: '#FECACA' },
-                  ]}
-                />
+                    <TouchableOpacity style={styles.sumBtnGhost} onPress={() => setWfhOpen(true)} activeOpacity={0.85}>
+                      <Text style={styles.sumBtnGhostText}>WFH</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.sumBtn} onPress={() => setActiveTab('apply')} activeOpacity={0.85}>
+                      <Calendar size={14} color="#FFFFFF" />
+                      <Text style={styles.sumBtnText}>Apply</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.sumStats}>
+                    {[
+                      { label: 'Used', value: leaveTotals.used, color: '#0F172A' },
+                      { label: 'Pending', value: leaveTotals.pending, color: '#B45309' },
+                      { label: 'Approved', value: leaveTotals.approved, color: '#15803D' },
+                      { label: 'Rejected', value: leaveTotals.rejected, color: '#B91C1C' },
+                    ].map((x) => (
+                      <View key={x.label} style={styles.sumStat}>
+                        <Text style={[styles.sumStatNum, { color: x.color }]}>{x.value}</Text>
+                        <Text style={styles.sumStatLbl}>{x.label}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
 
                 {/* --- Balances card --- */}
                 <View style={ds.section}>
@@ -482,7 +537,7 @@ export default function ESSScreen({ route }: any) {
                         const IconComp = theme.icon;
                         const usedPct = balance.allocated > 0 ? Math.min(100, Math.max(0, (balance.used / balance.allocated) * 100)) : 0;
                         return (
-                          <View key={balance.id} style={styles.lvBalanceTile}>
+                          <TouchableOpacity key={balance.id} style={styles.lvBalanceTile} activeOpacity={0.85} onPress={() => setBalanceSel(balance)}>
                             <View style={styles.lvBalanceHead}>
                               <View style={[styles.lvBalanceIcon, { backgroundColor: theme.bg }]}>
                                 <IconComp size={14} color={theme.accent} />
@@ -497,12 +552,14 @@ export default function ESSScreen({ route }: any) {
                               <View style={[styles.lvFill, { width: `${usedPct}%`, backgroundColor: theme.accent }]} />
                             </View>
                             <Text style={styles.lvBalanceUsed}>{balance.used} used</Text>
-                          </View>
+                          </TouchableOpacity>
                         );
                       })
                     )}
                   </ScrollView>
                 </View>
+
+                <ClPayoutCard />
 
                 {/* --- Segmented control --- */}
                 <View style={ds.segmented}>
@@ -558,7 +615,7 @@ export default function ESSScreen({ route }: any) {
                 const rejection = req.rejectionReason || (req as any).rejection_reason;
 
                 return (
-                  <View key={req.id} style={[ds.listCard, styles.lvRequestCard]}>
+                  <TouchableOpacity key={req.id} style={[ds.listCard, styles.lvRequestCard]} activeOpacity={0.85} onPress={() => setDetailReq({ ...req, days: (req as any).isHalfDay ? 0.5 : ((req as any).totalDays ?? days) })}>
                     <View style={styles.lvRequestTop}>
                       <View style={ds.dateBox}>
                         <Text style={ds.dateBoxNum}>{start.getDate()}</Text>
@@ -596,19 +653,32 @@ export default function ESSScreen({ route }: any) {
                         </Text>
                       </View>
                       {req.status === 'PENDING' && (
-                        <TouchableOpacity style={ds.softButton} onPress={() => handleCancel(req.id)} activeOpacity={0.7}>
-                          <Trash2 size={12} color={dsColors.primary} />
-                          <Text style={ds.softButtonText}>Cancel</Text>
-                        </TouchableOpacity>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <TouchableOpacity style={ds.softButton} onPress={() => startEdit(req)} activeOpacity={0.7}>
+                            <Pencil size={12} color={dsColors.primary} />
+                            <Text style={ds.softButtonText}>Edit</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={ds.softButton} onPress={() => handleCancel(req.id)} activeOpacity={0.7}>
+                            <Trash2 size={12} color={dsColors.primary} />
+                            <Text style={ds.softButtonText}>Cancel</Text>
+                          </TouchableOpacity>
+                        </View>
                       )}
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 );
               })
             )}
           </View>
         ) : (
           <View style={styles.formContainer}>
+            {!!editingId && (
+              <View style={styles.editBanner}>
+                <Pencil size={14} color="#1373E5" />
+                <Text style={styles.editBannerText}>Editing your pending request. The leave type can't be changed; cancel and apply again for a different type.</Text>
+                <TouchableOpacity onPress={() => { resetForm(); setActiveTab('requests'); }} hitSlop={8}><Text style={styles.editBannerLink}>Stop</Text></TouchableOpacity>
+              </View>
+            )}
             {/* Step 1: Select Leave Type */}
             <View style={styles.formSection}>
               <View style={styles.stepHead}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>1</Text></View><Text style={styles.formSectionTitle}>Select Leave Type</Text></View>
@@ -619,7 +689,7 @@ export default function ESSScreen({ route }: any) {
                 return (
                   <TouchableOpacity
                     style={[styles.typeChip, sel && theme && { borderColor: theme.accent, backgroundColor: theme.bg }]}
-                    onPress={() => setTypePickerOpen(true)}
+                    onPress={() => (!editingId && setTypePickerOpen(true))}
                     activeOpacity={0.75}
                   >
                     <View style={[styles.typeChipIconBox, { backgroundColor: sel ? '#FFFFFF' : '#F1F5F9' }]}>
@@ -950,17 +1020,17 @@ export default function ESSScreen({ route }: any) {
 
             {/* Submit Action Button */}
             <TouchableOpacity 
-              style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]}
+              style={[styles.submitBtn, (isSubmitting || savingEdit) && styles.submitBtnDisabled]}
               onPress={handleSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || savingEdit}
               activeOpacity={0.85}
             >
-              {isSubmitting ? (
+              {isSubmitting || savingEdit ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <>
                   <Send size={18} color="#FFFFFF" />
-                  <Text style={styles.submitBtnText}>Submit Leave Application</Text>
+                  <Text style={styles.submitBtnText}>{editingId ? 'Save changes' : 'Submit Leave Application'}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -981,11 +1051,34 @@ export default function ESSScreen({ route }: any) {
         confirmText={modalConfig.confirmText}
         showCancel={modalConfig.showCancel}
       />
+      </>
+      )}
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  blueTabs: { gap: 6, paddingRight: 4 },
+  sumCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, gap: 14, borderWidth: 1, borderColor: '#E2E8F0', marginTop: 12, marginBottom: 12 },
+  sumTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sumLabel: { fontSize: 13, color: '#64748B' },
+  sumValue: { fontSize: 28, fontWeight: '700', color: '#0F172A', marginTop: 2 },
+  sumUnit: { fontSize: 14, fontWeight: '500', color: '#64748B' },
+  sumBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1373E5', borderRadius: 12, paddingHorizontal: 14, height: 38 },
+  sumBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  sumBtnGhost: { borderRadius: 12, paddingHorizontal: 14, height: 38, justifyContent: 'center', backgroundColor: '#EAF3FD' },
+  sumBtnGhostText: { color: '#1373E5', fontSize: 13, fontWeight: '600' },
+  sumStats: { flexDirection: 'row', backgroundColor: '#F8FAFC', borderRadius: 14, paddingVertical: 10 },
+  sumStat: { flex: 1, alignItems: 'center' },
+  sumStatNum: { fontSize: 17, fontWeight: '700' },
+  sumStatLbl: { fontSize: 11.5, color: '#64748B', marginTop: 2 },
+  editBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#EAF3FD', borderRadius: 12, padding: 12, marginBottom: 12 },
+  editBannerText: { flex: 1, fontSize: 12.5, color: '#1E3A8A', lineHeight: 17 },
+  editBannerLink: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
+  blueTab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' },
+  blueTabOn: { backgroundColor: '#FFFFFF' },
+  blueTabText: { fontSize: 13, fontWeight: '500', color: '#FFFFFF' },
+  blueTabTextOn: { color: '#1373E5', fontWeight: '600' },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',

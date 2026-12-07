@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, OnInit, inject, signal, computed, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -129,6 +130,12 @@ export class CandidatesComponent implements OnInit {
   private payrollService = inject(PayrollService);
   private jobsService = inject(JobsService);
   private toast = inject(HotToastService);
+  /** Outcome of the offer email the server sends when a candidate reaches Offered (8 Dec 2026). */
+  private offerEmailWatch = this.candidatesService.offerEmail$.pipe(takeUntilDestroyed()).subscribe((o) => {
+    if (o.sent) this.toast.success(`Offer letter emailed to ${o.email}. The signing link works for 7 days.`);
+    else this.toast.error(`Moved to Offered, but the offer email failed: ${o.error}. Use Download or Re-send.`, { duration: 8000 });
+    if (this.selectedApp()?.id === o.applicationId) this.loadOfferLetter(o.applicationId);
+  });
   private authService = inject(AuthService);
   private datePipe = inject(DatePipe);
   private http = inject(HttpClient);
@@ -1320,8 +1327,50 @@ export class CandidatesComponent implements OnInit {
       if (!ok) return;
     }
 
+    // Ask for variable pay % and signatory first (8 Dec 2026).
+    const ad: any = this.annexureData();
+    const pct = ad && this.annexureAppId() === app.id && ad.variablePayPercent != null ? ad.variablePayPercent : 20;
+    this.genVariablePct.set(pct);
+    const remembered = Number(localStorage.getItem('offerLetterSignatoryId')) || null;
+    this.genSignatoryId.set(remembered);
+    this.showGenerateDialog.set(true);
+  }
+
+  showGenerateDialog = signal(false);
+  genVariablePct = signal<number>(20);
+  genSignatoryId = signal<number | null>(null);
+
+  /** Staff who can sign, sorted by name. */
+  signatoryOptions = computed(() =>
+    this.employees()
+      .filter((e: any) => !e?.user?.status || e.user.status === 'ACTIVE')
+      .map((e: any) => ({ id: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.fullName || `#${e.id}`, designation: e.designation?.name || e.designation || '' }))
+      .sort((a: any, b: any) => a.name.localeCompare(b.name)));
+
+  /** A full postal address has a house/street part and a PIN code, not just a city. */
+  addressLooksIncomplete(app: any): boolean {
+    const a = String(app?.address || app?.currentLocation || '').trim();
+    return !a || !/\b\d{6}\b/.test(a) || a.split(',').filter(x => x.trim()).length < 3;
+  }
+
+  confirmGenerateOfferLetter() {
+    const app = this.selectedApp();
+    if (!app) return;
+    const pct = Number(this.genVariablePct());
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      this.toast.error('Variable pay % must be between 0 and 100.');
+      return;
+    }
+    const signer = this.genSignatoryId();
+    if (!signer) {
+      this.toast.error('Pick who signs the letter.');
+      return;
+    }
+    localStorage.setItem('offerLetterSignatoryId', String(signer));
+    this.showGenerateDialog.set(false);
+
     this.isGeneratingOfferLetter.set(true);
-    this.candidatesService.generateOfferLetter(app.id).subscribe({
+    this.candidatesService.generateOfferLetter(app.id, { variablePayPercent: pct, signatoryEmployeeId: signer }).subscribe({
       next: (letter) => {
         this.offerLetter.set(letter);
         this.isGeneratingOfferLetter.set(false);
@@ -1334,6 +1383,15 @@ export class CandidatesComponent implements OnInit {
     });
   }
 
+  /** The signing link works 7 days from its latest email (8 Dec 2026). */
+  linkExpiry(ol: any): Date | null {
+    return ol?.linkSentAt ? new Date(new Date(ol.linkSentAt).getTime() + 7 * 86400000) : null;
+  }
+  linkExpired(ol: any): boolean {
+    const e = this.linkExpiry(ol);
+    return !!e && e.getTime() < Date.now();
+  }
+
   sendOfferLetter() {
     const app = this.selectedApp();
     const letter = this.offerLetter();
@@ -1342,7 +1400,7 @@ export class CandidatesComponent implements OnInit {
 
     const resend = letter.status === 'SENT' || letter.status === 'VIEWED';
     const prompt = resend
-      ? `Re-send the offer letter to ${app.email}? They will get a fresh copy of the same signing link.`
+      ? `Re-send the offer letter to ${app.email}? They will get the same signing link, working for another 7 days.`
       : `Email the offer letter to ${app.fullName} at ${app.email}?`;
     if (!confirm(prompt)) return;
 

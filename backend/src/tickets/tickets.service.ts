@@ -453,7 +453,9 @@ export class TicketsService {
     if (filters.priority) where.priority = filters.priority;
     if (filters.platform) where.platform = filters.platform;
     if (filters.type) where.type = filters.type;
-    if (filters.assigneeId) where.assigneeId = Number(filters.assigneeId);
+    // 'none' = not assigned to anyone yet (8 Dec 2026).
+    if (filters.assigneeId === 'none') where.assigneeId = null;
+    else if (filters.assigneeId) where.assigneeId = Number(filters.assigneeId);
     if (filters.reporterId) where.reporterId = Number(filters.reporterId);
     if (filters.employeeId) {
       const empId = Number(filters.employeeId);

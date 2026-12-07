@@ -1,4 +1,4 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Body, HttpCode, HttpStatus, UseGuards, Req } from '@nestjs/common';
 import { Throttle, ThrottlerGuard, seconds } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { AuthGuard } from './auth.guard';
@@ -40,7 +40,8 @@ export class AuthController {
     // Forwarded only so the temporary mobile bypass can read it. It is a
     // client-supplied string and proves nothing — see CLIENT_PLATFORM_HEADER.
     const clientPlatform = req?.headers?.[CLIENT_PLATFORM_HEADER];
-    return this.authService.login(signInDto.email, signInDto.password, clientPlatform);
+    const ip = String(req?.headers?.['x-forwarded-for'] || req?.ip || '').split(',')[0].trim();
+    return this.authService.login(signInDto.email, signInDto.password, clientPlatform, { ip, userAgent: req?.headers?.['user-agent'] });
   }
   @HttpCode(HttpStatus.OK)
   @Post('refresh')
@@ -97,8 +98,14 @@ export class AuthController {
   @Throttle({ default: { ttl: seconds(900), limit: 10 } })
   @HttpCode(HttpStatus.OK)
   @Post('change-password')
-  changePassword(@Req() req: any, @Body() body: { newPassword: string }) {
-    return this.authService.changeOwnPassword(req.user.sub, body.newPassword);
+  changePassword(@Req() req: any, @Body() body: { newPassword: string; currentPassword?: string }) {
+    return this.authService.changeOwnPassword(req.user.sub, body.newPassword, body.currentPassword);
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('login-history')
+  loginHistory(@Req() req: any) {
+    return this.authService.myLoginHistory(req.user.sub);
   }
 
   @HttpCode(HttpStatus.OK)

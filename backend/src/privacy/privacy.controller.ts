@@ -135,6 +135,17 @@ export class PrivacyController {
     } catch { /* logging must not block */ }
   }
 
+  /** 7 Dec 2026: who opened MY data (documents, unmasked numbers) — last 20 rows. */
+  @Get('my-access-log')
+  async myAccessLog(@Req() req) {
+    if (!req.user.employeeId) return [];
+    return this.prisma.dataAccessLog.findMany({
+      where: { companyId: req.user.companyId, employeeId: Number(req.user.employeeId) },
+      orderBy: { id: 'desc' }, take: 20,
+      select: { id: true, actorName: true, action: true, detail: true, createdAt: true },
+    });
+  }
+
   // ── DPDP Part C (3 Dec 2026): My data ──
   @Get('my-data')
   myDataSummary(@Req() req) { return this.myData.summary(req.user.sub); }

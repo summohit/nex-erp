@@ -794,17 +794,30 @@
           </button>
 
           <div class="letter-actions-group" *ngIf="app.status === 'OFFERED' || app.status === 'HIRED' || app.status === 'ONBOARDED'">
-            <a 
-              *ngIf="offerLetter() as ol" 
-              [href]="ol.countersignedPdfUrl || ol.pdfUrl" 
-              target="_blank" 
-              class="btn-letter-action view" 
-              [class.btn-disabled]="!ol.pdfUrl"
-              [class.signed]="!!ol.countersignedPdfUrl"
-            >
-              <svg lucideDownload size="15"></svg>
-              <span>{{ ol.countersignedPdfUrl ? 'Download Letter (SIGNED)' : ol.status === 'DRAFT' ? 'Download Letter (Generated – not sent yet)' : 'Download Letter (' + ol.status + ')' }}</span>
-            </a>
+            <ng-container *ngIf="offerLetter() as ol">
+              <a
+                [href]="ol.countersignedPdfUrl || ol.pdfUrl"
+                target="_blank"
+                class="btn-letter-action view"
+                [class.btn-disabled]="!ol.pdfUrl"
+                [class.signed]="!!ol.countersignedPdfUrl"
+                title="Open the letter in a new tab"
+              >
+                <svg lucideFileText size="15"></svg>
+                <span>{{ ol.countersignedPdfUrl ? 'View Offer Letter (Signed)' : ol.status === 'DRAFT' ? 'View Offer Letter (not sent yet)' : 'View Offer Letter (' + (ol.status | titlecase) + ')' }}</span>
+              </a>
+              <a
+                [href]="ol.countersignedPdfUrl || ol.pdfUrl"
+                [attr.download]="(selectedApp()?.fullName || 'candidate') + ' - Offer Letter.pdf'"
+                target="_blank"
+                class="btn-letter-action view"
+                [class.btn-disabled]="!ol.pdfUrl"
+                title="Save the PDF to send it yourself (WhatsApp, your own email)"
+              >
+                <svg lucideDownload size="15"></svg>
+                <span>Download PDF</span>
+              </a>
+            </ng-container>
             <button
               type="button"
               class="btn-letter-action generate"
@@ -897,6 +910,10 @@
             <p class="esign-hint" *ngIf="ol.status !== 'ACCEPTED' && ol.status !== 'DECLINED'">
               Email the link to the candidate, or copy it below. They confirm their identity,
               review the letter and sign it electronically. The assigned recruiter and administrators are notified the moment they do.
+            </p>
+            <p class="esign-hint" *ngIf="ol.linkSentAt && ol.status !== 'ACCEPTED' && ol.status !== 'DECLINED'">
+              Link sent {{ ol.linkSentAt | date: 'dd-MM-yyyy, h:mm a' }} · works until {{ linkExpiry(ol) | date: 'dd-MM-yyyy, h:mm a' }}.
+              <strong *ngIf="linkExpired(ol)"> Expired — use Re-send for a fresh 7 days.</strong>
             </p>
 
             <div class="esign-row">
@@ -1621,6 +1638,47 @@
 </div>
 
 <!-- Reject Reason Modal -->
+
+<!-- Generate offer letter: variable pay %, signatory, address check (8 Dec 2026) -->
+<div class="modal-overlay" *ngIf="showGenerateDialog()" (click)="showGenerateDialog.set(false)">
+  <div class="modal-content reject-modal-card" (click)="$event.stopPropagation()">
+    <div class="reject-modal-header">
+      <div class="reject-modal-header-info">
+        <h3>Generate offer letter</h3>
+        <p *ngIf="selectedApp() as cand"><strong>{{ cand.fullName }}</strong> <span class="header-divider">·</span> {{ cand.job?.title || 'Applicant' }}</p>
+      </div>
+      <button type="button" class="modal-close-btn" (click)="showGenerateDialog.set(false)" title="Close">
+        <svg lucideX size="18"></svg>
+      </button>
+    </div>
+    <div class="reject-modal-body">
+      <div class="form-group" *ngIf="selectedApp() as cand">
+        <div *ngIf="addressLooksIncomplete(cand)" style="background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px;">
+          The candidate's address looks incomplete: "{{ cand.address || cand.currentLocation || 'none' }}". The letter needs a full postal address (house, street, city, PIN). Fix it with Edit Offer Terms, or continue anyway.
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Variable pay (% of CTC)</label>
+        <input type="number" min="0" max="100" step="1" class="form-control"
+          [ngModel]="genVariablePct()" (ngModelChange)="genVariablePct.set($event)" />
+        <small style="color:#6b7280;">0 = all fixed. The letter and Annexure show the fixed and variable split.</small>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Signed by</label>
+        <select class="form-control" [ngModel]="genSignatoryId()" (ngModelChange)="genSignatoryId.set($event ? +$event : null)">
+          <option [ngValue]="null">Pick a person…</option>
+          <option *ngFor="let p of signatoryOptions()" [ngValue]="p.id">{{ p.name }}{{ p.designation ? ' — ' + p.designation : '' }}</option>
+        </select>
+        <small style="color:#6b7280;">Name and designation print above "Authorised Signatory", with the company stamp. Remembered for next time.</small>
+      </div>
+    </div>
+    <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;">
+      <button type="button" class="btn btn-secondary" (click)="showGenerateDialog.set(false)">Cancel</button>
+      <button type="button" class="btn btn-primary" (click)="confirmGenerateOfferLetter()">Generate</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" *ngIf="showRejectPrompt()" (click)="closeRejectPrompt()">
   <div class="modal-content reject-modal-card" (click)="$event.stopPropagation()">
     <div class="reject-modal-header">

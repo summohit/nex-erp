@@ -89,7 +89,7 @@ export class ApplicationsController {
   }
 
   @Put(':id/status')
-  updateStatus(
+  async updateStatus(
     @Request() req,
     @Param('id', ParseIntPipe) id: number,
     @Body('status') status: string,
@@ -99,10 +99,15 @@ export class ApplicationsController {
     @Body('address') address?: string,
     @Body('approvalReason') approvalReason?: string
   ) {
-    return this.applicationsService.updateStatus(
+    const result: any = await this.applicationsService.updateStatus(
       id, req.user.companyId, status, offeredSalary, rejectionReason, joiningDate, address,
       req.user.sub, approvalReason, req.user.role,
     );
+    // Reaching Offered emails the offer letter with its signing link (8 Dec 2026).
+    if (result?.status === 'OFFERED') {
+      result.offerEmail = await this.offerLettersService.issueOnOffer(id, req.user.companyId, req.user.sub);
+    }
+    return result;
   }
 
   @Put(':id/profile-budget')
@@ -119,8 +124,12 @@ export class ApplicationsController {
   }
 
   @Post(':id/approve-salary')
-  approveSalary(@Request() req, @Param('id', ParseIntPipe) id: number) {
-    return this.applicationsService.approveSalary(id, req.user.companyId, req.user.sub);
+  async approveSalary(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    const result: any = await this.applicationsService.approveSalary(id, req.user.companyId, req.user.sub);
+    if (result?.status === 'OFFERED') {
+      result.offerEmail = await this.offerLettersService.issueOnOffer(id, req.user.companyId, req.user.sub);
+    }
+    return result;
   }
 
   @Post(':id/reject-salary')
@@ -167,8 +176,15 @@ export class ApplicationsController {
   }
 
   @Post(':id/offer-letter')
-  generateOfferLetter(@Request() req, @Param('id', ParseIntPipe) id: number) {
-    return this.offerLettersService.generate(id, req.user.companyId);
+  generateOfferLetter(
+    @Request() req,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { variablePayPercent?: number | null; signatoryEmployeeId?: number | null },
+  ) {
+    return this.offerLettersService.generate(id, req.user.companyId, {
+      variablePayPercent: body?.variablePayPercent,
+      signatoryEmployeeId: body?.signatoryEmployeeId,
+    });
   }
 
   /** The letter body for the editor — this candidate's, or the template's. */

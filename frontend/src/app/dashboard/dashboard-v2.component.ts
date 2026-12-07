@@ -989,7 +989,7 @@ export class DashboardComponentV2 implements OnInit, OnDestroy {
   }
 
   // ── Figma Redesign Properties for My Workspace ──────────────────────────
-  formattedFullDate = computed(() => 'Tuesday, November 10, 2026');
+  formattedFullDate = computed(() => this.currentTime().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
 
   featuredNotice = computed(() => {
     const list = this.notices();

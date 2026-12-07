@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
   Modal, TextInput, Image, KeyboardAvoidingView, Platform, Linking, ScrollView,
@@ -9,6 +9,8 @@ import {
   MessageSquare, CheckCircle2, ChevronRight, Calendar, Briefcase, Sparkles, Search, ArrowUpDown,
 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader from '../../components/BlueHeader';
+import AttendanceChips from '../../components/AttendanceChips';
 import { workService, Regularization, AttendanceApproval, PersonLite, EarlyRelease } from '../../api/workService';
 import { teamService, TeamLeaveRequest } from '../../api/teamService';
 import { wfhService, WfhRequest } from '../../api/wfhService';
@@ -77,7 +79,11 @@ const km = (v?: number | null) => (v == null ? 'no GPS' : `${v < 10 ? v.toFixed(
 
 export default function ApprovalsScreen() {
   const [data, setData] = useState<Record<Kind, Item[] | null>>({ LEAVE: null, WFH: null, REG: null, CLOCKOUT: null, OUTSIDE: null, RELEASE: null });
-  const [tab, setTab] = useState<Kind>('LEAVE');
+  const route = useRoute<any>();
+  // Opened from the Attendance menu: clock-out tab, blue header with the Attendance tab row.
+  const fromAttendance = route.params?.from === 'attendance';
+  const [tab, setTab] = useState<Kind>((route.params?.tab as Kind) || 'LEAVE');
+  React.useEffect(() => { if (route.params?.tab) setTab(route.params.tab as Kind); }, [route.params?.tab]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -497,8 +503,22 @@ export default function ApprovalsScreen() {
     );
   };
 
+  const subtitleText = total ? `${total} waiting for you${urgent ? ` · ${urgent} urgent (7d+)` : ''}` : 'Nothing waiting';
+  const batchBtn = total > 0 ? (
+    <TouchableOpacity
+      style={[styles.headerActionBtn, isBatchMode && styles.headerActionBtnActive]}
+      onPress={() => setIsBatchMode((v) => !v)}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={isBatchMode ? 'Exit Batch Select' : 'Enter Batch Select'}
+    >
+      <CheckCheck size={18} color={isBatchMode ? '#1373E5' : '#0F172A'} strokeWidth={2.3} />
+    </TouchableOpacity>
+  ) : null;
+
   return (
     <AppScreen
+      hideHeader={fromAttendance}
       title="Approvals"
       subtitle={total ? `${total} waiting for you${urgent ? ` · ${urgent} urgent (7d+)` : ''}` : 'Nothing waiting'}
       right={
@@ -515,6 +535,16 @@ export default function ApprovalsScreen() {
         ) : null
       }
     >
+      {fromAttendance && (
+        <View style={{ paddingHorizontal: 16 }}>
+          <BlueHeader back crumb="Attendance" title="Clock-out approvals" subtitle={subtitleText} overlap={false}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flex: 1 }}><AttendanceChips active="/attendance/clock-out-approvals" /></View>
+              {batchBtn}
+            </View>
+          </BlueHeader>
+        </View>
+      )}
       {loading ? (
         <ActivityIndicator style={styles.loader} color={theme.colors.primary} />
       ) : (
@@ -835,37 +865,14 @@ const styles = StyleSheet.create({
   },
 
   // Unified Filter Deck
-  filterDeck: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    paddingTop: 10,
-    paddingBottom: 8,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 2,
-    zIndex: 1,
-  },
+  filterDeck: { paddingTop: 12, paddingBottom: 4, gap: 0 },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     gap: 8,
   },
-  searchBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 40,
-  },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, paddingHorizontal: 12, height: 44 },
   searchInput: {
     flex: 1,
     fontSize: 13,
@@ -880,21 +887,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sortBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  sortBtnActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
-  },
+  sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 44, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  sortBtnActive: { backgroundColor: '#EAF3FD', borderColor: '#EAF3FD' },
   sortText: {
     fontSize: 12,
     fontWeight: '600',
@@ -906,109 +900,32 @@ const styles = StyleSheet.create({
   },
 
   // Date Period Filter Strip
-  periodStrip: {
-    marginTop: 8,
-  },
-  periodScroll: {
-    flexGrow: 0,
-  },
-  periodRow: {
-    paddingHorizontal: 16,
-    gap: 6,
-    alignItems: 'center',
-  },
-  periodChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  periodChipActive: {
-    backgroundColor: '#1373E5',
-    borderColor: '#1373E5',
-    shadowColor: '#1373E5',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.18,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  periodText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  periodTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
+  periodStrip: { marginTop: 10, marginHorizontal: 16 },
+  periodScroll: { flexGrow: 0, backgroundColor: '#EEF2F7', borderRadius: 14 },
+  periodRow: { padding: 4, gap: 2, alignItems: 'center' },
+  periodChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
+  periodChipActive: { backgroundColor: '#FFFFFF', shadowColor: '#0F172A', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  periodText: { fontSize: 13, fontWeight: '500', color: '#64748B' },
+  periodTextActive: { color: '#1373E5', fontWeight: '600' },
 
   // Horizontal Tabs (Fixed against vertical stretching)
-  tabsWrapper: {
-    marginTop: 8,
-  },
-  tabsScroll: {
-    flexGrow: 0,
-    height: 36,
-  },
-  tabsContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-    alignItems: 'center',
-  },
-  tab: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 6,
-    height: 34,
-  },
-  tabActive: {
-    backgroundColor: '#1373E5',
-    borderColor: '#1373E5',
-    shadowColor: '#1373E5',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  tabText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  tabTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
+  tabsWrapper: { marginTop: 10 },
+  tabsScroll: { flexGrow: 0 },
+  tabsContent: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  tab: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, height: 38, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', gap: 8 },
+  tabActive: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
+  tabText: { fontSize: 13, fontWeight: '500', color: '#475569' },
+  tabTextActive: { color: '#FFFFFF', fontWeight: '600' },
   tabTextZero: {
     color: '#94A3B8',
   },
-  tabBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 999,
-  },
-  tabBadgeActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-  },
-  tabBadgeInactive: {
-    backgroundColor: '#E2E8F0',
-  },
+  tabBadge: { minWidth: 22, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, alignItems: 'center' },
+  tabBadgeActive: { backgroundColor: 'rgba(255,255,255,0.25)' },
+  tabBadgeInactive: { backgroundColor: '#EAF3FD' },
   tabBadgeZero: {
     backgroundColor: '#F1F5F9',
   },
-  tabBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#475569',
-  },
+  tabBadgeText: { fontSize: 11.5, fontWeight: '700', color: '#1373E5' },
   tabBadgeTextActive: {
     color: '#FFFFFF',
   },
@@ -1104,11 +1021,7 @@ const styles = StyleSheet.create({
   },
 
   // Feed & Cards
-  list: {
-    padding: 16,
-    paddingBottom: 130,
-    gap: 12,
-  },
+  list: { padding: 16, paddingTop: 12, paddingBottom: 130, gap: 12 },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
@@ -1133,11 +1046,7 @@ const styles = StyleSheet.create({
   checkboxTouch: {
     paddingRight: 2,
   },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-  },
+  avatar: { width: 42, height: 42, borderRadius: 21 },
   initials: {
     backgroundColor: '#1373E5',
     alignItems: 'center',
@@ -1193,20 +1102,8 @@ const styles = StyleSheet.create({
   },
 
   // Summary box
-  summaryBox: {
-    marginTop: 12,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-  },
-  summaryText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#1E3A8A',
-  },
+  summaryBox: { marginTop: 12, backgroundColor: '#EAF3FD', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  summaryText: { fontSize: 13.5, fontWeight: '600', color: '#0F5DBA' },
 
   // Reason quote
   reasonCard: {

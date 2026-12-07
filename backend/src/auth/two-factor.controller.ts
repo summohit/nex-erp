@@ -44,12 +44,17 @@ export class TwoFactorController {
   @Post('challenge/verify')
   async verifyChallenge(
     @Body() body: { challengeToken?: string; code?: string },
+    @Req() req: any,
   ) {
     const { user } = await this.twoFactor.decodeChallenge(
       body?.challengeToken,
       'VERIFY',
     );
     const result = await this.twoFactor.verifyCodeForUser(user.id, body?.code);
+    await this.authService.recordLogin(user, true, {
+      ip: String(req?.headers?.['x-forwarded-for'] || req?.ip || '').split(',')[0].trim(),
+      userAgent: req?.headers?.['user-agent'],
+    });
     const tokens = await this.authService.issueTokens(user);
     return { ...tokens, ...result };
   }
@@ -72,6 +77,7 @@ export class TwoFactorController {
   @Post('challenge/enrol/confirm')
   async confirmForcedEnrolment(
     @Body() body: { challengeToken?: string; code?: string },
+    @Req() req: any,
   ) {
     const { user } = await this.twoFactor.decodeChallenge(
       body?.challengeToken,
@@ -81,6 +87,10 @@ export class TwoFactorController {
       user.id,
       body?.code,
     );
+    await this.authService.recordLogin(user, true, {
+      ip: String(req?.headers?.['x-forwarded-for'] || req?.ip || '').split(',')[0].trim(),
+      userAgent: req?.headers?.['user-agent'],
+    });
     const tokens = await this.authService.issueTokens(user);
     return { ...tokens, backupCodes };
   }

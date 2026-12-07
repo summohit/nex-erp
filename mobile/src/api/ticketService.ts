@@ -38,7 +38,7 @@ export interface TicketAttachment {
 
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'REJECTED';
 export type TicketPriority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-export type TicketType = 'BUG' | 'FEATURE_REQUEST' | 'IMPROVEMENT' | 'QUESTION';
+export type TicketType = 'BUG' | 'FEATURE_REQUEST' | 'IMPROVEMENT' | 'QUESTION' | 'ATTENDANCE_ISSUE';
 export type TicketPlatform = 'WEB' | 'MOBILE' | 'BOTH';
 
 export interface Ticket {
@@ -124,6 +124,8 @@ export const ticketService = {
     platform: TicketPlatform;
     raisedByDepartmentId?: number | null;
     attachments?: NewTicketAttachment[];
+    /** ATTENDANCE_ISSUE only: the day it concerns (YYYY-MM-DD). Goes to HR, needs proof. */
+    attendanceDate?: string | null;
   }): Promise<Ticket> => {
     const response = await apiClient.post('/tickets', data);
     return response.data;

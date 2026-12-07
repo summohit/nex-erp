@@ -370,6 +370,29 @@ export class EmployeesService {
       throw new ConflictException('This trainee already has an active or completed conversion request');
     }
 
+    // No second live application for the same person (8 Dec 2026, after
+    // Pritish ended up Offered + Hired + Onboarded on one job). Matched by
+    // email or phone; their finished trainee application (Onboarded) and
+    // rejected ones don't count.
+    const convPhone = String(employee.phone || '').replace(/\D/g, '').slice(-10);
+    const live = await this.prisma.jobApplication.findFirst({
+      where: {
+        companyId,
+        status: { notIn: ['REJECTED', 'ONBOARDED'] },
+        ...(existing ? { id: { not: existing.id } } : {}),
+        OR: [
+          { email: { equals: employee.user.email, mode: 'insensitive' } },
+          ...(convPhone.length === 10 ? [{ phone: { endsWith: convPhone } }] : []),
+        ],
+      },
+      select: { id: true, status: true, job: { select: { title: true } } },
+    });
+    if (live) {
+      throw new ConflictException(
+        `This person already has an open application (#${live.id}, ${live.job?.title || 'a position'}, ${live.status}). Close or reject it in Recruitment before converting.`,
+      );
+    }
+
     const [firstName, ...lastNameParts] = `${employee.firstName} ${employee.lastName || ''}`.trim().split(/\s+/);
     const fullName = [firstName, ...lastNameParts].filter(Boolean).join(' ');
     const payload: any = {

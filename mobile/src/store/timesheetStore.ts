@@ -15,6 +15,10 @@ interface TimesheetState {
   shiftWorkingDays: string | null;
   /** Null until the profile loads (or when there is no branch). */
   branchWeeklyOffs: string | null;
+  /** My shift (name, HH:mm window, grace minutes) for the month header. */
+  shift: { name: string; startTime: string | null; endTime: string | null; bufferTimeMinutes: number } | null;
+  /** My WFH requests (approved ones mark days as WFH). */
+  wfh: any[];
   isLoading: boolean;
   error: string | null;
   fetchData: (month?: Date) => Promise<void>;
@@ -31,6 +35,8 @@ export const useTimesheetStore = create<TimesheetState>((set, get) => ({
   roster: {},
   shiftWorkingDays: null,
   branchWeeklyOffs: null,
+  shift: null,
+  wfh: [],
   isLoading: false,
   error: null,
 
@@ -48,13 +54,14 @@ export const useTimesheetStore = create<TimesheetState>((set, get) => ({
 
     set({ isLoading: true, error: null });
     try {
-      const [history, regs, hols, leaves, rosterRes, profileRes] = await Promise.allSettled([
+      const [history, regs, hols, leaves, rosterRes, profileRes, wfhRes] = await Promise.allSettled([
         attendanceService.getMyHistory(iso(from), iso(to)),
         attendanceService.getMyRegularizations(),
         attendanceService.getHolidays(),
         leaveService.getMyRequests(),
         apiClient.get('/attendance/roster-days/me', { params: { from: ymd(from), to: ymd(to) } }),
         employeeService.getMyProfile(),
+        apiClient.get('/wfh/mine'),
       ]);
       const roster: Record<string, boolean> = {};
       if (rosterRes.status === 'fulfilled') {
@@ -65,6 +72,8 @@ export const useTimesheetStore = create<TimesheetState>((set, get) => ({
         roster,
         shiftWorkingDays: profile?.shift?.workingDays ?? null,
         branchWeeklyOffs: profile?.branch ? (profile.branch.weeklyOffs ?? '') : null,
+        shift: profile?.shift ? { name: profile.shift.name, startTime: profile.shift.startTime ?? null, endTime: profile.shift.endTime ?? null, bufferTimeMinutes: profile.shift.bufferTimeMinutes ?? 15 } : null,
+        wfh: wfhRes.status === 'fulfilled' ? ((wfhRes.value as any).data || []) : [],
       });
 
       const attendanceHistory = history.status === 'fulfilled' ? history.value : [];

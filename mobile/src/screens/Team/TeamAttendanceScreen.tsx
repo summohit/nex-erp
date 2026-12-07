@@ -4,6 +4,8 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, TextInput, ScrollView, Modal, Linking,
 } from 'react-native';
 import { ChevronLeft, ChevronRight, Search, X, MapPin, User, Trophy } from 'lucide-react-native';
+import AttendanceChips from '../../components/AttendanceChips';
+import BlueHeader from '../../components/BlueHeader';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
@@ -175,24 +177,6 @@ export default function TeamAttendanceScreen() {
 
   const header = (
     <View style={{ gap: 10, marginBottom: 6 }}>
-      <View style={styles.tabs}>
-        {(['DAY', 'MONTH'] as const).map((m) => (
-          <TouchableOpacity key={m} style={[styles.tab, mode === m && styles.tabOn]} onPress={() => { setMode(m); setBucket(''); }}>
-            <Text style={[styles.tabText, mode === m && styles.tabTextOn]}>{m === 'DAY' ? 'Day' : 'Month'}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      <View style={styles.nav}>
-        <TouchableOpacity style={styles.navBtn} onPress={() => (mode === 'DAY' ? setDay((d) => addDays(d, -1)) : shiftMonth(-1))}><ChevronLeft size={18} color="#334155" /></TouchableOpacity>
-        <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => (mode === 'DAY' ? setDay(today) : setMonth({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }))}>
-          <Text style={styles.navText}>{mode === 'DAY' ? (day === today ? `Today · ${dayLabel(day)}` : dayLabel(day)) : monthLabel}</Text>
-          <Text style={styles.tiny}>Tap for {mode === 'DAY' ? 'today' : 'this month'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.navBtn} disabled={mode === 'DAY' && day >= today} onPress={() => (mode === 'DAY' ? setDay((d) => addDays(d, 1)) : shiftMonth(1))}>
-          <ChevronRight size={18} color={mode === 'DAY' && day >= today ? '#CBD5E1' : '#334155'} />
-        </TouchableOpacity>
-      </View>
-
       {mode === 'DAY' ? (
         <>
           <View style={styles.grid}>
@@ -224,7 +208,7 @@ export default function TeamAttendanceScreen() {
               ))}
             </View>
           )}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 2, padding: 4, backgroundColor: '#EEF2F7', borderRadius: 14 }}>
             {([['NAME', 'Name'], ['LATE', 'Most late'], ['PRESENT', 'Most present']] as const).map(([k, l]) => (
               <TouchableOpacity key={k} style={[styles.chip, sort === k && styles.chipOn]} onPress={() => setSort(k)}>
                 <Text style={[styles.chipText, sort === k && styles.chipTextOn]}>{l}</Text>
@@ -238,7 +222,7 @@ export default function TeamAttendanceScreen() {
         <Search size={16} color="#94A3B8" />
         <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder="Search name, #code, designation" placeholderTextColor="#94A3B8" autoCorrect={false} clearButtonMode="while-editing" />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 2, padding: 4, backgroundColor: '#EEF2F7', borderRadius: 14 }}>
         {['', ...departments].map((d) => (
           <TouchableOpacity key={d || 'all'} style={[styles.chip, dept === d && styles.chipOn]} onPress={() => setDept(d)}>
             <Text style={[styles.chipText, dept === d && styles.chipTextOn]}>{d || 'All departments'}</Text>
@@ -249,16 +233,32 @@ export default function TeamAttendanceScreen() {
   );
 
   return (
-    <AppScreen
-      showBack
-      title="Attendance"
-      subtitle={mode === 'DAY' ? `Everyone · ${dayRows.length} people` : `Everyone · ${monthLabel}`}
-      right={
-        <TouchableOpacity style={styles.mineBtn} onPress={() => navigateTo(navigation, 'Attendance', { initialTab: 'timesheets' })}>
-          <User size={14} color="#1373E5" /><Text style={styles.mineText}>Mine</Text>
+    <AppScreen hideHeader>
+      <View style={{ paddingHorizontal: 16 }}>
+        <BlueHeader back crumb="Attendance" title="Team attendance" subtitle={mode === 'DAY' ? `Everyone · ${dayRows.length} people` : `Everyone · ${monthLabel}`} overlap={false}>
+          <AttendanceChips active="/attendance/all" />
+          <View style={{ marginTop: 12, gap: 12 }}>
+      <View style={styles.tabs}>
+        {(['DAY', 'MONTH'] as const).map((m) => (
+          <TouchableOpacity key={m} style={[styles.tab, mode === m && styles.tabOn]} onPress={() => { setMode(m); setBucket(''); }}>
+            <Text style={[styles.tabText, mode === m && styles.tabTextOn]}>{m === 'DAY' ? 'Day' : 'Month'}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <View style={styles.nav}>
+        <TouchableOpacity style={styles.navBtn} onPress={() => (mode === 'DAY' ? setDay((d) => addDays(d, -1)) : shiftMonth(-1))}><ChevronLeft size={18} color="#FFFFFF" /></TouchableOpacity>
+        <TouchableOpacity style={{ flex: 1, alignItems: 'center' }} onPress={() => (mode === 'DAY' ? setDay(today) : setMonth({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }))}>
+          <Text style={styles.navText}>{mode === 'DAY' ? (day === today ? `Today · ${dayLabel(day)}` : dayLabel(day)) : monthLabel}</Text>
+          <Text style={styles.navSub}>Tap for {mode === 'DAY' ? 'today' : 'this month'}</Text>
         </TouchableOpacity>
-      }
-    >
+        <TouchableOpacity style={styles.navBtn} disabled={mode === 'DAY' && day >= today} onPress={() => (mode === 'DAY' ? setDay((d) => addDays(d, 1)) : shiftMonth(1))}>
+          <ChevronRight size={18} color={mode === 'DAY' && day >= today ? 'rgba(255,255,255,0.35)' : '#FFFFFF'} />
+        </TouchableOpacity>
+      </View>
+
+          </View>
+        </BlueHeader>
+      </View>
       {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : mode === 'DAY' ? (
         <FlatList
           data={dayShown}
@@ -366,41 +366,42 @@ export default function TeamAttendanceScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 16, paddingBottom: 120, gap: 8 },
-  tabs: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 3 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 9 },
+  list: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 120, gap: 10 },
+  tabs: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 14, padding: 4, gap: 2 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10 },
   tabOn: { backgroundColor: '#fff' },
-  tabText: { fontSize: 13, fontWeight: '700', color: '#64748B' },
-  tabTextOn: { color: '#0F172A' },
-  nav: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 8 },
-  navBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' },
-  navText: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  kpi: { width: '31.6%', borderRadius: 12, paddingVertical: 9, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
-  kpiNum: { fontSize: 20, fontWeight: '800' },
-  kpiLabel: { fontSize: 11, fontWeight: '700' },
+  tabText: { fontSize: 13.5, fontWeight: '500', color: '#DBEAFE' },
+  tabTextOn: { color: '#1373E5', fontWeight: '600' },
+  nav: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  navBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  navText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+  navSub: { fontSize: 11, color: '#BFDBFE', marginTop: 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 10 },
+  kpi: { width: '31.4%', borderRadius: 12, paddingVertical: 10, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
+  kpiNum: { fontSize: 20, fontWeight: '700' },
+  kpiLabel: { fontSize: 11, fontWeight: '600' },
   note: { fontSize: 12, color: '#64748B', textAlign: 'center' },
-  card: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 12, gap: 8 },
+  card: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 14, gap: 10 },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTitle: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  cardTitle: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
   champ: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rank: { width: 16, fontSize: 13, fontWeight: '800', color: '#D97706' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 42 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, paddingHorizontal: 12, height: 44 },
   searchInput: { flex: 1, fontSize: 14, color: '#0F172A', paddingVertical: 0 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
-  chipOn: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
-  chipText: { fontSize: 12, fontWeight: '700', color: '#475569' },
-  chipTextOn: { color: '#fff' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 12 },
-  name: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
+  chipOn: { backgroundColor: '#fff' },
+  chipText: { fontSize: 13, fontWeight: '500', color: '#64748B' },
+  chipTextOn: { color: '#1373E5', fontWeight: '600' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 14 },
+  name: { fontSize: 14.5, fontWeight: '600', color: '#0F172A' },
   sub: { fontSize: 12, color: '#64748B' },
   tiny: { fontSize: 11, color: '#94A3B8' },
   flags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   flag: { fontSize: 10, fontWeight: '700', color: '#B45309', backgroundColor: '#FFFBEB', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, overflow: 'hidden' },
-  pill: { fontSize: 10, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
+  pill: { fontSize: 10.5, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   stat: { fontSize: 12, color: '#64748B' },
-  statNum: { fontWeight: '800', color: '#0F172A' },
+  statNum: { fontWeight: '700', color: '#0F172A' },
   mineBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 36, borderRadius: 10, backgroundColor: '#EFF6FF' },
   mineText: { fontSize: 12, fontWeight: '800', color: '#1373E5' },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 30, paddingHorizontal: 24 },

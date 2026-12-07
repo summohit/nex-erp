@@ -824,12 +824,14 @@ export class ApplicationsService {
     return {
       candidateName: application.fullName,
       jobTitle: application.job?.title || 'Position',
-      isCustomized: !!application.compensationStructure,
+      isCustomized: Array.isArray(application.compensationStructure?.components),
       /** Set when the table was filled from a payroll salary group (the same engine payslips use). */
       salaryGroupCode: application.compensationStructure?.salaryGroupCode ?? null,
       taxRegime: application.compensationStructure?.taxRegime ?? null,
       /** Auto-balancing switched off: the table is exactly what was typed. */
       noBalancer: !!application.compensationStructure?.noBalancer,
+      /** This offer's variable pay %; null = company default. */
+      variablePayPercent: application.compensationStructure?.variablePayPercent ?? null,
       /** The offer's CTC — what balancing fills to, even when the table totals less. */
       offeredCTC: application.offeredSalary ?? totalMonthly * 12,
       totalCTC: totalMonthly * 12,
@@ -1002,6 +1004,8 @@ export class ApplicationsService {
 
     const targetMonthly = Math.round(application.offeredSalary / 12);
     const noBalancer = !!body?.noBalancer;
+    // The per-offer variable pay % (8 Dec 2026) lives in the same JSON; saving rows keeps it.
+    const keepLetterOpts = this.letterOpts((application as any).compensationStructure);
     const components = this.normalizeComponents(body.components, targetMonthly, noBalancer);
 
     // `annual` is derived from `monthly` and the BALANCER row is re-derived on
@@ -1012,10 +1016,10 @@ export class ApplicationsService {
 
     await this.prisma.jobApplication.update({
       where: { id },
-      data: { compensationStructure: { version: 1, components: persisted, noBalancer } },
+      data: { compensationStructure: { ...keepLetterOpts, version: 1, components: persisted, noBalancer } },
     });
 
-    (application as any).compensationStructure = { version: 1, components: persisted, noBalancer };
+    (application as any).compensationStructure = { ...keepLetterOpts, version: 1, components: persisted, noBalancer };
     return this.renderAnnexure(application, components);
   }
 
@@ -1053,7 +1057,7 @@ export class ApplicationsService {
 
     const components = this.normalizeComponents(raw, Math.round(ctc / 12));
     const persisted = components.filter((c: any) => c.kind !== 'BALANCER').map(({ annual, ...c }: any) => c);
-    const structure = { version: 1, salaryGroupCode: code, taxRegime: regime, components: persisted };
+    const structure = { ...this.letterOpts((application as any).compensationStructure), version: 1, salaryGroupCode: code, taxRegime: regime, components: persisted };
     // An offer built from a salary group always carries its annexure in the letter.
     await this.prisma.jobApplication.update({ where: { id }, data: { compensationStructure: structure, includeSalaryAnnexure: true } });
     (application as any).includeSalaryAnnexure = true;
@@ -1069,18 +1073,24 @@ export class ApplicationsService {
    * company's own changed could never be brought back into line except by
    * editing every row by hand.
    */
+  /** Offer-letter options kept beside the annexure rows (variable pay %). */
+  private letterOpts(cs: any): Record<string, any> {
+    return cs && cs.variablePayPercent != null ? { variablePayPercent: cs.variablePayPercent } : {};
+  }
+
   async resetAnnexure(id: number, companyId: number) {
     const application = await this.findOne(id, companyId);
     if (!application.offeredSalary) {
       throw new BadRequestException('Cannot reset an annexure. Salary is not finalized for this application.');
     }
+    const keep = this.letterOpts((application as any).compensationStructure);
 
     await this.prisma.jobApplication.update({
       where: { id },
-      data: { compensationStructure: Prisma.DbNull },
+      data: { compensationStructure: Object.keys(keep).length ? keep : Prisma.DbNull },
     });
 
-    (application as any).compensationStructure = null;
+    (application as any).compensationStructure = Object.keys(keep).length ? keep : null;
     return this.generateAnnexure(id, companyId);
   }
 

@@ -5,9 +5,10 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  RefreshControl,
-} from 'react-native';
+  RefreshControl, ScrollView } from 'react-native';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
+import ProfileTabs from '../Profile/components/ProfileTabs';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
   Bell,
@@ -200,22 +201,32 @@ export default function NotificationsScreen() {
     return rows;
   }, [sections]);
 
-  return (
-    <AppScreen
-      title="Notifications"
-      subtitle={unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
-      right={
-        unreadCount > 0 ? (
+  const listHeader = (
+    <View>
+      <BlueHeader title="Notifications" subtitle="Alerts, approvals & reminders" crumb="Me" back bleed={16}>
+        <ProfileTabs active="Notifications" />
+      </BlueHeader>
+      <View style={[styles.summaryCard, { marginTop: -HEADER_OVERLAP }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.summaryTitle}>{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}</Text>
+          <Text style={styles.summarySub}>{unreadCount > 0 ? 'Tap one to open it' : 'Nothing new right now'}</Text>
+        </View>
+        {unreadCount > 0 && (
           <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAllRead} activeOpacity={0.7}>
             <CheckCheck size={16} color="#1373e5" />
-            <Text style={styles.markAllText}>All read</Text>
+            <Text style={styles.markAllText}>Mark all read</Text>
           </TouchableOpacity>
-        ) : null
-      }
-    >
+        )}
+      </View>
+    </View>
+  );
 
+  return (
+    <AppScreen hideHeader showBottomNav>
       {/* List */}
       {flatData.length === 0 && !isLoading ? (
+        <ScrollView style={{ flex: 1, backgroundColor: '#F4F7FB' }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}>
+        {listHeader}
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
             <Bell size={36} color="#CBD5E1" />
@@ -223,6 +234,7 @@ export default function NotificationsScreen() {
           <Text style={styles.emptyTitle}>All caught up!</Text>
           <Text style={styles.emptyMsg}>No notifications yet. We'll let you know when something happens.</Text>
         </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={flatData}
@@ -233,7 +245,9 @@ export default function NotificationsScreen() {
             }
             return renderItem({ item: item as AppNotification });
           }}
-          contentContainerStyle={styles.list}
+          ListHeaderComponent={listHeader}
+          style={{ flex: 1, backgroundColor: '#F4F7FB' }}
+          contentContainerStyle={[styles.list, { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 120 }]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -250,6 +264,9 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
+  summaryCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderRadius: 16, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#E8EDF4' },
+  summaryTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  summarySub: { fontSize: 12.5, color: '#64748B', marginTop: 2 },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -317,27 +334,25 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   sectionHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 20,
+    paddingHorizontal: 4,
+    paddingTop: 6,
     paddingBottom: 6,
   },
   sectionTitle: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#94A3B8',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    color: '#64748B',
+    letterSpacing: 0.2,
   },
   item: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginBottom: 8,
-    borderRadius: 14,
+    marginBottom: 10,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#E8EDF4',
     gap: 12,
   },
   itemUnread: {

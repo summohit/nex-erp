@@ -21,7 +21,7 @@ import {
   LucideTimer,
   LucideCheckCircle2,
   LucideFlame,
-  LucideUser,
+  LucideUser, LucideUserCheck,
   LucideInbox,
   LucideCheck,
   LucideSparkles,
@@ -52,7 +52,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
     LucideTicket, LucidePlus, LucideRefreshCw, LucideSearch,
     LucideChevronDown, LucideX, LucideFilter, LucideRotateCcw,
     LucideBuilding, LucideLayers, LucideAlertCircle, LucideTimer,
-    LucideCheckCircle2, LucideFlame, LucideUser,
+    LucideCheckCircle2, LucideFlame, LucideUser, LucideUserCheck,
     LucideInbox, LucideCheck, LucideSparkles,
     LucideClock,
     LucideImagePlus, LucideTrash2, LucideLoader2, LucideInfo,
@@ -91,6 +91,9 @@ export class TicketsComponent implements OnInit {
   filterMonth = 'all'; // all, today, this_week, last_month, etc.
   filterDateField: 'created' | 'resolved' | 'closed' = 'created';
   filterDeadline = 'all'; // all, overdue, today, this_week, next_week
+  /** Assigned-to filter (8 Dec 2026): '' all, 'none' unassigned, or an employee id. HR, IT and admins only. */
+  filterAssignee = '';
+  allEmployees: Employee[] = [];
   searchTerm = '';
   
   activeTab: 'list' | 'reports' = 'list';
@@ -111,6 +114,8 @@ export class TicketsComponent implements OnInit {
 
   showEmployeeDropdown = false;
   employeeSearchQuery = '';
+  showAssigneeDropdown = false;
+  assigneeSearchQuery = '';
 
   showStatusDropdown = false;
   statusSearchQuery = '';
@@ -519,6 +524,7 @@ export class TicketsComponent implements OnInit {
         const isAdmin = role === 'ADMIN' || role === 'SUPERADMIN';
         
         let list = e || [];
+        this.allEmployees = [...list].sort((a, b) => `${a.firstName} ${a.lastName || ''}`.localeCompare(`${b.firstName} ${b.lastName || ''}`));
         if (!isAdmin && myEmpId) {
           list = list.filter(emp => String(emp.id) === String(myEmpId) || String(emp.managerId) === String(myEmpId));
         }
@@ -536,6 +542,7 @@ export class TicketsComponent implements OnInit {
     const filters: Record<string, any> = {};
     if (this.filterDept) filters['departmentId'] = this.filterDept;
     if (this.filterEmployee) filters['employeeId'] = this.filterEmployee;
+    if (this.filterAssignee) filters['assigneeId'] = this.filterAssignee;
     if (this.filterStatus) filters['status'] = this.filterStatus;
     if (this.filterPriority) filters['priority'] = this.filterPriority;
     if (this.filterPlatform) filters['platform'] = this.filterPlatform;
@@ -794,8 +801,17 @@ export class TicketsComponent implements OnInit {
     this.loadTickets();
   }
 
+  /** HR, the ticket team (IT / engineering) and admins can filter by who a ticket is assigned to. */
+  canFilterAssignee(): boolean {
+    const role = this.authService.currentUser()?.role;
+    return role === 'HR' || !!this.permissions?.isManagement || !!this.permissions?.isDevTeam;
+  }
+  myEmployeeId(): string {
+    return String(this.authService.currentUser()?.employeeId ?? '');
+  }
+
   hasActiveFilters(): boolean {
-    return !!(this.searchTerm || (this.filterEmployee && !this.profileEmployeeId) || this.filterDept || this.filterStatus || this.filterPriority || this.filterPlatform || (this.filterMonth && this.filterMonth !== 'all') || (this.filterDeadline && this.filterDeadline !== 'all'));
+    return !!(this.filterAssignee || this.searchTerm || (this.filterEmployee && !this.profileEmployeeId) || this.filterDept || this.filterStatus || this.filterPriority || this.filterPlatform || (this.filterMonth && this.filterMonth !== 'all') || (this.filterDeadline && this.filterDeadline !== 'all'));
   }
 
   closeAllDropdowns() {
@@ -888,10 +904,33 @@ export class TicketsComponent implements OnInit {
     return this.filterPlatform;
   }
 
+  getSelectedAssigneeLabel(): string {
+    if (!this.filterAssignee) return 'Assigned to: anyone';
+    if (this.filterAssignee === 'none') return 'Unassigned';
+    if (this.filterAssignee === this.myEmployeeId()) return 'Assigned to me';
+    const emp = this.allEmployees.find(e => String(e.id) === String(this.filterAssignee));
+    return emp ? `Assigned: ${emp.firstName} ${emp.lastName || ''}`.trim() : 'Assigned to: anyone';
+  }
+
+  getFilteredAssignees(query: string): Employee[] {
+    const q = (query || '').toLowerCase().trim();
+    if (!q) return this.allEmployees;
+    return this.allEmployees.filter(e =>
+      `${e.firstName || ''} ${e.lastName || ''} ${e.designation?.name || ''} ${e.department?.name || ''}`.toLowerCase().includes(q));
+  }
+
+  selectAssigneeFilter(id: string | number) {
+    this.filterAssignee = id ? String(id) : '';
+    this.showAssigneeDropdown = false;
+    this.assigneeSearchQuery = '';
+    this.loadTickets();
+  }
+
   // Select Action Handlers for Filters
   selectEmployeeFilter(id: string | number) {
     this.filterEmployee = id ? String(id) : '';
     this.showEmployeeDropdown = false;
+    this.showAssigneeDropdown = false;
     this.employeeSearchQuery = '';
     this.loadTickets();
   }
@@ -1054,6 +1093,7 @@ export class TicketsComponent implements OnInit {
 
   clearFilters() {
     this.filterDept = '';
+    this.filterAssignee = '';
     this.filterEmployee = this.profileEmployeeId ? String(this.profileEmployeeId) : '';
     this.employeeSearchQuery = '';
     this.filterStatus = '';

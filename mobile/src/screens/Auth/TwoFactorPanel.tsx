@@ -6,6 +6,7 @@ import {
 import { ShieldCheck, Smartphone, KeyRound, ExternalLink, Share2, ArrowLeft } from 'lucide-react-native';
 
 import { theme } from '../../theme/theme';
+import AuthHero, { AUTH_OVERLAP } from './AuthHero';
 import { twoFactorService } from '../../api/twoFactorService';
 
 type Mode = 'VERIFY' | 'ENROL';
@@ -143,12 +144,18 @@ export default function TwoFactorPanel({
   // ── Backup codes, shown exactly once after enrolment ───────────────────────
   if (step === 'codes') {
     return (
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <View style={styles.badge}><KeyRound size={26} color={theme.colors.primary} /></View>
-        <Text style={styles.title}>Save your backup codes</Text>
-        <Text style={styles.subtitle}>
-          These are the only way in if you lose your phone. Each works once, and they will not be shown again.
-        </Text>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <AuthHero
+          title="Save your backup codes"
+          subtitle="The only way in if you lose your phone. Each works once and won’t be shown again."
+          step="Last step"
+        />
+        <View style={styles.body}>
+        <View style={styles.card}>
+        <View style={styles.badgeRow}>
+          <View style={styles.badge}><KeyRound size={22} color="#D97706" /></View>
+          <Text style={styles.cardTitle}>10 backup codes</Text>
+        </View>
 
         <View style={styles.codesBox}>
           {backupCodes.map((c) => <Text key={c} style={styles.backupCode}>{c}</Text>)}
@@ -162,6 +169,8 @@ export default function TwoFactorPanel({
         <TouchableOpacity style={styles.primaryBtn} onPress={() => onAuthenticated(pendingTokens)} activeOpacity={0.85}>
           <Text style={styles.primaryBtnText}>I've saved them — continue</Text>
         </TouchableOpacity>
+        </View>
+        </View>
       </ScrollView>
     );
   }
@@ -169,21 +178,32 @@ export default function TwoFactorPanel({
   const canSubmit = usingBackup ? backupCode.trim().length > 0 : code.length === DIGITS;
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <View style={styles.badge}>
-        {step === 'enrol'
-          ? <Smartphone size={26} color={theme.colors.primary} />
-          : <ShieldCheck size={26} color={theme.colors.primary} />}
+    <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <AuthHero
+        title={step === 'enrol' ? 'Set up two-step sign-in' : 'Two-step sign-in'}
+        subtitle={step === 'enrol'
+          ? 'Your company requires an authenticator app.'
+          : 'An extra check keeps payroll and ID data safe.'}
+        step="Secure"
+        onBack={onCancel}
+      />
+      <View style={styles.body}>
+      <View style={styles.card}>
+      <View style={styles.badgeRow}>
+        <View style={[styles.badge, step !== 'enrol' && styles.badgeGreen]}>
+          {step === 'enrol'
+            ? <Smartphone size={22} color={theme.colors.primary} />
+            : <ShieldCheck size={22} color="#16A34A" />}
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.cardTitle}>
+            {step === 'enrol' ? 'Scan with your app' : (usingBackup ? 'Enter a backup code' : 'Enter 6-digit code')}
+          </Text>
+          <Text style={styles.cardSub}>
+            {step === 'enrol' ? 'Google Authenticator, Authy or 1Password' : 'From your authenticator app'}
+          </Text>
+        </View>
       </View>
-
-      <Text style={styles.title}>
-        {step === 'enrol' ? 'Set up two-step verification' : 'Enter your code'}
-      </Text>
-      <Text style={styles.subtitle}>
-        {step === 'enrol'
-          ? 'Your company requires an authenticator app. Scan this with Google Authenticator, Authy or 1Password.'
-          : 'Open your authenticator app and enter the 6-digit code for MIRA.'}
-      </Text>
 
       {step === 'enrol' && (
         <View style={styles.enrolBlock}>
@@ -304,20 +324,45 @@ export default function TwoFactorPanel({
         </TouchableOpacity>
       )}
 
+      </View>
+
+      <View style={styles.note}>
+        <Smartphone size={18} color="#16A34A" />
+        <View style={styles.flex}>
+          <Text style={styles.noteTitle}>Lost your phone?</Text>
+          <Text style={styles.noteText}>Use a backup code, or contact HR to reset two-step sign-in.</Text>
+        </View>
+      </View>
+
       <TouchableOpacity style={styles.ghostBtn} onPress={onCancel} activeOpacity={0.7}>
         <ArrowLeft size={15} color="#64748B" />
         <Text style={styles.ghostBtnText}>Back to sign in</Text>
       </TouchableOpacity>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 24, paddingTop: 40, alignItems: 'center', flexGrow: 1, justifyContent: 'center' },
-  badge: {
-    width: 56, height: 56, borderRadius: 18, backgroundColor: '#eff6ff',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 18,
+  flex: { flex: 1 },
+  scroll: { flexGrow: 1, backgroundColor: '#F8FAFC', paddingBottom: 32 },
+  body: { marginTop: -AUTH_OVERLAP, paddingHorizontal: 20, gap: 16, alignItems: 'center' },
+  card: {
+    width: '100%', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20, alignItems: 'center',
+    borderWidth: 1, borderColor: '#E2E8F0',
+    shadowColor: '#0F172A', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.08, shadowRadius: 24, elevation: 6,
   },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%', marginBottom: 20 },
+  badge: {
+    width: 44, height: 44, borderRadius: 14, backgroundColor: '#eff6ff',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  badgeGreen: { backgroundColor: '#DCFCE7' },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
+  cardSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  note: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: 14, backgroundColor: '#F0FDF4', width: '100%' },
+  noteTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  noteText: { fontSize: 12, lineHeight: 17, color: '#166534', marginTop: 2 },
   title: { fontSize: 22, fontWeight: '800', color: '#0F172A', textAlign: 'center', marginBottom: 8 },
   subtitle: {
     fontSize: 13.5, color: '#64748B', textAlign: 'center', lineHeight: 20,
@@ -345,15 +390,15 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 8 },
 
   /* Segmented code entry. Sized to fit six boxes on the narrowest phone. */
-  otpRow: { flexDirection: 'row', justifyContent: 'center', gap: 9 },
+  otpRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   otpBox: {
-    width: 46, height: 56, borderRadius: 12, borderWidth: 1.5,
+    width: 44, height: 56, borderRadius: 12, borderWidth: 1.5,
     borderColor: '#E2E8F0', backgroundColor: '#F8FAFC',
     alignItems: 'center', justifyContent: 'center',
   },
-  otpBoxFilled: { borderColor: '#CBD5E1', backgroundColor: '#FFFFFF' },
+  otpBoxFilled: { borderColor: '#BFDBFE', backgroundColor: '#F0F7FF' },
   otpBoxActive: { borderColor: theme.colors.primary, backgroundColor: '#FFFFFF' },
-  otpBoxError: { borderColor: '#dbeafe', backgroundColor: '#eff6ff' },
+  otpBoxError: { borderColor: '#FECACA', backgroundColor: '#FEF2F2' },
   otpChar: { fontSize: 24, fontWeight: '700', color: '#0F172A' },
   /* Off-screen rather than display:none — a hidden input keeps the keyboard,
      the caret and one-time-code autofill, none of which the boxes can provide. */
@@ -366,10 +411,10 @@ const styles = StyleSheet.create({
   },
 
   hint: { fontSize: 12, color: '#94A3B8', marginTop: 12, textAlign: 'center' },
-  error: { fontSize: 13, color: '#1373e5', marginTop: 14, textAlign: 'center' },
+  error: { fontSize: 13, color: '#DC2626', marginTop: 14, textAlign: 'center' },
 
   primaryBtn: {
-    height: 52, borderRadius: 14, backgroundColor: theme.colors.primary,
+    height: 48, borderRadius: 14, backgroundColor: theme.colors.primary,
     alignItems: 'center', justifyContent: 'center', width: '100%', marginTop: 22,
   },
   primaryBtnDisabled: { opacity: 0.45 },

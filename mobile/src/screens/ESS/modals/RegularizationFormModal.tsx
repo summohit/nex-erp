@@ -1,33 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Alert,
+  View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, ActivityIndicator,
+  KeyboardAvoidingView, Platform, ScrollView, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
-import {
-  X,
-  Calendar as CalendarIcon,
-  Clock,
-  CalendarClock,
-  ArrowDownRight,
-  ArrowUpRight,
-  Sparkles,
-  AlertCircle,
-  Send,
-} from 'lucide-react-native';
+import { ChevronLeft, Paperclip, X } from 'lucide-react-native';
 import { Calendar } from 'react-native-calendars';
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import DocumentPicker from 'react-native-document-picker';
+import GradientBg from '../../../components/GradientBg';
+import { apiClient } from '../../../api/apiClient';
 import { useTimesheetStore } from '../../../store/timesheetStore';
 
+/**
+ * Figma "03e Request regularization" (7 Dec 2026): one card per day with its
+ * own proposed clock-in / clock-out, add another date, one reason for all,
+ * optional screenshot / photo / PDF, and "Submit N days". Same API as the web:
+ * POST /attendance/regularization { reason, entries[], proofUrl? }.
+ */
 interface Props {
   visible: boolean;
   onClose: () => void;
@@ -35,11 +26,7 @@ interface Props {
   initialDate?: string | null;
 }
 
-function formatTime(date: Date): string {
-  const h = date.getHours().toString().padStart(2, '0');
-  const m = date.getMinutes().toString().padStart(2, '0');
-  return `${h}:${m}`;
-}
+type Day = { date: string; inTime: string; outTime: string };
 
 /** `HH:mm` in IST for a stored timestamp, or '' when there is none. */
 function istHm(iso?: string | null): string {
@@ -49,689 +36,256 @@ function istHm(iso?: string | null): string {
   const d = new Date(t + 330 * 60 * 1000);
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
+const istYmd = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+const nextDay = (ymd: string) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const x = new Date(Date.UTC(y, m - 1, d + 1));
+  return x.toISOString().slice(0, 10);
+};
 
-/** The calendar day (IST) a stored attendance date falls on. */
-function istYmd(iso: string): string {
-  const d = new Date(new Date(iso).getTime() + 330 * 60 * 1000);
-  return d.toISOString().slice(0, 10);
-}
+const TONE = {
+  missed: { label: 'Missed out', bg: '#FEE2E2', fg: '#DC2626' },
+  late: { label: 'Late', bg: '#FEF3C7', fg: '#D97706' },
+  half: { label: 'Half day', bg: '#FEF3C7', fg: '#D97706' },
+  absent: { label: 'Absent', bg: '#FEE2E2', fg: '#DC2626' },
+  present: { label: 'Present', bg: '#DCFCE7', fg: '#16A34A' },
+};
 
-function formatShortChipDate(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-}
-
-export default function RegularizationFormModal({
-  visible,
-  onClose,
-  onSuccess,
-  initialDate,
-}: Props) {
+export default function RegularizationFormModal({ visible, onClose, onSuccess, initialDate }: Props) {
   const insets = useSafeAreaInsets();
-  const [dates, setDates] = useState<string[]>([]);
+  const { requestRegularization, isLoading, attendanceHistory, shift } = useTimesheetStore();
+  const [days, setDays] = useState<Day[]>([]);
   const [reason, setReason] = useState('');
-  // Blank means "keep what was recorded": an approved request replaces the
-  // day's clock-in/out with whatever is sent, so nothing is filled in blindly.
-  const [inTime, setInTime] = useState('');
-  const [outTime, setOutTime] = useState('');
-  const [showCalendar, setShowCalendar] = useState(false);
-  const [timePickerTarget, setTimePickerTarget] = useState<'in' | 'out' | null>(null);
+  const [proof, setProof] = useState<{ name: string; url: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [pickDate, setPickDate] = useState(false);
+  const [timeFor, setTimeFor] = useState<{ i: number; which: 'inTime' | 'outTime' } | null>(null);
 
-  const { requestRegularization, isLoading, error, attendanceHistory } = useTimesheetStore();
-
-  useEffect(() => {
-    if (visible) {
-      if (initialDate) {
-        setDates([initialDate]);
-        // Start from that day's actual punches, so only the missing or wrong
-        // time needs changing.
-        const log: any = attendanceHistory.find((r: any) => r?.date && istYmd(r.date) === initialDate);
-        setInTime(istHm(log?.clockIn));
-        setOutTime(istHm(log?.clockOut));
-      } else {
-        setInTime('');
-        setOutTime('');
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefill on open only; a refresh must not wipe what they typed
-  }, [visible, initialDate]);
-
-  const handleSubmit = async () => {
-    if (!dates.length || !reason.trim()) {
-      Alert.alert('Missing Details', 'Please select at least one date and enter a reason.');
-      return;
-    }
-    if (!inTime && !outTime) {
-      Alert.alert('Missing Time', 'Set the clock-in or clock-out time to correct. Leave the other blank to keep what was recorded.');
-      return;
-    }
-    const at = (d: string, t: string) => (t ? `${d}T${t}:00+05:30` : undefined);
-    const sorted = [...dates].sort();
-    const success = await requestRegularization({
-      reason: reason.trim(),
-      entries: sorted.map((d) => ({
-        date: d,
-        proposedClockIn: at(d, inTime),
-        proposedClockOut: at(d, outTime),
-      })),
-    });
-    if (success) {
-      onSuccess();
-      handleClose();
-    }
+  const logOf = (date: string): any => attendanceHistory.find((r: any) => r?.date && istYmd(r.date) === date);
+  const dayFor = (date: string): Day => {
+    const log = logOf(date);
+    // No record at all: start from the shift times, so only what differs needs changing.
+    if (!log) return { date, inTime: shift?.startTime || '', outTime: shift?.endTime || '' };
+    return { date, inTime: istHm(log?.clockIn), outTime: log?.autoClockedOut || log?.missedClockOut ? '' : istHm(log?.clockOut) };
   };
 
-  const handleClose = () => {
-    setDates([]);
-    setReason('');
-    setInTime('');
-    setOutTime('');
-    setShowCalendar(false);
-    setTimePickerTarget(null);
+  useEffect(() => {
+    if (!visible) return;
+    setDays(initialDate ? [dayFor(initialDate)] : []);
+    if (!initialDate) setPickDate(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefill on open only
+  }, [visible, initialDate]);
+
+  const toneOf = (date: string) => {
+    const log = logOf(date);
+    if (!log) return TONE.absent;
+    if (log.clockIn && (!log.clockOut || log.autoClockedOut || log.missedClockOut)) return TONE.missed;
+    if (log.status === 'HALF_DAY') return TONE.half;
+    if (log.isLate || log.status === 'LATE') return TONE.late;
+    return TONE.present;
+  };
+
+  const close = () => {
+    setDays([]); setReason(''); setProof(null); setPickDate(false); setTimeFor(null);
     onClose();
   };
 
-  const handleTimeConfirm = (picked: Date) => {
-    const formatted = formatTime(picked);
-    if (timePickerTarget === 'in') setInTime(formatted);
-    else setOutTime(formatted);
-    setTimePickerTarget(null);
+  const upload = async (file: { uri: string; name: string; type: string }) => {
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file as any);
+      const { data } = await apiClient.post('/upload/attendance-proof', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setProof({ name: file.name, url: data?.url ?? data?.path });
+    } catch {
+      Alert.alert('Upload failed', 'The attachment could not be uploaded. Try again or remove it.');
+    } finally { setUploading(false); }
+  };
+  const attach = () => Alert.alert('Add proof', undefined, [
+    { text: 'Take a photo', onPress: async () => { const r = await launchCamera({ mediaType: 'photo', quality: 0.8 }); const a = r.assets?.[0]; if (a?.uri) upload({ uri: a.uri, name: a.fileName || 'photo.jpg', type: a.type || 'image/jpeg' }); } },
+    { text: 'Screenshot / photo', onPress: async () => { const r = await launchImageLibrary({ mediaType: 'photo', quality: 0.8 }); const a = r.assets?.[0]; if (a?.uri) upload({ uri: a.uri, name: a.fileName || 'image.jpg', type: a.type || 'image/jpeg' }); } },
+    { text: 'PDF', onPress: async () => { try { const [f] = await DocumentPicker.pick({ type: [DocumentPicker.types.pdf] }); upload({ uri: f.uri, name: f.name || 'proof.pdf', type: f.type || 'application/pdf' }); } catch { /* cancelled */ } } },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+
+  const submit = async () => {
+    if (!days.length) { Alert.alert('Add a date', 'Pick at least one day to regularize.'); return; }
+    if (!reason.trim()) { Alert.alert('Reason required', 'Say why these times need changing.'); return; }
+    const empty = days.find((d) => !d.inTime && !d.outTime);
+    if (empty) { Alert.alert('Missing time', `Set the clock-in or clock-out for ${empty.date}. Leave one blank to keep what was recorded.`); return; }
+    if (uploading) { Alert.alert('Please wait', 'The attachment is still uploading.'); return; }
+    const at = (date: string, t: string) => (t ? `${date}T${t}:00+05:30` : undefined);
+    const ok = await requestRegularization({
+      reason: reason.trim(),
+      entries: [...days].sort((a, b) => a.date.localeCompare(b.date)).map((d) => ({
+        date: d.date,
+        proposedClockIn: at(d.date, d.inTime),
+        // Night shifts: a clock-out earlier than the clock-in is the next day.
+        proposedClockOut: at(d.inTime && d.outTime && d.outTime < d.inTime ? nextDay(d.date) : d.date, d.outTime),
+      })),
+      ...(proof ? { proofUrl: proof.url } : {}),
+    } as any);
+    if (ok) { onSuccess(); close(); }
+    else Alert.alert('Not sent', useTimesheetStore.getState().error || 'Could not submit the request.');
   };
 
-  const pickerInitialDate = (() => {
-    const val = timePickerTarget === 'in' ? inTime : outTime;
-    if (val) {
-      const [h, m] = val.split(':').map(Number);
-      const d = new Date();
-      d.setHours(h, m, 0, 0);
-      return d;
-    }
-    return new Date();
-  })();
-
-  const sortedDates = [...dates].sort();
+  const today = new Date();
+  const maxDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const shiftLine = shift?.startTime ? `Your shift: ${shift.startTime} – ${shift.endTime}` : null;
 
   return (
-    <>
-      <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalOverlay}
-        >
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={handleClose} />
-          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 18) }]}>
-            <View style={styles.dragHandle} />
+    <Modal visible={visible} animationType="slide" onRequestClose={close}>
+      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView style={s.screen} contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+          <View style={[s.header, { paddingTop: insets.top + 14 }]}>
+            <GradientBg />
+            <TouchableOpacity onPress={close} hitSlop={10} style={s.back}>
+              <ChevronLeft size={18} color="#FFFFFF" /><Text style={s.backText}>Back</Text>
+            </TouchableOpacity>
+            <Text style={s.title}>Request regularization</Text>
+            <Text style={s.sub}>Submit missed punches or adjustments for approval</Text>
+          </View>
 
-            {/* Header */}
-            <View style={styles.modalHeader}>
-              <View style={styles.headerLeft}>
-                <View style={styles.headerIconBadge}>
-                  <CalendarClock size={20} color="#1373e5" strokeWidth={2.3} />
-                </View>
-                <View>
-                  <Text style={styles.modalTitle}>Request Regularization</Text>
-                  <Text style={styles.modalSubtitle}>Correct missed punches or shift timings</Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={handleClose} style={styles.closeBtn} activeOpacity={0.7}>
-                <X size={18} color="#64748B" strokeWidth={2.4} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.scrollContent}
-            >
-              {error ? (
-                <View style={styles.errorBanner}>
-                  <AlertCircle size={15} color="#DC2626" />
-                  <Text style={styles.errorText}>{error}</Text>
-                </View>
-              ) : null}
-
-              {/* Step 1: Dates */}
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.label}>1. Select Date(s) *</Text>
-                <Text style={styles.hint}>Multi-date supported</Text>
-              </View>
-
-              <TouchableOpacity
-                style={[styles.dateSelectorBtn, showCalendar && styles.dateSelectorBtnActive]}
-                onPress={() => setShowCalendar((v) => !v)}
-                activeOpacity={0.75}
-              >
-                <View style={styles.dateSelectorLeft}>
-                  <View style={styles.dateIconCircle}>
-                    <CalendarIcon size={16} color="#1373e5" strokeWidth={2.2} />
+          {days.map((d, i) => {
+            const t = toneOf(d.date);
+            const dt = new Date(`${d.date}T00:00:00`);
+            return (
+              <View key={d.date} style={s.card}>
+                <View style={s.dayHead}>
+                  <View style={[s.dateTile, { backgroundColor: t.bg }]}>
+                    <Text style={[s.dateDow, { color: t.fg }]}>{dt.toLocaleDateString('en-US', { weekday: 'short' })}</Text>
+                    <Text style={[s.dateNum, { color: t.fg }]}>{dt.getDate()}</Text>
                   </View>
-                  <Text style={dates.length ? styles.inputText : styles.placeholderText}>
-                    {dates.length
-                      ? `${dates.length} ${dates.length === 1 ? 'date' : 'dates'} selected`
-                      : 'Tap to choose date(s) from calendar'}
+                  <Text style={s.dayTitle} numberOfLines={1}>
+                    {dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · {t.label}
                   </Text>
+                  <TouchableOpacity onPress={() => setDays((x) => x.filter((_, j) => j !== i))} hitSlop={8}>
+                    <Text style={s.remove}>Remove</Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.calendarToggleText}>{showCalendar ? 'Hide' : 'Pick'}</Text>
-              </TouchableOpacity>
-
-              {/* Selected Date Chips */}
-              {sortedDates.length > 0 && (
-                <View style={styles.dateChipsWrap}>
-                  {sortedDates.map((d) => (
-                    <TouchableOpacity
-                      key={d}
-                      style={styles.dateChip}
-                      activeOpacity={0.75}
-                      onPress={() => setDates((prev) => prev.filter((x) => x !== d))}
-                    >
-                      <Text style={styles.dateChipText}>{formatShortChipDate(d)}</Text>
-                      <X size={12} color="#1D4ED8" strokeWidth={2.5} />
-                    </TouchableOpacity>
+                <View style={s.timeRow}>
+                  {(['inTime', 'outTime'] as const).map((w) => (
+                    <View key={w} style={s.flex}>
+                      <Text style={s.timeLbl}>{w === 'inTime' ? 'Proposed clock in' : 'Proposed clock out'}</Text>
+                      <TouchableOpacity style={s.timeBox} onPress={() => setTimeFor({ i, which: w })} activeOpacity={0.8}>
+                        <Text style={[s.timeText, !d[w] && s.timePh]}>{d[w] || '--:--'}</Text>
+                      </TouchableOpacity>
+                    </View>
                   ))}
                 </View>
-              )}
-
-              {showCalendar && (
-                <View style={styles.calendarWrapper}>
-                  <Calendar
-                    maxDate={new Date().toISOString().slice(0, 10)}
-                    onDayPress={(day: any) => {
-                      setDates((prev) =>
-                        prev.includes(day.dateString)
-                          ? prev.filter((d) => d !== day.dateString)
-                          : prev.length >= 31
-                            ? prev
-                            : [...prev, day.dateString],
-                      );
-                    }}
-                    markedDates={Object.fromEntries(
-                      dates.map((d) => [d, { selected: true, selectedColor: '#1373e5' }]),
-                    )}
-                    theme={{
-                      todayTextColor: '#1373e5',
-                      arrowColor: '#1373e5',
-                      textDayFontWeight: '600',
-                      textMonthFontWeight: '800',
-                    }}
-                  />
-                  <View style={styles.calendarFooter}>
-                    <TouchableOpacity
-                      style={styles.doneBtn}
-                      onPress={() => setShowCalendar(false)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.doneText}>
-                        Done{dates.length ? ` (${dates.length})` : ''}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-
-              {/* Step 2: Proposed Shift Timings */}
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.label}>2. Proposed Shift Timings</Text>
-                <View style={styles.presetRow}>
-                  <TouchableOpacity
-                    style={styles.presetChip}
-                    onPress={() => {
-                      setInTime('09:30');
-                      setOutTime('18:30');
-                    }}
-                  >
-                    <Sparkles size={11} color="#1373e5" />
-                    <Text style={styles.presetChipText}>9:30 – 18:30</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.presetChip}
-                    onPress={() => {
-                      setInTime('10:00');
-                      setOutTime('19:00');
-                    }}
-                  >
-                    <Text style={styles.presetChipText}>10:00 – 19:00</Text>
-                  </TouchableOpacity>
-                </View>
+                {!!shiftLine && <Text style={s.shift}>{shiftLine}</Text>}
               </View>
+            );
+          })}
 
-              <View style={styles.timeCardsRow}>
-                {/* In Time Card */}
-                <TouchableOpacity
-                  style={styles.inTimeCard}
-                  onPress={() => setTimePickerTarget('in')}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.timeCardHeader}>
-                    <View style={styles.inBadge}>
-                      <ArrowDownRight size={12} color="#16A34A" strokeWidth={2.5} />
-                    </View>
-                    <Text style={styles.inCardLabel}>CLOCK IN</Text>
-                  </View>
-                  <View style={styles.timeValueRow}>
-                    <Text style={styles.timeCardValue}>{inTime || '--:--'}</Text>
-                    <Clock size={15} color="#16A34A" />
-                  </View>
-                </TouchableOpacity>
+          <TouchableOpacity style={s.addDate} onPress={() => setPickDate(true)} activeOpacity={0.8}>
+            <Text style={s.addDateText}>+ {days.length ? 'Add another date' : 'Add a date'}</Text>
+          </TouchableOpacity>
 
-                {/* Out Time Card */}
-                <TouchableOpacity
-                  style={styles.outTimeCard}
-                  onPress={() => setTimePickerTarget('out')}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.timeCardHeader}>
-                    <View style={styles.outBadge}>
-                      <ArrowUpRight size={12} color="#1D4ED8" strokeWidth={2.5} />
-                    </View>
-                    <Text style={styles.outCardLabel}>CLOCK OUT</Text>
-                  </View>
-                  <View style={styles.timeValueRow}>
-                    <Text style={styles.timeCardValue}>{outTime || '--:--'}</Text>
-                    <Clock size={15} color="#1D4ED8" />
-                  </View>
-                </TouchableOpacity>
-              </View>
-
-              {/* Step 3: Reason */}
-              <Text style={[styles.label, { marginTop: 4, marginBottom: 8 }]}>
-                3. Reason for Regularization *
-              </Text>
-              <View style={styles.textAreaBox}>
-                <TextInput
-                  style={styles.textArea}
-                  placeholder="e.g. Was at client site / forgot to punch in on arrival..."
-                  placeholderTextColor="#94A3B8"
-                  multiline
-                  numberOfLines={3}
-                  value={reason}
-                  onChangeText={setReason}
-                  textAlignVertical="top"
-                />
-              </View>
-            </ScrollView>
-
-            {/* Footer */}
-            <View style={styles.footer}>
-              <TouchableOpacity style={styles.cancelBtn} onPress={handleClose} activeOpacity={0.8}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.submitBtn, isLoading && { opacity: 0.7 }]}
-                onPress={handleSubmit}
-                disabled={isLoading}
-                activeOpacity={0.85}
-              >
-                {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Send size={15} color="#FFFFFF" strokeWidth={2.3} />
-                    <Text style={styles.submitBtnText}>
-                      {dates.length > 1 ? `Submit (${dates.length} Days)` : 'Submit Request'}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
+          <View style={s.reasonHead}>
+            <Text style={s.label}>Reason for request</Text>
+            <Text style={s.required}>Required</Text>
           </View>
-        </KeyboardAvoidingView>
+          <TextInput
+            style={s.reason} value={reason} onChangeText={setReason} multiline maxLength={500}
+            placeholder="e.g. Forgot to clock out after the site meeting; left office at 18:40."
+            placeholderTextColor="#94A3B8" textAlignVertical="top"
+          />
+          <Text style={s.help}>This reason applies to all days in this request.</Text>
+
+          <TouchableOpacity style={s.attach} onPress={proof ? undefined : attach} activeOpacity={0.8} disabled={uploading}>
+            {uploading ? <ActivityIndicator color="#64748B" /> : <Paperclip size={22} color="#64748B" />}
+            <View style={s.flex}>
+              <Text style={s.attachTitle} numberOfLines={1}>{proof ? proof.name : 'Add a screenshot, photo or PDF'}</Text>
+              <Text style={s.attachSub}>{proof ? 'Attached' : 'Optional'}</Text>
+            </View>
+            {!!proof && <TouchableOpacity onPress={() => setProof(null)} hitSlop={8}><X size={18} color="#64748B" /></TouchableOpacity>}
+          </TouchableOpacity>
+
+          <View style={s.info}><Text style={s.infoText}>Goes to your reporting manager. Approved days become full Present.</Text></View>
+
+          <TouchableOpacity style={[s.submit, (isLoading || !days.length) && { opacity: 0.6 }]} onPress={submit} disabled={isLoading} activeOpacity={0.85}>
+            {isLoading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.submitText}>Submit {days.length || ''} {days.length === 1 ? 'day' : 'days'}</Text>}
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Pick a date */}
+      <Modal visible={pickDate} transparent animationType="fade" onRequestClose={() => setPickDate(false)}>
+        <View style={s.pickOverlay}>
+          <View style={s.pickCard}>
+            <Text style={s.pickTitle}>Pick a day</Text>
+            <Calendar
+              maxDate={maxDate}
+              markedDates={Object.fromEntries(days.map((d) => [d.date, { selected: true, selectedColor: '#1373E5' }]))}
+              onDayPress={(x: any) => {
+                if (!days.some((d) => d.date === x.dateString)) setDays((cur) => [...cur, dayFor(x.dateString)]);
+                setPickDate(false);
+              }}
+              theme={{ todayTextColor: '#1373E5', arrowColor: '#1373E5' }}
+            />
+            <TouchableOpacity style={s.pickClose} onPress={() => setPickDate(false)}><Text style={s.pickCloseText}>Close</Text></TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       <DateTimePickerModal
-        isVisible={timePickerTarget !== null}
+        isVisible={!!timeFor}
         mode="time"
-        date={pickerInitialDate}
         is24Hour
-        onConfirm={handleTimeConfirm}
-        onCancel={() => setTimePickerTarget(null)}
-        accentColor="#1373e5"
-        buttonTextColorIOS="#1373e5"
+        onConfirm={(t: Date) => {
+          const v = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+          if (timeFor) setDays((cur) => cur.map((d, j) => (j === timeFor.i ? { ...d, [timeFor.which]: v } : d)));
+          setTimeFor(null);
+        }}
+        onCancel={() => setTimeFor(null)}
       />
-    </>
+    </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    justifyContent: 'flex-end',
+const s = StyleSheet.create({
+  flex: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F8FAFC' },
+  content: { paddingHorizontal: 16, gap: 14 },
+  header: {
+    marginHorizontal: -16, paddingHorizontal: 22, paddingBottom: 26, marginBottom: 4,
+    borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden', backgroundColor: '#0F5DBA',
   },
-  modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: '92%',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    elevation: 12,
-  },
-  dragHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#CBD5E1',
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 4,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerIconBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  modalSubtitle: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#64748B',
-    marginTop: 1,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 14,
-  },
-  errorText: {
-    flex: 1,
-    color: '#DC2626',
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#1E293B',
-  },
-  hint: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#94A3B8',
-  },
-  dateSelectorBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    height: 50,
-    marginBottom: 10,
-  },
-  dateSelectorBtnActive: {
-    borderColor: '#1373e5',
-    backgroundColor: '#EFF6FF',
-  },
-  dateSelectorLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  dateIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inputText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  placeholderText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#94A3B8',
-  },
-  calendarToggleText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#1373e5',
-    paddingHorizontal: 8,
-  },
-  dateChipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 14,
-  },
-  dateChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  dateChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1E40AF',
-  },
-  calendarWrapper: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 16,
-    overflow: 'hidden',
-  },
-  calendarFooter: {
-    padding: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    alignItems: 'flex-end',
-  },
-  doneBtn: {
-    paddingVertical: 7,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    backgroundColor: '#1373e5',
-  },
-  doneText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 12.5,
-  },
-  presetRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  presetChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  presetChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  timeCardsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 14,
-  },
-  inTimeCard: {
-    flex: 1,
-    backgroundColor: '#F0FDF4',
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-    borderRadius: 14,
-    padding: 12,
-  },
-  outTimeCard: {
-    flex: 1,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: 14,
-    padding: 12,
-  },
-  timeCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
-  },
-  inBadge: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#DCFCE7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  outBadge: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#DBEAFE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inCardLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#15803D',
-    letterSpacing: 0.5,
-  },
-  outCardLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#1D4ED8',
-    letterSpacing: 0.5,
-  },
-  timeValueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  timeCardValue: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: '#0F172A',
-    fontVariant: ['tabular-nums'],
-  },
-  textAreaBox: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 96,
-  },
-  textArea: {
-    fontSize: 14,
-    color: '#0F172A',
-    lineHeight: 20,
-    minHeight: 72,
-  },
-  footer: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  cancelBtn: {
-    flex: 1,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 14,
-  },
-  cancelBtnText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: '#475569',
-  },
-  submitBtn: {
-    flex: 2,
-    height: 48,
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#1373e5',
-    borderRadius: 14,
-    shadowColor: '#1373e5',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  submitBtnText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
+  backText: { color: '#FFFFFF', fontSize: 15 },
+  title: { color: '#FFFFFF', fontSize: 24, fontWeight: '700', marginTop: 10 },
+  sub: { color: '#DBEAFE', fontSize: 14, marginTop: 6, lineHeight: 19 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, gap: 12 },
+  dayHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dateTile: { width: 42, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  dateDow: { fontSize: 11, fontWeight: '500' },
+  dateNum: { fontSize: 17, fontWeight: '700' },
+  dayTitle: { flex: 1, fontSize: 15, color: '#0F172A', fontWeight: '500' },
+  remove: { fontSize: 13, color: '#DC2626', fontWeight: '500' },
+  timeRow: { flexDirection: 'row', gap: 12 },
+  timeLbl: { fontSize: 12.5, color: '#64748B', marginBottom: 6 },
+  timeBox: { height: 48, borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', justifyContent: 'center', paddingHorizontal: 16 },
+  timeText: { fontSize: 16, color: '#0F172A' },
+  timePh: { color: '#94A3B8' },
+  shift: { fontSize: 12.5, color: '#64748B' },
+  addDate: { height: 50, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#93C5FD', alignItems: 'center', justifyContent: 'center' },
+  addDateText: { color: '#1373E5', fontSize: 15, fontWeight: '500' },
+  reasonHead: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  label: { fontSize: 13, color: '#475569' },
+  required: { fontSize: 12.5, color: '#DC2626', fontWeight: '500' },
+  reason: { minHeight: 96, borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', padding: 14, fontSize: 15, color: '#0F172A', marginTop: -6 },
+  help: { fontSize: 12.5, color: '#94A3B8', marginTop: -6 },
+  attach: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CBD5E1', padding: 16 },
+  attachTitle: { fontSize: 14.5, color: '#0F172A', fontWeight: '500' },
+  attachSub: { fontSize: 12.5, color: '#94A3B8', marginTop: 2 },
+  info: { backgroundColor: '#EAF3FD', borderRadius: 16, padding: 14 },
+  infoText: { fontSize: 13.5, color: '#1E5FB4', lineHeight: 19 },
+  submit: { height: 52, borderRadius: 14, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center' },
+  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  pickOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'center', padding: 20 },
+  pickCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14 },
+  pickTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A', marginBottom: 6, marginLeft: 4 },
+  pickClose: { height: 44, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  pickCloseText: { color: '#1373E5', fontSize: 14, fontWeight: '600' },
 });

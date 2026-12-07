@@ -1842,6 +1842,8 @@ model OfferLetter {
   accessToken   String         @unique // opaque token for the candidate accept/decline link
   issuedAt      DateTime?
   respondedAt   DateTime?
+  /// When the signing link was last emailed; it works for 7 days from then (8 Dec 2026).
+  linkSentAt    DateTime?
 
   // E-Signature Fields
   signatureName       String?

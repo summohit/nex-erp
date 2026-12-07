@@ -107,7 +107,7 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
     if (!this.loginAsPeople().length) {
       this.employeeService.getEmployees().subscribe({
         next: (list: any[]) => this.loginAsPeople.set((list || [])
-          .filter((e: any) => e.userId && e.user?.role !== 'SUPERADMIN')
+          .filter((e: any) => e.userId && e.user?.role !== 'SUPERADMIN' && e.user?.status === 'ACTIVE' && e.offboardingStatus !== 'SEPARATED')
           .sort((a: any, b: any) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`))),
         error: () => this.toast.error('Could not load people'),
       });

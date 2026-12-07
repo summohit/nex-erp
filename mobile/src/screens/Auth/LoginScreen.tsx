@@ -17,8 +17,10 @@ import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../api/apiClient';
 import { theme } from '../../theme/theme';
 import TwoFactorPanel from './TwoFactorPanel';
+import ForgotPasswordPanel from './ForgotPasswordPanel';
+import AuthHero, { AUTH_OVERLAP } from './AuthHero';
 import { challengeStorage } from '../../api/challengeStorage';
-import { Mail, Lock, Eye, EyeOff, AlertCircle, X, MailCheck } from 'lucide-react-native';
+import { Mail, Lock, Eye, EyeOff, AlertCircle, X, MailCheck, Info } from 'lucide-react-native';
 
 export default function LoginScreen() {
   const { login, refreshUserProfile } = useAuthStore();
@@ -55,6 +57,7 @@ export default function LoginScreen() {
   /** Blocks the first paint so a restorable challenge does not flash the login form. */
   const [restoringChallenge, setRestoringChallenge] = useState(true);
   const [resendSent, setResendSent] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const clearChallenge = useCallback(async () => {
     setChallenge(null);
@@ -209,7 +212,7 @@ export default function LoginScreen() {
       style={styles.keyboardContainer}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle="light-content" />
 
       {/* The second factor replaces the credential form rather than stacking on
           top of it, so there is no way to resubmit a password mid-challenge. */}
@@ -232,41 +235,31 @@ export default function LoginScreen() {
           onExpired={clearChallenge}
         />
       ) : (
+      forgotOpen ? (
+        <ForgotPasswordPanel
+          initialEmail={email}
+          onDone={(e) => { if (e) setEmail(e); setForgotOpen(false); }}
+        />
+      ) : (
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Subtle Top Brand Accent Bar */}
-        <View style={styles.topAccentBar} />
+        <AuthHero title="Welcome to MIRA" subtitle="Sign in with your work email" />
 
         <View style={styles.container}>
-          {/* Brand Header */}
-          <View style={styles.header}>
-            <Image
-              source={require('../../assets/logo.png')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
-            <Text style={styles.title}>Sign in to MIRA</Text>
-            <Text style={styles.subtitle}>Manage your workspace on the go</Text>
-          </View>
-
           {/* Form Card */}
           <View style={styles.card}>
             {/* Email Field */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Email address</Text>
+              <Text style={styles.label}>Work email</Text>
               <View style={[styles.inputWrapper, emailFocused && styles.inputWrapperFocused]}>
-                <Mail
-                  size={20}
-                  color="#9CA3AF"
-                  style={styles.inputIcon}
-                />
+                <Mail size={20} color="#94A3B8" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
-                  placeholder="name@company.com"
-                  placeholderTextColor="#9CA3AF"
+                  placeholder="name@ces-pl.com"
+                  placeholderTextColor="#94A3B8"
                   value={email}
                   onChangeText={setEmail}
                   onFocus={() => setEmailFocused(true)}
@@ -278,18 +271,14 @@ export default function LoginScreen() {
             </View>
 
             {/* Password Field */}
-            <View style={[styles.inputGroup, { marginTop: 20 }]}>
+            <View style={[styles.inputGroup, { marginTop: 16 }]}>
               <Text style={styles.label}>Password</Text>
               <View style={[styles.inputWrapper, passwordFocused && styles.inputWrapperFocused]}>
-                <Lock
-                  size={20}
-                  color="#9CA3AF"
-                  style={styles.inputIcon}
-                />
+                <Lock size={20} color="#94A3B8" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor="#94A3B8"
                   value={password}
                   onChangeText={setPassword}
                   onFocus={() => setPasswordFocused(true)}
@@ -304,7 +293,7 @@ export default function LoginScreen() {
                   {showPassword ? (
                     <Eye size={20} color={theme.colors.primary} />
                   ) : (
-                    <EyeOff size={20} color="#9CA3AF" />
+                    <EyeOff size={20} color="#94A3B8" />
                   )}
                 </TouchableOpacity>
               </View>
@@ -312,7 +301,7 @@ export default function LoginScreen() {
 
             {/* Forgot Password Link */}
             <View style={styles.forgotPasswordContainer}>
-              <TouchableOpacity activeOpacity={0.7}>
+              <TouchableOpacity activeOpacity={0.7} onPress={() => setForgotOpen(true)} hitSlop={8}>
                 <Text style={styles.linkText}>Forgot password?</Text>
               </TouchableOpacity>
             </View>
@@ -327,21 +316,31 @@ export default function LoginScreen() {
               {loading ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
-                <Text style={styles.buttonText}>Continue</Text>
+                <Text style={styles.buttonText}>Sign in</Text>
               )}
             </TouchableOpacity>
+          </View>
+
+          {/* First login hint */}
+          <View style={styles.firstLogin}>
+            <Info size={18} color={theme.colors.primary} />
+            <Text style={styles.firstLoginText}>
+              <Text style={styles.firstLoginStrong}>First login? </Text>
+              You will be asked to complete onboarding before using the app.
+            </Text>
           </View>
 
           {/* Footer Terms */}
           <View style={styles.footer}>
             <Text style={styles.footerText}>
-              By clicking 'Continue', I accept the MIRA{' '}
+              By signing in, I accept the MIRA{' '}
               <Text style={styles.footerLink}>Terms of Service</Text> and{' '}
               <Text style={styles.footerLink}>Privacy Notice</Text>
             </Text>
           </View>
         </View>
       </ScrollView>
+      )
       )}
 
       {/* Custom Error Modal */}
@@ -427,53 +426,23 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
-  },
-  topAccentBar: {
-    height: 4,
-    backgroundColor: theme.colors.primary,
-    width: '100%',
+    paddingBottom: 32,
   },
   container: {
     paddingHorizontal: 20,
-    paddingVertical: 32,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  logo: {
-    width: 200,
-    height: 76,
-    marginBottom: 14,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'center',
-    letterSpacing: -0.3,
-  },
-  subtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 4,
-    textAlign: 'center',
+    marginTop: -AUTH_OVERLAP,
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: 20,
+    padding: 20,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     shadowColor: '#0F172A',
-    shadowOffset: {
-      width: 0,
-      height: 8,
-    },
-    shadowOpacity: 0.04,
-    shadowRadius: 16,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    elevation: 6,
   },
   inputGroup: {
     marginBottom: 2,
@@ -492,7 +461,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderRadius: 12,
     paddingHorizontal: 14,
-    height: 48,
+    height: 52,
   },
   inputWrapperFocused: {
     borderColor: theme.colors.primary,
@@ -513,7 +482,7 @@ const styles = StyleSheet.create({
   forgotPasswordContainer: {
     alignItems: 'flex-end',
     marginTop: 12,
-    marginBottom: 24,
+    marginBottom: 20,
   },
   linkText: {
     color: theme.colors.primary,
@@ -523,16 +492,11 @@ const styles = StyleSheet.create({
   button: {
     backgroundColor: theme.colors.primary,
     width: '100%',
-    height: 50,
-    borderRadius: 25,
+    height: 48,
+    borderRadius: 14,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: theme.colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 6,
   },
   buttonDisabled: {
     opacity: 0.7,
@@ -541,12 +505,23 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
-    letterSpacing: 0.3,
   },
   footer: {
-    marginTop: 32,
+    marginTop: 24,
     paddingHorizontal: 16,
   },
+  firstLogin: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  firstLoginText: { flex: 1, fontSize: 13, lineHeight: 19, color: '#475569' },
+  firstLoginStrong: { fontWeight: '700', color: '#0F172A' },
   footerText: {
     textAlign: 'center',
     color: '#94A3B8',

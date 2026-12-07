@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
+import { useAuthStore } from '../../store/authStore';
 import {
   View,
   Text,
@@ -19,7 +20,7 @@ import {
 // Must come from safe-area-context, not react-native: RN's own SafeAreaView is
 // a no-op on Android, which lets the header slide under the status bar.
 import AppScreen from '../../components/AppScreen';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
 import {
   Plus, X, Search, Ticket as TicketIcon, Send,
   Paperclip, Building2, User as UserIcon,
@@ -34,7 +35,7 @@ import {
 import { htmlToText } from '../../utils/htmlText';
 import { employeeService, Department } from '../../api/employeeService';
 
-const TYPES: TicketType[] = ['BUG', 'FEATURE_REQUEST', 'IMPROVEMENT', 'QUESTION'];
+const TYPES: TicketType[] = ['BUG', 'FEATURE_REQUEST', 'IMPROVEMENT', 'QUESTION', 'ATTENDANCE_ISSUE'];
 const PRIORITIES: TicketPriority[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const PLATFORMS: TicketPlatform[] = ['WEB', 'MOBILE', 'BOTH'];
 const STATUS_FILTERS = ['ALL', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const;
@@ -108,6 +109,8 @@ interface FormState {
   platform: TicketPlatform;
   raisedByDepartmentId: number | null;
   attachments: NewTicketAttachment[];
+  /** ATTENDANCE_ISSUE: the day it is about (YYYY-MM-DD). */
+  attendanceDate: string;
 }
 
 const emptyForm = (deptId: number | null): FormState => ({
@@ -118,6 +121,7 @@ const emptyForm = (deptId: number | null): FormState => ({
   platform: 'MOBILE',
   raisedByDepartmentId: deptId,
   attachments: [],
+  attendanceDate: '',
 });
 
 export default function TicketsScreen() {
@@ -130,6 +134,9 @@ export default function TicketsScreen() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  // "Assigned to" filter (8 Dec 2026): HR, IT (dev team) and management only, as on web.
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('ALL');
+  const role = String(useAuthStore(st => st.user?.role) || '').toUpperCase();
 
   // Create
   const [createVisible, setCreateVisible] = useState(false);
@@ -179,6 +186,9 @@ export default function TicketsScreen() {
     const q = search.trim().toLowerCase();
     return tickets.filter(t => {
       if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
+      if (assigneeFilter === 'NONE' && t.assigneeId) return false;
+      if (assigneeFilter === 'ME' && t.assigneeId !== permissions?.employeeId) return false;
+      if (/^\d+$/.test(assigneeFilter) && t.assigneeId !== Number(assigneeFilter)) return false;
       if (!q) return true;
       return (
         t.title.toLowerCase().includes(q) ||
@@ -186,7 +196,20 @@ export default function TicketsScreen() {
         (t.raisedByDepartment?.name ?? '').toLowerCase().includes(q)
       );
     });
-  }, [tickets, search, statusFilter]);
+  }, [tickets, search, statusFilter, assigneeFilter, permissions]);
+
+  const canFilterAssignee = !!permissions && (permissions.isManagement || permissions.isDevTeam || role.includes('HR'));
+  // People who hold at least one ticket in the list, by name.
+  const assigneeOptions = useMemo(() => {
+    const seen = new Map<number, string>();
+    tickets.forEach(t => {
+      if (t.assigneeId && !seen.has(t.assigneeId)) {
+        const a: any = t.assignee || {};
+        seen.set(t.assigneeId, [a.firstName, a.lastName].filter(Boolean).join(' ') || a.name || `#${t.assigneeId}`);
+      }
+    });
+    return [...seen.entries()].sort((x, y) => x[1].localeCompare(y[1]));
+  }, [tickets]);
 
   // ─── Create ────────────────────────────────────────────────────────────────
 
@@ -194,6 +217,23 @@ export default function TicketsScreen() {
     setForm(emptyForm(permissions?.departmentId ?? null));
     setCreateVisible(true);
   };
+
+  // "Report an issue" from a day on the attendance screen (as on the web):
+  // open the form as an attendance issue for that day. Goes to HR, needs proof.
+  const route = useRoute<any>();
+  const nav = useNavigation<any>();
+  React.useEffect(() => {
+    if (route.params?.report !== 'attendance') return;
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(route.params?.date || '') ? route.params.date : '';
+    setForm({
+      ...emptyForm(permissions?.departmentId ?? null),
+      type: 'ATTENDANCE_ISSUE',
+      attendanceDate: date,
+      title: date ? `Attendance issue on ${date.split('-').reverse().join('-')}` : '',
+    });
+    setCreateVisible(true);
+    nav.setParams({ report: undefined, date: undefined });
+  }, [route.params?.report, route.params?.date]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickAttachment = async (source: 'camera' | 'gallery') => {
     const opts = { mediaType: 'photo' as const, quality: 0.8 as const, maxWidth: 1600, maxHeight: 1600 };
@@ -304,6 +344,16 @@ export default function TicketsScreen() {
       Alert.alert('Please wait', 'An attachment is still uploading.');
       return;
     }
+    if (form.type === 'ATTENDANCE_ISSUE') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(form.attendanceDate)) {
+        Alert.alert('Attendance issue', 'Enter the day this is about (YYYY-MM-DD).');
+        return;
+      }
+      if (!form.attachments.length) {
+        Alert.alert('Attendance issue', 'Attach proof (a screenshot or photo) so HR can check it.');
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       await ticketService.createTicket({
@@ -314,6 +364,7 @@ export default function TicketsScreen() {
         platform: form.platform,
         raisedByDepartmentId: form.raisedByDepartmentId,
         attachments: form.attachments,
+        ...(form.type === 'ATTENDANCE_ISSUE' ? { attendanceDate: form.attendanceDate } : {}),
       });
       setCreateVisible(false);
       fetchAll();
@@ -538,6 +589,16 @@ export default function TicketsScreen() {
                   <Chip key={s} active={statusFilter === s} text={label(s)} onPress={() => setStatusFilter(s)} />
                 ))}
               </ScrollView>
+              {canFilterAssignee && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+                  <Chip active={assigneeFilter === 'ALL'} text="Assigned: anyone" onPress={() => setAssigneeFilter('ALL')} />
+                  <Chip active={assigneeFilter === 'ME'} text="Assigned to me" onPress={() => setAssigneeFilter('ME')} />
+                  <Chip active={assigneeFilter === 'NONE'} text="Unassigned" onPress={() => setAssigneeFilter('NONE')} />
+                  {assigneeOptions.map(([id, name]) => (
+                    <Chip key={id} active={assigneeFilter === String(id)} text={name} onPress={() => setAssigneeFilter(String(id))} />
+                  ))}
+                </ScrollView>
+              )}
             </View>
           }
           ListEmptyComponent={
@@ -592,6 +653,19 @@ export default function TicketsScreen() {
 
               <Text style={styles.fieldLabel}>Type</Text>
               <OptionRow options={TYPES} value={form.type} onChange={v => setForm(f => ({ ...f, type: v }))} />
+              {form.type === 'ATTENDANCE_ISSUE' && (
+                <>
+                  <Text style={styles.fieldLabel}>Day it is about</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={form.attendanceDate}
+                    onChangeText={v => setForm(f => ({ ...f, attendanceDate: v.trim() }))}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor="#94A3B8"
+                  />
+                  <Text style={styles.attHint}>Goes to HR, not IT. Attach proof below (screenshot or photo).</Text>
+                </>
+              )}
 
               <Text style={styles.fieldLabel}>Priority</Text>
               <OptionRow options={PRIORITIES} value={form.priority} onChange={v => setForm(f => ({ ...f, priority: v }))} />
@@ -876,6 +950,7 @@ export default function TicketsScreen() {
 }
 
 const styles = StyleSheet.create({
+  attHint: { fontSize: 12, color: '#64748B', marginTop: 6 },
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },

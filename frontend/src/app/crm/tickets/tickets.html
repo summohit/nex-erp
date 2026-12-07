@@ -448,6 +448,53 @@
           </select>
         </div>
 
+        <!-- Assigned-to filter (searchable): HR, IT and admins (8 Dec 2026) -->
+        <div class="searchable-filter-dropdown" *ngIf="canFilterAssignee()">
+          <button type="button" class="filter-dropdown-trigger" [class.has-selection]="filterAssignee" (click)="showAssigneeDropdown = !showAssigneeDropdown; showEmployeeDropdown=false; showDeptDropdown=false; showStatusDropdown=false; showPriorityDropdown=false; showPlatformDropdown=false" title="Who the ticket is assigned to">
+            <svg lucideUserCheck [size]="14" class="trigger-prefix-icon"></svg>
+            <span class="trigger-text">{{ getSelectedAssigneeLabel() }}</span>
+            <svg lucideChevronDown [size]="13" class="trigger-chevron" [class.rotated]="showAssigneeDropdown"></svg>
+          </button>
+          <div class="filter-dropdown-popover popover-emp-dropdown" *ngIf="showAssigneeDropdown">
+            <div class="popover-search-box">
+              <svg lucideSearch [size]="13" class="popover-search-icon"></svg>
+              <input type="text" placeholder="Search assignee..." [(ngModel)]="assigneeSearchQuery" (click)="$event.stopPropagation()" />
+              <button type="button" class="popover-search-clear" *ngIf="assigneeSearchQuery" (click)="assigneeSearchQuery = ''"><svg lucideX [size]="11"></svg></button>
+            </div>
+            <div class="popover-options-scroll">
+              <ng-container *ngIf="!assigneeSearchQuery">
+                <div class="popover-option-item" (click)="selectAssigneeFilter('')" [class.selected]="!filterAssignee">
+                  <span class="option-primary">Assigned to: anyone</span>
+                  <svg lucideCheck [size]="14" class="check-icon" *ngIf="!filterAssignee"></svg>
+                </div>
+                <div class="popover-option-item" *ngIf="myEmployeeId()" (click)="selectAssigneeFilter(myEmployeeId())" [class.selected]="filterAssignee === myEmployeeId()">
+                  <span class="option-primary">Assigned to me</span>
+                  <svg lucideCheck [size]="14" class="check-icon" *ngIf="filterAssignee === myEmployeeId()"></svg>
+                </div>
+                <div class="popover-option-item" (click)="selectAssigneeFilter('none')" [class.selected]="filterAssignee === 'none'">
+                  <span class="option-primary">Unassigned</span>
+                  <svg lucideCheck [size]="14" class="check-icon" *ngIf="filterAssignee === 'none'"></svg>
+                </div>
+              </ng-container>
+              <div class="popover-option-item popover-option-emp" *ngFor="let emp of getFilteredAssignees(assigneeSearchQuery)" (click)="selectAssigneeFilter(emp.id)" [class.selected]="filterAssignee === '' + emp.id">
+                <div class="popover-emp-info">
+                  <img *ngIf="emp.avatarUrl" [src]="emp.avatarUrl" class="popover-emp-avatar" alt="" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
+                  <span class="popover-emp-initials" [style.display]="emp.avatarUrl ? 'none' : 'flex'">{{ getEmployeeInitials(emp) }}</span>
+                  <div class="popover-emp-text">
+                    <span class="popover-emp-name">{{ emp.firstName }} {{ emp.lastName }}<span class="text-muted" *ngIf="isCurrentUser(emp.id)"> (you)</span></span>
+                    <span class="popover-emp-dept" *ngIf="emp.department?.name || emp.designation?.name">{{ emp.designation?.name || emp.department?.name }}</span>
+                  </div>
+                </div>
+                <svg lucideCheck [size]="14" class="check-icon" *ngIf="filterAssignee === '' + emp.id"></svg>
+              </div>
+              <div class="popover-empty" *ngIf="getFilteredAssignees(assigneeSearchQuery).length === 0">
+                No one matches "{{ assigneeSearchQuery }}"
+              </div>
+            </div>
+          </div>
+          <div class="dropdown-backdrop-transparent" *ngIf="showAssigneeDropdown" (click)="showAssigneeDropdown = false"></div>
+        </div>
+
         <!-- Employee Filter (Searchable) -->
         <div class="searchable-filter-dropdown" *ngIf="!profileEmployeeId">
           <button type="button" class="filter-dropdown-trigger" [class.has-selection]="filterEmployee" (click)="showEmployeeDropdown = !showEmployeeDropdown; showDeptDropdown=false; showStatusDropdown=false; showPriorityDropdown=false; showPlatformDropdown=false">

@@ -1,0 +1,66 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#1f2937;font-size:12px;line-height:1.55;margin:0}
+.page{padding:34px 42px;page-break-after:always}.page:last-child{page-break-after:auto}
+h1{font-size:22px;margin:0 0 4px;color:#0f172a}h2{font-size:15px;margin:22px 0 8px;color:#1373E5;border-bottom:1px solid #e5e7eb;padding-bottom:4px}
+.sub{color:#6b7280;margin:0 0 14px}table{border-collapse:collapse;width:100%;margin:6px 0 10px}
+th,td{border:1px solid #e5e7eb;padding:6px 8px;text-align:left}th{background:#f1f5f9}
+img{max-width:100%;max-height:330px;display:block;margin-left:auto;margin-right:auto;border:1px solid #e5e7eb;border-radius:6px;margin:6px 0}
+.box{background:#eff6ff;border-left:3px solid #1373E5;padding:8px 12px;margin:8px 0}
+.warn{background:#fff7ed;border-left:3px solid #f97316;padding:8px 12px;margin:8px 0}
+ol li,ul li{margin-bottom:4px}.cap{color:#6b7280;font-size:10.5px;margin-top:-2px;page-break-before:avoid;text-align:center}
+</style></head><body>
+<div class="page">
+<h1>Salary Grades &amp; Hourly Cost — How MIRA Works</h1>
+<p class="sub">CES Tech · MIRA ERP · 7 Dec 2026 · Payroll → Salary Structure</p>
+<h2>1. What a grade is</h2>
+<p>A grade is a pay band. MIRA does <b>not</b> store a grade on the person — it reads it from their <b>monthly gross salary</b> (all earning components of their salary structure). So a grade can never disagree with what the person is actually paid: change the salary and the grade changes by itself.</p>
+<p>Grades apply to employees and consultants. Interns and people with no salary set are <b>Ungraded</b>.</p>
+<h2>2. Today's grades</h2>
+<table><tr><th>Grade</th><th>Name</th><th>Monthly gross</th><th>People</th><th>Travel ₹/km (own vehicle)</th></tr>
+<tr><td>G1</td><td>Support &amp; trainees</td><td>₹0 – ₹15,000</td><td>11</td><td>4</td></tr>
+<tr><td>G2</td><td>Junior staff</td><td>₹15,001 – ₹30,000</td><td>9</td><td>4</td></tr>
+<tr><td>G3</td><td>Professionals</td><td>₹30,001 – ₹60,000</td><td>10</td><td>4</td></tr>
+<tr><td>G4</td><td>Managers &amp; seniors</td><td>₹60,001 – ₹1,50,000</td><td>8</td><td>7</td></tr>
+<tr><td>G5</td><td>Leadership</td><td>above ₹1,50,000</td><td>6</td><td>7</td></tr></table>
+<p><b>Example:</b> gross ₹46,800/month → falls between ₹30,001 and ₹60,000 → <b>G3 Professionals</b>.</p>
+<p>The grade is used for: field-visit travel allowance per km, the hourly cost rate (below), and the grade cards / filter on the Salary Structure page.</p>
+<img src="1-overview.jpg"><div class="cap">Payroll → Salary Structure: one card per grade with headcount and total monthly gross. Click a card to filter the table.</div>
+</div>
+<div class="page">
+<h2>3. How to change grades</h2>
+<ol>
+<li>Go to <b>Payroll → Salary Structure</b>.</li>
+<li>Click <b>Grades &amp; Template</b> (top right).</li>
+<li>In <b>Salary Grade Bands</b>, edit the name, the <b>From / To ₹ per month</b>, or the travel ₹/km. Use <b>+ Add Grade Band</b> for a new band, or the bin icon to remove one.</li>
+<li>Click <b>Save Configuration</b>.</li></ol>
+<div class="warn"><b>Rules:</b> bands must follow each other with no gaps or overlaps (e.g. 15,000 then 15,001). Leave <b>To</b> empty only on the top grade. Everyone moves to their new grade immediately, because the grade is read from salary.</div>
+<img src="2-grades.jpg"><div class="cap">Salary Grades &amp; Formula Template — the grade bands. CTC columns are optional and used only if grades are switched to annual CTC.</div>
+<h2>4. How to move one person to another grade</h2>
+<p>You don't assign grades. Change the person's salary (Pay Profile / salary structure) and MIRA puts them in the matching band. If one person should cost differently on projects without changing their salary, set their own hourly rate instead (section 5, step 1).</p>
+</div>
+<div class="page">
+<h2>5. How a person's hourly cost is worked out</h2>
+<p>Used for project cost, timesheets and the project report. MIRA takes the <b>first</b> of these that exists:</p>
+<table><tr><th>#</th><th>Source</th><th>When it is used</th><th>Where to set it</th></tr>
+<tr><td>1</td><td><b>Own rate</b></td><td>A rate typed on the person's profile. Always wins.</td><td>Employee profile → Hourly Cost (Super Admin)</td></tr>
+<tr><td>2</td><td><b>Grade rate</b></td><td>The rate of their grade (G1–G5) in force on the <b>day the hours were logged</b>.</td><td>Grades &amp; Template → Hourly Cost Rate by Grade</td></tr>
+<tr><td>3</td><td><b>Ungraded rate</b></td><td>Consultants, interns, people with no salary.</td><td>Same screen, "Ungraded" row</td></tr>
+<tr><td>4</td><td><b>Salary ÷ 234</b></td><td>None of the above set: monthly gross ÷ 234 hours.</td><td>Automatic</td></tr></table>
+<div class="box"><b>Why 234 hours?</b> 26 working days × 9 hours = 234 hours in a month.<br>
+<b>Example:</b> gross ₹46,800 ÷ 234 = <b>₹200 per hour</b>.</div>
+<p><b>Project cost</b> = hours logged on the project's tasks × that person's rate, added up for everyone. If timesheet approval is ON, only approved days count; if it is OFF, every day counts except rejected ones. Hours with no rate at all are shown as "unrated" and priced at ₹0.</p>
+<p><b>Dated rates:</b> a grade rate applies from its <b>Applies from</b> date. Hours logged before that date keep the old rate, so old project costs don't change when you raise a rate.</p>
+<img src="3-rates.jpg"><div class="cap">Hourly Cost Rate by Grade — type a rate, pick the date, click Set rate (saved per row immediately).</div>
+</div>
+<div class="page">
+<h2>6. Suggested rates</h2>
+<p>Next to each grade MIRA suggests a rate = <b>average monthly gross of the active people in that grade ÷ 234</b>. Click <b>Use</b> to copy it, then <b>Set rate</b>.</p>
+<table><tr><th>Grade</th><th>Suggested ₹/hr</th><th>Based on</th></tr>
+<tr><td>G1</td><td>41</td><td>11 people</td></tr><tr><td>G2</td><td>91</td><td>9 people</td></tr>
+<tr><td>G3</td><td>192</td><td>10 people</td></tr><tr><td>G4</td><td>457</td><td>8 people</td></tr><tr><td>G5</td><td>1,344</td><td>6 people</td></tr></table>
+<div class="warn"><b>Today:</b> no grade rate has been set yet, so everyone without an own rate is priced at <b>their own salary ÷ 234</b>. 28 people have an own rate on their profile. Setting grade rates makes people in the same grade cost the same on projects.</div>
+<img src="4-logic.jpg"><div class="cap">The same order is explained at the bottom of the dialog.</div>
+<h2>7. Who can see this</h2>
+<p>Salary grades: Payroll admins. Hourly cost rates and a person's hourly cost: <b>Super Admin only</b>.</p>
+</div>
+</body></html>

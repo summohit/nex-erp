@@ -1,12 +1,11 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, Animated, LayoutAnimation, UIManager } from 'react-native';
+import React, { useRef } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, Animated, UIManager } from 'react-native';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { useAuthStore } from '../store/authStore';
 import { Home, FolderKanban, Clock, CalendarDays, UserCircle } from 'lucide-react-native';
 
 /**
@@ -41,15 +40,11 @@ function TabBarItem({
   testID?: string;
 }) {
   const press = useRef(new Animated.Value(1)).current;
-  const reveal = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
-
-  useEffect(() => {
-    Animated.timing(reveal, { toValue: isFocused ? 1 : 0, duration: 180, useNativeDriver: true }).start();
-  }, [isFocused, reveal]);
-
-  const handlePressIn = () => Animated.spring(press, { toValue: 0.9, useNativeDriver: true, friction: 5, tension: 220 }).start();
+  const handlePressIn = () => Animated.spring(press, { toValue: 0.92, useNativeDriver: true, friction: 5, tension: 220 }).start();
   const handlePressOut = () => Animated.spring(press, { toValue: 1, useNativeDriver: true, friction: 5, tension: 160 }).start();
+  const color = isFocused ? NAV.active : NAV.idle;
 
+  // Figma: icon over label, blue when selected, grey otherwise.
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -60,29 +55,14 @@ function TabBarItem({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       activeOpacity={0.9}
-      style={[styles.tabItem, isFocused && styles.tabItemActive]}
+      style={styles.tabItem}
     >
-      <Animated.View style={[styles.tabInner, isFocused && styles.tabInnerActive, { transform: [{ scale: press }] }]}>
-        <Icon size={isFocused ? 19 : 21} color={isFocused ? NAV.active : NAV.idle} strokeWidth={isFocused ? 2.5 : 2} />
-        {isFocused ? (
-          <Animated.Text
-            style={[styles.activeLabel, { opacity: reveal }]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.85}
-          >
-            {label}
-          </Animated.Text>
-        ) : (
-          <Text
-            style={styles.idleLabel}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.8}
-          >
-            {label}
-          </Text>
-        )}
+      <Animated.View style={[styles.tabInner, { transform: [{ scale: press }] }]}>
+        {isFocused && <View style={styles.indicator} />}
+        <Icon size={22} color={color} strokeWidth={isFocused ? 2.3 : 1.9} />
+        <Text style={[styles.label, { color }, isFocused && styles.labelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+          {label}
+        </Text>
       </Animated.View>
     </TouchableOpacity>
   );
@@ -90,8 +70,8 @@ function TabBarItem({
 
 /** Bar colours: the navy of the screen heroes (theme/ds.ts). */
 const NAV = {
-  bar: '#0F172A',
-  barBorder: 'rgba(255,255,255,0.08)',
+  bar: '#FFFFFF',
+  barBorder: '#E2E8F0',
   active: '#1373E5',
   idle: '#94A3B8',
 };
@@ -105,24 +85,10 @@ export default function BottomNavBar({
 }) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
-  const bottomMargin = Platform.OS === 'android' ? Math.max(insets.bottom, 10) : Math.max(insets.bottom, 12);
-  const prev = useRef(activeRoute);
+  const bottomMargin = Math.max(insets.bottom, 8);
 
-  // The active pill widens and the others narrow: animate that layout change.
-  if (prev.current !== activeRoute) {
-    LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'scaleXY'));
-    prev.current = activeRoute;
-  }
-
-  const role = useAuthStore((st) => String(st.user?.role || '').toUpperCase());
 
   const handlePress = (routeName: string) => {
-    // Attendance follows the role, as the menu and the web do: Super Admin and
-    // HR open everybody's attendance (their own is one tap away, "Mine").
-    if (routeName === 'Attendance' && (role === 'SUPERADMIN' || role === 'HR')) {
-      navigation.navigate('TeamAttendance');
-      return;
-    }
     if (onTabPress) {
       onTabPress(routeName);
       return;
@@ -149,61 +115,44 @@ export default function BottomNavBar({
 
 const styles = StyleSheet.create({
   wrapper: {
-    paddingHorizontal: 14,
-    paddingTop: 4,
-    backgroundColor: 'transparent',
+    backgroundColor: NAV.bar,
+    borderTopWidth: 1,
+    borderTopColor: NAV.barBorder,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 10,
   },
   floatingBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: NAV.bar,
-    borderRadius: 26,
-    padding: 6,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: NAV.barBorder,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.28,
-    shadowRadius: 20,
-    elevation: 14,
+    paddingHorizontal: 6,
   },
   tabItem: {
     flex: 1,
-    height: 54,
-  },
-  tabItemActive: {
-    // Balanced active width allowing all labels to fit without ellipsis
-    flex: 1.8,
+    height: 60,
   },
   tabInner: {
     flex: 1,
-    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: 4,
   },
-  tabInnerActive: {
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 8,
-    shadowColor: NAV.active,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 4,
+  indicator: {
+    position: 'absolute',
+    top: 0,
+    width: 28,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: NAV.active,
   },
-  activeLabel: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: NAV.bar,
-    flexShrink: 1,
+  label: {
+    fontSize: 11,
+    fontWeight: '500',
   },
-  idleLabel: {
-    fontSize: 10,
+  labelOn: {
     fontWeight: '600',
-    color: NAV.idle,
-    letterSpacing: 0.1,
   },
 });

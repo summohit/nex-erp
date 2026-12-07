@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
+import { LoginAsBanner } from '../components/LoginAs';
+import MyDataScreen from '../screens/MyData/MyDataScreen';
+import ResignationScreen from '../screens/Resignation/ResignationScreen';
 import BootSplash from 'react-native-bootsplash';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -53,6 +56,7 @@ import WeeklyTimesheetScreen from '../screens/Team/WeeklyTimesheetScreen';
 import ApprovalsScreen from '../screens/Team/ApprovalsScreen';
 import TeamAttendanceScreen from '../screens/Team/TeamAttendanceScreen';
 import PermissionOnboardingScreen, { PERMISSIONS_ONBOARDED_KEY } from '../screens/Onboarding/PermissionOnboardingScreen';
+import { PrivacyGate } from '../screens/Onboarding/PrivacyConsentScreen';
 
 // How long the branded splash stays up at minimum, so its animation reads as
 // intentional instead of flashing past. Lower this if startup feels slow.
@@ -163,7 +167,7 @@ export default function AppNavigator() {
     );
   }
 
-  return (
+  const app = (
     <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
         screenOptions={{
@@ -209,6 +213,8 @@ export default function AppNavigator() {
             <Stack.Screen name="HardwareRequests" component={HardwareRequestScreen} />
             <Stack.Screen name="Tickets" component={TicketsScreen} />
             <Stack.Screen name="Security" component={SecurityScreen} />
+            <Stack.Screen name="MyData" component={MyDataScreen} />
+            <Stack.Screen name="Resignation" component={ResignationScreen} />
             <Stack.Screen name="TeamLeave" component={TeamLeaveScreen} />
             <Stack.Screen name="MyShift" component={MyShiftScreen} />
             <Stack.Screen name="Notices" component={NoticesScreen} />
@@ -219,8 +225,23 @@ export default function AppNavigator() {
           </>
         )}
       </Stack.Navigator>
+      <LoginAsBanner />
     </NavigationContainer>
   );
+
+  // DPDP: a signed-in user must accept the current privacy notice first (same rule as web).
+  // Keyed on the token so a new sign-in checks again.
+  // While a Super Admin is logged in as someone the notice shows as a preview
+  // only: consent is personal and must never be given on another person's behalf.
+  if (token) {
+    const actingAs = useAuthStore.getState().loginAs;
+    return (
+      <PrivacyGate key={token} previewFor={actingAs?.name} onLogout={() => { useAuthStore.getState().logout(); }}>
+        {app}
+      </PrivacyGate>
+    );
+  }
+  return app;
 }
 
 

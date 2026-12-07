@@ -190,6 +190,7 @@ export default function AppScreen({
   light = false,
   showBack = false,
   onBack,
+  hideHeader = false,
   children,
 }: {
   title?: string;
@@ -205,15 +206,17 @@ export default function AppScreen({
   light?: boolean;
   showBack?: boolean;
   onBack?: () => void;
-  children: React.ReactNode;
+  /** Skip the white header; the screen draws its own (Dashboard). */
+  hideHeader?: boolean;
+  children: React.ReactNode | ((api: { openDrawer: () => void }) => React.ReactNode);
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const route = useRoute();
 
   return (
-    <SafeAreaView style={[styles.container, transparent && styles.containerTransparent]} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle={light ? 'light-content' : 'dark-content'} />
-      <ScreenHeader
+    <SafeAreaView style={[styles.container, transparent && styles.containerTransparent]} edges={hideHeader ? ['left', 'right'] : ['top', 'left', 'right']}>
+      <StatusBar barStyle={light || hideHeader ? 'light-content' : 'dark-content'} />
+      {!hideHeader && <ScreenHeader
         title={title}
         subtitle={subtitle}
         crumbs={crumbs}
@@ -226,8 +229,10 @@ export default function AppScreen({
         showBack={showBack}
         onBack={onBack}
         onOpenDrawer={() => setDrawerOpen(true)}
-      />
-      <View style={styles.content}>{children}</View>
+      />}
+      <View style={styles.content}>
+        {typeof children === 'function' ? children({ openDrawer: () => setDrawerOpen(true) }) : children}
+      </View>
       {showBottomNav && <BottomNavBar />}
 
       <AppDrawer

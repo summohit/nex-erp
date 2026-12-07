@@ -1,0 +1,138 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, Text, TouchableOpacity, StyleSheet, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useMenuStore, MenuItem } from '../store/menuStore';
+import { ROUTE_TO_NAV, webOrderItems } from './AppDrawer';
+import { navigateTo } from '../navigation/navigationUtils';
+
+const BLUE = '#1373E5';
+const navKey = (r?: string) => {
+  const nav = r ? ROUTE_TO_NAV[r] : null;
+  return nav ? `${nav.screen}:${JSON.stringify(nav.params ?? {})}` : r;
+};
+
+/**
+ * The Attendance sub-menu as a tab switch (7 Dec 2026), styled like the
+ * Dashboard's My Workspace / My Team / Organization switch, on every page of
+ * that group. Same list the side menu shows for this person, so each role sees
+ * only its own pages. Leaves is left out (it has its own bottom tab);
+ * Timesheets is added after Attendance. Arrows show when there is more to scroll.
+ */
+export default function AttendanceChips({ active, tone = 'blue' }: {
+  /** Menu route of the page this sits on, e.g. '/attendance' or '/timesheets'. */
+  active: string;
+  /** 'blue' inside the blue header, 'light' on a white page. */
+  tone?: 'blue' | 'light';
+}) {
+  const navigation = useNavigation<any>();
+  const { sections, fetchMenus } = useMenuStore();
+  useEffect(() => { if (!sections.length) fetchMenus(); }, [sections.length, fetchMenus]);
+
+  const items = useMemo(() => {
+    const mods = webOrderItems(sections.flatMap((x) => x.items), null, false).flatMap((g) => g.items);
+    const mod = mods.find((m) => (m.subItems ?? []).some((x) => x.route === '/attendance' || x.route === '/attendance/timesheets'));
+    const seen = new Set<string>();
+    const out: MenuItem[] = [];
+    for (const sub of mod?.subItems ?? []) {
+      const nav = sub.route ? ROUTE_TO_NAV[sub.route] : null;
+      if (!nav || nav.screen === 'Leaves') continue;
+      const key = navKey(sub.route)!;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(sub);
+    }
+    if (out.length && !seen.has(navKey('/timesheets')!)) {
+      const at = out.findIndex((x) => ROUTE_TO_NAV[x.route!]?.screen === 'Attendance');
+      out.splice(at + 1, 0, { id: 'm-timesheets', title: 'Timesheets', route: '/timesheets' } as MenuItem);
+    }
+    // Holidays and Expenses live on the same screen as My attendance; keep them in the row.
+    if (out.length) {
+      for (const extra of [
+        { id: 'm-holidays', title: 'Holidays', route: '/attendance/holidays' },
+        { id: 'm-expenses', title: 'Expenses', route: '/payroll/expenses' },
+      ]) if (!seen.has(navKey(extra.route)!)) { seen.add(navKey(extra.route)!); out.push(extra as MenuItem); }
+    }
+    return out;
+  }, [sections]);
+
+  // The menu may name this page by another route to the same screen
+  // (e.g. '/attendance/timesheets' for '/attendance'): then match on the screen.
+  const activeKey = navKey(active);
+  const exact = items.find((it) => navKey(it.route) === activeKey);
+  const activeId = exact?.id ?? items.find((it) => ROUTE_TO_NAV[it.route!]?.screen === ROUTE_TO_NAV[active]?.screen)?.id;
+
+  const scroller = useRef<any>(null);
+  const [x, setX] = useState(0);
+  const [viewW, setViewW] = useState(0);
+  const [contentW, setContentW] = useState(0);
+  const canLeft = x > 4;
+  const canRight = x + viewW < contentW - 4;
+  const nudge = (dir: 1 | -1) => scroller.current?.scrollTo({ x: Math.max(0, x + dir * viewW * 0.6), animated: true });
+
+  if (items.length < 2) return null;
+  const blue = tone === 'blue';
+
+  return (
+    <View style={[s.track, blue ? s.trackBlue : s.trackLight, !blue && s.trackLightPad]}>
+      {canLeft && (
+        <TouchableOpacity style={[s.arrow, blue ? s.arrowBlue : s.arrowLight]} onPress={() => nudge(-1)} hitSlop={6} accessibilityLabel="Scroll left">
+          <ChevronLeft size={16} color={blue ? '#FFFFFF' : '#475569'} />
+        </TouchableOpacity>
+      )}
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={s.flex}
+        contentContainerStyle={s.row}
+        scrollEventThrottle={32}
+        onScroll={(e) => setX(e.nativeEvent.contentOffset.x)}
+        onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
+        onContentSizeChange={(w) => setContentW(w)}>
+        {items.map((it) => {
+          const on = it.id === activeId;
+          return (
+            <TouchableOpacity
+              key={it.id}
+              activeOpacity={0.85}
+              onLayout={on ? (e) => scroller.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - 72), animated: false }) : undefined}
+              onPress={() => {
+                if (on) return;
+                const nav = ROUTE_TO_NAV[it.route!];
+                navigateTo(navigation, nav.screen, nav.params);
+              }}
+              style={[s.tab, on && s.tabOn]}>
+              <Text style={[s.text, blue ? s.textBlue : s.textLight, on && s.textOn]} numberOfLines={1}>{it.title}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      {canRight && (
+        <TouchableOpacity style={[s.arrow, blue ? s.arrowBlue : s.arrowLight]} onPress={() => nudge(1)} hitSlop={6} accessibilityLabel="Scroll right">
+          <ChevronRight size={16} color={blue ? '#FFFFFF' : '#475569'} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  flex: { flexGrow: 1, flexShrink: 1 },
+  track: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, padding: 4, gap: 2 },
+  // On the blue header: a see-through track, white selected tab.
+  trackBlue: { backgroundColor: 'rgba(255,255,255,0.16)' },
+  // On a white page: the Dashboard switch's grey track.
+  trackLight: { backgroundColor: '#EEF2F7' },
+  trackLightPad: { marginHorizontal: 16, marginVertical: 10 },
+  row: { gap: 2 },
+  tab: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10 },
+  tabOn: { backgroundColor: '#FFFFFF', shadowColor: '#0F172A', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  text: { fontSize: 13.5, fontWeight: '500' },
+  textBlue: { color: '#DBEAFE' },
+  textLight: { color: '#64748B' },
+  textOn: { color: BLUE, fontWeight: '600' },
+  arrow: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  arrowBlue: { backgroundColor: 'rgba(255,255,255,0.18)' },
+  arrowLight: { backgroundColor: '#FFFFFF' },
+});

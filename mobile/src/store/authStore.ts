@@ -33,16 +33,36 @@ interface AuthState {
   setTokens: (token: string, refreshToken?: string | null) => Promise<void>;
   logout: () => Promise<void>;
   restoreToken: () => Promise<void>;
+  /** Super Admin "log in as": who we are acting as, or null. */
+  loginAs: { name: string; email: string; logId?: number } | null;
+  startLoginAs: (userId: number) => Promise<void>;
+  endLoginAs: () => Promise<void>;
   refreshUserProfile: () => Promise<void>;
 }
 
 const TOKEN_KEY = 'userToken';
+/** The Super Admin's own session, parked while they are logged in as someone else. */
+const LOGIN_AS_BACKUP = 'loginAsBackup';
+
+function decodeJwt(token: string): any {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+  const str = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  let out = '';
+  for (let bc = 0, bs = 0, buf: any, i = 0; (buf = str.charAt(i++)); ) {
+    buf = chars.indexOf(buf);
+    if (buf === -1) continue;
+    bs = bc % 4 ? bs * 64 + buf : buf;
+    if (bc++ % 4) out += String.fromCharCode(255 & (bs >> ((-2 * bc) & 6)));
+  }
+  return JSON.parse(decodeURIComponent(out.split('').map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')));
+}
 const REFRESH_TOKEN_KEY = 'userRefreshToken';
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   company: null,
   token: null,
+  loginAs: null,
   refreshToken: null,
   isLoading: true,
   login: async (user, token, refreshToken) => {
@@ -78,7 +98,46 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ token });
     }
   },
+  startLoginAs: async (userId) => {
+    const { apiClient } = await import('../api/apiClient');
+    const { data } = await apiClient.post('/auth/impersonate', { userId });
+    const { user, token, refreshToken, company } = get();
+    // Park the Super Admin's own session so "Exit" can bring it back.
+    await AsyncStorage.setItem(LOGIN_AS_BACKUP, JSON.stringify({ user, token, refreshToken, company }));
+    const p = decodeJwt(data.access_token);
+    const asUser: User = { id: p.sub, email: p.email, role: p.role, companyId: p.companyId, employeeId: p.employeeId ?? undefined };
+    const info = { name: data.name, email: data.email, logId: data.logId };
+    const { resetUserScopedStores } = await import('./resetStores');
+    resetUserScopedStores();
+    await AsyncStorage.setItem(TOKEN_KEY, data.access_token);
+    await AsyncStorage.setItem(REFRESH_TOKEN_KEY, data.refresh_token);
+    await AsyncStorage.setItem('userData', JSON.stringify(asUser));
+    await AsyncStorage.setItem('loginAsInfo', JSON.stringify(info));
+    // No push registration: this handset stays the Super Admin's.
+    set({ user: asUser, token: data.access_token, refreshToken: data.refresh_token, loginAs: info });
+    get().refreshUserProfile().catch(() => {});
+  },
+  endLoginAs: async () => {
+    const info = get().loginAs;
+    try {
+      const { apiClient } = await import('../api/apiClient');
+      await apiClient.post('/auth/impersonate/end', { logId: info?.logId });
+    } catch { /* the audit row is best-effort; always return to the admin */ }
+    const raw = await AsyncStorage.getItem(LOGIN_AS_BACKUP);
+    await AsyncStorage.removeItem(LOGIN_AS_BACKUP); await AsyncStorage.removeItem('loginAsInfo');
+    const { resetUserScopedStores } = await import('./resetStores');
+    resetUserScopedStores();
+    const b = raw ? JSON.parse(raw) : null;
+    if (!b?.token) { await get().logout(); return; }
+    await AsyncStorage.setItem(TOKEN_KEY, b.token);
+    if (b.refreshToken) await AsyncStorage.setItem(REFRESH_TOKEN_KEY, b.refreshToken);
+    await AsyncStorage.setItem('userData', JSON.stringify(b.user));
+    if (b.company) await AsyncStorage.setItem('companyData', JSON.stringify(b.company));
+    set({ user: b.user, token: b.token, refreshToken: b.refreshToken ?? null, company: b.company ?? null, loginAs: null });
+  },
   logout: async () => {
+    // Signing out while logged in as someone returns to the Super Admin.
+    if (get().loginAs) { await get().endLoginAs(); return; }
     // Release the push token FIRST, while the access token is still in storage
     // for the request to authenticate with. Without it the next person to sign
     // in on this handset keeps receiving the previous user's shift reminders
@@ -107,6 +166,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const refreshToken = await AsyncStorage.getItem(REFRESH_TOKEN_KEY);
       const userData = await AsyncStorage.getItem('userData');
       const companyData = await AsyncStorage.getItem('companyData');
+      const loginAsInfo = await AsyncStorage.getItem('loginAsInfo');
+      if (token && userData && loginAsInfo) {
+        set({ token, refreshToken, user: JSON.parse(userData), company: companyData ? JSON.parse(companyData) : null, loginAs: JSON.parse(loginAsInfo), isLoading: false });
+        return;
+      }
       if (token && userData) {
         // Re-register on every launch, not only at sign-in: FCM rotates
         // registration tokens on its own schedule, and a device that

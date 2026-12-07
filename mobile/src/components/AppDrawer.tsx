@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  LayoutAnimation,
   View,
   Text,
   TouchableOpacity,
@@ -58,7 +59,8 @@ import { useDashboardStore } from '../store/dashboardStore';
 import { navigateTo } from '../navigation/navigationUtils';
 import FeedbackModal from './FeedbackModal';
 
-const PANEL_WIDTH = Math.min(320, Dimensions.get('window').width * 0.82);
+import { FONT_HEAD, FONT_TEXT, FONT_TEXT_MEDIUM, FONT_TEXT_SEMIBOLD } from '../theme/fonts';
+const PANEL_WIDTH = Math.min(300, Dimensions.get('window').width * 0.78);
 
 // The Angular web app is served from the same host as the API, one path
 // segment up (https://host/api -> https://host).
@@ -210,7 +212,7 @@ function getItemTheme(item: { id?: string; route?: string }): ItemTheme {
 }
 
 // Map API route → { screen, params? } for screens that exist in mobile
-const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
+export const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
   '/dashboard': { screen: 'Home' },
   '/projects': { screen: 'Projects' },
   '/attendance/timesheets': { screen: 'Attendance', params: { initialTab: 'timesheets' } },
@@ -268,7 +270,7 @@ const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
   // unmapped ones opened the website instead (2 Nov 2026).
   '/approvals': { screen: 'Approvals' },
   '/task-requests': { screen: 'ApprovalRequests' },
-  '/attendance/clock-out-approvals': { screen: 'Approvals' },
+  '/attendance/clock-out-approvals': { screen: 'Approvals', params: { tab: 'CLOCKOUT', from: 'attendance' } },
   '/attendance': { screen: 'Attendance' },
   '/attendance/all': { screen: 'TeamAttendance' },
   '/attendance/timeline': { screen: 'TeamAttendance' },
@@ -344,40 +346,44 @@ function filterFunctionalItems(items: MenuItem[]): MenuItem[] {
   return result;
 }
 
-function groupItems(rawItems: MenuItem[], showTeam: boolean): { group: string; items: MenuItem[] }[] {
-  const items = rawItems;
-  // A group left with one entry (Employees → My Profile, Settings → Security)
-  // is shown as that entry, so it is one tap instead of two.
-  const functionalItems = filterFunctionalItems(items).map(item =>
-    item.subItems?.length === 1
-      ? { ...item.subItems[0], icon: item.icon }
-      : item,
-  );
-  const groups: Record<string, MenuItem[]> = {};
-  const existingIds = new Set(functionalItems.map(i => i.id));
-  // Routes the server menu already offers, children included, so an always-on
-  // entry is not listed twice (Payroll & Expenses → Payslips, and Payslips).
-  const existingRoutes = new Set(
-    functionalItems.flatMap(i => [i.route, ...(i.subItems ?? []).map(sub => sub.route)]).filter(Boolean),
-  );
+/** Same as the web's applySavedOrder: this person's own order from the web sidebar. */
+function applySavedOrder<T>(list: T[], saved: string[] | undefined, id: (x: T) => string): T[] {
+  if (!saved?.length) return list;
+  const rank = new Map(saved.map((v, i) => [v, i]));
+  const known = list.filter(x => rank.has(id(x))).sort((a, b) => rank.get(id(a))! - rank.get(id(b))!);
+  let k = 0;
+  return list.map(x => (rank.has(id(x)) ? known[k++] : x));
+}
 
-  for (const item of functionalItems) {
-    const group = ITEM_TO_GROUP[item.id] || ITEM_TO_GROUP[item.route?.replace('/', '') || ''] || 'WORKSPACE';
-    if (!groups[group]) groups[group] = [];
-    groups[group].push(item);
-  }
+const LEAVE_MENU_ROUTES = new Set(['/attendance/leaves', '/attendance/approvals', '/attendance/balances']);
 
-  for (const item of ALWAYS_ON_ITEMS) {
-    if (item.group === 'MY TEAM' && !showTeam) continue;
-    if (!existingIds.has(item.id) && !existingRoutes.has(item.route)) {
-      if (!groups[item.group]) groups[item.group] = [];
-      groups[item.group].push({ id: item.id, title: item.title, icon: item.icon, route: item.route });
+/**
+ * The menu in the web sidebar's order (7 Dec 2026): the server's modules in the
+ * person's saved order, each with the same pages as on the web, leave pages
+ * folded into one "Leaves", Settings last. Mobile-only team pages go last.
+ */
+export function webOrderItems(rawItems: MenuItem[], order: any, showTeam: boolean): { group: string; items: MenuItem[] }[] {
+  let mods = filterFunctionalItems(rawItems).map(item => {
+    let subs = item.subItems;
+    if (subs?.length) {
+      const at = subs.findIndex(x => LEAVE_MENU_ROUTES.has(x.route || ''));
+      if (at >= 0) {
+        subs = subs.filter(x => !LEAVE_MENU_ROUTES.has(x.route || ''));
+        subs.splice(at, 0, { id: 'attendance/leaves', title: 'Leaves', route: '/attendance/leaves' });
+      }
+      subs = applySavedOrder(subs, order?.subs?.[item.id], x => x.id);
     }
-  }
-
-  return GROUP_ORDER
-    .filter(g => groups[g] && groups[g].length > 0)
-    .map(g => ({ group: g, items: groups[g] }));
+    return { ...item, subItems: subs };
+  });
+  const isSettings = (m: MenuItem) => m.icon === 'settings' || m.title?.toLowerCase() === 'settings';
+  const settings = mods.find(isSettings);
+  mods = applySavedOrder(mods.filter(m => m !== settings), order?.modules, m => m.id);
+  const routes = new Set(mods.flatMap(i => [i.route, ...(i.subItems ?? []).map(x => x.route)]).filter(Boolean));
+  const extra = showTeam ? ALWAYS_ON_ITEMS.filter(i => !routes.has(i.route)) : [];
+  const groups: { group: string; items: MenuItem[] }[] = [{ group: '', items: mods }];
+  if (extra.length) groups.push({ group: 'ON MOBILE', items: extra.map(({ group: _g, ...i }) => i) });
+  if (settings) groups.push({ group: '', items: [settings] });
+  return groups.filter(g => g.items.length);
 }
 
 interface AppDrawerProps {
@@ -416,12 +422,9 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
 
   function handleItemPress(item: MenuItem) {
     if (item.subItems?.length) {
-      setExpandedIds(prev => {
-        const next = new Set(prev);
-        if (next.has(item.id)) next.delete(item.id);
-        else next.add(item.id);
-        return next;
-      });
+      LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
+      // One menu open at a time, like the web sidebar.
+      setExpandedIds(prev => (prev.has(item.id) ? new Set() : new Set([item.id])));
       return;
     }
     // A one-entry group shown as its entry can be the careers link.
@@ -431,14 +434,6 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
 
   /** In the app when it has the screen, otherwise the same page on the web. */
   function openRoute(item: MenuItem) {
-    // Attendance is one menu entry, as on the web: Super Admin and HR land on
-    // everybody's attendance, everyone else on their own.
-    const r = String(user?.role || '').toUpperCase();
-    if ((item.route === '/attendance' || item.route === '/attendance/timesheets') && (r === 'SUPERADMIN' || r === 'HR')) {
-      onClose();
-      navigateTo(navigation, 'TeamAttendance');
-      return;
-    }
     const nav = item.route ? ROUTE_TO_NAV[item.route] : null;
     onClose();
     if (nav) { navigateTo(navigation, nav.screen, nav.params); return; }
@@ -493,7 +488,20 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
         : 'Employee Workspace';
 
   const allItems: MenuItem[] = sections.flatMap(s => s.items);
-  const grouped = groupItems(allItems, showTeam);
+  const [menuOrder, setMenuOrder] = useState<any>(null);
+  useEffect(() => {
+    if (!visible) return;
+    apiClient.get('/v1/menus/order').then(r => setMenuOrder(r.data)).catch(() => {});
+  }, [visible]);
+  const grouped = webOrderItems(allItems, menuOrder, showTeam);
+  // Open the menu that holds the current page when the drawer opens.
+  useEffect(() => {
+    if (!visible) return;
+    const holder = grouped.flatMap(g => g.items)
+      .find(m => m.subItems?.some(x => resolveNav(x)?.screen === activeScreen));
+    setExpandedIds(holder ? new Set([holder.id]) : new Set());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, activeScreen, sections.length]);
 
   return (
     <>
@@ -550,9 +558,9 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
                     onNavigate={(screen, params) => { onClose(); navigateTo(navigation, screen, params); }}
                   />
                 ) : (
-                  grouped.map(({ group, items: groupItemsList }) => (
-                    <View key={group} style={styles.groupContainer}>
-                      <Text style={styles.groupLabel}>{group}</Text>
+                  grouped.map(({ group, items: groupItemsList }, gi) => (
+                    <View key={gi} style={styles.groupContainer}>
+                      {!!group && <Text style={styles.groupLabel}>{group}</Text>}
                       {groupItemsList.map(item => {
                         const isActive = activeScreen === resolveNav(item)?.screen;
                         const badge = getBadge(item);
@@ -567,30 +575,30 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
                               style={[
                                 styles.item,
                                 isActive && styles.itemActive,
+                                isExpanded && !isActive && styles.itemOpen,
                               ]}
                               activeOpacity={0.75}
                               onPress={() => handleItemPress(item)}
                             >
-                              {isActive && <View style={styles.activeBar} />}
+                              
 
                               <View style={styles.itemLeft}>
                                 <View
                                   style={[
                                     styles.iconBox,
-                                    { backgroundColor: theme.iconBg },
-                                    isActive && styles.iconBoxActive,
+                                    (isActive || isExpanded) && styles.iconBoxActive,
                                   ]}
                                 >
                                   <Icon
-                                    size={18}
-                                    color={isActive ? '#1373e5' : theme.iconColor}
-                                    strokeWidth={isActive ? 2.2 : 2}
+                                    size={16}
+                                    color={isActive || isExpanded ? '#1373e5' : '#475569'}
+                                    strokeWidth={2}
                                   />
                                 </View>
                                 <Text
                                   style={[
                                     styles.itemText,
-                                    isActive && styles.itemTextActive,
+                                    (isActive || isExpanded) && styles.itemTextActive,
                                   ]}
                                 >
                                   {item.title}
@@ -603,19 +611,10 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
                                     <Text style={styles.badgeText}>{badge}</Text>
                                   </View>
                                 )}
-                                {hasSubItems ? (
-                                  <ChevronDown
-                                    size={16}
-                                    color={isActive ? '#1373e5' : '#94A3B8'}
-                                    strokeWidth={2}
-                                    style={{ transform: [{ rotate: isExpanded ? '180deg' : '0deg' }] }}
-                                  />
-                                ) : (
-                                  <ChevronRight
-                                    size={16}
-                                    color={isActive ? '#1373e5' : '#CBD5E1'}
-                                    strokeWidth={2}
-                                  />
+                                {hasSubItems && (
+                                  isExpanded
+                                    ? <ChevronDown size={15} color="#1373e5" strokeWidth={2.2} />
+                                    : <ChevronRight size={15} color={isActive ? '#1373e5' : '#94A3B8'} strokeWidth={2.2} />
                                 )}
                               </View>
                             </TouchableOpacity>
@@ -864,16 +863,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 16,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   brandGroup: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -915,12 +905,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 18,
   },
-  brandTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
+  brandTitle: { fontSize: 16, color: '#0F172A', fontFamily: FONT_HEAD },
   brandSubtitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -958,9 +943,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#94A3B8',
   },
-  groupContainer: {
-    marginTop: 14,
-  },
+  groupContainer: { marginTop: 8 },
   groupLabel: {
     fontSize: 10,
     fontWeight: '700',
@@ -970,23 +953,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     textTransform: 'uppercase',
   },
-  item: {
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginHorizontal: 10,
-    borderRadius: 14,
-    marginBottom: 2,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  itemActive: {
-    backgroundColor: '#fafafa',
-    borderColor: '#dbeafe',
-  },
+  item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingVertical: 6, marginHorizontal: 10, borderRadius: 10, marginBottom: 1 },
+  itemActive: { backgroundColor: '#EAF3FD' },
+  itemOpen: { backgroundColor: '#F8FAFC' },
   activeBar: {
     position: 'absolute',
     left: 0,
@@ -997,31 +966,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 4,
     borderBottomRightRadius: 4,
   },
-  itemLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconBoxActive: {
-    backgroundColor: '#efefef',
-  },
-  itemText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  itemTextActive: {
-    color: '#0F172A',
-    fontWeight: '700',
-  },
+  itemLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  iconBox: { width: 30, height: 30, borderRadius: 8, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F1F5F9' },
+  iconBoxActive: { backgroundColor: '#FFFFFF' },
+  itemText: { fontSize: 13.5, color: '#334155', fontFamily: FONT_TEXT_MEDIUM },
+  itemTextActive: { color: '#1373e5', fontFamily: FONT_TEXT_SEMIBOLD },
   itemTextWip: {
     color: '#94A3B8',
   },
@@ -1057,26 +1006,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.5,
   },
-  subItemsTree: {
-    marginLeft: 32,
-    paddingLeft: 12,
-    borderLeftWidth: 1.5,
-    borderLeftColor: '#E2E8F0',
-    marginVertical: 4,
-    gap: 2,
-  },
-  subItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 9,
-    backgroundColor: 'transparent',
-  },
-  subItemActive: {
-    backgroundColor: '#fafafa',
-  },
+  subItemsTree: { marginLeft: 25, paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: '#E2E8F0', marginTop: 2, marginBottom: 6, marginRight: 10 },
+  subItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8 },
+  subItemActive: { backgroundColor: '#EAF3FD' },
   subItemLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1092,15 +1024,8 @@ const styles = StyleSheet.create({
   subItemDotActive: {
     backgroundColor: '#1373e5',
   },
-  subItemText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#64748B',
-  },
-  subItemTextActive: {
-    color: '#1373e5',
-    fontWeight: '600',
-  },
+  subItemText: { fontSize: 13, color: '#64748B', fontFamily: FONT_TEXT },
+  subItemTextActive: { color: '#1373e5', fontFamily: FONT_TEXT_SEMIBOLD },
   footerWrapper: {
     paddingHorizontal: 12,
     paddingTop: 8,

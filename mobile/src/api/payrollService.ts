@@ -68,13 +68,18 @@ export interface ExpenseClaim {
  * then the download is tried once more.
  */
 async function downloadPayslipPdf(id: number, fileName: string): Promise<void> {
+  return downloadPdf(`/payroll/payslips/${id}/pdf`, fileName);
+}
+
+/** Download any PDF from the API to Downloads and open it. */
+export async function downloadPdf(urlPath: string, fileName: string): Promise<void> {
   const { dirs } = ReactNativeBlobUtil.fs;
   const path = `${dirs.CacheDir}/${fileName}`;
 
   const fetchOnce = () =>
     ReactNativeBlobUtil.config({ path, overwrite: true }).fetch(
       'GET',
-      `${API_URL}/payroll/payslips/${id}/pdf`,
+      `${API_URL}${urlPath}`,
       {
         Authorization: `Bearer ${useAuthStore.getState().token ?? ''}`,
         'X-Client-Platform': 'mobile',
@@ -88,7 +93,7 @@ async function downloadPayslipPdf(id: number, fileName: string): Promise<void> {
   }
   if (res.info().status !== 200) {
     await ReactNativeBlobUtil.fs.unlink(path).catch(() => {});
-    throw new Error('Could not download the payslip. Please try again.');
+    throw new Error('Could not download the file. Please try again.');
   }
 
   if (Platform.OS === 'android') {
