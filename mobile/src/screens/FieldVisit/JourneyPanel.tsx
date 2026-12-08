@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   },
   primaryText: {
     color: '#fff',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13.5,
   },
   row: {

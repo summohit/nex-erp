@@ -1039,7 +1039,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1057,7 +1057,7 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     color: '#0F172A',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 14,
   },
   heroCard: {
@@ -1238,7 +1238,7 @@ const styles = StyleSheet.create({
   },
   mapsOutlineBtnText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#1373e5',
   },
   scheduleGrid: {
@@ -1304,7 +1304,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   auditRoleLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#94A3B8',
     letterSpacing: 0.4,
@@ -1353,7 +1353,7 @@ const styles = StyleSheet.create({
   },
   countBadgePillText: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#1373e5',
   },
   memberListWrap: {
@@ -1388,7 +1388,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   memberName: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1436,7 +1436,7 @@ const styles = StyleSheet.create({
   },
   taskKeyPillText: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#7E22CE',
   },
   taskStatusPill: {
@@ -1446,8 +1446,8 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   taskStatusPillText: {
-    fontSize: 10.5,
-    fontWeight: '700',
+    fontSize: 11,
+    fontWeight: '600',
     color: '#64748B',
   },
   taskTitle: {
@@ -1647,7 +1647,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   changeTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '800',
     color: '#92400E',
   },
@@ -1743,7 +1743,7 @@ const styles = StyleSheet.create({
   },
   halfBtn: {
     flex: 1,
-    height: 46,
+    height: 42,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1768,16 +1768,16 @@ const styles = StyleSheet.create({
   },
   solidBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14.5,
+    fontWeight: '600',
+    fontSize: 14,
   },
   rejectBtnText: {
     color: '#DC2626',
-    fontWeight: '700',
-    fontSize: 14.5,
+    fontWeight: '600',
+    fontSize: 14,
   },
   primaryActionBtn: {
-    height: 46,
+    height: 42,
     borderRadius: 12,
     backgroundColor: '#1373e5',
     alignItems: 'center',
@@ -1791,7 +1791,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   outlineActionBtn: {
-    height: 46,
+    height: 42,
     borderRadius: 12,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
@@ -1803,7 +1803,7 @@ const styles = StyleSheet.create({
   },
   outlineActionBtnText: {
     color: '#334155',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 14,
   },
   dangerOutlineBtn: {
@@ -1812,7 +1812,7 @@ const styles = StyleSheet.create({
   },
   dangerOutlineBtnText: {
     color: '#DC2626',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 14,
   },
   statusToggleBtn: {

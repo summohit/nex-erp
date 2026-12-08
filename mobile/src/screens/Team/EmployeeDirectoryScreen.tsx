@@ -30,6 +30,7 @@ import {
   ChevronRight,
   CheckCircle2,
 } from 'lucide-react-native';
+import EmployeeHeader from '../../components/EmployeeHeader';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
@@ -273,11 +274,8 @@ export default function EmployeeDirectoryScreen() {
   );
 
   return (
-    <AppScreen
-      showBack
-      title="Employee Directory"
-      subtitle={`${people.length} people · ${departments} departments`}
-    >
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader active="/employees/directory" title="Directory" subtitle={`${people.length} people · ${departments} departments`} />
       {loading ? (
         <ActivityIndicator style={styles.loader} color={theme.colors.primary} size="large" />
       ) : (
@@ -625,20 +623,20 @@ const styles = StyleSheet.create({
   cardMuted: { opacity: 0.65 },
   cardInfo: { flex: 1, minWidth: 0, gap: 2 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  nameText: { flexShrink: 1, fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  nameText: { flexShrink: 1, fontSize: 14, fontWeight: '800', color: '#0F172A' },
   statusBadge: {
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 6,
   },
   statusBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
   },
   statusLeft: { backgroundColor: '#F1F5F9' },
-  statusLeftText: { fontSize: 10, fontWeight: '800', color: '#64748B' },
+  statusLeftText: { fontSize: 11, fontWeight: '800', color: '#64748B' },
   statusDeactivated: { backgroundColor: '#FEF2F2' },
-  statusDeactivatedText: { fontSize: 10, fontWeight: '800', color: '#DC2626' },
+  statusDeactivatedText: { fontSize: 11, fontWeight: '800', color: '#DC2626' },
   roleText: { fontSize: 12.5, color: '#475569', fontWeight: '500' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2, minWidth: 0 },
   codePill: {
@@ -700,7 +698,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 12,
   },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
+  emptyTitle: { fontSize: 15, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
   emptySubtitle: { fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 18, marginBottom: 14 },
   resetBtn: {
     paddingHorizontal: 14,
@@ -708,7 +706,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#1373E5',
   },
-  resetBtnText: { fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' },
+  resetBtnText: { fontSize: 12.5, fontWeight: '600', color: '#FFFFFF' },
 
   // Bottom Sheet
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
@@ -742,7 +740,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   sheetSubtitle: { fontSize: 12, color: '#64748B', marginTop: 1 },
   closeBtn: {
     width: 32,
@@ -779,7 +777,7 @@ const styles = StyleSheet.create({
   sheetOptionSelected: {
     backgroundColor: '#EFF6FF',
   },
-  sheetOptionText: { fontSize: 14.5, color: '#0F172A', fontWeight: '500' },
+  sheetOptionText: { fontSize: 14, color: '#0F172A', fontWeight: '500' },
   sheetOptionTextSelected: { fontWeight: '800', color: '#1373E5' },
   sheetOptionRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   optionCountPill: {

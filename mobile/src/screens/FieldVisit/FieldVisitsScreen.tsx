@@ -20,6 +20,7 @@ import {
   CheckSquare,
   Square,
 } from 'lucide-react-native';
+import EmployeeHeader from '../../components/EmployeeHeader';
 import AppScreen from '../../components/AppScreen';
 import GradientHero from '../../components/GradientHero';
 import { ds, colors as dsColors, status as dsStatus } from '../../theme/ds';
@@ -570,7 +571,8 @@ export default function FieldVisitsScreen() {
   );
 
   return (
-    <AppScreen title="Field Visits" subtitle="Requests and on-site attendance">
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader group="delivery" crumb="Delivery" active="/field-visits" title="Field visits" subtitle="Requests and on-site attendance" />
       {/* Bulk Approval Action Bar */}
       {tab === 'APPROVALS' && selected.length > 0 && (
         <View style={styles.bulkBar}>
@@ -750,12 +752,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
     backgroundColor: '#F3E8FF', borderWidth: 1, borderColor: '#DDD6FE',
   },
-  radiusPillText: { fontSize: 11, fontWeight: '800', color: '#6D28D9' },
+  radiusPillText: { fontSize: 11, fontWeight: '600', color: '#6D28D9' },
   directionsBtn: {
     alignItems: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12,
     backgroundColor: dsColors.primarySoft, borderWidth: 1, borderColor: dsColors.primaryBorder,
   },
-  directionsText: { fontSize: 10.5, fontWeight: '800', color: dsColors.primary },
+  directionsText: { fontSize: 11, fontWeight: '800', color: dsColors.primary },
   timeline: {
     flexDirection: 'row', alignItems: 'center', marginTop: 14, padding: 12, borderRadius: 16,
     backgroundColor: dsColors.bg, borderWidth: 1, borderColor: dsColors.borderSoft,
@@ -767,12 +769,12 @@ const styles = StyleSheet.create({
   tlDotTodo: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: dsColors.border },
   tlLine: { flex: 1, height: 2, borderRadius: 1, backgroundColor: dsColors.border, marginHorizontal: 10 },
   tlLineDone: { backgroundColor: dsStatus.success.border },
-  tlLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: dsColors.textFaint, textTransform: 'uppercase' },
+  tlLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5, color: dsColors.textFaint, textTransform: 'uppercase' },
   tlValue: { fontSize: 14, fontWeight: '900', color: dsColors.text, fontVariant: ['tabular-nums'] },
   tlValueTodo: { color: dsColors.textFaint },
-  tlSub: { fontSize: 10.5, fontWeight: '600', color: dsColors.textMuted },
+  tlSub: { fontSize: 11, fontWeight: '600', color: dsColors.textMuted },
   taskBlock: { marginTop: 12, gap: 6 },
-  blockLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.7, color: dsColors.textFaint, marginBottom: 2 },
+  blockLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: dsColors.textFaint, marginBottom: 2 },
   taskRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 9,
     borderRadius: 12, borderWidth: 1, borderColor: dsColors.border, backgroundColor: '#FFFFFF',
@@ -781,12 +783,12 @@ const styles = StyleSheet.create({
   taskKey: { fontSize: 11, fontWeight: '800', color: dsColors.textMuted },
   taskTitle: { flex: 1, fontSize: 13, fontWeight: '700', color: dsColors.textBody },
   clockBtn: {
-    marginTop: 14, height: 48, borderRadius: 14, backgroundColor: dsStatus.success.fg,
+    marginTop: 14, height: 42, borderRadius: 14, backgroundColor: dsStatus.success.fg,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     shadowColor: dsStatus.success.fg, shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.25, shadowRadius: 10, elevation: 4,
   },
   clockBtnOut: { backgroundColor: dsStatus.danger.fg, shadowColor: dsStatus.danger.fg },
-  clockBtnText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '800' },
+  clockBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
   doneStrip: {
     marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11,
     borderRadius: 14, backgroundColor: dsStatus.success.bg, borderWidth: 1, borderColor: dsStatus.success.border,
@@ -808,9 +810,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   stackImg: { width: '100%', height: '100%' },
-  stackInitials: { fontSize: 9.5, fontWeight: '900', color: dsColors.primary },
+  stackInitials: { fontSize: 11, fontWeight: '900', color: dsColors.primary },
   stackMore: { backgroundColor: dsColors.borderSoft },
-  stackMoreText: { fontSize: 9.5, fontWeight: '900', color: dsColors.textMuted },
+  stackMoreText: { fontSize: 11, fontWeight: '900', color: dsColors.textMuted },
   segmentRow: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   countBadge: {
     backgroundColor: '#E2E8F0',
@@ -860,7 +862,7 @@ const styles = StyleSheet.create({
   primaryNewBtnText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   listContainer: {
     padding: 16,
@@ -972,7 +974,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   siteTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
     color: dsColors.text,
   },
@@ -1055,7 +1057,7 @@ const styles = StyleSheet.create({
   },
   mapsPillBtnText: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#1373e5',
   },
   taskPickerContainer: {
@@ -1157,7 +1159,7 @@ const styles = StyleSheet.create({
   },
   primaryActionBtn: {
     marginTop: 12,
-    height: 46,
+    height: 42,
     borderRadius: 12,
     backgroundColor: '#16A34A',
     alignItems: 'center',
@@ -1179,8 +1181,8 @@ const styles = StyleSheet.create({
   },
   primaryActionBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14.5,
+    fontWeight: '600',
+    fontSize: 14,
   },
   completedBadgeBanner: {
     flexDirection: 'row',
@@ -1220,8 +1222,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   raisedByAvatarText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 11,
+    fontWeight: '600',
     color: '#4338CA',
   },
   raisedByText: {
@@ -1268,12 +1270,12 @@ const styles = StyleSheet.create({
   },
   solidBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13.5,
   },
   rejectBtnText: {
     color: '#DC2626',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13.5,
   },
   bulkBar: {
@@ -1337,7 +1339,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
     textAlign: 'center',
@@ -1368,7 +1370,7 @@ const styles = StyleSheet.create({
   },
   emptyActionBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 14,
   },
 });

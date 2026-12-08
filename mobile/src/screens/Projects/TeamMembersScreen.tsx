@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#F1F5F9',
   },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  headerTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   headerSubtitle: { fontSize: 12, color: '#64748B' },
 
   list: { padding: 16, paddingBottom: 40 },
@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarInitial: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  avatarInitial: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   memberInfo: { flex: 1, gap: 5 },
   memberName: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   roleBadge: {
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
   },
-  roleBadgeText: { fontSize: 10, fontWeight: '700' },
+  roleBadgeText: { fontSize: 11, fontWeight: '700' },
   removeBtn: {
     width: 34,
     height: 34,

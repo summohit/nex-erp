@@ -41,7 +41,9 @@ const navKey = (r?: string) => {
  * only its own pages. Leaves is included (8 Dec: no longer a bottom tab);
  * Timesheets is added after Attendance. Arrows show when there is more to scroll.
  */
-export default function AttendanceChips({ active, tone = 'blue' }: {
+export default function AttendanceChips({ active, tone = 'blue', group = 'attendance' }: {
+  /** Which menu group to show: Attendance (default) or Employees. */
+  group?: 'attendance' | 'employees' | 'delivery';
   /** Menu route of the page this sits on, e.g. '/attendance' or '/timesheets'. */
   active: string;
   /** 'blue' inside the blue header, 'light' on a white page. */
@@ -60,18 +62,26 @@ export default function AttendanceChips({ active, tone = 'blue' }: {
 
   const items = useMemo(() => {
     const mods = webOrderItems(sections.flatMap((x) => x.items), null, false).flatMap((g) => g.items);
-    const mod = mods.find((m) => (m.subItems ?? []).some((x) => x.route === '/attendance' || x.route === '/attendance/timesheets'));
+    const anchors = group === 'employees'
+      ? ['/employees/directory', '/employees', '/employees/org-chart', '/employees/documents']
+      : group === 'delivery'
+        ? ['/projects', '/tasks', '/field-visits']
+        : ['/attendance', '/attendance/timesheets'];
+    const mod = mods.find((m) => (m.subItems ?? []).some((x) => anchors.includes(x.route ?? '')));
     const seen = new Set<string>();
     const out: MenuItem[] = [];
     for (const sub of mod?.subItems ?? []) {
       const nav = sub.route ? ROUTE_TO_NAV[sub.route] : null;
       if (!nav) continue;
       if (nav.screen === 'ShiftRoster' && canRoster === false) continue;
+      // My Profile has its own bottom tab; keep it out of the Employees row.
+      if (group === 'employees' && nav.screen === 'Profile') continue;
       const key = navKey(sub.route)!;
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(sub);
     }
+    if (group !== 'attendance') return out;
     if (out.length && !seen.has(navKey('/timesheets')!)) {
       const at = out.findIndex((x) => ROUTE_TO_NAV[x.route!]?.screen === 'Attendance');
       out.splice(at + 1, 0, { id: 'm-timesheets', title: 'Timesheets', route: '/timesheets' } as MenuItem);
@@ -88,7 +98,7 @@ export default function AttendanceChips({ active, tone = 'blue' }: {
       ]) if (!seen.has(navKey(extra.route)!)) { seen.add(navKey(extra.route)!); out.push(extra as MenuItem); }
     }
     return out;
-  }, [sections, canRoster]);
+  }, [sections, canRoster, group]);
 
   // The menu may name this page by another route to the same screen
   // (e.g. '/attendance/timesheets' for '/attendance'): then match on the screen.

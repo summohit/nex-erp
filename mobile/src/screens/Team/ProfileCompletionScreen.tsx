@@ -4,6 +4,7 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, TextInput, Switch, Alert, Linking,
 } from 'react-native';
 import { Search, ChevronDown, ChevronUp, Mail, Lock, UserX } from 'lucide-react-native';
+import EmployeeHeader from '../../components/EmployeeHeader';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
@@ -155,7 +156,8 @@ export default function ProfileCompletionScreen() {
   );
 
   return (
-    <AppScreen showBack title="Profile Completion" subtitle={report ? `${pct}% complete · ${report.incomplete} pending` : undefined}>
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader active="/employees/profile-completion" title="Profile completion" subtitle={report ? `${pct}% complete · ${report.incomplete} pending` : undefined} />
       {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : filter === 'EXEMPT' ? (
         <FlatList
           data={exempt}
@@ -236,8 +238,8 @@ const styles = StyleSheet.create({
   list: { padding: 16, paddingBottom: 120, gap: 8 },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 14 },
   ring: { width: 76, height: 76, borderRadius: 38, borderWidth: 6, borderColor: '#22C55E', alignItems: 'center', justifyContent: 'center' },
-  ringNum: { fontSize: 18, fontWeight: '800', color: '#0F172A' },
-  ringLabel: { fontSize: 9, color: '#64748B', fontWeight: '700' },
+  ringNum: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  ringLabel: { fontSize: 11, color: '#64748B', fontWeight: '700' },
   sumLine: { fontSize: 14, color: '#334155' },
   bold: { fontWeight: '800', color: '#0F172A' },
   sub: { fontSize: 12, color: '#64748B' },
@@ -263,7 +265,7 @@ const styles = StyleSheet.create({
   missItem: { fontSize: 13, color: '#334155' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 34, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' },
-  actionText: { fontSize: 12, fontWeight: '700', color: '#1373E5' },
+  actionText: { fontSize: 12, fontWeight: '600', color: '#1373E5' },
   fixed: { fontSize: 11, fontWeight: '700', color: '#64748B' },
   link: { fontSize: 13, fontWeight: '700', color: '#B91C1C' },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 30, paddingHorizontal: 24 },

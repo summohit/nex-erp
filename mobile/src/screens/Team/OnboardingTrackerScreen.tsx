@@ -3,7 +3,9 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Modal, ScrollView, Alert, RefreshControl, TextInput,
 } from 'react-native';
-import { Search, X, CheckSquare, Square, ChevronRight } from 'lucide-react-native';
+import { Search, X, CheckSquare, Square, ChevronRight, Clock, Loader, CheckCircle2 } from 'lucide-react-native';
+const COL_ICON: Record<string, any> = { PENDING: Clock, IN_PROGRESS: Loader, COMPLETED: CheckCircle2 };
+import EmployeeHeader from '../../components/EmployeeHeader';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
@@ -94,7 +96,8 @@ export default function OnboardingTrackerScreen() {
   const total = board.PENDING.length + board.IN_PROGRESS.length + board.COMPLETED.length;
 
   return (
-    <AppScreen showBack title="Onboarding" subtitle={`${board.PENDING.length + board.IN_PROGRESS.length} still onboarding · ${total} total`}>
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader active="/employees/onboarding" title="Onboarding" subtitle={`${board.PENDING.length + board.IN_PROGRESS.length} still onboarding · ${total} total`} />
       {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : (
         <FlatList
           data={list}
@@ -104,12 +107,17 @@ export default function OnboardingTrackerScreen() {
           ListHeaderComponent={
             <View style={{ gap: 10, marginBottom: 4 }}>
               <View style={styles.kpis}>
-                {COLUMNS.map((c) => (
-                  <TouchableOpacity key={c.key} style={[styles.kpi, { backgroundColor: c.bg }, tab === c.key && { borderColor: c.color }]} onPress={() => setTab(c.key)}>
-                    <Text style={[styles.kpiNum, { color: c.color }]}>{board[c.key].length}</Text>
-                    <Text style={[styles.kpiLabel, { color: c.color }]}>{c.label}</Text>
-                  </TouchableOpacity>
-                ))}
+                {COLUMNS.map((c) => {
+                  const on = tab === c.key;
+                  const I = COL_ICON[c.key];
+                  return (
+                    <TouchableOpacity key={c.key} activeOpacity={0.8} style={[styles.kpi, on && { borderColor: c.color, backgroundColor: c.bg }]} onPress={() => setTab(c.key)}>
+                      <View style={[styles.kpiIcon, { backgroundColor: c.color + '1A' }]}><I size={13} color={c.color} /></View>
+                      <Text style={styles.kpiNum}>{board[c.key].length}</Text>
+                      <Text style={[styles.kpiLabel, on && { color: c.color }]}>{c.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
               <View style={styles.search}>
                 <Search size={16} color="#94A3B8" />
@@ -123,14 +131,17 @@ export default function OnboardingTrackerScreen() {
             const pct = p.total ? p.done / p.total : 0;
             return (
               <TouchableOpacity style={styles.card} onPress={() => setOpen(e)} activeOpacity={0.85}>
-                <Avatar person={e} size={42} />
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={styles.name} numberOfLines={1}>{fullName(e)}</Text>
+                <Avatar person={e} size={40} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <View style={styles.nameRow}>
+                    <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{fullName(e)}</Text>
+                    <Text style={[styles.pct, { color: pct >= 1 ? '#047857' : pct > 0 ? '#1D4ED8' : '#94A3B8' }]}>{Math.round(pct * 100)}%</Text>
+                  </View>
                   <Text style={styles.sub} numberOfLines={1}>{[e.designation?.name, e.department?.name].filter(Boolean).join(' · ') || '—'}</Text>
-                  <View style={styles.bar}><View style={[styles.barFill, { width: `${pct * 100}%` }]} /></View>
-                  <Text style={styles.sub}>{p.total ? `${p.done} of ${p.total} tasks done` : 'No tasks assigned'}</Text>
+                  <View style={styles.bar}><View style={[styles.barFill, { width: `${pct * 100}%`, backgroundColor: pct >= 1 ? '#22C55E' : '#1373E5' }]} /></View>
+                  <Text style={styles.subSmall}>{p.total ? `${p.done} of ${p.total} tasks done` : 'No tasks assigned'}</Text>
                 </View>
-                <ChevronRight size={18} color="#CBD5E1" />
+                <ChevronRight size={16} color="#CBD5E1" />
               </TouchableOpacity>
             );
           }}
@@ -184,28 +195,32 @@ export default function OnboardingTrackerScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 16, paddingBottom: 120, gap: 10 },
-  kpis: { flexDirection: 'row', gap: 8 },
-  kpi: { flex: 1, borderRadius: 14, paddingVertical: 10, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
-  kpiNum: { fontSize: 22, fontWeight: '800' },
-  kpiLabel: { fontSize: 11, fontWeight: '700' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 42 },
-  searchInput: { flex: 1, fontSize: 14, color: '#0F172A', paddingVertical: 0 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 12 },
-  name: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  list: { padding: 16, paddingTop: 12, paddingBottom: 120, gap: 8 },
+  kpis: { flexDirection: 'row', gap: 6, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', padding: 6 },
+  kpi: { flex: 1, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 8, borderWidth: 1, borderColor: 'transparent' },
+  kpiNum: { fontSize: 18, fontWeight: '700', color: '#0F172A', marginTop: 6 },
+  kpiLabel: { fontSize: 12, fontWeight: '500', color: '#64748B' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 40 },
+  searchInput: { flex: 1, fontSize: 13, color: '#0F172A', paddingVertical: 0 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 12 },
+  name: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   sub: { fontSize: 12, color: '#64748B' },
-  bar: { height: 6, backgroundColor: '#F1F5F9', borderRadius: 3, overflow: 'hidden', marginTop: 4 },
-  barFill: { height: 6, backgroundColor: '#22C55E', borderRadius: 3 },
+  subSmall: { fontSize: 11.5, color: '#94A3B8', marginTop: 3 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pct: { fontSize: 12, fontWeight: '600' },
+  kpiIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  bar: { height: 4, backgroundColor: '#F1F5F9', borderRadius: 2, overflow: 'hidden', marginTop: 6 },
+  barFill: { height: 4, borderRadius: 2 },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 40, paddingHorizontal: 24 },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '80%', paddingBottom: 30 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  section: { fontSize: 12, fontWeight: '800', color: '#64748B', letterSpacing: 0.5 },
-  task: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' },
-  taskTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  section: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  task: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 10, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E8EDF4' },
+  taskTitle: { fontSize: 13, fontWeight: '500', color: '#0F172A' },
   taskDone: { color: '#94A3B8', textDecorationLine: 'line-through' },
   moves: { flexDirection: 'row', gap: 8 },
-  move: { flex: 1, height: 42, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  moveText: { fontWeight: '800', fontSize: 13 },
-  link: { fontSize: 14, fontWeight: '700', color: '#1373E5', textAlign: 'center', marginTop: 12 },
+  move: { flex: 1, height: 36, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  moveText: { fontWeight: '600', fontSize: 13 },
+  link: { fontSize: 13, fontWeight: '600', color: '#1373E5', textAlign: 'center', marginTop: 12 },
 });

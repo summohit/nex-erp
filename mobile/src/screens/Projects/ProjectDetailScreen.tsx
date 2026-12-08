@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AppScreen from '../../components/AppScreen';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
-import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck } from 'lucide-react-native';
+import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil } from 'lucide-react-native';
+import ProjectFormSheet from './ProjectFormSheet';
 import TaskImportSheet from './components/TaskImportSheet';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
 import { useProjectStore } from '../../store/projectStore';
@@ -23,7 +24,8 @@ import FieldVisitsTab from './tabs/FieldVisitsTab';
 import DiscussionsTab from './tabs/DiscussionsTab';
 import TicketsTab from './tabs/TicketsTab';
 import { safeGoBack } from '../../navigation/navigationUtils';
-import { GradientBanner, PulseSkeleton } from '../../components/SharedUI';
+import { PulseSkeleton } from '../../components/SharedUI';
+import BlueHeader from '../../components/BlueHeader';
 
 const TABS = [
   { id: 'summary',      label: 'Summary',  icon: Globe },
@@ -90,6 +92,9 @@ export default function ProjectDetailScreen() {
   const [transferOpen, setTransferOpen] = useState(false);
   const perms = useProjectPermissions(currentProject);
   const canTransfer = perms.isOwner || perms.isPM;
+  // Edit project: admins, owner and project managers (8 Dec 2026).
+  const canEditProject = perms.isOwner || perms.isPM;
+  const [editOpen, setEditOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
@@ -144,32 +149,43 @@ export default function ProjectDetailScreen() {
   }
 
   return (
-    <GradientBanner colorStr={currentProject?.color} index={currentProject?.id || 1} style={styles.container}>
-      <AppScreen
-        transparent
-        light
-        showBottomNav={false}
-        title={projectName || currentProject?.name || 'Project'}
-        right={
-          <View style={styles.headerBtns}>
-            {canTransfer && (
-              <TouchableOpacity
-                style={styles.teamBtn}
-                onPress={() => setTransferOpen(true)}
-                accessibilityLabel="Export or import tasks with Excel"
-              >
-                <FileSpreadsheet size={18} color="#16A34A" />
+    <View style={styles.container}>
+      <AppScreen hideHeader showBottomNav={false}>
+        <View style={{ paddingHorizontal: 16 }}>
+          <BlueHeader
+            back
+            crumb="Projects"
+            title={currentProject?.name || projectName || 'Project'}
+            subtitle={[currentProject?.key, currentProject?.members?.length ? `${currentProject.members.length} members` : null].filter(Boolean).join(' · ') || undefined}
+            overlap={false}
+          >
+            <View style={styles.headerBtns}>
+              {canEditProject && !!currentProject && (
+                <TouchableOpacity style={styles.hBtn} onPress={() => setEditOpen(true)} accessibilityLabel="Edit project">
+                  <Pencil size={14} color="#fff" />
+                  <Text style={styles.hBtnText}>Edit</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={styles.hBtn} onPress={() => navigation.navigate('TeamMembers', { projectId, projectName })} accessibilityLabel="Team members">
+                <Users size={14} color="#fff" />
+                <Text style={styles.hBtnText}>Team</Text>
               </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={styles.teamBtn}
-              onPress={() => navigation.navigate('TeamMembers', { projectId, projectName })}
-            >
-              <Users size={18} color="#0F172A" />
-            </TouchableOpacity>
-          </View>
-        }
-      >
+              {canTransfer && (
+                <TouchableOpacity style={styles.hBtn} onPress={() => setTransferOpen(true)} accessibilityLabel="Export or import tasks with Excel">
+                  <FileSpreadsheet size={14} color="#fff" />
+                  <Text style={styles.hBtnText}>Excel</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </BlueHeader>
+        </View>
+
+        <ProjectFormSheet
+          visible={editOpen}
+          project={currentProject}
+          onClose={() => setEditOpen(false)}
+          onSaved={() => projectId && fetchProjectDetails(projectId)}
+        />
 
         {/* Scrollable Tabs */}
         <View style={styles.tabsContainer}>
@@ -228,12 +244,12 @@ export default function ProjectDetailScreen() {
           />
         )}
       </AppScreen>
-    </GradientBanner>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#F4F7FB' },
   safeArea: { flex: 1 },
   headerContent: {
     flexDirection: 'row',
@@ -248,6 +264,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.7)',
   },
   headerBtns: { flexDirection: 'row', gap: 8 },
+  hBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)' },
+  hBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '600' },
   teamBtn: {
     padding: 8,
     marginLeft: 8,
@@ -300,7 +318,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabBadgeActive: { backgroundColor: 'rgba(255,255,255,0.3)' },
-  tabBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569' },
+  tabBadgeText: { fontSize: 11, fontWeight: '700', color: '#475569' },
   tabBadgeTextActive: { color: '#FFFFFF' },
   content: { flex: 1, backgroundColor: '#F8FAFC' },
   loadingContainer: {
@@ -341,7 +359,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   accessDeniedTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
     marginBottom: 8,
@@ -356,12 +374,12 @@ const styles = StyleSheet.create({
   accessDeniedBtn: {
     backgroundColor: '#1373e5',
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderRadius: 12,
   },
   accessDeniedBtnText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
   },
 });

@@ -27,6 +27,7 @@ import {
   GitFork,
   Sparkles,
 } from 'lucide-react-native';
+import EmployeeHeader from '../../components/EmployeeHeader';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
@@ -283,11 +284,8 @@ export default function OrgChartScreen() {
   };
 
   return (
-    <AppScreen
-      showBack
-      title="Org Chart"
-      subtitle={`${nodes.size} people · ${managersCount} managers`}
-    >
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader active="/employees/org-chart" title="Org chart" subtitle={`${nodes.size} people · ${managersCount} managers`} />
       {loading ? (
         <ActivityIndicator style={styles.loader} color={theme.colors.primary} size="large" />
       ) : (
@@ -720,17 +718,17 @@ const styles = StyleSheet.create({
   },
   actionPillText: {
     fontSize: 11.5,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#1373E5',
   },
   actionPillTextPrimary: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#FFFFFF',
   },
   actionPillTextSecondary: {
     fontSize: 11.5,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#64748B',
   },
 
@@ -860,7 +858,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   youBadgeText: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '900',
     color: '#1D4ED8',
   },
@@ -874,7 +872,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   leaderBadgeText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '900',
     color: '#B45309',
   },
@@ -970,7 +968,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   ladderName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
     color: '#0F172A',
   },

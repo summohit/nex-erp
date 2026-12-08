@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useAuthStore } from '../../store/authStore';
 import {
@@ -28,7 +28,11 @@ import {
   Shield,
   GraduationCap,
   Sparkles,
+  Package,
+  Award,
+  CalendarDays,
 } from 'lucide-react-native';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
@@ -39,14 +43,20 @@ import { theme } from '../../theme/theme';
  * Read-only employee profile, the directory's detail page. Tabs follow the
  * web profile: Work, Personal, Contacts, Documents, History.
  */
-type Tab = 'WORK' | 'PERSONAL' | 'CONTACTS' | 'DOCUMENTS' | 'HISTORY';
+type Tab = 'WORK' | 'PERSONAL' | 'CONTACTS' | 'DOCUMENTS' | 'HISTORY' | 'LEAVES' | 'ASSETS' | 'APPRECIATION';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'WORK', label: 'Work' },
   { key: 'PERSONAL', label: 'Personal' },
   { key: 'CONTACTS', label: 'Contacts' },
-  { key: 'DOCUMENTS', label: 'Docs' },
+  { key: 'DOCUMENTS', label: 'Documents' },
+  { key: 'LEAVES', label: 'Leaves' },
+  { key: 'ASSETS', label: 'Assets' },
+  { key: 'APPRECIATION', label: 'Appreciation' },
   { key: 'HISTORY', label: 'History' },
 ];
+const LEAVE_TONE: Record<string, [string, string]> = {
+  APPROVED: ['#DCFCE7', '#166534'], PENDING: ['#FEF3C7', '#92400E'], REJECTED: ['#FEE2E2', '#B91C1C'], CANCELLED: ['#F1F5F9', '#475569'],
+};
 
 const nameOf = (v: any) => (typeof v === 'string' ? v : v?.name) || null;
 const fullName = (p: any) => `${p?.firstName || ''} ${p?.lastName || ''}`.trim();
@@ -107,6 +117,16 @@ export default function EmployeeProfileScreen() {
   const [tab, setTab] = useState<Tab>('WORK');
 
   const [history, setHistory] = useState<any[] | null>(null);
+  // Tabs that load on first open, like the web profile's 360° tabs.
+  const [leaves, setLeaves] = useState<any[] | null | 'err'>(null);
+  const [assets, setAssets] = useState<any | null | 'err'>(null);
+  const [awards, setAwards] = useState<any[] | null | 'err'>(null);
+  useEffect(() => {
+    if (!id) return;
+    if (tab === 'LEAVES' && leaves === null) apiClient.get(`/leaves/requests/employee/${id}`).then((r) => setLeaves(r.data || [])).catch(() => setLeaves('err'));
+    if (tab === 'ASSETS' && assets === null) apiClient.get(`/assets/employee/${id}`).then((r) => setAssets(r.data || {})).catch(() => setAssets('err'));
+    if (tab === 'APPRECIATION' && awards === null) apiClient.get('/appreciation').then((r) => setAwards((r.data || []).filter((a: any) => a.employee?.id === Number(id) || a.employeeId === Number(id)))).catch(() => setAwards('err'));
+  }, [tab, id, leaves, assets, awards]);
   const role = useAuthStore((st) => st.user?.role);
 
   useFocusEffect(
@@ -137,103 +157,56 @@ export default function EmployeeProfileScreen() {
   const resume: any[] = p?.resumeLines || [];
 
   return (
-    <AppScreen
-      showBack
-      headerAvatar={<Avatar person={p} size={38} />}
-      title={fullName(p) || 'Employee'}
-      subtitle={p?.employeeCode ? `#${p.employeeCode}` : 'Profile'}
-      right={
-        canEdit ? (
-          <TouchableOpacity
-            style={styles.headerEditBtn}
-            onPress={() => navigation.navigate('EmployeeEdit', { employeeId: id })}
-            activeOpacity={0.8}
-            accessibilityLabel="Edit employee"
-          >
-            <Pencil size={14} color="#FFFFFF" strokeWidth={2.4} />
-            <Text style={styles.headerEditText}>Edit</Text>
-          </TouchableOpacity>
-        ) : undefined
-      }
-    >
+    <AppScreen hideHeader showBottomNav>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Profile Hero Card */}
-        <View style={styles.heroCard}>
-          <View style={styles.avatarWrapper}>
-            <Avatar person={p} size={92} />
+        <BlueHeader back crumb="Employees" title="Profile" subtitle={p?.employeeCode ? `#${p.employeeCode}` : undefined} bleed={16} />
+
+        {/* Profile card */}
+        <View style={[styles.heroCard, { marginTop: -HEADER_OVERLAP }]}>
+          <View style={styles.heroTop}>
+            <Avatar person={p} size={52} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroName} numberOfLines={1}>{fullName(p) || 'Employee'}</Text>
+              <Text style={styles.heroRole} numberOfLines={1}>
+                {[nameOf(p?.designation), nameOf(p?.department)].filter(Boolean).join(' · ') || '—'}
+              </Text>
+              <View style={styles.metaLine}>
+                {!!nameOf(p?.branch) && (<><MapPin size={11} color="#94A3B8" /><Text style={styles.metaText}>{nameOf(p?.branch)}</Text></>)}
+                {!!p?.joiningDate && (<><Calendar size={11} color="#94A3B8" /><Text style={styles.metaText}>{tenure(p.joiningDate)}</Text></>)}
+                {p?.offboardingStatus === 'SEPARATED' && <Text style={[styles.metaText, { color: '#64748B', fontWeight: '600' }]}>· Left</Text>}
+                {String(p?.user?.status).toUpperCase() === 'SUSPENDED' && <Text style={[styles.metaText, { color: '#DC2626', fontWeight: '600' }]}>· Deactivated</Text>}
+              </View>
+            </View>
+            <View style={styles.iconBtns}>
+              {!!phone && (
+                <TouchableOpacity style={styles.iconBtn} onPress={() => Linking.openURL(`tel:${phone}`)} accessibilityLabel="Call">
+                  <Phone size={15} color="#059669" />
+                </TouchableOpacity>
+              )}
+              {!!email && (
+                <TouchableOpacity style={styles.iconBtn} onPress={() => Linking.openURL(`mailto:${email}`)} accessibilityLabel="Email">
+                  <Mail size={15} color="#1373E5" />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
 
-          <Text style={styles.heroName}>{fullName(p)}</Text>
-          <Text style={styles.heroRole}>
-            {[nameOf(p?.designation), nameOf(p?.department)].filter(Boolean).join(' · ') || '—'}
-          </Text>
-
-          {/* Badges Strip */}
-          <View style={styles.tagsRow}>
-            {!!nameOf(p?.branch) && (
-              <View style={styles.tagPill}>
-                <MapPin size={11} color="#1D4ED8" strokeWidth={2.4} />
-                <Text style={styles.tagPillText}>{nameOf(p?.branch)}</Text>
-              </View>
-            )}
-            {!!p?.joiningDate && (
-              <View style={[styles.tagPill, styles.tagPillIndigo]}>
-                <Calendar size={11} color="#4338CA" strokeWidth={2.4} />
-                <Text style={[styles.tagPillText, styles.tagPillIndigoText]}>{tenure(p.joiningDate)}</Text>
-              </View>
-            )}
-            {p?.offboardingStatus === 'SEPARATED' && (
-              <View style={[styles.tagPill, styles.tagPillGrey]}>
-                <Text style={[styles.tagPillText, styles.tagPillGreyText]}>Left</Text>
-              </View>
-            )}
-            {String(p?.user?.status).toUpperCase() === 'SUSPENDED' && (
-              <View style={[styles.tagPill, styles.tagPillRed]}>
-                <Text style={[styles.tagPillText, styles.tagPillRedText]}>Deactivated</Text>
-              </View>
-            )}
-          </View>
-
-          {/* Admin / HR Role Management Card Action */}
-          {['SUPERADMIN', 'ADMIN', 'HR'].includes(String(role)) && !limited && (
-            <TouchableOpacity
-              style={styles.manageCardBtn}
-              onPress={() => navigation.navigate('EmployeeManage', { id })}
-              activeOpacity={0.8}
-            >
-              <View style={styles.manageCardIcon}>
-                <Settings2 size={16} color="#1373E5" strokeWidth={2.4} />
-              </View>
-              <View style={styles.manageCardBody}>
-                <Text style={styles.manageCardTitle}>Manage role, manager, shift & access</Text>
-              </View>
-              <ChevronRight size={16} color="#1373E5" strokeWidth={2.4} />
-            </TouchableOpacity>
+          {(canEdit || (['SUPERADMIN', 'ADMIN', 'HR'].includes(String(role)) && !limited)) && (
+            <View style={styles.cardActions}>
+              {canEdit && (
+                <TouchableOpacity style={styles.cardAction} onPress={() => navigation.navigate('EmployeeEdit', { employeeId: id })} activeOpacity={0.7}>
+                  <Pencil size={13} color="#1373E5" />
+                  <Text style={styles.cardActionText}>Edit profile</Text>
+                </TouchableOpacity>
+              )}
+              {['SUPERADMIN', 'ADMIN', 'HR'].includes(String(role)) && !limited && (
+                <TouchableOpacity style={[styles.cardAction, styles.cardActionLeft]} onPress={() => navigation.navigate('EmployeeManage', { id })} activeOpacity={0.7}>
+                  <Settings2 size={13} color="#1373E5" />
+                  <Text style={styles.cardActionText}>Role & access</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
-
-          {/* Direct Communication Buttons */}
-          <View style={styles.actionsRow}>
-            {!!email && (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.emailBtn]}
-                onPress={() => Linking.openURL(`mailto:${email}`)}
-                activeOpacity={0.75}
-              >
-                <Mail size={16} color="#1373E5" strokeWidth={2.4} />
-                <Text style={styles.emailBtnText}>Email</Text>
-              </TouchableOpacity>
-            )}
-            {!!phone && (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.callBtn]}
-                onPress={() => Linking.openURL(`tel:${phone}`)}
-                activeOpacity={0.75}
-              >
-                <Phone size={16} color="#059669" strokeWidth={2.4} />
-                <Text style={styles.callBtnText}>Call</Text>
-              </TouchableOpacity>
-            )}
-          </View>
         </View>
 
         {loading ? (
@@ -252,7 +225,7 @@ export default function EmployeeProfileScreen() {
         ) : (
           <>
             {/* Segmented Control Tabs */}
-            <View style={styles.tabsContainer}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContainer}>
               {TABS.map((t) => {
                 const isActive = tab === t.key;
                 return (
@@ -266,7 +239,7 @@ export default function EmployeeProfileScreen() {
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </ScrollView>
 
             {/* WORK TAB */}
             {tab === 'WORK' && (
@@ -483,6 +456,68 @@ export default function EmployeeProfileScreen() {
                 )}
               </Section>
             )}
+            {tab === 'LEAVES' && (
+              <Section title={`Leave requests${Array.isArray(leaves) ? ` · ${leaves.length}` : ''}`} icon={CalendarDays}>
+                {leaves === null ? <ActivityIndicator color={theme.colors.primary} /> : leaves === 'err' ? (
+                  <Text style={styles.none}>You don't have access to this person's leaves.</Text>
+                ) : !leaves.length ? <Text style={styles.none}>No leave requests.</Text> : leaves.slice(0, 30).map((l: any) => {
+                  const [bg, fg] = LEAVE_TONE[String(l.status)] || LEAVE_TONE.CANCELLED;
+                  const one = String(l.startDate).slice(0, 10) === String(l.endDate).slice(0, 10);
+                  return (
+                    <View key={l.id} style={styles.listRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.listTitle}>{l.leaveType?.name || 'Leave'}{l.isHalfDay ? ' · Half day' : ''}</Text>
+                        <Text style={styles.listSub}>{date(l.startDate)}{one ? '' : ` → ${date(l.endDate)}`}</Text>
+                        {!!l.reason && <Text style={styles.listNote} numberOfLines={2}>{l.reason}</Text>}
+                      </View>
+                      <View style={[styles.statusChip, { backgroundColor: bg }]}><Text style={[styles.statusChipText, { color: fg }]}>{pretty(l.status)}</Text></View>
+                    </View>
+                  );
+                })}
+              </Section>
+            )}
+
+            {tab === 'ASSETS' && (
+              <Section title="Assets held" icon={Package}>
+                {assets === null ? <ActivityIndicator color={theme.colors.primary} /> : assets === 'err' ? (
+                  <Text style={styles.none}>You don't have access to this person's assets.</Text>
+                ) : (() => {
+                  const all = [...(assets.devices || []), ...(assets.items || [])];
+                  if (!all.length) return <Text style={styles.none}>No assets assigned.</Text>;
+                  return all.map((x: any, i: number) => (
+                    <View key={`${x.code || x.name}-${i}`} style={styles.listRow}>
+                      <View style={styles.assetIcon}><Package size={15} color="#1373E5" /></View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.listTitle} numberOfLines={1}>{x.name}{x.quantity > 1 ? ` × ${x.quantity}` : ''}</Text>
+                        <Text style={styles.listSub} numberOfLines={1}>{[x.code, x.category, x.assignedDate && `since ${date(x.assignedDate)}`].filter(Boolean).join(' · ')}</Text>
+                      </View>
+                      {!!x.status && (
+                        <View style={[styles.statusChip, { backgroundColor: x.status === 'Returned' ? '#F1F5F9' : x.status === 'Overdue' ? '#FEE2E2' : '#DCFCE7' }]}>
+                          <Text style={[styles.statusChipText, { color: x.status === 'Returned' ? '#475569' : x.status === 'Overdue' ? '#B91C1C' : '#166534' }]}>{x.status}</Text>
+                        </View>
+                      )}
+                    </View>
+                  ));
+                })()}
+              </Section>
+            )}
+
+            {tab === 'APPRECIATION' && (
+              <Section title={`Appreciation${Array.isArray(awards) ? ` · ${awards.length}` : ''}`} icon={Award}>
+                {awards === null ? <ActivityIndicator color={theme.colors.primary} /> : awards === 'err' ? (
+                  <Text style={styles.none}>Could not load appreciation.</Text>
+                ) : !awards.length ? <Text style={styles.none}>No awards yet.</Text> : awards.map((a: any) => (
+                  <View key={a.id} style={styles.listRow}>
+                    <View style={[styles.assetIcon, { backgroundColor: '#FEF3C7' }]}><Award size={15} color="#B45309" /></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listTitle}>{a.awardType?.name || 'Appreciation'}</Text>
+                      <Text style={styles.listSub}>{[date(a.date || a.createdAt), a.givenBy ? `by ${fullName(a.givenBy)}` : null].filter(Boolean).join(' · ')}</Text>
+                      {!!(a.message || a.description) && <Text style={styles.listNote} numberOfLines={3}>{htmlToText(a.message || a.description)}</Text>}
+                    </View>
+                  </View>
+                ))}
+              </Section>
+            )}
           </>
         )}
       </ScrollView>
@@ -491,11 +526,7 @@ export default function EmployeeProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  scroll: {
-    padding: 16,
-    paddingBottom: 130,
-    gap: 14,
-  },
+  scroll: { paddingHorizontal: 16, paddingBottom: 130, gap: 12 },
 
   // Header Edit Button
   headerEditBtn: {
@@ -519,67 +550,13 @@ const styles = StyleSheet.create({
   },
 
   // Hero Card
-  heroCard: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 20,
-    gap: 6,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  avatarWrapper: {
-    padding: 4,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 999,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  heroName: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginTop: 8,
-    textAlign: 'center',
-    letterSpacing: -0.3,
-  },
-  heroRole: {
-    fontSize: 13.5,
-    color: '#475569',
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  tagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 6,
-  },
-  tagPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 10,
-    paddingVertical: 4.5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  tagPillText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#1D4ED8',
-  },
+  heroCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', padding: 12, shadowColor: '#0F172A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 12, elevation: 3 },
+  avatarWrapper: { padding: 3, backgroundColor: '#FFFFFF', borderRadius: 999, borderWidth: 1, borderColor: '#E8EDF4' },
+  heroName: { fontSize: 16, fontWeight: '600', color: '#0F172A' },
+  heroRole: { fontSize: 12.5, color: '#64748B', marginTop: 1 },
+  tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  tagPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#EFF6FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: '#BFDBFE' },
+  tagPillText: { fontSize: 11, fontWeight: '600', color: '#1D4ED8' },
   tagPillIndigo: {
     backgroundColor: '#EEF2FF',
     borderColor: '#C7D2FE',
@@ -603,86 +580,30 @@ const styles = StyleSheet.create({
   },
 
   // Admin Manage Card Button
-  manageCardBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 10,
-    width: '100%',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 14,
-    backgroundColor: '#F0F9FF',
-    borderWidth: 1,
-    borderColor: '#BAE6FD',
-  },
-  manageCardIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#E0F2FE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  manageCardBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E8EDF4' },
+  manageCardIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#EAF2FE', alignItems: 'center', justifyContent: 'center' },
   manageCardBody: {
     flex: 1,
   },
-  manageCardTitle: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#0284C7',
-  },
+  manageCardTitle: { flex: 1, fontSize: 13, fontWeight: '500', color: '#0F172A' },
 
   // Communication Action Buttons
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 12,
-    width: '100%',
-  },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 42,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
+  actionsRow: { flexDirection: 'row', gap: 8 },
+  actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 36, borderRadius: 10, borderWidth: 1 },
   emailBtn: {
     backgroundColor: '#EFF6FF',
     borderColor: '#BFDBFE',
   },
-  emailBtnText: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#1373E5',
-  },
+  emailBtnText: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
   callBtn: {
     backgroundColor: '#ECFDF5',
     borderColor: '#A7F3D0',
   },
-  callBtnText: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#047857',
-  },
+  callBtnText: { fontSize: 13, fontWeight: '600', color: '#047857' },
 
   // Segmented Control Tabs
-  tabsContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 14,
-    padding: 4,
-    gap: 3,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
+  tabsContainer: { flexDirection: 'row', backgroundColor: '#EEF2F7', borderRadius: 14, padding: 4, gap: 2 },
+  tabItem: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10 },
   tabItemActive: {
     backgroundColor: '#FFFFFF',
     shadowColor: '#0F172A',
@@ -691,30 +612,30 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  tabLabel: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  tabLabelActive: {
-    color: '#0F172A',
-    fontWeight: '800',
-  },
+  tabLabel: { fontSize: 13, fontWeight: '500', color: '#64748B' },
+  tabLabelActive: { color: '#1373E5', fontWeight: '600' },
+
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  metaLine: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, flexWrap: 'wrap' },
+  metaText: { fontSize: 12, color: '#94A3B8', marginRight: 6 },
+  iconBtns: { flexDirection: 'row', gap: 6 },
+  iconBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' },
+  cardActions: { flexDirection: 'row', marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  cardAction: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 },
+  cardActionLeft: { borderLeftWidth: 1, borderLeftColor: '#F1F5F9' },
+  cardActionText: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
+  editBtn: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
+  editBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  listTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  listSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  listNote: { fontSize: 12, color: '#94A3B8', marginTop: 3, fontStyle: 'italic' },
+  statusChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  statusChipText: { fontSize: 11, fontWeight: '600' },
+  assetIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#EAF2FE', alignItems: 'center', justifyContent: 'center' },
 
   // Information Cards & Fields
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
-    gap: 12,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 1,
-  },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', padding: 14, gap: 10 },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -728,37 +649,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
+  cardTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   fields: {
     gap: 8,
   },
-  fieldRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
+  fieldRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, gap: 12 },
   fieldRowBorder: {
     borderBottomWidth: 1,
     borderBottomColor: '#F8FAFC',
   },
-  fieldKey: {
-    width: 120,
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  fieldVal: {
-    flex: 1,
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'right',
-  },
+  fieldKey: { fontSize: 13, color: '#64748B' },
+  fieldVal: { flex: 1, fontSize: 13, fontWeight: '500', color: '#0F172A', textAlign: 'right' },
   none: {
     fontSize: 13,
     color: '#94A3B8',
@@ -786,7 +687,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   managerName: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '800',
     color: '#0F172A',
   },

@@ -3,6 +3,8 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, ActivityIndicator, RefreshControl, Dimensions, Animated, Image
 } from 'react-native';
+import EmployeeHeader from '../../components/EmployeeHeader';
+import ProjectFormSheet from './ProjectFormSheet';
 import AppScreen from '../../components/AppScreen';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
@@ -40,7 +42,9 @@ export default function ProjectsScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'all' | 'starred' | 'recent' | 'archived'>('all');
-  const [recentlyViewedIds, setRecentlyViewedIds] = useState<number[]>([9, 8, 60]); // Initial recent tracking
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<number[]>([]);
+  // New project: Admin and Super Admin, as on the web (8 Dec 2026).
+  const [formOpen, setFormOpen] = useState(false);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [modalConfig, setModalConfig] = useState<{
@@ -244,15 +248,18 @@ export default function ProjectsScreen() {
   };
 
   return (
-    <AppScreen
-      showBottomNav={false}
-      title="Projects"
-      subtitle="Boards & tasks"
-    >
+    <AppScreen hideHeader showBottomNav={false}>
+      <ProjectFormSheet
+        visible={formOpen}
+        onClose={() => setFormOpen(false)}
+        onSaved={(p) => { fetchProjects(); if (p?.id) navigation.navigate('ProjectDetail', { projectId: p.id, projectName: p.name }); }}
+      />
+      <EmployeeHeader group="delivery" crumb="Delivery" active="/projects" title="Projects" subtitle="Boards & tasks" />
       {/* Control Bar */}
       <View style={styles.controlBar}>
         {/* Search Bar */}
-        <View style={styles.searchBox}>
+        <View style={styles.searchRow}>
+        <View style={[styles.searchBox, { flex: 1, marginHorizontal: 0, marginBottom: 0 }]}>
           <Search size={18} color="#94A3B8" style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
@@ -261,6 +268,13 @@ export default function ProjectsScreen() {
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
+        </View>
+        {canArchiveProjects && (
+          <TouchableOpacity style={styles.newBtn} onPress={() => setFormOpen(true)} activeOpacity={0.85} accessibilityLabel="New project">
+            <Plus size={15} color="#fff" strokeWidth={2.6} />
+            <Text style={styles.newBtnText}>New</Text>
+          </TouchableOpacity>
+        )}
         </View>
 
         {/* Filter Pills Scroll */}
@@ -401,6 +415,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 12 },
+  newBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#1373E5' },
+  newBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   controlBar: {
     backgroundColor: '#FFFFFF',
     paddingTop: 12,
@@ -474,7 +491,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -551,7 +568,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#334155',
   },
   teamAvatarOverflowText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#FFFFFF',
   },
@@ -578,7 +595,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   keyText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#64748B',
   },
@@ -589,7 +606,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   taskBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     color: '#64748B',
   },
@@ -603,7 +620,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   teamCountText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#64748B',
   },
@@ -632,7 +649,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
     marginTop: 12,

@@ -30,6 +30,7 @@ import {
   IndianRupee,
 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import { apiClient } from '../../api/apiClient';
 import { useAuthStore } from '../../store/authStore';
 import { safeGoBack } from '../../navigation/navigationUtils';
@@ -247,41 +248,18 @@ export default function EmployeeManageScreen() {
   };
 
   return (
-    <AppScreen
-      showBack
-      showBottomNav={false}
-      title={p ? `Manage ${p.firstName}` : 'Manage employee'}
-      subtitle={p?.employeeCode ? `#${p.employeeCode}` : undefined}
-      right={
-        p ? (
-          <TouchableOpacity
-            style={[styles.saveBtn, saving && { opacity: 0.6 }]}
-            onPress={save}
-            disabled={saving}
-            activeOpacity={0.8}
-            accessibilityLabel="Save changes"
-          >
-            {saving ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <>
-                <Check size={15} color="#FFFFFF" strokeWidth={2.8} />
-                <Text style={styles.saveText}>Save</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        ) : undefined
-      }
-    >
+    <AppScreen hideHeader showBottomNav={false}>
       {loading ? (
         <ActivityIndicator style={{ marginTop: 60 }} color={theme.colors.primary} size="large" />
       ) : !p ? null : (
+        <>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <BlueHeader back crumb="Employees" title="Role & access" subtitle={`${p.firstName} ${p.lastName || ''}`.trim() + (p.employeeCode ? ` · #${p.employeeCode}` : '')} bleed={16} />
           {/* 1. PLACEMENT SECTION */}
-          <View style={styles.card}>
+          <View style={[styles.card, { marginTop: -HEADER_OVERLAP }]}>
             <View style={styles.cardHeader}>
               <View style={styles.cardHeaderIcon}>
-                <Building2 size={16} color="#1373E5" strokeWidth={2.4} />
+                <Building2 size={14} color="#1373E5" strokeWidth={2.4} />
               </View>
               <Text style={styles.cardTitle}>Placement</Text>
             </View>
@@ -297,7 +275,7 @@ export default function EmployeeManageScreen() {
           <View style={styles.card}>
             <View style={styles.cardHeader}>
               <View style={styles.cardHeaderIcon}>
-                <Shield size={16} color="#1373E5" strokeWidth={2.4} />
+                <Shield size={14} color="#1373E5" strokeWidth={2.4} />
               </View>
               <Text style={styles.cardTitle}>Access</Text>
             </View>
@@ -350,7 +328,7 @@ export default function EmployeeManageScreen() {
             <View style={styles.card}>
               <View style={styles.cardHeader}>
                 <View style={styles.cardHeaderIcon}>
-                  <GraduationCap size={16} color="#1373E5" strokeWidth={2.4} />
+                  <GraduationCap size={14} color="#1373E5" strokeWidth={2.4} />
                 </View>
                 <Text style={styles.cardTitle}>Trainee conversion</Text>
               </View>
@@ -412,7 +390,7 @@ export default function EmployeeManageScreen() {
             >
               {suspended ? (
                 <>
-                  <ShieldCheck size={16} color="#1373E5" strokeWidth={2.4} />
+                  <ShieldCheck size={14} color="#1373E5" strokeWidth={2.4} />
                   <Text style={styles.btnReactivateText}>Reactivate employee</Text>
                 </>
               ) : (
@@ -424,6 +402,15 @@ export default function EmployeeManageScreen() {
             </TouchableOpacity>
           </View>
         </ScrollView>
+        <View style={styles.saveBar}>
+          <TouchableOpacity style={styles.cancelBtn} onPress={() => safeGoBack(navigation)} activeOpacity={0.8}>
+            <Text style={styles.cancelText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={save} disabled={saving} activeOpacity={0.85} accessibilityLabel="Save changes">
+            {saving ? <ActivityIndicator color="#fff" size="small" /> : (<><Check size={15} color="#FFFFFF" strokeWidth={2.6} /><Text style={styles.saveText}>Save changes</Text></>)}
+          </TouchableOpacity>
+        </View>
+        </>
       )}
 
       {/* Modern Bottom Sheet Picker Modal */}
@@ -491,80 +478,35 @@ export default function EmployeeManageScreen() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 16, paddingBottom: 60, gap: 14 },
+  scroll: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
 
   // Save Button in Header
-  saveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 14,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#16A34A',
-    shadowColor: '#16A34A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  saveText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
+  saveBtn: { flex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: 12, backgroundColor: '#1373E5' },
+  saveText: { color: '#FFFFFF', fontWeight: '600', fontSize: 13 },
+
+  saveBar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#E8EDF4' },
+  cancelBtn: { flex: 1, height: 40, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
+  cancelText: { fontSize: 13, fontWeight: '600', color: '#475569' },
 
   // Card Structure
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
-    gap: 12,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 1,
-  },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', padding: 14, gap: 10, shadowColor: '#0F172A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginBottom: 2,
   },
-  cardHeaderIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardTitle: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  cardHeaderIcon: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#EAF2FE', alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
 
   // Field Pickers
-  field: { gap: 6 },
-  fieldLabel: { fontSize: 12.5, fontWeight: '700', color: '#475569' },
-  fieldBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 46,
-    backgroundColor: '#F8FAFC',
-  },
-  fieldIconBox: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fieldText: { flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  field: { gap: 5 },
+  fieldLabel: { fontSize: 12, fontWeight: '500', color: '#64748B' },
+  fieldBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 10, height: 38, backgroundColor: '#F8FAFC' },
+  fieldIconBox: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
+  fieldText: { flex: 1, fontSize: 13, fontWeight: '500', color: '#0F172A' },
   fieldTextPlaceholder: { fontWeight: '500', color: '#94A3B8' },
-  hint: { fontSize: 12, color: '#64748B', lineHeight: 17 },
+  hint: { fontSize: 11.5, color: '#64748B', lineHeight: 16 },
 
   // Switches & Inputs
   switchRow: {
@@ -573,7 +515,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingTop: 4,
   },
-  switchTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  switchTitle: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
   currencyInputBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -582,11 +524,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#F8FAFC',
     paddingHorizontal: 12,
-    height: 46,
+    height: 38,
   },
-  currencyPrefix: { fontSize: 15, fontWeight: '800', color: '#1373E5', marginRight: 6 },
-  currencyInput: { flex: 1, fontSize: 14.5, fontWeight: '700', color: '#0F172A', paddingVertical: 0 },
-  currencySuffix: { fontSize: 12.5, fontWeight: '600', color: '#64748B', marginLeft: 6 },
+  currencyPrefix: { fontSize: 13, fontWeight: '600', color: '#1373E5', marginRight: 6 },
+  currencyInput: { flex: 1, fontSize: 13, fontWeight: '500', color: '#0F172A', paddingVertical: 0 },
+  currencySuffix: { fontSize: 12, fontWeight: '500', color: '#64748B', marginLeft: 6 },
   input: {
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -606,19 +548,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 44,
+    height: 40,
     borderRadius: 12,
   },
   btnBlue: { backgroundColor: '#1373E5' },
-  btnText: { color: '#FFFFFF', fontWeight: '800' },
+  btnText: { color: '#FFFFFF', fontWeight: '600' },
   btnGrey: { backgroundColor: '#F1F5F9' },
-  btnGreyText: { color: '#334155', fontWeight: '700' },
+  btnGreyText: { color: '#334155', fontWeight: '600' },
   btnOutline: { borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' },
-  btnOutlineText: { color: '#1373E5', fontWeight: '800' },
+  btnOutlineText: { color: '#1373E5', fontWeight: '600' },
   btnReactivate: { borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' },
-  btnReactivateText: { color: '#1373E5', fontWeight: '800' },
+  btnReactivateText: { color: '#1373E5', fontWeight: '600' },
   btnDanger: { borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2' },
-  btnDangerText: { color: '#DC2626', fontWeight: '800' },
+  btnDangerText: { color: '#DC2626', fontWeight: '600', fontSize: 13 },
 
   // Bottom Sheet Modal
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
@@ -652,7 +594,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A', textTransform: 'capitalize' },
+  sheetTitle: { fontSize: 15, fontWeight: '600', color: '#0F172A', textTransform: 'capitalize' },
   closeBtn: {
     width: 32,
     height: 32,
@@ -686,7 +628,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   sheetOptionSelected: { backgroundColor: '#EFF6FF' },
-  sheetOptionText: { fontSize: 14.5, color: '#0F172A', fontWeight: '500' },
-  sheetOptionTextSelected: { fontWeight: '800', color: '#1373E5' },
+  sheetOptionText: { fontSize: 13, color: '#0F172A', fontWeight: '500' },
+  sheetOptionTextSelected: { fontWeight: '600', color: '#1373E5' },
   optionSub: { fontSize: 12, color: '#64748B' },
 });

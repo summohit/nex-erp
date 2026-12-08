@@ -13,6 +13,7 @@ import {
   Linking,
   Modal,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {
   Search,
@@ -39,6 +40,9 @@ import {
   Users,
   Sparkles,
 } from 'lucide-react-native';
+import EmployeeHeader from '../../components/EmployeeHeader';
+import { useAuthStore } from '../../store/authStore';
+import { MoreVertical, BadgeCheck, XCircle, PencilLine, Download } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
@@ -224,6 +228,41 @@ export default function EmployeeDocumentsScreen() {
     [filteredFolders]
   );
 
+  // File actions (8 Dec 2026): same rules as the web — rename is Super Admin
+  // only; verify / reject is HR, Admin and Super Admin.
+  const myRole = String(useAuthStore((st) => st.user?.role) || '').toUpperCase();
+  const canRename = myRole === 'SUPERADMIN';
+  const canVerify = ['SUPERADMIN', 'ADMIN', 'HR'].includes(myRole);
+  const [actDoc, setActDoc] = useState<{ d: any; emp: any } | null>(null);
+  const [textMode, setTextMode] = useState<null | 'rename' | 'reject'>(null);
+  const [textVal, setTextVal] = useState('');
+  const [actBusy, setActBusy] = useState(false);
+  const patchDoc = (empId: number, docId: number, patch: any) =>
+    setEmployees((list) => list.map((e) => (e.id === empId ? { ...e, documents: (e.documents || []).map((x: any) => (x.id === docId ? { ...x, ...patch } : x)) } : e)));
+  const closeAct = () => { setActDoc(null); setTextMode(null); setTextVal(''); };
+  const verifyDoc = async (status: 'VERIFIED' | 'REJECTED' | 'PENDING', note?: string) => {
+    if (!actDoc) return;
+    setActBusy(true);
+    try {
+      await apiClient.put(`/employees/${actDoc.emp.id}/documents/${actDoc.d.id}/verify`, { status, note });
+      patchDoc(actDoc.emp.id, actDoc.d.id, { verificationStatus: status, verificationNote: note || null });
+      closeAct();
+    } catch (e) { Alert.alert('Could not update', errMsg(e)); }
+    finally { setActBusy(false); }
+  };
+  const renameDoc = async () => {
+    if (!actDoc) return;
+    const name = textVal.trim();
+    if (!name) return;
+    setActBusy(true);
+    try {
+      await apiClient.put(`/employees/${actDoc.emp.id}/documents/${actDoc.d.id}`, { fileName: name });
+      patchDoc(actDoc.emp.id, actDoc.d.id, { fileName: name });
+      closeAct();
+    } catch (e) { Alert.alert('Could not rename', errMsg(e)); }
+    finally { setActBusy(false); }
+  };
+
   const removeDoc = (d: any, emp: any) =>
     Alert.alert('Delete document?', `${d.fileName}\n${fullName(emp)}`, [
       { text: 'Cancel', style: 'cancel' },
@@ -302,16 +341,17 @@ export default function EmployeeDocumentsScreen() {
     const totalEmpDocs = currentEmployee.documents?.length || 0;
 
     return (
-      <AppScreen
-        showBack
-        title="Documents"
-        subtitle="Employee Vault"
-        onBack={() => {
-          setSelectedEmpId(null);
-          setEmpDocTypeFilter('All');
-          setEmpSearchQuery('');
-        }}
-      >
+      <AppScreen hideHeader showBottomNav>
+        <EmployeeHeader
+          active="/employees/documents"
+          title={fullName(currentEmployee)}
+          subtitle={`${totalEmpDocs} files${currentEmployee.employeeCode ? ` · #${currentEmployee.employeeCode}` : ''}`}
+          onBack={() => {
+            setSelectedEmpId(null);
+            setEmpDocTypeFilter('All');
+            setEmpSearchQuery('');
+          }}
+        />
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -326,100 +366,33 @@ export default function EmployeeDocumentsScreen() {
             />
           }
         >
-          {/* Breadcrumb Navigation Bar */}
-          <View style={styles.breadcrumbBar}>
+          {/* Person summary */}
+          <View style={styles.pCard}>
             <TouchableOpacity
-              style={styles.backToFoldersBtn}
-              onPress={() => {
-                setSelectedEmpId(null);
-                setEmpDocTypeFilter('All');
-                setEmpSearchQuery('');
-              }}
-              activeOpacity={0.7}
-            >
-              <ArrowLeft size={16} color="#1373E5" strokeWidth={2.4} />
-              <Text style={styles.backToFoldersText}>All Folders</Text>
-            </TouchableOpacity>
-
-            <View style={styles.breadcrumbPath}>
-              <Text style={styles.breadcrumbSlash}>/</Text>
-              <Text style={styles.breadcrumbCurrent} numberOfLines={1}>
-                {fullName(currentEmployee)}
-              </Text>
-            </View>
-          </View>
-
-          {/* Employee Hero Card */}
-          <View style={styles.empVaultCard}>
-            <TouchableOpacity
-              style={styles.empVaultMain}
-              onPress={() =>
-                navigation.navigate('EmployeeProfile', {
-                  id: currentEmployee.id,
-                  person: currentEmployee,
-                })
-              }
+              style={styles.pTop}
+              onPress={() => navigation.navigate('EmployeeProfile', { id: currentEmployee.id, person: currentEmployee })}
               activeOpacity={0.8}
             >
-              <Avatar person={currentEmployee} size={50} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <View style={styles.nameRow}>
-                  <Text style={styles.empVaultName} numberOfLines={1}>
-                    {fullName(currentEmployee)}
-                  </Text>
-                  {!!currentEmployee.employeeCode && (
-                    <View style={styles.codeBadge}>
-                      <Text style={styles.codeBadgeText}>#{currentEmployee.employeeCode}</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.empVaultRole} numberOfLines={1}>
-                  {[currentEmployee.designation?.name, currentEmployee.department?.name]
-                    .filter(Boolean)
-                    .join(' · ') || 'Employee'}
+              <Avatar person={currentEmployee} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pName} numberOfLines={1}>{fullName(currentEmployee)}</Text>
+                <Text style={styles.pSub} numberOfLines={1}>
+                  {[currentEmployee.designation?.name, currentEmployee.department?.name].filter(Boolean).join(' · ') || 'Employee'}
                 </Text>
-                <Text style={styles.empVaultLocation} numberOfLines={1}>
-                  {currentEmployee.branch?.name || currentEmployee.workLocation || 'Head Office'}
+                <Text style={styles.pMeta} numberOfLines={1}>
+                  {[`${totalEmpDocs} files`, `${currentEmpTypes.length - 1} types`, currentEmployee.branch?.name || currentEmployee.workLocation].filter(Boolean).join(' · ')}
                 </Text>
               </View>
-              <ChevronRight size={16} color="#94A3B8" />
+              <ChevronRight size={16} color="#CBD5E1" />
             </TouchableOpacity>
-
-            <View style={styles.empVaultStats}>
-              <View style={styles.empVaultStatItem}>
-                <Text style={styles.empVaultStatNum}>{totalEmpDocs}</Text>
-                <Text style={styles.empVaultStatLabel}>Total Files</Text>
-              </View>
-              <View style={styles.empVaultStatDivider} />
-              <View style={styles.empVaultStatItem}>
-                <Text style={styles.empVaultStatNum}>{currentEmpTypes.length - 1}</Text>
-                <Text style={styles.empVaultStatLabel}>Categories</Text>
-              </View>
-              <View style={styles.empVaultStatDivider} />
-              <TouchableOpacity
-                style={styles.empProfileLinkBtn}
-                onPress={() =>
-                  navigation.navigate('EmployeeProfile', {
-                    id: currentEmployee.id,
-                    person: currentEmployee,
-                  })
-                }
-              >
+            <View style={styles.pActions}>
+              <TouchableOpacity style={styles.pAction} onPress={() => navigation.navigate('EmployeeProfile', { id: currentEmployee.id, person: currentEmployee })} activeOpacity={0.7}>
                 <ExternalLink size={13} color="#1373E5" />
-                <Text style={styles.empProfileLinkText}>Profile</Text>
+                <Text style={styles.pActionText}>View profile</Text>
               </TouchableOpacity>
-              <View style={styles.empVaultStatDivider} />
-              <TouchableOpacity
-                style={styles.empHeroUploadBtn}
-                onPress={() =>
-                  navigation.navigate('EmployeeEdit', {
-                    employeeId: currentEmployee.id,
-                    initialTab: 'Documents',
-                  })
-                }
-              >
+              <TouchableOpacity style={[styles.pAction, styles.pActionLeft]} onPress={() => navigation.navigate('EmployeeEdit', { employeeId: currentEmployee.id, initialTab: 'Documents' })} activeOpacity={0.7}>
                 <Upload size={13} color="#1373E5" strokeWidth={2.4} />
-                <Text style={styles.empHeroUploadText}>Upload</Text>
+                <Text style={styles.pActionText}>Upload document</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -475,25 +448,7 @@ export default function EmployeeDocumentsScreen() {
 
           {/* File Cards Section */}
           <View style={styles.filesSection}>
-            <View style={styles.filesSectionHeader}>
-              <View>
-                <Text style={styles.filesSectionTitle}>Files ({docs.length})</Text>
-                <Text style={styles.filesSectionSubtitle}>Tap file to view or open</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.drilldownUploadBtn}
-                onPress={() =>
-                  navigation.navigate('EmployeeEdit', {
-                    employeeId: currentEmployee.id,
-                    initialTab: 'Documents',
-                  })
-                }
-                activeOpacity={0.8}
-              >
-                <Upload size={13} color="#FFFFFF" strokeWidth={2.4} />
-                <Text style={styles.drilldownUploadBtnText}>Upload Doc</Text>
-              </TouchableOpacity>
-            </View>
+            <Text style={styles.filesTitle}>Files · {docs.length}</Text>
 
             {docs.length === 0 ? (
               <View style={styles.emptyCard}>
@@ -501,7 +456,8 @@ export default function EmployeeDocumentsScreen() {
                 <Text style={styles.emptyCardText}>No documents found matching criteria</Text>
               </View>
             ) : (
-              docs.map((d: any) => {
+              <View style={styles.fileList}>
+              {docs.map((d: any, i: number) => {
                 const typeInfo = getFileTypeInfo(d.fileName, d.documentType);
                 const IconComponent = typeInfo.icon;
                 const formattedDate = d.createdAt
@@ -513,63 +469,124 @@ export default function EmployeeDocumentsScreen() {
                   : null;
 
                 return (
-                  <View key={d.id} style={styles.fileCard}>
+                  <View key={d.id} style={[styles.fileRow, i > 0 && styles.fileRowBorder]}>
                     <TouchableOpacity
                       style={styles.fileCardMain}
                       onPress={() => Linking.openURL(d.fileUrl)}
                       activeOpacity={0.75}
                     >
                       {/* Color-coded Icon Box */}
-                      <View style={[styles.fileIconBox, { backgroundColor: typeInfo.bg }]}>
-                        <IconComponent size={20} color={typeInfo.color} strokeWidth={2.2} />
-                        <Text style={[styles.fileExtBadge, { color: typeInfo.color }]}>
-                          {typeInfo.label}
-                        </Text>
+                      <View style={[styles.fIcon, { backgroundColor: typeInfo.bg }]}>
+                        <IconComponent size={16} color={typeInfo.color} strokeWidth={2.2} />
                       </View>
 
                       {/* File Info */}
                       <View style={styles.fileMetaCol}>
-                        <Text style={styles.fileNameText} numberOfLines={2}>
-                          {d.fileName}
-                        </Text>
-
-                        <View style={styles.fileTagsRow}>
-                          <View style={styles.docTypeBadge}>
-                            <Text style={styles.docTypeBadgeText}>
-                              {d.documentType || 'Other'}
-                            </Text>
-                          </View>
-                          {formattedDate && (
-                            <Text style={styles.fileDateText}>· {formattedDate}</Text>
-                          )}
+                        <Text style={styles.fName} numberOfLines={1}>{d.fileName}</Text>
+                        <View style={styles.fMetaRow}>
+                          {d.verificationStatus === 'VERIFIED' && <View style={[styles.vPill, { backgroundColor: '#DCFCE7' }]}><Text style={[styles.vPillText, { color: '#166534' }]}>Verified</Text></View>}
+                          {d.verificationStatus === 'REJECTED' && <View style={[styles.vPill, { backgroundColor: '#FEE2E2' }]}><Text style={[styles.vPillText, { color: '#B91C1C' }]}>Rejected</Text></View>}
+                          <Text style={[styles.fMeta, { flex: 1 }]} numberOfLines={1}>
+                            {[d.documentType || 'Other', typeInfo.label, formattedDate].filter(Boolean).join(' · ')}
+                          </Text>
                         </View>
+                        {d.verificationStatus === 'REJECTED' && !!d.verificationNote && (
+                          <Text style={styles.vNote} numberOfLines={2}>“{d.verificationNote}”</Text>
+                        )}
                       </View>
                     </TouchableOpacity>
 
                     {/* Action Buttons */}
-                    <View style={styles.fileActionsRow}>
-                      <TouchableOpacity
-                        style={styles.fileActionBtn}
-                        onPress={() => Linking.openURL(d.fileUrl)}
-                        accessibilityLabel="Open document"
-                      >
-                        <Eye size={16} color="#1373E5" />
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[styles.fileActionBtn, styles.fileDeleteBtn]}
-                        onPress={() => removeDoc(d, currentEmployee)}
-                        accessibilityLabel="Delete document"
-                      >
-                        <Trash2 size={16} color="#DC2626" />
-                      </TouchableOpacity>
-                    </View>
+                    <TouchableOpacity
+                      style={styles.fDel}
+                      onPress={() => setActDoc({ d, emp: currentEmployee })}
+                      hitSlop={6}
+                      accessibilityLabel="Document actions"
+                    >
+                      <MoreVertical size={16} color="#94A3B8" />
+                    </TouchableOpacity>
                   </View>
                 );
-              })
+              })}
+              </View>
             )}
           </View>
         </ScrollView>
+
+        <Modal visible={!!actDoc} transparent animationType="slide" onRequestClose={closeAct}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <TouchableOpacity style={styles.actWrap} activeOpacity={1} onPress={closeAct}>
+            <TouchableOpacity activeOpacity={1} style={styles.actSheet}>
+              <View style={styles.actHandle} />
+              {actDoc && (
+                <>
+                  <Text style={styles.actTitle} numberOfLines={1}>{actDoc.d.fileName}</Text>
+                  <Text style={styles.actSub} numberOfLines={1}>
+                    {[actDoc.d.documentType || 'Other', actDoc.d.verificationStatus === 'VERIFIED' ? 'Verified' : actDoc.d.verificationStatus === 'REJECTED' ? 'Rejected' : 'Not checked'].join(' · ')}
+                  </Text>
+                  {textMode ? (
+                    <View style={{ gap: 10, marginTop: 12 }}>
+                      <Text style={styles.actLabel}>{textMode === 'rename' ? 'New file name' : 'Why is it rejected?'}</Text>
+                      <TextInput
+                        style={[styles.actInput, textMode === 'reject' && { minHeight: 80, textAlignVertical: 'top' }]}
+                        value={textVal}
+                        onChangeText={setTextVal}
+                        autoFocus
+                        multiline={textMode === 'reject'}
+                        placeholder={textMode === 'rename' ? 'File name' : 'e.g. Photo is blurred, please upload again'}
+                        placeholderTextColor="#94A3B8"
+                      />
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TouchableOpacity style={styles.actGhost} onPress={() => { setTextMode(null); setTextVal(''); }}><Text style={styles.actGhostText}>Back</Text></TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.actPrimary, textMode === 'reject' && { backgroundColor: '#DC2626' }, (!textVal.trim() || actBusy) && { opacity: 0.5 }]}
+                          disabled={!textVal.trim() || actBusy}
+                          onPress={() => (textMode === 'rename' ? renameDoc() : verifyDoc('REJECTED', textVal.trim()))}
+                        >
+                          {actBusy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.actPrimaryText}>{textMode === 'rename' ? 'Save name' : 'Reject document'}</Text>}
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={{ marginTop: 8 }}>
+                      <TouchableOpacity style={styles.actRow} onPress={() => { const u = actDoc.d.fileUrl; closeAct(); Linking.openURL(u); }}>
+                        <Eye size={17} color="#1373E5" /><Text style={styles.actRowText}>Open</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.actRow} onPress={() => { const u = actDoc.d.fileUrl; closeAct(); Linking.openURL(u); }}>
+                        <Download size={17} color="#1373E5" /><Text style={styles.actRowText}>Download</Text>
+                      </TouchableOpacity>
+                      {canVerify && actDoc.d.verificationStatus !== 'VERIFIED' && (
+                        <TouchableOpacity style={styles.actRow} disabled={actBusy} onPress={() => verifyDoc('VERIFIED')}>
+                          <BadgeCheck size={17} color="#16A34A" /><Text style={styles.actRowText}>Mark verified</Text>
+                          {actBusy && <ActivityIndicator size="small" color="#16A34A" />}
+                        </TouchableOpacity>
+                      )}
+                      {canVerify && actDoc.d.verificationStatus !== 'REJECTED' && (
+                        <TouchableOpacity style={styles.actRow} onPress={() => { setTextVal(''); setTextMode('reject'); }}>
+                          <XCircle size={17} color="#DC2626" /><Text style={styles.actRowText}>Reject with a note</Text>
+                        </TouchableOpacity>
+                      )}
+                      {canVerify && !!actDoc.d.verificationStatus && actDoc.d.verificationStatus !== 'PENDING' && (
+                        <TouchableOpacity style={styles.actRow} disabled={actBusy} onPress={() => verifyDoc('PENDING')}>
+                          <XCircle size={17} color="#64748B" /><Text style={styles.actRowText}>Clear check</Text>
+                        </TouchableOpacity>
+                      )}
+                      {canRename && (
+                        <TouchableOpacity style={styles.actRow} onPress={() => { setTextVal(actDoc.d.fileName || ''); setTextMode('rename'); }}>
+                          <PencilLine size={17} color="#475569" /><Text style={styles.actRowText}>Rename</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity style={styles.actRow} onPress={() => { const { d, emp } = actDoc; closeAct(); removeDoc(d, emp); }}>
+                        <Trash2 size={17} color="#DC2626" /><Text style={[styles.actRowText, { color: '#DC2626' }]}>Delete</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </>
+              )}
+            </TouchableOpacity>
+          </TouchableOpacity>
+          </KeyboardAvoidingView>
+        </Modal>
       </AppScreen>
     );
   }
@@ -578,11 +595,8 @@ export default function EmployeeDocumentsScreen() {
   // RENDER 2: ROOT GOOGLE DRIVE FOLDERS VIEW (All Employees)
   // -------------------------------------------------------------
   return (
-    <AppScreen
-      showBack
-      title="Documents"
-      subtitle={`${allDocs.length} files · ${employees.length} employees`}
-    >
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader active="/employees/documents" title="Documents" subtitle={`${allDocs.length} files · ${employees.length} employees`} />
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} size="large" />
       ) : (
@@ -602,20 +616,17 @@ export default function EmployeeDocumentsScreen() {
         >
           {/* Top KPI Summary Stats */}
           <View style={styles.kpiRow}>
-            <View style={[styles.kpiBox, { backgroundColor: '#EEF2FF' }]}>
-              <Text style={[styles.kpiNum, { color: '#4338CA' }]}>{totalFilteredDocs}</Text>
-              <Text style={[styles.kpiLabel, { color: '#4338CA' }]}>Documents</Text>
-            </View>
-            <View style={[styles.kpiBox, { backgroundColor: '#ECFDF5' }]}>
-              <Text style={[styles.kpiNum, { color: '#047857' }]}>{filteredFolders.length}</Text>
-              <Text style={[styles.kpiLabel, { color: '#047857' }]}>Employees</Text>
-            </View>
-            <View style={[styles.kpiBox, { backgroundColor: '#FFF7ED' }]}>
-              <Text style={[styles.kpiNum, { color: '#C2410C' }]}>
-                {new Set(filteredFolders.map((e) => e.department?.name).filter(Boolean)).size}
-              </Text>
-              <Text style={[styles.kpiLabel, { color: '#C2410C' }]}>Departments</Text>
-            </View>
+            {[
+              { n: totalFilteredDocs, l: 'Documents', c: '#4338CA', I: FileText },
+              { n: filteredFolders.length, l: 'Employees', c: '#047857', I: Folder },
+              { n: new Set(filteredFolders.map((e) => e.department?.name).filter(Boolean)).size, l: 'Departments', c: '#C2410C', I: Building2 },
+            ].map(({ n, l, c, I }, i) => (
+              <View key={l} style={[styles.kpiBox, i > 0 && styles.kpiDivider]}>
+                <View style={[styles.kpiIcon, { backgroundColor: c + '1A' }]}><I size={13} color={c} /></View>
+                <Text style={styles.kpiNum}>{n}</Text>
+                <Text style={styles.kpiLabel}>{l}</Text>
+              </View>
+            ))}
           </View>
 
           {/* Search Box */}
@@ -784,7 +795,7 @@ export default function EmployeeDocumentsScreen() {
                         {emp.designation?.name || 'Employee'}
                       </Text>
                       <Text style={styles.gridEmpDept} numberOfLines={1}>
-                        {emp.department?.name || 'General'}
+                        {emp.department?.name || '—'}
                       </Text>
                     </View>
 
@@ -931,37 +942,50 @@ export default function EmployeeDocumentsScreen() {
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 120,
-    gap: 14,
-  },
+  scrollContent: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 120, gap: 12 },
 
   // KPI Header Cards
-  kpiRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  kpiBox: {
-    flex: 1,
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: 'center',
-    gap: 2,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.03)',
-  },
-  kpiNum: {
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  kpiLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.2,
-  },
+  kpiRow: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', paddingVertical: 10 },
+  kpiBox: { flex: 1, paddingHorizontal: 12 },
+  kpiNum: { fontSize: 18, fontWeight: '700', color: '#0F172A', marginTop: 6 },
+  kpiLabel: { fontSize: 12, fontWeight: '500', color: '#64748B' },
+
+  pCard: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', padding: 12 },
+  pTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  pName: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
+  pSub: { fontSize: 12.5, color: '#64748B', marginTop: 1 },
+  pMeta: { fontSize: 12, color: '#94A3B8', marginTop: 3 },
+  pActions: { flexDirection: 'row', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  pAction: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 },
+  pActionLeft: { borderLeftWidth: 1, borderLeftColor: '#F1F5F9' },
+  pActionText: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
+  filesTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A', marginBottom: 8 },
+  fileList: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', paddingHorizontal: 12 },
+  fileRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+  fileRowBorder: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  fIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  fName: { fontSize: 13.5, fontWeight: '600', color: '#0F172A' },
+  fMeta: { fontSize: 12, color: '#94A3B8', marginTop: 2 },
+  fDel: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  fMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  vPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 },
+  vPillText: { fontSize: 10.5, fontWeight: '600' },
+  vNote: { fontSize: 11.5, color: '#B91C1C', marginTop: 2, fontStyle: 'italic' },
+  actWrap: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
+  actSheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingBottom: 28, paddingTop: 8 },
+  actHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginBottom: 10 },
+  actTitle: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
+  actSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  actRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  actRowText: { flex: 1, fontSize: 14, color: '#0F172A' },
+  actLabel: { fontSize: 12.5, fontWeight: '500', color: '#64748B' },
+  actInput: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, backgroundColor: '#F8FAFC', paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#0F172A' },
+  actGhost: { flex: 1, height: 40, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
+  actGhostText: { fontSize: 13, fontWeight: '600', color: '#475569' },
+  actPrimary: { flex: 2, height: 40, borderRadius: 12, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center' },
+  actPrimaryText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  kpiDivider: { borderLeftWidth: 1, borderLeftColor: '#F1F5F9' },
+  kpiIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 
   // Search Bar
   searchBar: {
@@ -983,12 +1007,7 @@ const styles = StyleSheet.create({
       },
     }),
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#0F172A',
-    paddingVertical: 0,
-  },
+  searchInput: { flex: 1, fontSize: 13, color: '#0F172A', paddingVertical: 0 },
 
   // Filter Bar
   filtersBar: {
@@ -1038,7 +1057,7 @@ const styles = StyleSheet.create({
   },
   clearBtnText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#B91C1C',
   },
 
@@ -1075,17 +1094,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     marginTop: 2,
   },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  sectionCountText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
-  },
+  sectionTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  sectionCountText: { fontSize: 12, color: '#94A3B8' },
   rootUploadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1103,18 +1113,10 @@ const styles = StyleSheet.create({
       },
     }),
   },
-  rootUploadBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 12,
-  },
+  rootUploadBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 12.5 },
 
   // Grid Layout (Google Drive 2-Column Folders)
-  gridContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
+  gridContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   gridFolderCard: {
     width: '48%',
     backgroundColor: '#FFFFFF',
@@ -1140,63 +1142,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  gridDocCountPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  gridDocCountText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#4338CA',
-  },
+  gridDocCountPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#F1F5F9', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
+  gridDocCountText: { fontSize: 11, fontWeight: '600', color: '#475569' },
   gridCardBody: {
     gap: 2,
   },
-  gridEmpName: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  gridEmpRole: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  gridEmpDept: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#94A3B8',
-  },
-  gridCardFooter: {
-    borderTopWidth: 1,
-    borderTopColor: '#F8FAFC',
-    paddingTop: 8,
-  },
+  gridEmpName: { fontSize: 13.5, fontWeight: '600', color: '#0F172A' },
+  gridEmpRole: { fontSize: 12, color: '#64748B' },
+  gridEmpDept: { fontSize: 11.5, color: '#94A3B8' },
+  gridCardFooter: { borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 8 },
   previewTagsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 4,
   },
-  previewTagPill: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    maxWidth: '100%',
-  },
-  previewTagText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#475569',
-  },
+  previewTagPill: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#EEF2F7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, maxWidth: '100%' },
+  previewTagText: { fontSize: 11, fontWeight: '500', color: '#64748B' },
   noDocsNotice: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     color: '#94A3B8',
     fontStyle: 'italic',
@@ -1245,7 +1208,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   codeBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#4338CA',
   },
@@ -1333,7 +1296,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   empVaultName: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1358,12 +1321,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   empVaultStatNum: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
   },
   empVaultStatLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#64748B',
     textTransform: 'uppercase',
@@ -1439,7 +1402,7 @@ const styles = StyleSheet.create({
   },
   typeChipText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '500',
     color: '#475569',
   },
   typeChipTextActive: {
@@ -1457,7 +1420,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   filesSectionTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1477,7 +1440,7 @@ const styles = StyleSheet.create({
   },
   drilldownUploadBtnText: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '600',
     fontSize: 12,
   },
 
@@ -1503,7 +1466,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   fileIconBox: {
     width: 46,
@@ -1520,7 +1483,7 @@ const styles = StyleSheet.create({
   },
   fileMetaCol: {
     flex: 1,
-    gap: 4,
+    gap: 0,
   },
   fileNameText: {
     fontSize: 13,
@@ -1540,12 +1503,12 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   docTypeBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#475569',
   },
   fileDateText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     color: '#94A3B8',
   },
@@ -1622,7 +1585,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1636,7 +1599,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F8FAFC',
   },
   optionText: {
-    fontSize: 15,
+    fontSize: 14,
     color: '#0F172A',
   },
   optionTextActive: {

@@ -4,6 +4,7 @@ import {
   Alert, TextInput, Modal, Image,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import EmployeeHeader from '../../components/EmployeeHeader';
 import AppScreen from '../../components/AppScreen';
 import { workService, MyTask, TaskScope, PersonLite } from '../../api/workService';
 import { theme } from '../../theme/theme';
@@ -150,7 +151,8 @@ export default function MyTasksScreen() {
   };
 
   return (
-    <AppScreen title={scope === 'all' ? 'All Tasks' : 'My Tasks'} subtitle="Project, general and pre-sales tasks">
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader group="delivery" crumb="Delivery" active="/tasks" title={scope === 'all' ? 'All tasks' : 'My tasks'} subtitle="Project, general and pre-sales tasks" />
       <View style={styles.top}>
         <View style={styles.segment}>
           {scopes.map((s) => (
@@ -324,23 +326,23 @@ const styles = StyleSheet.create({
   priority: { fontSize: 11.5, fontWeight: '600' },
   badge: { marginLeft: 'auto', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   badgeText: { fontSize: 11, fontWeight: '700' },
-  title: { fontSize: 15, fontWeight: '700', color: theme.colors.textPrimary, marginTop: 6 },
+  title: { fontSize: 14, fontWeight: '700', color: theme.colors.textPrimary, marginTop: 6 },
   meta: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 3 },
   due: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 6 },
   dueLate: { color: '#B91C1C', fontWeight: '600' },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 40 },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 34 },
-  sheetTitle: { fontSize: 18, fontWeight: '800', color: theme.colors.textPrimary, marginTop: 4 },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: theme.colors.textPrimary, marginTop: 4 },
   kv: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   k: { width: 100, fontSize: 13, color: theme.colors.textSecondary },
   v: { flex: 1, fontSize: 13, color: theme.colors.textPrimary, fontWeight: '500' },
   sheetActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  btn: { flex: 1, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  btn: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   btnGhost: { backgroundColor: '#F1F5F9' },
   btnGhostText: { fontWeight: '600', color: '#334155' },
   btnPrimary: { backgroundColor: theme.colors.primary },
-  btnPrimaryText: { fontWeight: '700', color: '#fff' },
+  btnPrimaryText: { fontWeight: '600', color: '#fff' },
   hoursBox: { marginTop: 14, gap: 8 },
   hoursTitle: { fontSize: 14, fontWeight: '700', color: theme.colors.textPrimary },
   hoursReason: { height: 70, paddingTop: 8, textAlignVertical: 'top' },
@@ -349,7 +351,7 @@ const styles = StyleSheet.create({
   pickerWrap: { flex: 1, backgroundColor: '#fff', paddingTop: 54, paddingHorizontal: 16, gap: 10 },
   pickerHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  personRowName: { fontSize: 15, fontWeight: '600', color: theme.colors.textPrimary },
+  personRowName: { fontSize: 14, fontWeight: '600', color: theme.colors.textPrimary },
   avatar: { width: 34, height: 34, borderRadius: 17 },
   initials: { backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center' },
   initialsText: { color: '#fff', fontWeight: '700', fontSize: 12 },

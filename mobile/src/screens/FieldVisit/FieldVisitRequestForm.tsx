@@ -1135,7 +1135,7 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     color: '#0F172A',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 14,
   },
   changeNoticeBanner: {
@@ -1234,7 +1234,7 @@ const styles = StyleSheet.create({
   },
   segmentBtnTextActive: {
     color: '#0F172A',
-    fontWeight: '700',
+    fontWeight: '600',
   },
   helperNotice: {
     backgroundColor: '#F8FAFC',
@@ -1420,7 +1420,7 @@ const styles = StyleSheet.create({
   },
   countBadgePillText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#4338CA',
   },
   chipsWrap: {
@@ -1449,8 +1449,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   personPillAvatarText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 11,
+    fontWeight: '600',
     color: '#4338CA',
   },
   personPillName: {
@@ -1514,7 +1514,7 @@ const styles = StyleSheet.create({
   },
   taskCardPillText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '600',
     color: '#7E22CE',
   },
   taskCardTitle: {
@@ -1538,7 +1538,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    height: 46,
+    height: 42,
     paddingHorizontal: 16,
     borderRadius: 11,
     backgroundColor: '#1373e5',
@@ -1546,7 +1546,7 @@ const styles = StyleSheet.create({
   },
   taskAddBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13.5,
   },
   attachmentCardRow: {
@@ -1575,12 +1575,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#BFDBFE',
     borderRadius: 11,
-    height: 44,
+    height: 40,
     marginTop: 4,
   },
   attachmentBtnText: {
     color: '#1373e5',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13.5,
   },
   actionControls: {
@@ -1588,7 +1588,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryActionBtn: {
-    height: 48,
+    height: 42,
     borderRadius: 12,
     backgroundColor: '#1373e5',
     alignItems: 'center',
@@ -1603,11 +1603,11 @@ const styles = StyleSheet.create({
   },
   primaryActionBtnText: {
     color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 15,
+    fontWeight: '600',
+    fontSize: 14,
   },
   draftActionBtn: {
-    height: 48,
+    height: 42,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -1619,8 +1619,8 @@ const styles = StyleSheet.create({
   },
   draftActionBtnText: {
     color: '#334155',
-    fontWeight: '700',
-    fontSize: 14.5,
+    fontWeight: '600',
+    fontSize: 14,
   },
   modalBackdrop: {
     flex: 1,
@@ -1638,7 +1638,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   modalTitle: {
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1671,12 +1671,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#BFDBFE',
     borderRadius: 11,
-    height: 44,
+    height: 40,
     marginTop: 14,
   },
   modalGpsBtnText: {
     color: '#1373e5',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13,
   },
   pickerModalContainer: {
@@ -1694,7 +1694,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   pickerModalTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1711,7 +1711,7 @@ const styles = StyleSheet.create({
   },
   modalDoneBtnText: {
     color: '#1373e5',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 14,
   },
   pickerSearchBar: {
@@ -1747,7 +1747,7 @@ const styles = StyleSheet.create({
   },
   addNewSiteBtnText: {
     color: '#1373e5',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13,
   },
   pickerLoader: {
@@ -1824,7 +1824,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   itemTitleText: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '600',
     color: '#0F172A',
   },
