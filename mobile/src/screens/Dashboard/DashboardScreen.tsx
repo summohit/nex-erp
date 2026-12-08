@@ -1071,8 +1071,8 @@ export default function DashboardScreen() {
                   {isClockingIn
                     ? <ActivityIndicator size="small" color={isCheckedIn ? '#DC2626' : '#92400E'} />
                     : isCheckedIn
-                      ? <Square size={16} color="#DC2626" fill="#DC2626" />
-                      : <Play size={16} color="#92400E" fill="#92400E" />}
+                      ? <Square size={13} color="#DC2626" fill="#DC2626" />
+                      : <Play size={14} color="#92400E" fill="#92400E" />}
                 </View>
                 <Text style={styles.clockBtnText}>
                   {isClockingIn ? 'Updating…' : isCheckedIn ? 'Clock out' : 'Clock in'}
@@ -1426,7 +1426,7 @@ const styles = StyleSheet.create({
   },
   dashHeaderTabs: { paddingBottom: 72 },
   dashHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dashGreeting: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: -0.2 },
+  dashGreeting: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', letterSpacing: -0.2 },
   dashSub: { color: '#DBEAFE', fontSize: 13, marginTop: 3 },
   dashIconBtn: {
     width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.16)',
@@ -1456,20 +1456,20 @@ const styles = StyleSheet.create({
   clockChipText: { fontSize: 12, fontWeight: '700' },
   clockMeta: { fontSize: 12.5, color: '#64748B', fontWeight: '600' },
   clockMidRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  clockTime: { fontSize: 34, fontWeight: '800', color: '#0F172A', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  clockTime: { fontSize: 28, fontWeight: '800', color: '#0F172A', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   clockSub: { fontSize: 13, color: '#64748B', marginTop: 2 },
   workedChip: { alignItems: 'center', backgroundColor: '#F0FDF4', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
-  workedChipText: { fontSize: 15, fontWeight: '800', color: '#15803D' },
+  workedChipText: { fontSize: 14, fontWeight: '800', color: '#15803D' },
   workedChipLabel: { fontSize: 11, color: '#16A34A' },
   bubble: { position: 'absolute', borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.14)' },
   clockRing: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
   clockRingText: { position: 'absolute', fontSize: 12, fontWeight: '800', color: '#0F172A' },
   clockBtn: {
-    height: 56, borderRadius: 28, overflow: 'hidden', flexDirection: 'row', alignItems: 'center',
-    paddingLeft: 6, paddingRight: 20, gap: 8,
+    height: 48, borderRadius: 24, overflow: 'hidden', flexDirection: 'row', alignItems: 'center',
+    paddingLeft: 5, paddingRight: 18, gap: 8,
   },
-  clockKnob: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  clockBtnText: { flex: 1, textAlign: 'center', color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginRight: -26 },
+  clockKnob: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  clockBtnText: { flex: 1, textAlign: 'center', color: '#FFFFFF', fontSize: 14, fontWeight: '600', marginRight: -22 },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 8,
@@ -1530,7 +1530,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FBBF24',
   },
   heroShiftBadgeText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.7,
     color: '#FFFFFF',
@@ -1560,7 +1560,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   heroTimeClock: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.6,
@@ -1618,7 +1618,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   heroGlassLabel: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '700',
     color: 'rgba(186, 230, 253, 0.8)',
     letterSpacing: 0.6,
@@ -1634,7 +1634,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 13.5,
+    paddingVertical: 10,
     borderRadius: 16,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -1650,8 +1650,8 @@ const styles = StyleSheet.create({
     shadowColor: '#EF4444',
   },
   heroPunchBtnText: {
-    fontWeight: '800',
-    fontSize: 14.5,
+    fontWeight: '600',
+    fontSize: 14,
     letterSpacing: 0.2,
   },
   heroPunchBtnTextIn: {
@@ -1675,7 +1675,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sectionHeading: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.2,
@@ -1689,7 +1689,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   liveCountPillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#1D4ED8',
   },
@@ -1783,7 +1783,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   bentoPillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#6B3FD6',
   },
@@ -1844,7 +1844,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   chartCardTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1914,7 +1914,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   barHoursCaption: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '700',
     color: '#94A3B8',
     marginBottom: 4,
@@ -1973,7 +1973,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chartAvgValue: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -2043,7 +2043,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#DBEAFE',
   },
   fieldBadgeText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#475569',
     letterSpacing: 0.4,
@@ -2104,7 +2104,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#2563EB',
   },
   stepperLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '600',
     color: '#94A3B8',
   },
@@ -2156,12 +2156,12 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   fieldRatePillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#1E40AF',
   },
   fieldSiteTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -2195,7 +2195,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   fieldLiveLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     color: '#64748B',
   },
@@ -2347,7 +2347,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   activityTime: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '600',
     color: '#94A3B8',
   },
@@ -2387,7 +2387,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   errorTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
     marginBottom: 6,

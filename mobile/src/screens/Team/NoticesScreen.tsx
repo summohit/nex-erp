@@ -4,10 +4,13 @@ import {
   View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, Alert,
   TouchableOpacity, Modal, ScrollView, Linking, TextInput, Image,
 } from 'react-native';
-import { Search, ArrowUpDown, Paperclip, Eye, X, Megaphone } from 'lucide-react-native';
+import { Search, ArrowUpDown, Paperclip, Eye, Megaphone, ChevronRight, Plus } from 'lucide-react-native';
 import { apiClient } from '../../api/apiClient';
 import { htmlToText } from '../../utils/htmlText';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
+import InboxTabs from '../../components/InboxTabs';
+import PostNoticeSheet from './PostNoticeSheet';
 import { teamService, Notice } from '../../api/teamService';
 import { theme } from '../../theme/theme';
 
@@ -27,7 +30,7 @@ const scheduled = (n: N) => !!n.publishedAt && new Date(n.publishedAt).getTime()
 const live = (n: N) => n.isActive !== false && !expired(n) && !scheduled(n);
 
 // Same filters as the web Notice Board; Scheduled and Expired only for people who post.
-type Filter = 'ALL' | 'ACTIVE' | 'HIGH' | 'ATTACHMENTS' | 'SCHEDULED' | 'EXPIRED';
+type Filter = 'ALL' | 'UNREAD' | 'ACTIVE' | 'HIGH' | 'ATTACHMENTS' | 'SCHEDULED' | 'EXPIRED';
 type Sort = 'NEWEST' | 'OLDEST' | 'PRIORITY';
 const PRIORITY_RANK: Record<string, number> = { URGENT: 0, CRITICAL: 0, HIGH: 1, NORMAL: 2, MEDIUM: 2, LOW: 3 };
 const SORT_LABEL: Record<Sort, string> = { NEWEST: 'Newest', OLDEST: 'Oldest', PRIORITY: 'Priority' };
@@ -49,6 +52,7 @@ export default function NoticesScreen() {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [sort, setSort] = useState<Sort>('NEWEST');
   const [query, setQuery] = useState('');
+  const [posting, setPosting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +81,7 @@ export default function NoticesScreen() {
 
   const counts = useMemo(() => ({
     ALL: notices.length,
+    UNREAD: notices.filter((n) => n.isRead === false).length,
     ACTIVE: notices.filter(live).length,
     HIGH: notices.filter((n) => isHigh(n) && live(n)).length,
     ATTACHMENTS: notices.filter((n) => n.attachments?.length).length,
@@ -87,6 +92,7 @@ export default function NoticesScreen() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = notices.filter((n) => {
+      if (filter === 'UNREAD' && n.isRead !== false) return false;
       if (filter === 'ACTIVE' && !live(n)) return false;
       if (filter === 'HIGH' && !(isHigh(n) && live(n))) return false;
       if (filter === 'ATTACHMENTS' && !n.attachments?.length) return false;
@@ -104,31 +110,48 @@ export default function NoticesScreen() {
   const unread = notices.filter((n) => n.isRead === false).length;
   const tabs: { key: Filter; label: string }[] = [
     { key: 'ALL', label: 'All' },
+    { key: 'UNREAD', label: 'Unread' },
     { key: 'ACTIVE', label: 'Active' },
     { key: 'HIGH', label: 'High priority' },
     { key: 'ATTACHMENTS', label: 'With files' },
     ...(canPost ? [{ key: 'SCHEDULED' as Filter, label: 'Scheduled' }, { key: 'EXPIRED' as Filter, label: 'Expired' }] : []),
   ];
-  const kpis: { key: Filter; label: string; n: number; color: string; bg: string }[] = [
-    { key: 'ACTIVE', label: 'Active', n: counts.ACTIVE, color: '#047857', bg: '#ECFDF5' },
-    { key: 'HIGH', label: 'High priority', n: counts.HIGH, color: '#B91C1C', bg: '#FEF2F2' },
-    { key: 'ALL', label: 'Total', n: counts.ALL, color: '#1D4ED8', bg: '#EFF6FF' },
-    canPost
-      ? { key: 'EXPIRED', label: 'Past / expired', n: counts.EXPIRED, color: '#475569', bg: '#F1F5F9' }
-      : { key: 'ATTACHMENTS', label: 'Documents', n: counts.ATTACHMENTS, color: '#6D28D9', bg: '#F5F3FF' },
-  ];
   const cycleSort = () => setSort((s) => (s === 'NEWEST' ? 'OLDEST' : s === 'OLDEST' ? 'PRIORITY' : 'NEWEST'));
+
+  // The one notice worth putting on top: newest live high-priority one, else newest unread.
+  const featured = useMemo(() => {
+    const byNew = [...notices].filter(live).sort((a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime());
+    return byNew.find((n) => isHigh(n)) || byNew.find((n) => n.isRead === false) || null;
+  }, [notices]);
 
   const header = (
     <View style={styles.headerWrap}>
-      <View style={styles.kpis}>
-        {kpis.map((k) => (
-          <TouchableOpacity key={k.label} style={[styles.kpi, { backgroundColor: k.bg }, filter === k.key && { borderColor: k.color }]} onPress={() => setFilter(k.key)} activeOpacity={0.85}>
-            <Text style={[styles.kpiNum, { color: k.color }]}>{k.n}</Text>
-            <Text style={[styles.kpiLabel, { color: k.color }]} numberOfLines={1}>{k.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      <BlueHeader title="Notice board" subtitle={`${unread} unread · ${counts.ACTIVE} active`} crumb="Inbox" back bleed={16}>
+        <InboxTabs active="Notices" />
+      </BlueHeader>
+      {featured ? (
+        <TouchableOpacity style={[styles.featured, { marginTop: -HEADER_OVERLAP }]} onPress={() => openNotice(featured)} activeOpacity={0.9}>
+          <View style={styles.cardTop}>
+            <View style={[styles.pill, { backgroundColor: isHigh(featured) ? '#FEE2E2' : '#EFF6FF' }]}>
+              <Text style={[styles.pillText, { color: isHigh(featured) ? '#B91C1C' : '#1D4ED8' }]}>{isHigh(featured) ? 'Important' : 'New'}</Text>
+            </View>
+            <Text style={styles.featMeta}>{when(featured.publishedAt)}{featured.expiresAt ? ` · Expires ${when(featured.expiresAt)}` : ''}</Text>
+          </View>
+          <Text style={styles.featTitle} numberOfLines={2}>{featured.title}</Text>
+          <Text style={styles.preview} numberOfLines={2}>{htmlToText(featured.body).replace(/\s+/g, " ")}</Text>
+          <View style={styles.featBtn}><Text style={styles.featBtnText}>Read notice</Text><ChevronRight size={16} color="#fff" /></View>
+        </TouchableOpacity>
+      ) : (
+        <View style={[styles.featured, { marginTop: -HEADER_OVERLAP }]}>
+          <Text style={styles.featTitle}>{unread ? `${unread} unread` : 'All caught up'}</Text>
+          <Text style={styles.preview}>{unread ? 'Tap a notice to read it' : 'No new announcements right now'}</Text>
+        </View>
+      )}
+      {canPost && (
+        <TouchableOpacity style={styles.postBtn} onPress={() => setPosting(true)} activeOpacity={0.85}>
+          <Plus size={18} color="#1373E5" /><Text style={styles.postText}>Post notice</Text>
+        </TouchableOpacity>
+      )}
       <View style={styles.searchRow}>
         <View style={styles.search}>
           <Search size={16} color="#94A3B8" />
@@ -136,7 +159,7 @@ export default function NoticesScreen() {
             style={styles.searchInput}
             value={query}
             onChangeText={setQuery}
-            placeholder="Search title, content or author"
+            placeholder="Search notices"
             placeholderTextColor="#94A3B8"
             clearButtonMode="while-editing"
             autoCorrect={false}
@@ -170,13 +193,15 @@ export default function NoticesScreen() {
     : { label: 'Live', bg: '#ECFDF5', text: '#047857' };
 
   return (
-    <AppScreen showBack title="Notice Board" subtitle={`${counts.ACTIVE} active${unread ? ` · ${unread} unread` : ''}`}>
-      {loading ? <ActivityIndicator style={styles.loader} color={theme.colors.primary} /> : (
+    <AppScreen hideHeader showBottomNav>
+      {loading ? <View style={styles.flex}>{header}<ActivityIndicator style={styles.loader} color={theme.colors.primary} /></View> : (
         <FlatList
           data={shown}
           keyExtractor={(n) => String(n.id)}
           ListHeaderComponent={header}
+          style={styles.page}
           contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
           ListEmptyComponent={
@@ -206,7 +231,7 @@ export default function NoticesScreen() {
                   {n.isRead === false && <View style={styles.newDot} />}
                 </View>
                 <Text style={styles.title} numberOfLines={2}>{n.title}</Text>
-                <Text style={styles.preview} numberOfLines={3}>{htmlToText(n.body)}</Text>
+                <Text style={styles.preview} numberOfLines={3}>{htmlToText(n.body).replace(/\s+/g, " ")}</Text>
                 <View style={styles.cardFoot}>
                   {n.createdBy?.avatarUrl
                     ? <Image source={{ uri: n.createdBy.avatarUrl }} style={styles.avatar} />
@@ -226,40 +251,40 @@ export default function NoticesScreen() {
       )}
 
       <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpen(null)}>
-        <View style={styles.modal}>
-          <View style={styles.modalHead}>
-            <View style={{ flex: 1, gap: 8 }}>
-              {open && (
-                <View style={styles.cardTop}>
-                  <View style={[styles.pill, { backgroundColor: statusPill(open).bg }]}>
-                    <Text style={[styles.pillText, { color: statusPill(open).text }]}>{statusPill(open).label}</Text>
+        <ScrollView style={styles.page} contentContainerStyle={styles.modalBody}>
+          <BlueHeader title="Notice details" crumb="Notices" back onBack={() => setOpen(null)} bleed={16} />
+          {open && (
+            <View style={[styles.detail, { marginTop: -HEADER_OVERLAP }]}>
+              <View style={styles.cardTop}>
+                {PRIORITY_TONE[String(open.priority).toUpperCase()] && (
+                  <View style={[styles.pill, { backgroundColor: PRIORITY_TONE[String(open.priority).toUpperCase()].bg }]}>
+                    <Text style={[styles.pillText, { color: PRIORITY_TONE[String(open.priority).toUpperCase()].text }]}>{PRIORITY_TONE[String(open.priority).toUpperCase()].label}</Text>
                   </View>
-                  {PRIORITY_TONE[String(open.priority).toUpperCase()] && (
-                    <View style={[styles.pill, { backgroundColor: PRIORITY_TONE[String(open.priority).toUpperCase()].bg }]}>
-                      <Text style={[styles.pillText, { color: PRIORITY_TONE[String(open.priority).toUpperCase()].text }]}>{PRIORITY_TONE[String(open.priority).toUpperCase()].label}</Text>
-                    </View>
-                  )}
-                </View>
-              )}
-              <Text style={styles.modalTitle}>{open?.title}</Text>
+                )}
+                <Text style={styles.featMeta}>{when(open.publishedAt)}{open.expiresAt ? ` · Expires ${when(open.expiresAt)}` : ''}</Text>
+              </View>
+              <Text style={styles.modalTitle}>{open.title}</Text>
+              <Text style={styles.modalMeta}>Posted by {author(open)}</Text>
+              <View style={styles.divider} />
+              <Text style={styles.body}>{htmlToText(open.body)}</Text>
+              {open.attachments?.map((a) => (
+                <TouchableOpacity key={a.id} style={styles.attachment} onPress={() => Linking.openURL(a.fileUrl)} activeOpacity={0.8}>
+                  <Paperclip size={14} color="#334155" />
+                  <Text style={styles.attachmentText} numberOfLines={1}>{a.fileName}</Text>
+                  <Text style={styles.openLink}>Open ›</Text>
+                </TouchableOpacity>
+              ))}
             </View>
-            <TouchableOpacity onPress={() => setOpen(null)} style={styles.close}><X size={18} color="#334155" /></TouchableOpacity>
-          </View>
-          <Text style={styles.modalMeta}>
-            {author(open)} · {when(open?.publishedAt)}{open?.expiresAt ? ` · until ${when(open.expiresAt)}` : ''}
-          </Text>
-          <ScrollView style={styles.flex} contentContainerStyle={styles.modalBody}>
-            <Text style={styles.body}>{htmlToText(open?.body)}</Text>
-            {!!open?.attachments?.length && <Text style={styles.attachHead}>Attachments</Text>}
-            {open?.attachments?.map((a) => (
-              <TouchableOpacity key={a.id} style={styles.attachment} onPress={() => Linking.openURL(a.fileUrl)}>
-                <Paperclip size={14} color={theme.colors.primaryText} />
-                <Text style={styles.attachmentText} numberOfLines={1}>{a.fileName}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+          )}
+          {canPost && open?._count?.recipients != null && (
+            <View style={styles.hrBar}>
+              <Eye size={14} color="#1D4ED8" />
+              <Text style={styles.hrBarText}>HR only · Seen by {open._count.recipients}</Text>
+            </View>
+          )}
+        </ScrollView>
       </Modal>
+      <PostNoticeSheet visible={posting} onClose={() => setPosting(false)} onPosted={load} />
     </AppScreen>
   );
 }
@@ -267,12 +292,21 @@ export default function NoticesScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   loader: { marginTop: 40 },
-  list: { padding: 16, paddingBottom: 120, gap: 12 },
+  page: { flex: 1, backgroundColor: '#F4F7FB' },
+  postBtn: { height: 40, borderRadius: 12, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  postText: { color: '#1373E5', fontWeight: '600', fontSize: 14 },
+  list: { paddingHorizontal: 16, paddingBottom: 120, gap: 12 },
   headerWrap: { gap: 10, marginBottom: 2 },
-  kpis: { flexDirection: 'row', gap: 8 },
-  kpi: { flex: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
-  kpiNum: { fontSize: 20, fontWeight: '800' },
-  kpiLabel: { fontSize: 10, fontWeight: '700' },
+  featured: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E8EDF4', gap: 8, shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  featMeta: { fontSize: 12, color: '#64748B' },
+  featTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  featBtn: { marginTop: 4, height: 40, borderRadius: 12, backgroundColor: '#1373E5', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  featBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
+  detail: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E8EDF4', gap: 8 },
+  divider: { height: 1, backgroundColor: '#EEF2F7', marginVertical: 4 },
+  openLink: { fontSize: 13, fontWeight: '700', color: '#1373E5' },
+  hrBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, padding: 14, borderRadius: 12, backgroundColor: '#EAF2FE' },
+  hrBarText: { fontSize: 13, fontWeight: '700', color: '#1D4ED8' },
   searchRow: { flexDirection: 'row', gap: 8 },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 42 },
   searchInput: { flex: 1, fontSize: 14, color: '#0F172A', paddingVertical: 0 },
@@ -285,35 +319,32 @@ const styles = StyleSheet.create({
   tabTextOn: { color: '#fff' },
   tabCount: { backgroundColor: '#F1F5F9', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
   tabCountOn: { backgroundColor: 'rgba(255,255,255,0.25)' },
-  tabCountText: { fontSize: 10, fontWeight: '800', color: '#334155' },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: theme.colors.border, gap: 8 },
+  tabCountText: { fontSize: 11, fontWeight: '800', color: '#334155' },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#E8EDF4', gap: 8 },
   unread: { borderColor: '#BFDBFE', backgroundColor: '#F8FBFF' },
   retired: { opacity: 0.7 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   pillDot: { width: 6, height: 6, borderRadius: 3 },
-  pillText: { fontSize: 11, fontWeight: '700' },
+  pillText: { fontSize: 11, fontWeight: '600' },
   newDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.primary, marginLeft: 'auto' },
-  title: { fontSize: 16, fontWeight: '800', color: theme.colors.textPrimary },
+  title: { fontSize: 15, fontWeight: '800', color: theme.colors.textPrimary },
   preview: { fontSize: 13, lineHeight: 19, color: theme.colors.textSecondary },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   avatar: { width: 24, height: 24, borderRadius: 12 },
   avatarFallback: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#E0E7FF', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 10, fontWeight: '800', color: '#4338CA' },
+  avatarText: { fontSize: 11, fontWeight: '800', color: '#4338CA' },
   meta: { flex: 1, fontSize: 12, color: theme.colors.textMuted },
   files: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   filesText: { fontSize: 12, fontWeight: '700', color: '#6D28D9' },
   emptyBox: { alignItems: 'center', gap: 8, marginTop: 40 },
-  emptyTitle: { fontSize: 15, fontWeight: '700', color: theme.colors.textSecondary },
+  emptyTitle: { fontSize: 14, fontWeight: '700', color: theme.colors.textSecondary },
   clear: { fontSize: 13, fontWeight: '700', color: '#1373E5' },
-  modal: { flex: 1, backgroundColor: '#fff', paddingTop: 58, paddingHorizontal: 18 },
-  modalHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  modalTitle: { fontSize: 20, fontWeight: '800', color: theme.colors.textPrimary },
-  modalMeta: { fontSize: 12, color: theme.colors.textMuted, marginTop: 8 },
-  close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9', borderRadius: 10 },
-  modalBody: { paddingVertical: 16, paddingBottom: 60 },
-  body: { fontSize: 15, lineHeight: 23, color: theme.colors.textPrimary },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: theme.colors.textPrimary },
+  modalMeta: { fontSize: 12, color: theme.colors.textMuted },
+  modalBody: { paddingHorizontal: 16, paddingBottom: 60 },
+  body: { fontSize: 14, lineHeight: 21, color: theme.colors.textPrimary },
   attachHead: { marginTop: 20, fontSize: 12, fontWeight: '800', color: '#64748B', letterSpacing: 0.5 },
-  attachment: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, padding: 12, borderRadius: 10, backgroundColor: '#EFF6FF' },
-  attachmentText: { flex: 1, color: theme.colors.primaryText, fontWeight: '600' },
+  attachment: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, padding: 12, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E8EDF4' },
+  attachmentText: { flex: 1, color: '#0F172A', fontWeight: '600' },
 });

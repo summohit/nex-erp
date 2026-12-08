@@ -56,7 +56,7 @@ export const status = {
 
 /** Type scale: [size, weight]. Numbers use tabular figures. */
 export const type = {
-  heroNumber: { fontSize: 30, fontWeight: '900' as const, fontVariant: ['tabular-nums' as const] },
+  heroNumber: { fontSize: 26, fontWeight: '800' as const, fontVariant: ['tabular-nums' as const] },
   statNumber: { fontSize: 16, fontWeight: '900' as const, fontVariant: ['tabular-nums' as const] },
   cardTitle: { fontSize: 15, fontWeight: '800' as const },
   itemTitle: { fontSize: 14.5, fontWeight: '800' as const },

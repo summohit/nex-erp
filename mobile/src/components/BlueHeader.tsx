@@ -94,7 +94,7 @@ const s = StyleSheet.create({
     borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden', backgroundColor: '#0F5DBA',
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: -0.2 },
+  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', letterSpacing: -0.2 },
   crumb: { color: '#BFDBFE', fontSize: 11.5, fontWeight: '500', marginBottom: 2 },
   crumbHere: { color: '#FFFFFF' },
   sub: { color: '#DBEAFE', fontSize: 13, marginTop: 3 },

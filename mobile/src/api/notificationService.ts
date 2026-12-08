@@ -21,4 +21,7 @@ export const notificationService = {
   markAllAsRead: async (): Promise<void> => {
     await apiClient.put('/notifications/read-all');
   },
+  remove: async (id: number): Promise<void> => {
+    await apiClient.delete(`/notifications/${id}`);
+  },
 };

@@ -6,10 +6,10 @@ import {
 } from 'react-native';
 import {
   Check, X, CheckCheck, CheckSquare, Square, Clock, MapPin, Paperclip,
-  MessageSquare, CheckCircle2, ChevronRight, Calendar, Briefcase, Sparkles, Search, ArrowUpDown,
+  MessageSquare, CheckCircle2, ChevronRight, Calendar, Briefcase, Sparkles, Search, ArrowUpDown, ChevronDown, Filter,
 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
-import BlueHeader from '../../components/BlueHeader';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import AttendanceChips from '../../components/AttendanceChips';
 import { workService, Regularization, AttendanceApproval, PersonLite, EarlyRelease } from '../../api/workService';
 import { teamService, TeamLeaveRequest } from '../../api/teamService';
@@ -48,9 +48,9 @@ const PERIODS: { key: Period; label: string }[] = [
   { key: 'ALL', label: 'All' },
   { key: 'TODAY', label: 'Today' },
   { key: 'YESTERDAY', label: 'Yesterday' },
-  { key: '7', label: '7d' },
-  { key: '30', label: '30d' },
-  { key: 'MONTH', label: 'Month' },
+  { key: '7', label: 'Last 7 days' },
+  { key: '30', label: 'Last 30 days' },
+  { key: 'MONTH', label: 'This month' },
 ];
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const periodRange = (p: Period): [string, string] | null => {
@@ -74,6 +74,11 @@ const day = (d?: string | null) =>
   d ? new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' }) : '';
 const time = (d?: string | null) =>
   d ? new Date(d).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—';
+const agoText = (d?: string | null) => {
+  if (!d) return '';
+  const days = Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000);
+  return days <= 0 ? 'today' : days === 1 ? '1d ago' : `${days}d ago`;
+};
 const nameOf = (p?: PersonLite) => (p ? `${p.firstName} ${p.lastName || ''}`.trim() : '');
 const km = (v?: number | null) => (v == null ? 'no GPS' : `${v < 10 ? v.toFixed(2) : Math.round(v)} km`);
 
@@ -97,6 +102,7 @@ export default function ApprovalsScreen() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchProcessing, setBatchProcessing] = useState(false);
   const [isBatchRejectModal, setIsBatchRejectModal] = useState(false);
+  const [pick, setPick] = useState<null | 'period' | 'type'>(null);
 
   const load = useCallback(async () => {
     const [leave, reg, coOk, outOk, wfhOk, erOk] = await Promise.allSettled([
@@ -302,7 +308,9 @@ export default function ApprovalsScreen() {
   const summary = (it: Item): string => {
     if (it.kind === 'LEAVE') {
       const r = it.row;
-      return `${r.leaveType?.name}, ${day(r.startDate)}${r.startDate.slice(0, 10) !== r.endDate.slice(0, 10) ? ` → ${day(r.endDate)}` : ''}`;
+      const n = Math.round((new Date(r.endDate).getTime() - new Date(r.startDate).getTime()) / 86_400_000) + 1;
+      const len = r.isHalfDay ? 'Half day' : `${n} day${n > 1 ? 's' : ''}`;
+      return `${day(r.startDate)}${r.startDate.slice(0, 10) !== r.endDate.slice(0, 10) ? ` → ${day(r.endDate)}` : ''} · ${len}`;
     }
     if (it.kind === 'WFH') return `Work from home, ${day(it.row.date)}${it.row.status === 'PENDING_HR' ? ' (manager approved)' : ''}`;
     if (it.kind === 'REG') return `${day(it.row.date)}: ${time(it.row.proposedClockIn)} – ${time(it.row.proposedClockOut)}`;
@@ -382,7 +390,7 @@ export default function ApprovalsScreen() {
           <View style={styles.flex}>
             <Text style={styles.name}>{nameOf(p)}</Text>
             <Text style={styles.meta} numberOfLines={1}>
-              {[p?.employeeCode && `#${p.employeeCode}`, p?.designation?.name, p?.department?.name].filter(Boolean).join(' · ')}
+              {[p?.designation?.name, p?.department?.name].filter(Boolean).join(' · ') || (p?.employeeCode ? `#${p.employeeCode}` : '')}
             </Text>
           </View>
 
@@ -391,11 +399,10 @@ export default function ApprovalsScreen() {
               <BadgeIcon size={11} color={badge.text} strokeWidth={2.4} />
               <Text style={[styles.statusBadgeText, { color: badge.text }]}>{badge.label}</Text>
             </View>
-            {isUrgent && (
-              <View style={styles.urgentBadge}>
-                <Clock size={10} color="#B45309" strokeWidth={2.4} />
-                <Text style={styles.urgentBadgeText}>{waitingDays(it)}d pending</Text>
-              </View>
+            {!!(it.row as any).createdAt && (
+              <Text style={[styles.ageText, isUrgent && styles.ageUrgent]}>
+                {isUrgent ? '● ' : ''}Raised {agoText((it.row as any).createdAt)}
+              </Text>
             )}
           </View>
         </View>
@@ -403,15 +410,13 @@ export default function ApprovalsScreen() {
         {/* Attendance Summary Tile */}
         <View style={styles.summaryBox}>
           <Text style={styles.summaryText}>{summary(it)}</Text>
+          {reasons(it).map((r, i) => (
+            <View key={i} style={styles.reasonLine}>
+              <MessageSquare size={12} color="#64748B" style={styles.reasonIcon} />
+              <Text style={styles.reasonText} numberOfLines={3}>{r}</Text>
+            </View>
+          ))}
         </View>
-
-        {/* Reason Quote Bubble */}
-        {reasons(it).map((r, i) => (
-          <View key={i} style={styles.reasonCard}>
-            <MessageSquare size={13} color="#B45309" style={styles.reasonIcon} />
-            <Text style={styles.reasonText}>“{r}”</Text>
-          </View>
-        ))}
 
         {/* Attachment Pill */}
         {!!proof && (
@@ -431,7 +436,7 @@ export default function ApprovalsScreen() {
               activeOpacity={0.75}
               onPress={() => { setReason(''); setRejecting(it); }}
             >
-              <X size={15} color="#DC2626" strokeWidth={2.4} />
+              <X size={13} color="#DC2626" strokeWidth={2.4} />
               <Text style={styles.rejectText}>Reject</Text>
             </TouchableOpacity>
 
@@ -445,7 +450,7 @@ export default function ApprovalsScreen() {
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
                 <>
-                  <Check size={16} color="#FFFFFF" strokeWidth={2.6} />
+                  <Check size={14} color="#FFFFFF" strokeWidth={2.6} />
                   <Text style={styles.approveText}>Approve</Text>
                 </>
               )}
@@ -517,154 +522,108 @@ export default function ApprovalsScreen() {
   ) : null;
 
   return (
-    <AppScreen
-      hideHeader={fromAttendance}
-      title="Approvals"
-      subtitle={total ? `${total} waiting for you${urgent ? ` · ${urgent} urgent (7d+)` : ''}` : 'Nothing waiting'}
-      right={
-        total > 0 ? (
-          <TouchableOpacity
-            style={[styles.headerActionBtn, isBatchMode && styles.headerActionBtnActive]}
-            onPress={() => setIsBatchMode((v) => !v)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={isBatchMode ? 'Exit Batch Select' : 'Enter Batch Select'}
-          >
-            <CheckCheck size={18} color={isBatchMode ? '#1373E5' : '#0F172A'} strokeWidth={2.3} />
-          </TouchableOpacity>
-        ) : null
-      }
-    >
-      {fromAttendance && (
-        <View style={{ paddingHorizontal: 16 }}>
+    <AppScreen showBottomNav hideHeader>
+      <View style={{ paddingHorizontal: 16 }}>
+        {fromAttendance ? (
           <BlueHeader back crumb="Attendance" title="Clock-out approvals" subtitle={subtitleText} overlap={false}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <View style={{ flex: 1 }}><AttendanceChips active="/attendance/clock-out-approvals" /></View>
               {batchBtn}
             </View>
           </BlueHeader>
-        </View>
-      )}
+        ) : (
+          <BlueHeader back crumb="Team" title="Approvals" bleed={16}>
+            <View style={styles.hdrRow}>
+              <View style={styles.hdrPill}><Text style={styles.hdrPillText}>{total ? `${total} waiting` : 'Nothing waiting'}</Text></View>
+              {urgent > 0 && (
+                <View style={[styles.hdrPill, styles.hdrPillUrgent]}><Text style={styles.hdrPillText}>{urgent} urgent</Text></View>
+              )}
+              <View style={{ flex: 1 }} />
+              {total > 0 && (
+                <TouchableOpacity style={[styles.selectBtn, isBatchMode && styles.selectBtnOn]} onPress={() => setIsBatchMode((v) => !v)} activeOpacity={0.8}>
+                  <CheckCheck size={14} color={isBatchMode ? '#1373E5' : '#fff'} strokeWidth={2.4} />
+                  <Text style={[styles.selectText, isBatchMode && { color: '#1373E5' }]}>{isBatchMode ? 'Done' : 'Select'}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </BlueHeader>
+        )}
+      </View>
       {loading ? (
         <ActivityIndicator style={styles.loader} color={theme.colors.primary} />
       ) : (
         <>
-          {/* Unified Filter Deck */}
-          <View style={styles.filterDeck}>
-            {/* Search Input & Independent Sort Toggle Button */}
-            <View style={styles.searchRow}>
-              <View style={styles.searchBox}>
-                <Search size={16} color="#94A3B8" strokeWidth={2.2} />
-                <TextInput
-                  style={styles.searchInput}
-                  value={query}
-                  onChangeText={setQuery}
-                  placeholder="Search name, #code, dept, reason..."
-                  placeholderTextColor="#94A3B8"
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                />
-                {query.length > 0 && (
-                  <TouchableOpacity
-                    onPress={() => setQuery('')}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={styles.clearSearchBtn}
-                    activeOpacity={0.7}
-                  >
-                    <X size={12} color="#64748B" strokeWidth={2.6} />
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={[styles.sortBtn, !newestFirst && styles.sortBtnActive]}
-                onPress={() => setNewestFirst((v) => !v)}
-                activeOpacity={0.75}
-              >
-                <ArrowUpDown size={14} color={!newestFirst ? '#1373E5' : '#475569'} strokeWidth={2.2} />
-                <Text style={[styles.sortText, !newestFirst && styles.sortTextActive]}>
-                  {newestFirst ? 'Newest' : 'Oldest'}
+          {/* Filter card: search, date and type dropdowns */}
+          <View style={[styles.filterCard, !fromAttendance && { marginTop: -HEADER_OVERLAP }]}>
+            <View style={styles.searchBox}>
+              <Search size={16} color="#94A3B8" strokeWidth={2.2} />
+              <TextInput
+                style={styles.searchInput}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search name, code, department"
+                placeholderTextColor="#94A3B8"
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+              {query.length > 0 && (
+                <TouchableOpacity onPress={() => setQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.clearSearchBtn} activeOpacity={0.7}>
+                  <X size={12} color="#64748B" strokeWidth={2.6} />
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={styles.dropRow}>
+              <TouchableOpacity style={[styles.drop, { flex: 1 }]} onPress={() => setPick('type')} activeOpacity={0.8}>
+                <Text style={styles.dropText} numberOfLines={1}>
+                  {visibleTabs.find((t) => t.kind === tab)?.label ?? 'Type'}
                 </Text>
+                <View style={styles.dropCount}><Text style={styles.dropCountText}>{shown[tab]?.length ?? 0}</Text></View>
+                <ChevronDown size={15} color="#64748B" />
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.drop, { flex: 1.1 }]} onPress={() => setPick('period')} activeOpacity={0.8}>
+                <Calendar size={14} color="#64748B" />
+                <Text style={styles.dropText} numberOfLines={1}>
+                  {period === 'ALL' ? 'Any date' : PERIODS.find((p) => p.key === period)?.label}
+                </Text>
+                <ChevronDown size={15} color="#64748B" />
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.sortIcon, !newestFirst && styles.sortBtnActive]} onPress={() => setNewestFirst((v) => !v)} activeOpacity={0.75}>
+                <ArrowUpDown size={15} color={!newestFirst ? '#1373E5' : '#475569'} strokeWidth={2.2} />
               </TouchableOpacity>
             </View>
+          </View>
 
-            {/* Quick Date Period Filter Strip */}
-            <View style={styles.periodStrip}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.periodRow}
-                style={styles.periodScroll}
-              >
-                {PERIODS.map((p) => {
-                  const isActive = period === p.key;
-                  return (
-                    <TouchableOpacity
-                      key={p.key}
-                      style={[styles.periodChip, isActive && styles.periodChipActive]}
-                      onPress={() => { setPeriod(p.key); setSelectedIds(new Set()); }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={[styles.periodText, isActive && styles.periodTextActive]}>{p.label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
+          <Modal visible={!!pick} transparent animationType="fade" onRequestClose={() => setPick(null)}>
+            <TouchableOpacity style={styles.pickWrap} activeOpacity={1} onPress={() => setPick(null)}>
+              <View style={styles.pickBox}>
+                <Text style={styles.pickTitle}>{pick === 'type' ? 'Request type' : 'Date'}</Text>
+                {pick === 'type'
+                  ? visibleTabs.map((t) => {
+                      const on = tab === t.kind;
+                      const n = shown[t.kind]?.length ?? 0;
+                      return (
+                        <TouchableOpacity key={t.kind} style={[styles.pickRow, on && styles.pickRowOn]} onPress={() => { handleTabChange(t.kind); setPick(null); }}>
+                          <Text style={[styles.pickText, on && styles.pickTextOn, n === 0 && !on && { color: '#94A3B8' }]}>{t.label}</Text>
+                          <View style={[styles.dropCount, n > 0 && { backgroundColor: '#EAF2FE' }]}><Text style={[styles.dropCountText, n > 0 && { color: '#1373E5' }]}>{n}</Text></View>
+                          {on && <Check size={16} color="#1373E5" />}
+                        </TouchableOpacity>
+                      );
+                    })
+                  : PERIODS.map((p) => {
+                      const on = period === p.key;
+                      const lbl = { ALL: 'Any date', TODAY: 'Today', YESTERDAY: 'Yesterday', '7': 'Last 7 days', '30': 'Last 30 days', MONTH: 'This month' }[p.key];
+                      return (
+                        <TouchableOpacity key={p.key} style={[styles.pickRow, on && styles.pickRowOn]} onPress={() => { setPeriod(p.key); setSelectedIds(new Set()); setPick(null); }}>
+                          <Text style={[styles.pickText, on && styles.pickTextOn]}>{lbl}</Text>
+                          {on && <Check size={16} color="#1373E5" />}
+                        </TouchableOpacity>
+                      );
+                    })}
+              </View>
+            </TouchableOpacity>
+          </Modal>
 
-            {/* Bounded Horizontal Category Tabs */}
-            <View style={styles.tabsWrapper}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.tabsContent}
-                style={styles.tabsScroll}
-              >
-                {visibleTabs.map((t) => {
-                  const isSelected = tab === t.kind;
-                  const count = shown[t.kind]?.length ?? 0;
-                  return (
-                    <TouchableOpacity
-                      key={t.kind}
-                      style={[styles.tab, isSelected && styles.tabActive]}
-                      onPress={() => handleTabChange(t.kind)}
-                      activeOpacity={0.8}
-                    >
-                      <Text
-                        style={[
-                          styles.tabText,
-                          isSelected && styles.tabTextActive,
-                          count === 0 && !isSelected && styles.tabTextZero,
-                        ]}
-                      >
-                        {t.label}
-                      </Text>
-                      <View
-                        style={[
-                          styles.tabBadge,
-                          isSelected
-                            ? styles.tabBadgeActive
-                            : count === 0
-                            ? styles.tabBadgeZero
-                            : styles.tabBadgeInactive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.tabBadgeText,
-                            isSelected && styles.tabBadgeTextActive,
-                            count === 0 && !isSelected && styles.tabBadgeTextZero,
-                          ]}
-                        >
-                          {count}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
+          <View>
             {/* Active Filter Clear Bar (Shows only when filter or search is applied) */}
             {(query.trim() !== '' || period !== 'ALL') && (
               <View style={styles.activeFilterBar}>
@@ -864,6 +823,30 @@ const styles = StyleSheet.create({
     borderColor: '#BFDBFE',
   },
 
+  hdrRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hdrPill: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  hdrPillUrgent: { backgroundColor: 'rgba(239,68,68,0.85)' },
+  hdrPillText: { color: '#fff', fontSize: 11.5, fontWeight: '600' },
+  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
+  selectBtnOn: { backgroundColor: '#fff', borderColor: '#fff' },
+  selectText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  filterCard: { marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 18, padding: 10, gap: 8, borderWidth: 1, borderColor: '#E8EDF4', shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3, marginBottom: 4 },
+  dropRow: { flexDirection: 'row', gap: 8 },
+  drop: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', paddingHorizontal: 10 },
+  dropText: { flex: 1, fontSize: 12.5, fontWeight: '500', color: '#0F172A' },
+  dropCount: { minWidth: 22, height: 20, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  dropCountText: { fontSize: 11, fontWeight: '700', color: '#64748B' },
+  sortIcon: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center' },
+  pickWrap: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 24 },
+  pickBox: { backgroundColor: '#fff', borderRadius: 16, paddingVertical: 8 },
+  pickTitle: { fontSize: 15, fontWeight: '600', color: '#0F172A', paddingHorizontal: 16, paddingVertical: 10 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  pickRowOn: { backgroundColor: '#EAF2FE' },
+  pickText: { flex: 1, fontSize: 14, color: '#334155' },
+  pickTextOn: { color: '#1373E5', fontWeight: '600' },
+  ageText: { fontSize: 11, color: '#94A3B8', fontWeight: '500' },
+  ageUrgent: { color: '#DC2626', fontWeight: '600' },
+  reasonLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 6 },
   // Unified Filter Deck
   filterDeck: { paddingTop: 12, paddingBottom: 4, gap: 0 },
   searchRow: {
@@ -872,13 +855,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 8,
   },
-  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, paddingHorizontal: 12, height: 44 },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: '#0F172A',
-    paddingVertical: 0,
-  },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 42 },
+  searchInput: { flex: 1, fontSize: 13, color: '#0F172A', paddingVertical: 0 },
   clearSearchBtn: {
     width: 18,
     height: 18,
@@ -887,7 +865,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 44, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 40, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
   sortBtnActive: { backgroundColor: '#EAF3FD', borderColor: '#EAF3FD' },
   sortText: {
     fontSize: 12,
@@ -963,7 +941,7 @@ const styles = StyleSheet.create({
     borderColor: '#BFDBFE',
   },
   clearFilterText: {
-    fontSize: 10.5,
+    fontSize: 11,
     color: '#1D4ED8',
     fontWeight: '700',
   },
@@ -1024,10 +1002,10 @@ const styles = StyleSheet.create({
   list: { padding: 16, paddingTop: 12, paddingBottom: 130, gap: 12 },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
+    borderRadius: 16,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E8EDF4',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -1046,7 +1024,7 @@ const styles = StyleSheet.create({
   checkboxTouch: {
     paddingRight: 2,
   },
-  avatar: { width: 42, height: 42, borderRadius: 21 },
+  avatar: { width: 36, height: 36, borderRadius: 18 },
   initials: {
     backgroundColor: '#1373E5',
     alignItems: 'center',
@@ -1057,16 +1035,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 13,
   },
-  name: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  meta: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
+  name: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  meta: { fontSize: 12, color: '#64748B', marginTop: 1 },
   headerBadgesCol: {
     alignItems: 'flex-end',
     gap: 4,
@@ -1080,10 +1050,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
+  statusBadgeText: { fontSize: 11, fontWeight: '600' },
   urgentBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1096,14 +1063,14 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   urgentBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#B45309',
   },
 
   // Summary box
-  summaryBox: { marginTop: 12, backgroundColor: '#EAF3FD', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  summaryText: { fontSize: 13.5, fontWeight: '600', color: '#0F5DBA' },
+  summaryBox: { marginTop: 10, backgroundColor: '#F6F9FD', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, borderLeftWidth: 3, borderLeftColor: '#1373E5' },
+  summaryText: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
 
   // Reason quote
   reasonCard: {
@@ -1121,13 +1088,7 @@ const styles = StyleSheet.create({
   reasonIcon: {
     marginTop: 2,
   },
-  reasonText: {
-    flex: 1,
-    fontSize: 12.5,
-    color: '#92400E',
-    lineHeight: 18,
-    fontWeight: '500',
-  },
+  reasonText: { flex: 1, fontSize: 12, color: '#64748B', lineHeight: 17, fontStyle: 'italic' },
 
   // Proof button
   proofBtn: {
@@ -1153,20 +1114,11 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 14,
-    paddingTop: 12,
+    marginTop: 12, paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
   },
-  btn: {
-    flex: 1,
-    height: 42,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
+  btn: { flex: 1, height: 34, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   approve: {
     backgroundColor: '#16A34A',
     shadowColor: '#16A34A',
@@ -1175,21 +1127,9 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  approveText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13.5,
-  },
-  reject: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-  },
-  rejectText: {
-    color: '#DC2626',
-    fontWeight: '700',
-    fontSize: 13.5,
-  },
+  approveText: { color: '#FFFFFF', fontWeight: '600', fontSize: 12.5 },
+  reject: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
+  rejectText: { color: '#DC2626', fontWeight: '600', fontSize: 12.5 },
   rejectSolid: {
     backgroundColor: '#DC2626',
   },
@@ -1228,7 +1168,7 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
     textAlign: 'center',
@@ -1303,7 +1243,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
   },

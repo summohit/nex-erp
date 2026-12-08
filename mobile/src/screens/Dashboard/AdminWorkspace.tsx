@@ -172,14 +172,14 @@ const shadow = {
 const s = StyleSheet.create({
   flex: { flex: 1 },
   wrap: { gap: 14, marginBottom: 20 },
-  section: { fontSize: 17, fontWeight: '700', color: '#0F172A', marginTop: 4 },
+  section: { fontSize: 16, fontWeight: '700', color: '#0F172A', marginTop: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   card: {
     backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, gap: 10,
     borderWidth: 1, borderColor: '#E2E8F0', ...shadow,
   },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
+  title: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   sub: { fontSize: 12.5, color: '#64748B', marginTop: 2, lineHeight: 17 },
   link: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
   apprRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 },

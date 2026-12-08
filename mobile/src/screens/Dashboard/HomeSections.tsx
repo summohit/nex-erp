@@ -367,10 +367,10 @@ const styles = StyleSheet.create({
   kBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   kBadgeText: { fontSize: 13, fontWeight: '800', color: '#B45309' },
   kPerson: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' },
-  kName: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  kName: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
   kRole: { fontSize: 12, color: '#64748B', marginTop: 2 },
   kDate: { fontSize: 12, color: '#64748B', fontWeight: '600' },
-  kSummary: { fontSize: 15, lineHeight: 23, color: '#1E293B' },
+  kSummary: { fontSize: 14, lineHeight: 21, color: '#1E293B' },
   hubCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
   },
   tabCountText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
   },
   tabCountTextIdle: {
@@ -454,7 +454,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   emptyTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '800',
     color: '#0F172A',
     marginBottom: 3,
@@ -508,7 +508,7 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   itemCodeTag: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#1D4ED8',
     backgroundColor: '#EFF6FF',
@@ -524,7 +524,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   prioPillText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
   },
   statusText: {

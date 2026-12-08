@@ -28,6 +28,7 @@ interface DashboardState {
   clockIn: (outsideReason?: string, useLastFix?: boolean, outsideProofUrl?: string) => Promise<void>;
   clockOut: (lat?: number, lng?: number, reason?: string, outsideReason?: string, useLastFix?: boolean) => Promise<void>;
   markNotificationRead: (id: number) => Promise<void>;
+  deleteNotification: (id: number) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
 }
 
@@ -181,6 +182,15 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       notifications: state.notifications.map(n => n.id === id ? { ...n, isRead: true } : n),
       unreadCount: Math.max(0, state.unreadCount - 1),
     }));
+  },
+
+  deleteNotification: async (id: number) => {
+    const wasUnread = get().notifications.find(n => n.id === id)?.isRead === false;
+    set(state => ({
+      notifications: state.notifications.filter(n => n.id !== id),
+      unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
+    }));
+    await notificationService.remove(id);
   },
 
   markAllNotificationsRead: async () => {

@@ -7,7 +7,7 @@ import BootSplash from 'react-native-bootsplash';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { navigationRef } from './navigationUtils';
+import { navigationRef, forgetReturnIfLeft } from './navigationUtils';
 
 import { useAuthStore } from '../store/authStore';
 
@@ -168,7 +168,7 @@ export default function AppNavigator() {
   }
 
   const app = (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} onStateChange={forgetReturnIfLeft}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,

@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
   rowNext: { borderColor: colors.primaryRing, backgroundColor: '#FBFDFF' },
   dateBoxNext: { backgroundColor: colors.primarySoft, borderColor: colors.primaryRing },
   center: { flex: 1, gap: 4 },
-  name: { fontSize: 14.5, fontWeight: '800', color: colors.text },
+  name: { fontSize: 14, fontWeight: '800', color: colors.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   meta: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
   doneText: { fontSize: 11, fontWeight: '800', color: colors.textFaint },

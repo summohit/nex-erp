@@ -1,14 +1,14 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  RefreshControl, ScrollView } from 'react-native';
+  RefreshControl, ScrollView, Animated, PanResponder } from 'react-native';
 import AppScreen from '../../components/AppScreen';
 import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
-import ProfileTabs from '../Profile/components/ProfileTabs';
+import InboxTabs from '../../components/InboxTabs';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
   Bell,
@@ -20,10 +20,11 @@ import {
   CheckCircle,
   Info,
   Users,
+  X,
 } from 'lucide-react-native';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { AppNotification } from '../../api/notificationService';
-import { navigateTo } from '../../navigation/navigationUtils';
+import { navigateTo, setReturnTo, TAB_SCREENS } from '../../navigation/navigationUtils';
 
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -101,6 +102,34 @@ function groupNotifications(notifications: AppNotification[]): GroupedSection[] 
   return sections;
 }
 
+const ACTION_W = 148;
+
+/** Figma 06a: swipe left to show Read / Delete. */
+function SwipeRow({ children, onRead, onDelete, canRead }: { children: React.ReactNode; onRead: () => void; onDelete: () => void; canRead: boolean }) {
+  const x = useRef(new Animated.Value(0)).current;
+  const open = useRef(false);
+  const snap = (to: number) => { open.current = to !== 0; Animated.spring(x, { toValue: to, useNativeDriver: true, bounciness: 0 }).start(); };
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderMove: (_e, g) => x.setValue(Math.max(-ACTION_W, Math.min(0, g.dx + (open.current ? -ACTION_W : 0)))),
+    onPanResponderRelease: (_e, g) => snap(g.dx + (open.current ? -ACTION_W : 0) < -ACTION_W / 2 ? -ACTION_W : 0),
+    onPanResponderTerminate: () => snap(open.current ? -ACTION_W : 0),
+  })).current;
+  return (
+    <View style={styles.swipeWrap}>
+      <View style={styles.swipeActions}>
+        <TouchableOpacity style={[styles.swipeBtn, { backgroundColor: canRead ? '#1373E5' : '#94A3B8' }]} onPress={() => { snap(0); onRead(); }} disabled={!canRead}>
+          <CheckCheck size={16} color="#FFF" /><Text style={styles.swipeText}>Read</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.swipeBtn, { backgroundColor: '#DC2626' }]} onPress={() => { snap(0); onDelete(); }}>
+          <X size={16} color="#FFF" /><Text style={styles.swipeText}>Delete</Text>
+        </TouchableOpacity>
+      </View>
+      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers}>{children}</Animated.View>
+    </View>
+  );
+}
+
 function NotificationItem({
   item,
   onPress,
@@ -160,7 +189,7 @@ function resolveLink(linkUrl: string | undefined, projects: any[]): { screen: st
 
 export default function NotificationsScreen() {
   const navigation = useNavigation<any>();
-  const { notifications, unreadCount, isLoading, markNotificationRead, markAllNotificationsRead, fetchDashboardData, projects } = useDashboardStore();
+  const { notifications, unreadCount, isLoading, markNotificationRead, markAllNotificationsRead, deleteNotification, fetchDashboardData, projects } = useDashboardStore();
   // Reload whenever this screen comes back into view, so changes made on the
   // web or from a notification show up without pulling down.
   useFocusEffect(useCallback(() => { fetchDashboardData(); }, [fetchDashboardData]));
@@ -173,6 +202,7 @@ export default function NotificationsScreen() {
     }
     const dest = resolveLink(item.linkUrl, projects);
     if (dest) {
+      if (TAB_SCREENS.has(dest.screen)) setReturnTo('Notifications', dest.screen);
       navigateTo(navigation, dest.screen, dest.params);
     }
   }, [markNotificationRead, projects, navigation]);
@@ -182,8 +212,14 @@ export default function NotificationsScreen() {
   }, [unreadCount, markAllNotificationsRead]);
 
   const renderItem = useCallback(({ item }: { item: AppNotification }) => (
-    <NotificationItem item={item} onPress={handlePress} />
-  ), [handlePress]);
+    <SwipeRow
+      canRead={!item.isRead}
+      onRead={() => { markNotificationRead(item.id).catch(() => {}); }}
+      onDelete={() => { deleteNotification(item.id).catch(() => fetchDashboardData()); }}
+    >
+      <NotificationItem item={item} onPress={handlePress} />
+    </SwipeRow>
+  ), [handlePress, markNotificationRead, deleteNotification, fetchDashboardData]);
 
   const renderSectionHeader = useCallback((title: string) => (
     <View style={styles.sectionHeader}>
@@ -203,8 +239,8 @@ export default function NotificationsScreen() {
 
   const listHeader = (
     <View>
-      <BlueHeader title="Notifications" subtitle="Alerts, approvals & reminders" crumb="Me" back bleed={16}>
-        <ProfileTabs active="Notifications" />
+      <BlueHeader title="Notifications" subtitle="Alerts, approvals & reminders" crumb="Inbox" back bleed={16}>
+        <InboxTabs active="Notifications" />
       </BlueHeader>
       <View style={[styles.summaryCard, { marginTop: -HEADER_OVERLAP }]}>
         <View style={{ flex: 1 }}>
@@ -231,8 +267,8 @@ export default function NotificationsScreen() {
           <View style={styles.emptyIcon}>
             <Bell size={36} color="#CBD5E1" />
           </View>
-          <Text style={styles.emptyTitle}>All caught up!</Text>
-          <Text style={styles.emptyMsg}>No notifications yet. We'll let you know when something happens.</Text>
+          <Text style={styles.emptyTitle}>You're all caught up</Text>
+          <Text style={styles.emptyMsg}>No unread notifications right now. New approvals, shift alerts and payslips will appear here.</Text>
         </View>
         </ScrollView>
       ) : (
@@ -264,8 +300,12 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
+  swipeWrap: { marginBottom: 10, borderRadius: 16, overflow: 'hidden', backgroundColor: '#F4F7FB' },
+  swipeActions: { position: 'absolute', right: 0, top: 0, bottom: 0, width: ACTION_W, flexDirection: 'row' },
+  swipeBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  swipeText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
   summaryCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', borderRadius: 16, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#E8EDF4' },
-  summaryTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  summaryTitle: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
   summarySub: { fontSize: 12.5, color: '#64748B', marginTop: 2 },
   container: {
     flex: 1,
@@ -299,7 +339,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   headerTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -348,7 +388,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     backgroundColor: '#FFFFFF',
-    marginBottom: 10,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
@@ -422,7 +461,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
   },

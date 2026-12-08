@@ -4,8 +4,11 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, TextInput, Modal, ScrollView,
   Image, Alert, Switch, KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { Award, Plus, Search, X, Check, Trash2, ImagePlus, Pencil } from 'lucide-react-native';
+import { Award, Plus, Search, X, Check, Trash2, ImagePlus, Pencil, Calendar } from 'lucide-react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
+import InboxTabs from '../../components/InboxTabs';
 import { apiClient } from '../../api/apiClient';
 import { employeeService } from '../../api/employeeService';
 import { Avatar, PersonTap, PersonSheetHost } from '../../components/PersonSheet';
@@ -32,6 +35,8 @@ const errMsg = (e: any) => e?.response?.data?.message || 'Please try again.';
 export default function AppreciationScreen() {
   const role = useAuthStore((s) => s.user?.role) || '';
   const isManager = MANAGERS.includes(role);
+  const myId = useAuthStore((s) => s.user?.employeeId);
+  const [scope, setScope] = useState<'mine' | 'wall'>('wall');
   const [tab, setTab] = useState<'awards' | 'types'>('awards');
   const [awards, setAwards] = useState<any[]>([]);
   const [types, setTypes] = useState<any[]>([]);
@@ -50,6 +55,7 @@ export default function AppreciationScreen() {
   const [photoPicker, setPhotoPicker] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showDate, setShowDate] = useState(false);
 
   // Award-type editor
   const [typeEdit, setTypeEdit] = useState<{ id?: number; title: string; color: string; status: boolean } | null>(null);
@@ -70,9 +76,10 @@ export default function AppreciationScreen() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return awards.filter((a) =>
+      (scope === 'wall' || (a.employeeId ?? a.employee?.id) === myId) &&
       (!typeFilter || a.awardTypeId === typeFilter || a.awardType?.id === typeFilter) &&
       (!q || `${fullName(a.employee)} ${a.awardType?.title || ''} ${a.summary || ''} ${a.employee?.department?.name || ''}`.toLowerCase().includes(q)));
-  }, [awards, query, typeFilter]);
+  }, [awards, query, typeFilter, scope, myId]);
 
   const openGive = async () => {
     setForm({ givenDate: today(), summary: '' });
@@ -132,6 +139,8 @@ export default function AppreciationScreen() {
       } },
     ]);
 
+  const chosen = people.find((p) => p.id === form.employeeId);
+
   const pickOptions = useMemo(() => {
     const q = pickQuery.trim().toLowerCase();
     if (pick === 'type') return types.filter((t) => t.status !== false).map((t) => ({ id: t.id, label: t.title }));
@@ -141,8 +150,36 @@ export default function AppreciationScreen() {
       .map((p) => ({ id: p.id, label: fullName(p), sub: [p.designation?.name, p.employeeCode && `#${p.employeeCode}`].filter(Boolean).join(' · '), person: p }));
   }, [pick, pickQuery, types, people]);
 
+  const thisMonth = awards.filter((a) => {
+    const d = new Date(a.givenDate); const n = new Date();
+    return d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear();
+  }).length;
+
+  const top = (
+    <View>
+      <BlueHeader title="Appreciation" subtitle={`${awards.length} awards given`} crumb="Inbox" back bleed={16}>
+        <InboxTabs active="Appreciation" />
+      </BlueHeader>
+      <View style={[styles.topCard, { marginTop: -HEADER_OVERLAP }]}>
+        <View style={styles.topRow}>
+          <View style={styles.topIcon}><Award size={22} color="#B45309" /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.topNum}>{thisMonth} this month</Text>
+            <Text style={styles.sub}>{awards.length} in all · {types.length} award types</Text>
+          </View>
+        </View>
+        {isManager && (
+          <TouchableOpacity style={styles.giveBtn} onPress={tab === 'awards' ? openGive : () => setTypeEdit({ title: '', color: 'orange', status: true })} activeOpacity={0.85}>
+            <Plus size={18} color="#fff" /><Text style={styles.giveText}>{tab === 'awards' ? 'Give appreciation' : 'New award type'}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+
   const header = (
     <View style={{ gap: 10, marginBottom: 6 }}>
+      {top}
       {isManager && (
         <View style={styles.tabs}>
           {(['awards', 'types'] as const).map((t) => (
@@ -154,6 +191,13 @@ export default function AppreciationScreen() {
       )}
       {tab === 'awards' && (
         <>
+          <View style={styles.segment}>
+            {([['mine', `Received ${awards.filter((a) => (a.employeeId ?? a.employee?.id) === myId).length}`], ['wall', 'Team wall']] as const).map(([k, l]) => (
+              <TouchableOpacity key={k} style={[styles.segBtn, scope === k && styles.segOn]} onPress={() => setScope(k)}>
+                <Text style={[styles.segText, scope === k && styles.segTextOn]}>{l}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
           <View style={styles.search}>
             <Search size={16} color="#94A3B8" />
             <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder="Search person, award, message" placeholderTextColor="#94A3B8" autoCorrect={false} clearButtonMode="while-editing" />
@@ -174,21 +218,13 @@ export default function AppreciationScreen() {
   );
 
   return (
-    <AppScreen
-      showBack
-      title="Appreciation"
-      subtitle={`${awards.length} awards given`}
-      right={isManager ? (
-        <TouchableOpacity style={styles.primaryBtn} onPress={tab === 'awards' ? openGive : () => setTypeEdit({ title: '', color: 'orange', status: true })}>
-          <Plus size={15} color="#fff" /><Text style={styles.primaryText}>{tab === 'awards' ? 'Give' : 'Type'}</Text>
-        </TouchableOpacity>
-      ) : undefined}
-    >
-      {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : tab === 'awards' ? (
+    <AppScreen hideHeader showBottomNav>
+      {loading ? <View style={styles.page}><View style={{ paddingHorizontal: 16 }}>{top}</View><ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /></View> : tab === 'awards' ? (
         <FlatList
           data={shown}
           keyExtractor={(a) => String(a.id)}
           ListHeaderComponent={header}
+          style={styles.page}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
@@ -221,6 +257,7 @@ export default function AppreciationScreen() {
           data={types}
           keyExtractor={(t) => String(t.id)}
           ListHeaderComponent={header}
+          style={styles.page}
           contentContainerStyle={styles.list}
           renderItem={({ item: t }) => {
             const c = tone(t.color);
@@ -254,7 +291,7 @@ export default function AppreciationScreen() {
                 <View style={styles.who}>
                   <Avatar person={open.employee} size={52} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.name, { fontSize: 17 }]}>{fullName(open.employee)}</Text>
+                    <Text style={[styles.name, { fontSize: 16 }]}>{fullName(open.employee)}</Text>
                     <Text style={styles.sub}>{[open.employee?.designation?.name, open.employee?.department?.name].filter(Boolean).join(' · ')}</Text>
                   </View>
                 </View>
@@ -275,39 +312,93 @@ export default function AppreciationScreen() {
       <Modal visible={giving} transparent animationType="slide" onRequestClose={() => setGiving(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.bottom}>
           <View style={styles.sheet}>
+            <View style={styles.handle} />
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>Give an award</Text>
+              <Text style={styles.sheetTitle}>Give appreciation</Text>
               <TouchableOpacity onPress={() => setGiving(false)}><X size={20} color="#334155" /></TouchableOpacity>
             </View>
-            <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-              <TouchableOpacity style={styles.field} onPress={() => setPick('employee')}>
-                <Text style={styles.fieldLabel}>Employee</Text>
-                <Text style={styles.fieldValue}>{fullName(people.find((p) => p.id === form.employeeId)) === 'Team member' ? 'Choose…' : fullName(people.find((p) => p.id === form.employeeId))}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.field} onPress={() => setPick('type')}>
-                <Text style={styles.fieldLabel}>Award</Text>
-                <Text style={styles.fieldValue}>{types.find((t) => t.id === form.awardTypeId)?.title || 'Choose…'}</Text>
-              </TouchableOpacity>
-              <View style={styles.field}>
-                <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
-                <TextInput style={styles.input} value={form.givenDate} onChangeText={(v) => setForm((f) => ({ ...f, givenDate: v }))} autoCapitalize="none" />
+            <ScrollView contentContainerStyle={{ padding: 20, gap: 18 }} keyboardShouldPersistTaps="handled">
+              <View style={styles.sec}>
+                <Text style={styles.secLabel}>1 · Who are you appreciating?</Text>
+                {chosen ? (
+                  <TouchableOpacity style={styles.personCard} onPress={() => setPick('employee')} activeOpacity={0.85}>
+                    <Avatar person={chosen} size={42} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.name} numberOfLines={1}>{fullName(chosen)}</Text>
+                      <Text style={styles.sub} numberOfLines={1}>{[chosen.designation?.name, chosen.department?.name].filter(Boolean).join(' · ') || 'Tap to change'}</Text>
+                    </View>
+                    <TouchableOpacity style={styles.clearBtn} onPress={() => setForm((f) => ({ ...f, employeeId: undefined }))}><X size={16} color="#64748B" /></TouchableOpacity>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={styles.searchField} onPress={() => setPick('employee')} activeOpacity={0.85}>
+                    <Search size={18} color="#94A3B8" />
+                    <Text style={styles.searchFieldText}>Search a colleague…</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-              <View style={styles.field}>
-                <Text style={styles.fieldLabel}>Why they are being recognised</Text>
-                <TextInput style={[styles.input, { minHeight: 90, textAlignVertical: 'top' }]} value={form.summary} onChangeText={(v) => setForm((f) => ({ ...f, summary: v }))} multiline placeholder="What they did" placeholderTextColor="#94A3B8" />
+
+              <View style={styles.sec}>
+                <Text style={styles.secLabel}>2 · Pick an award</Text>
+                <View style={styles.typeGrid}>
+                  {types.filter((t) => t.status !== false).map((t) => {
+                    const c = tone(t.color);
+                    const on = form.awardTypeId === t.id;
+                    return (
+                      <TouchableOpacity key={t.id} activeOpacity={0.85} style={[styles.typeTile, on ? { backgroundColor: c.bg, borderColor: c.text } : { backgroundColor: '#fff', borderColor: '#E2E8F0' }]} onPress={() => setForm((f) => ({ ...f, awardTypeId: t.id }))}>
+                        <View style={[styles.typeTileIcon, { backgroundColor: c.bg }]}><Award size={16} color={c.text} /></View>
+                        <Text style={[styles.typeTileText, { color: on ? c.text : '#334155' }]} numberOfLines={3}>{t.title}</Text>
+                        {on && <View style={[styles.tick, { backgroundColor: c.text }]}><Check size={11} color="#fff" /></View>}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
-              <TouchableOpacity style={styles.photoPick} onPress={() => setPhotoPicker(true)} disabled={uploading}>
-                {form.photoUrl ? <Image source={{ uri: form.photoUrl }} style={styles.thumb} /> : <ImagePlus size={20} color="#64748B" />}
-                <Text style={styles.sub}>{uploading ? 'Uploading…' : form.photoUrl ? 'Change photo' : 'Add a photo (optional)'}</Text>
-              </TouchableOpacity>
+
+              <View style={styles.sec}>
+                <Text style={styles.secLabel}>3 · Say why</Text>
+                <View style={styles.msgBox}>
+                  <TextInput style={styles.msgInput} value={form.summary} onChangeText={(v) => setForm((f) => ({ ...f, summary: v }))} multiline maxLength={280} placeholder="Thank them for something specific they did…" placeholderTextColor="#94A3B8" />
+                  <View style={styles.msgFoot}>
+                    <Text style={styles.sub}>Shown on the team wall</Text>
+                    <Text style={[styles.sub, form.summary.length > 250 && { color: '#B45309' }]}>{form.summary.length}/280</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.twoCol}>
+                <TouchableOpacity style={styles.miniField} onPress={() => setShowDate(true)} activeOpacity={0.85}>
+                  <Calendar size={18} color="#1373E5" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.miniLabel}>Date</Text>
+                    <Text style={styles.miniValue}>{date(form.givenDate)}</Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.miniField} onPress={() => setPhotoPicker(true)} disabled={uploading} activeOpacity={0.85}>
+                  {form.photoUrl ? <Image source={{ uri: form.photoUrl }} style={styles.thumbSm} /> : <ImagePlus size={18} color="#1373E5" />}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.miniLabel}>Photo</Text>
+                    <Text style={styles.miniValue} numberOfLines={1}>{uploading ? 'Uploading…' : form.photoUrl ? 'Change' : 'Optional'}</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+              {showDate && (
+                <DateTimePicker
+                  value={new Date(form.givenDate)}
+                  mode="date"
+                  maximumDate={new Date()}
+                  onChange={(_, d) => { setShowDate(false); if (d) setForm((f) => ({ ...f, givenDate: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })); }}
+                />
+              )}
+            </ScrollView>
+            <View style={styles.sheetFoot}>
               <TouchableOpacity
-                style={[styles.submit, (!form.employeeId || !form.awardTypeId || !form.summary.trim() || saving) && { opacity: 0.5 }]}
+                style={[styles.submit, (!form.employeeId || !form.awardTypeId || !form.summary.trim() || saving) && { opacity: 0.45 }]}
                 disabled={!form.employeeId || !form.awardTypeId || !form.summary.trim() || saving}
                 onPress={give}
               >
-                {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Give award</Text>}
+                {saving ? <ActivityIndicator color="#fff" /> : <><Award size={18} color="#fff" /><Text style={styles.primaryText}>Send appreciation</Text></>}
               </TouchableOpacity>
-            </ScrollView>
+            </View>
           </View>
         </KeyboardAvoidingView>
 
@@ -382,7 +473,25 @@ export default function AppreciationScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 16, paddingBottom: 120, gap: 12 },
+  list: { paddingHorizontal: 16, paddingBottom: 120, gap: 12 },
+  page: { flex: 1, backgroundColor: '#F4F7FB' },
+  segment: { flexDirection: 'row', backgroundColor: '#E9EEF5', borderRadius: 12, padding: 3, gap: 3 },
+  segBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9 },
+  segOn: { backgroundColor: '#fff' },
+  segText: { fontSize: 12.5, fontWeight: '700', color: '#64748B' },
+  segTextOn: { color: '#1373E5' },
+  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginTop: 8 },
+  personPill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, height: 42, borderRadius: 12, backgroundColor: '#EAF2FE', borderWidth: 1, borderColor: '#1373E5' },
+  personPillText: { flex: 1, fontSize: 14, fontWeight: '600', color: '#1373E5' },
+  typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  typeTile: { width: '48.5%', minHeight: 58, paddingVertical: 10, flexDirection: 'row', gap: 8, justifyContent: 'flex-start', borderRadius: 14, alignItems: 'center', borderWidth: 1.5, paddingLeft: 8, paddingRight: 6 },
+  typeTileText: { flex: 1, fontSize: 12.5, fontWeight: '700', lineHeight: 16 },
+  topCard: { backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#E8EDF4', gap: 12, shadowColor: '#0F172A', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  topIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center' },
+  topNum: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  giveBtn: { height: 40, borderRadius: 12, backgroundColor: '#1373E5', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  giveText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   tabs: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 3 },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 9 },
   tabOn: { backgroundColor: '#fff' },
@@ -400,36 +509,53 @@ const styles = StyleSheet.create({
   badge: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   badgeText: { fontSize: 12, fontWeight: '800' },
   who: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  name: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  name: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
   sub: { fontSize: 12, color: '#64748B' },
   summary: { fontSize: 13, lineHeight: 19, color: '#334155' },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 30 },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 12 },
   typeIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 38, borderRadius: 12, backgroundColor: '#1373E5' },
-  primaryText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  primaryText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   center: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 20 },
   dialog: { backgroundColor: '#fff', borderRadius: 22, maxHeight: '85%' },
   close: { position: 'absolute', right: 12, top: 12, zIndex: 2, width: 34, height: 34, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   bigPhoto: { width: '100%', height: 200, borderRadius: 14, backgroundColor: '#F1F5F9' },
-  fullSummary: { fontSize: 15, lineHeight: 23, color: '#1E293B' },
+  fullSummary: { fontSize: 14, lineHeight: 21, color: '#1E293B' },
   danger: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
   dangerText: { color: '#B91C1C', fontWeight: '800' },
   bottom: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', paddingBottom: 30 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   field: { gap: 4 },
   fieldLabel: { fontSize: 12, fontWeight: '700', color: '#64748B' },
-  fieldValue: { fontSize: 15, fontWeight: '600', color: '#0F172A', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#F8FAFC' },
-  input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: '#0F172A', backgroundColor: '#F8FAFC' },
+  fieldValue: { fontSize: 14, fontWeight: '600', color: '#0F172A', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#F8FAFC' },
+  input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: '#0F172A', backgroundColor: '#F8FAFC' },
   photoPick: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: '#CBD5E1' },
   thumb: { width: 44, height: 44, borderRadius: 8 },
-  submit: { height: 48, borderRadius: 12, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center' },
+  submit: { height: 42, borderRadius: 14, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  sec: { gap: 8 },
+  secLabel: { fontSize: 13, fontWeight: '800', color: '#334155' },
+  personCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, backgroundColor: '#EAF2FE', borderWidth: 1, borderColor: '#BFDBFE' },
+  clearBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  searchField: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#F4F7FB', borderWidth: 1, borderColor: '#E2E8F0' },
+  searchFieldText: { fontSize: 14, color: '#94A3B8' },
+  typeTileIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  tick: { position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  msgBox: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, backgroundColor: '#F8FAFC', padding: 12, gap: 6 },
+  msgInput: { minHeight: 84, fontSize: 14, lineHeight: 20, color: '#0F172A', textAlignVertical: 'top', padding: 0 },
+  msgFoot: { flexDirection: 'row', justifyContent: 'space-between' },
+  twoCol: { flexDirection: 'row', gap: 10 },
+  miniField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#fff' },
+  miniLabel: { fontSize: 11.5, color: '#94A3B8', fontWeight: '600' },
+  miniValue: { fontSize: 14, color: '#0F172A', fontWeight: '700' },
+  thumbSm: { width: 28, height: 28, borderRadius: 6 },
+  sheetFoot: { paddingHorizontal: 20, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   secondary: { height: 48, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: '#334155', fontWeight: '700' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F8FAFC' },
-  optionText: { fontSize: 15, color: '#0F172A' },
+  optionText: { fontSize: 14, color: '#0F172A' },
   optionOn: { fontWeight: '800', color: '#1373E5' },
   swatch: { width: 30, height: 30, borderRadius: 15 },
   swatchOn: { borderWidth: 3, borderColor: '#0F172A' },

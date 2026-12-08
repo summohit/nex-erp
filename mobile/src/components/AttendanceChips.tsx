@@ -5,6 +5,28 @@ import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useMenuStore, MenuItem } from '../store/menuStore';
 import { ROUTE_TO_NAV, webOrderItems } from './AppDrawer';
 import { navigateTo } from '../navigation/navigationUtils';
+import { apiClient } from '../api/apiClient';
+import { useAuthStore } from '../store/authStore';
+
+/**
+ * Whether this person may open the Shift Roster. The menu can list it for
+ * roles the server then refuses (403), so ask once per signed-in user with a
+ * one-day request and hide the tab when the answer is no.
+ */
+const rosterAccess: Record<string, boolean | undefined> = {};
+const rosterAsked: Record<string, Promise<boolean> | undefined> = {};
+function checkRoster(userKey: string): Promise<boolean> {
+  if (rosterAccess[userKey] !== undefined) return Promise.resolve(rosterAccess[userKey]!);
+  if (!rosterAsked[userKey]) {
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    rosterAsked[userKey] = apiClient.get('/shifts/roster', { params: { start: day, end: day } })
+      .then(() => true)
+      .catch((e) => e?.response?.status !== 403)
+      .then((ok) => { rosterAccess[userKey] = ok; return ok; });
+  }
+  return rosterAsked[userKey]!;
+}
 
 const BLUE = '#1373E5';
 const navKey = (r?: string) => {
@@ -16,7 +38,7 @@ const navKey = (r?: string) => {
  * The Attendance sub-menu as a tab switch (7 Dec 2026), styled like the
  * Dashboard's My Workspace / My Team / Organization switch, on every page of
  * that group. Same list the side menu shows for this person, so each role sees
- * only its own pages. Leaves is left out (it has its own bottom tab);
+ * only its own pages. Leaves is included (8 Dec: no longer a bottom tab);
  * Timesheets is added after Attendance. Arrows show when there is more to scroll.
  */
 export default function AttendanceChips({ active, tone = 'blue' }: {
@@ -27,6 +49,13 @@ export default function AttendanceChips({ active, tone = 'blue' }: {
 }) {
   const navigation = useNavigation<any>();
   const { sections, fetchMenus } = useMenuStore();
+  const userKey = String(useAuthStore((st) => st.user?.id) ?? '');
+  const [canRoster, setCanRoster] = useState<boolean | undefined>(rosterAccess[userKey]);
+  useEffect(() => {
+    let live = true;
+    if (userKey) checkRoster(userKey).then((ok) => { if (live) setCanRoster(ok); });
+    return () => { live = false; };
+  }, [userKey]);
   useEffect(() => { if (!sections.length) fetchMenus(); }, [sections.length, fetchMenus]);
 
   const items = useMemo(() => {
@@ -36,7 +65,8 @@ export default function AttendanceChips({ active, tone = 'blue' }: {
     const out: MenuItem[] = [];
     for (const sub of mod?.subItems ?? []) {
       const nav = sub.route ? ROUTE_TO_NAV[sub.route] : null;
-      if (!nav || nav.screen === 'Leaves') continue;
+      if (!nav) continue;
+      if (nav.screen === 'ShiftRoster' && canRoster === false) continue;
       const key = navKey(sub.route)!;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -47,6 +77,10 @@ export default function AttendanceChips({ active, tone = 'blue' }: {
       out.splice(at + 1, 0, { id: 'm-timesheets', title: 'Timesheets', route: '/timesheets' } as MenuItem);
     }
     // Holidays and Expenses live on the same screen as My attendance; keep them in the row.
+    if (out.length && !out.some((x) => ROUTE_TO_NAV[x.route!]?.screen === 'Leaves')) {
+      const at = out.findIndex((x) => x.route === '/timesheets' || ROUTE_TO_NAV[x.route!]?.screen === 'Attendance');
+      out.splice(at + 1, 0, { id: 'm-leaves', title: 'Leaves', route: '/attendance/leaves' } as MenuItem);
+    }
     if (out.length) {
       for (const extra of [
         { id: 'm-holidays', title: 'Holidays', route: '/attendance/holidays' },
@@ -54,7 +88,7 @@ export default function AttendanceChips({ active, tone = 'blue' }: {
       ]) if (!seen.has(navKey(extra.route)!)) { seen.add(navKey(extra.route)!); out.push(extra as MenuItem); }
     }
     return out;
-  }, [sections]);
+  }, [sections, canRoster]);
 
   // The menu may name this page by another route to the same screen
   // (e.g. '/attendance/timesheets' for '/attendance'): then match on the screen.
@@ -128,7 +162,7 @@ const s = StyleSheet.create({
   row: { gap: 2 },
   tab: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 10 },
   tabOn: { backgroundColor: '#FFFFFF', shadowColor: '#0F172A', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  text: { fontSize: 13.5, fontWeight: '500' },
+  text: { fontSize: 13, fontWeight: '500' },
   textBlue: { color: '#DBEAFE' },
   textLight: { color: '#64748B' },
   textOn: { color: BLUE, fontWeight: '600' },

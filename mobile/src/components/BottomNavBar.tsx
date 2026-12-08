@@ -5,24 +5,39 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
-import { Home, FolderKanban, Clock, CalendarDays, UserCircle } from 'lucide-react-native';
+import { useNavigation, useNavigationState } from '@react-navigation/native';
+import { useAuthStore } from '../store/authStore';
+import { useDashboardStore } from '../store/dashboardStore';
+import { canSeeTeam } from '../screens/Dashboard/RoleTabs';
+import { Home, FolderKanban, Clock, Inbox, ClipboardCheck, UserCircle } from 'lucide-react-native';
 
-/**
- * The five primary destinations in the bottom navigation bar.
- * Using modern contextual Lucide icons matching the executive design system.
- */
-export const TABS: {
+type TabDef = {
   name: string;
   label: string;
   Icon: React.ComponentType<{ size: number; color: string; strokeWidth?: number }>;
-}[] = [
-  { name: 'Home', label: 'Home', Icon: Home },
-  { name: 'Attendance', label: 'Attendance', Icon: Clock },
-  { name: 'Projects', label: 'Projects', Icon: FolderKanban },
-  { name: 'Leaves', label: 'Leaves', Icon: CalendarDays },
-  { name: 'Profile', label: 'Profile', Icon: UserCircle },
-];
+  /** Stack screen to open instead of a tab (Inbox, Approvals). */
+  stack?: string;
+  /** Screens that light this tab up as well as its own name. */
+  also?: string[];
+};
+
+const INBOX: TabDef = { name: 'Inbox', label: 'Inbox', Icon: Inbox, stack: 'Notifications', also: ['Notifications', 'Notices', 'Tickets', 'Appreciation'] };
+const APPROVALS: TabDef = { name: 'Approvals', label: 'Approvals', Icon: ClipboardCheck, stack: 'Approvals', also: ['Approvals'] };
+
+/**
+ * The five bottom destinations (8 Dec 2026). Leaves moved into Attendance's
+ * tab row, and its slot depends on the role: managers, HR and admins get
+ * Approvals, everyone else gets the Inbox.
+ */
+export function tabsFor(role?: string, isManager?: boolean): TabDef[] {
+  return [
+    { name: 'Home', label: 'Home', Icon: Home },
+    { name: 'Attendance', label: 'Attendance', Icon: Clock, also: ['Leaves'] },
+    { name: 'Projects', label: 'Projects', Icon: FolderKanban },
+    canSeeTeam(role, isManager) ? APPROVALS : INBOX,
+    { name: 'Profile', label: 'Profile', Icon: UserCircle },
+  ];
+}
 
 function TabBarItem({
   isFocused,
@@ -31,7 +46,9 @@ function TabBarItem({
   Icon,
   accessibilityLabel,
   testID,
+  badge,
 }: {
+  badge?: number;
   isFocused: boolean;
   onPress: () => void;
   label: string;
@@ -59,7 +76,12 @@ function TabBarItem({
     >
       <Animated.View style={[styles.tabInner, { transform: [{ scale: press }] }]}>
         {isFocused && <View style={styles.indicator} />}
-        <Icon size={22} color={color} strokeWidth={isFocused ? 2.3 : 1.9} />
+        <View>
+          <Icon size={22} color={color} strokeWidth={isFocused ? 2.3 : 1.9} />
+          {!!badge && (
+            <View style={styles.badge}><Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text></View>
+          )}
+        </View>
         <Text style={[styles.label, { color }, isFocused && styles.labelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
           {label}
         </Text>
@@ -86,9 +108,25 @@ export default function BottomNavBar({
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const bottomMargin = Math.max(insets.bottom, 8);
+  const user = useAuthStore((st) => st.user);
+  const unread = useDashboardStore((st) => st.unreadCount);
+  const tabs = tabsFor(user?.role, user?.isManager);
+  // On a stack screen (Inbox, Approvals) there is no tab state, so read the
+  // route that is showing.
+  const current = useNavigationState((st) => {
+    let r: any = st?.routes?.[st.index ?? 0];
+    while (r?.state?.routes) r = r.state.routes[r.state.index ?? 0];
+    return r?.name as string | undefined;
+  });
+  const active = activeRoute ?? current;
 
 
   const handlePress = (routeName: string) => {
+    const def = tabs.find((t) => t.name === routeName);
+    if (def?.stack) {
+      navigation.navigate(def.stack);
+      return;
+    }
     if (onTabPress) {
       onTabPress(routeName);
       return;
@@ -99,10 +137,11 @@ export default function BottomNavBar({
   return (
     <View style={[styles.wrapper, { paddingBottom: bottomMargin }]} pointerEvents="box-none">
       <View style={styles.floatingBar}>
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <TabBarItem
             key={tab.name}
-            isFocused={activeRoute === tab.name}
+            badge={tab.name === 'Inbox' ? unread : undefined}
+            isFocused={active === tab.name || !!(active && tab.also?.includes(active))}
             onPress={() => handlePress(tab.name)}
             label={tab.label}
             Icon={tab.Icon}
@@ -114,6 +153,8 @@ export default function BottomNavBar({
 }
 
 const styles = StyleSheet.create({
+  badge: { position: 'absolute', top: -5, right: -10, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#fff' },
+  badgeText: { color: '#fff', fontSize: 9.5, fontWeight: '800' },
   wrapper: {
     backgroundColor: NAV.bar,
     borderTopWidth: 1,

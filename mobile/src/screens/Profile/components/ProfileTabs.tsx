@@ -9,7 +9,6 @@ export const PROFILE_TABS = [
   { id: 'MyData', label: 'My data' },
   { id: 'Security', label: 'Security' },
   { id: 'Resignation', label: 'Resignation' },
-  { id: 'Notifications', label: 'Notifications' },
 ];
 
 export default function ProfileTabs({ active }: { active: string }) {

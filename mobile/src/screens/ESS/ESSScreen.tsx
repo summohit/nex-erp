@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { 
   View, Text, StyleSheet, ScrollView, TouchableOpacity, 
@@ -49,10 +49,18 @@ import TimesheetTab from './tabs/TimesheetTab';
 import HolidaysTab from './tabs/HolidaysTab';
 import ExpensesTab from './tabs/ExpensesTab';
 
+const niceDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
 export default function ESSScreen({ route }: any) {
   const { balances, requests, isLoading, isSubmitting, fetchLeaveData, submitLeaveRequest, cancelLeaveRequest } = useLeaveStore();
   const [mainTab, setMainTab] = useState<'timesheets' | 'leaves' | 'quota' | 'holidays' | 'expenses'>((route?.params?.initialTab as any) || 'timesheets');
-  const [activeTab, setActiveTab] = useState<'requests' | 'apply' | 'team'>('requests');
+  const [activeTab, setActiveTab] = useState<'requests' | 'balance' | 'apply' | 'team'>('requests');
+  // Every leave type, so unpaid leave (Loss of Pay) can be applied for even
+  // with no balance row: it has no limit, as on the web (1 Dec 2026).
+  const [allTypes, setAllTypes] = useState<{ id: number; name: string; isPaid?: boolean }[]>([]);
+  useEffect(() => { leaveService.getLeaveTypes().then(setAllTypes).catch(() => {}); }, []);
+  const leavesScroll = useRef<any>(null);
+  const segY = useRef(0);
   // Team leave sits here beside your own, for anyone with people under them.
   const [teamRows, setTeamRows] = useState<TeamLeaveRequest[] | null>(null);
   const [teamRefresh, setTeamRefresh] = useState(0);
@@ -152,7 +160,28 @@ export default function ESSScreen({ route }: any) {
   // Half day (as on the web): single day only, and only for leave types that allow it.
   const [isHalfDay, setIsHalfDay] = useState(false);
   const [halfDayPeriod, setHalfDayPeriod] = useState<'AM' | 'PM'>('AM');
-  const selectedBalance = balances.find((b) => b.leaveTypeId === leaveTypeId);
+  const isWfh = (n?: string) => /work\s*from\s*home|wfh|remote/i.test(n || '');
+  const typeRows = useMemo(() => {
+    const rows: any[] = balances.filter((b) => !isWfh(b.leaveType?.name));
+    for (const t of allTypes) {
+      if (t.isPaid === false && !isWfh(t.name) && !rows.some((r) => r.leaveTypeId === t.id)) {
+        const used = requests
+          .filter((r: any) => (r.leaveTypeId ?? r.leaveType?.id) === t.id && r.status === 'APPROVED')
+          .reduce((n: number, r: any) => n + (Number(r.days ?? r.totalDays) || 0), 0);
+        rows.push({ id: `t-${t.id}`, leaveTypeId: t.id, leaveType: t, allocated: 0, used });
+      }
+    }
+    return rows;
+  }, [balances, allTypes, requests]);
+  const unpaid = (b: any) => b?.leaveType?.isPaid === false;
+  const leftText = (b: any) => (unpaid(b) ? 'No limit' : `${b.allocated - b.used} of ${b.allocated} days left`);
+  const selectedBalance = typeRows.find((b) => b.leaveTypeId === leaveTypeId);
+  /** Opens the Apply form (optionally with a type picked) and scrolls down to it. */
+  const goApply = (typeId?: number) => {
+    if (typeId) setLeaveTypeId(typeId);
+    setActiveTab('apply');
+    setTimeout(() => leavesScroll.current?.scrollTo({ y: Math.max(0, segY.current - 8), animated: true }), 120);
+  };
   const halfDayAllowed = !!startDate && startDate === endDate && selectedBalance?.leaveType?.allowHalfDay !== false;
   useEffect(() => { if (!halfDayAllowed) setIsHalfDay(false); }, [halfDayAllowed]);
 
@@ -386,9 +415,9 @@ export default function ESSScreen({ route }: any) {
 
   /** Hero figures: days left across all leave types, and requests by status. */
   const leaveTotals = {
-    allocated: balances.reduce((n, b) => n + (Number(b.allocated) || 0), 0),
-    used: balances.reduce((n, b) => n + (Number(b.used) || 0), 0),
-    left: balances.reduce((n, b) => n + ((Number(b.allocated) || 0) - (Number(b.used) || 0)), 0),
+    allocated: balances.filter((b) => !unpaid(b)).reduce((n, b) => n + (Number(b.allocated) || 0), 0),
+    used: balances.filter((b) => !unpaid(b)).reduce((n, b) => n + (Number(b.used) || 0), 0),
+    left: balances.filter((b) => !unpaid(b)).reduce((n, b) => n + ((Number(b.allocated) || 0) - (Number(b.used) || 0)), 0),
     pending: requests.filter((r) => r.status === 'PENDING').length,
     approved: requests.filter((r) => r.status === 'APPROVED').length,
     rejected: requests.filter((r) => r.status === 'REJECTED').length,
@@ -432,25 +461,7 @@ export default function ESSScreen({ route }: any) {
         overlap={false}
         bleed={0}
       >
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.blueTabs}>
-          {([
-            { key: 'timesheets', label: 'Timesheets' },
-            { key: 'leaves', label: 'My Leaves' },
-            { key: 'quota', label: 'Leave Quota' },
-            { key: 'holidays', label: 'Holidays' },
-            { key: 'expenses', label: 'Expenses' },
-            { key: 'my-shift' as any, label: 'My Shift' },
-          ] as { key: typeof mainTab; label: string }[]).map((t) => (
-            <TouchableOpacity
-              key={t.key}
-              style={[styles.blueTab, mainTab === t.key && styles.blueTabOn]}
-              onPress={() => ((t.key as string) === 'my-shift' ? navigation.navigate('MyShift') : setMainTab(t.key))}
-              activeOpacity={0.85}
-            >
-              <Text style={[styles.blueTabText, mainTab === t.key && styles.blueTabTextOn]}>{t.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        <AttendanceChips active="/attendance/leaves" />
       </BlueHeader>}
 
       <View style={styles.content}>
@@ -476,6 +487,7 @@ export default function ESSScreen({ route }: any) {
 
         {mainTab === 'leaves' && (
           <ScrollView
+            ref={leavesScroll}
             style={styles.tabScrollView}
             contentContainerStyle={styles.scrollContentContainer}
             showsVerticalScrollIndicator={false}
@@ -493,7 +505,7 @@ export default function ESSScreen({ route }: any) {
                     <TouchableOpacity style={styles.sumBtnGhost} onPress={() => setWfhOpen(true)} activeOpacity={0.85}>
                       <Text style={styles.sumBtnGhostText}>WFH</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.sumBtn} onPress={() => setActiveTab('apply')} activeOpacity={0.85}>
+                    <TouchableOpacity style={styles.sumBtn} onPress={() => goApply()} activeOpacity={0.85}>
                       <Calendar size={14} color="#FFFFFF" />
                       <Text style={styles.sumBtnText}>Apply</Text>
                     </TouchableOpacity>
@@ -513,58 +525,13 @@ export default function ESSScreen({ route }: any) {
                   </View>
                 </View>
 
-                {/* --- Balances card --- */}
-                <View style={ds.section}>
-                  <View style={ds.sectionHead}>
-                    <Text style={ds.sectionTitle}>Leave balances</Text>
-                    <Text style={ds.sectionHint}>{balances.length} {balances.length === 1 ? 'type' : 'types'}</Text>
-                  </View>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.lvBalanceScroll}>
-                    {isLoading && balances.length === 0 ? (
-                      <>
-                        <PulseSkeleton style={styles.lvBalanceTile} />
-                        <PulseSkeleton style={styles.lvBalanceTile} />
-                      </>
-                    ) : balances.length === 0 ? (
-                      <View style={styles.lvBalanceEmpty}>
-                        <Info size={16} color={dsColors.textFaint} />
-                        <Text style={ds.sectionHint}>No leave allotted yet</Text>
-                      </View>
-                    ) : (
-                      balances.map((balance) => {
-                        const remaining = balance.allocated - balance.used;
-                        const theme = getLeaveTypeTheme(balance.leaveType.name);
-                        const IconComp = theme.icon;
-                        const usedPct = balance.allocated > 0 ? Math.min(100, Math.max(0, (balance.used / balance.allocated) * 100)) : 0;
-                        return (
-                          <TouchableOpacity key={balance.id} style={styles.lvBalanceTile} activeOpacity={0.85} onPress={() => setBalanceSel(balance)}>
-                            <View style={styles.lvBalanceHead}>
-                              <View style={[styles.lvBalanceIcon, { backgroundColor: theme.bg }]}>
-                                <IconComp size={14} color={theme.accent} />
-                              </View>
-                              <Text style={styles.lvBalanceName} numberOfLines={1}>{balance.leaveType.name}</Text>
-                            </View>
-                            <View style={styles.lvHeroScoreRow}>
-                              <Text style={styles.lvBalanceNum}>{remaining}</Text>
-                              <Text style={styles.lvBalanceOf}>/ {balance.allocated} left</Text>
-                            </View>
-                            <View style={styles.lvTrack}>
-                              <View style={[styles.lvFill, { width: `${usedPct}%`, backgroundColor: theme.accent }]} />
-                            </View>
-                            <Text style={styles.lvBalanceUsed}>{balance.used} used</Text>
-                          </TouchableOpacity>
-                        );
-                      })
-                    )}
-                  </ScrollView>
-                </View>
-
                 <ClPayoutCard />
 
                 {/* --- Segmented control --- */}
-                <View style={ds.segmented}>
+                <View style={ds.segmented} onLayout={(e) => { segY.current = e.nativeEvent.layout.y; }}>
                   {([
-                    { key: 'requests', label: 'My Requests' },
+                    { key: 'requests', label: 'Requests' },
+                    { key: 'balance', label: 'Balance' },
                     { key: 'apply', label: 'Apply' },
                     ...(hasTeam ? [{ key: 'team', label: `Team${teamPending ? ` (${teamPending})` : ''}` }] : []),
                   ] as { key: typeof activeTab; label: string }[]).map((t) => (
@@ -583,6 +550,46 @@ export default function ESSScreen({ route }: any) {
         {/* --- Tab Content --- */}
         {activeTab === 'team' ? (
           <TeamLeavePanel refreshKey={teamRefresh} onLoaded={setTeamRows} />
+        ) : activeTab === 'balance' ? (
+          <View style={styles.balList}>
+            {isLoading && typeRows.length === 0 ? (
+              <><PulseSkeleton style={styles.lvSkeletonRow} /><PulseSkeleton style={styles.lvSkeletonRow} /></>
+            ) : typeRows.length === 0 ? (
+              <View style={styles.lvBalanceEmpty}><Info size={16} color={dsColors.textFaint} /><Text style={ds.sectionHint}>No leave allotted yet</Text></View>
+            ) : typeRows.map((b) => {
+              const theme = getLeaveTypeTheme(b.leaveType.name);
+              const Icon = theme.icon;
+              const free = unpaid(b);
+              const left = b.allocated - b.used;
+              const pct = !free && b.allocated > 0 ? Math.min(100, Math.max(0, (b.used / b.allocated) * 100)) : 0;
+              return (
+                <TouchableOpacity key={b.id} style={styles.balRow} activeOpacity={0.85} onPress={() => (typeof b.id === 'number' ? setBalanceSel(b) : goApply(b.leaveTypeId))}>
+                  <View style={[styles.balIcon, { backgroundColor: theme.bg }]}><Icon size={16} color={theme.accent} /></View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <View style={styles.balTop}>
+                      <Text style={styles.balName} numberOfLines={1}>{b.leaveType.name}</Text>
+                      {free && <View style={styles.balTag}><Text style={styles.balTagText}>Unpaid</Text></View>}
+                    </View>
+                    {free ? (
+                      <Text style={styles.balSub}>{b.used} used this year · deducted from pay</Text>
+                    ) : (
+                      <>
+                        <View style={styles.lvTrack}><View style={[styles.lvFill, { width: `${pct}%`, backgroundColor: theme.accent }]} /></View>
+                        <Text style={styles.balSub}>{b.used} used of {b.allocated}</Text>
+                      </>
+                    )}
+                  </View>
+                  <View style={styles.balRight}>
+                    <Text style={[styles.balLeft, free ? { color: '#1373E5', fontSize: 13 } : left <= 0 ? { color: '#B91C1C' } : null]}>{free ? 'No limit' : left}</Text>
+                    {!free && <Text style={styles.balLeftLbl}>left</Text>}
+                    <TouchableOpacity style={styles.balApply} onPress={() => goApply(b.leaveTypeId)} hitSlop={6}>
+                      <Text style={styles.balApplyText}>Apply</Text>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         ) : activeTab === 'requests' ? (
           <View style={styles.lvList}>
             {isLoading && requests.length === 0 ? (
@@ -681,9 +688,9 @@ export default function ESSScreen({ route }: any) {
             )}
             {/* Step 1: Select Leave Type */}
             <View style={styles.formSection}>
-              <View style={styles.stepHead}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>1</Text></View><Text style={styles.formSectionTitle}>Select Leave Type</Text></View>
+              <View style={styles.stepHead}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>1</Text></View><Text style={styles.formSectionTitle}>Leave type</Text></View>
               {(() => {
-                const sel = balances.find((b) => b.leaveTypeId === leaveTypeId);
+                const sel = typeRows.find((b) => b.leaveTypeId === leaveTypeId);
                 const theme = sel ? getLeaveTypeTheme(sel.leaveType.name) : null;
                 const Icon = theme?.icon;
                 return (
@@ -700,7 +707,7 @@ export default function ESSScreen({ route }: any) {
                         {sel ? sel.leaveType.name : 'Choose a leave type'}
                       </Text>
                       <Text style={styles.typeChipSub}>
-                        {sel ? `${sel.allocated - sel.used} days available` : `${balances.length} types available`}
+                        {sel ? (unpaid(sel) ? 'No limit · deducted from pay' : `${sel.allocated - sel.used} days left`) : `${typeRows.length} types available`}
                       </Text>
                     </View>
                     <ChevronDown size={18} color="#94A3B8" />
@@ -719,7 +726,7 @@ export default function ESSScreen({ route }: any) {
                     </TouchableOpacity>
                   </View>
                   <ScrollView style={styles.typeSheetList} contentContainerStyle={styles.typeGrid}>
-                    {balances.filter((b) => !/work\s*from\s*home|wfh|remote/i.test(b.leaveType?.name || '')).map((b) => {
+                    {typeRows.map((b) => {
                       const isSelected = leaveTypeId === b.leaveTypeId;
                       const theme = getLeaveTypeTheme(b.leaveType.name);
                       const Icon = theme.icon;
@@ -736,7 +743,7 @@ export default function ESSScreen({ route }: any) {
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.typeChipTitle, isSelected && { color: theme.accent }]}>{b.leaveType.name}</Text>
-                            <Text style={styles.typeChipSub}>{left} of {b.allocated} days available</Text>
+                            <Text style={styles.typeChipSub}>{unpaid(b) ? 'No limit · deducted from pay' : `${left} of ${b.allocated} days left`}</Text>
                           </View>
                           {isSelected && <CheckCircle size={18} color={theme.accent} />}
                         </TouchableOpacity>
@@ -749,7 +756,7 @@ export default function ESSScreen({ route }: any) {
             {/* Step 2: Choose Dates */}
             <View style={styles.formSection}>
               <View style={styles.dateSectionHeader}>
-                <View style={[styles.stepHead, { flex: 1 }]}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>2</Text></View><Text style={styles.formSectionTitle}>Select Dates *</Text></View>
+                <View style={[styles.stepHead, { flex: 1 }]}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>2</Text></View><Text style={styles.formSectionTitle}>Dates</Text></View>
                 {calculatedDays != null && (
                   <View style={[styles.calculatedDaysBadge, noWorkingDays && styles.zeroDaysBadge]}>
                     <Sparkles size={12} color={noWorkingDays ? dsStatus.danger.strong : '#1373e5'} />
@@ -762,7 +769,7 @@ export default function ESSScreen({ route }: any) {
 
               <View style={styles.dateRow}>
                 <View style={styles.dateField}>
-                  <Text style={styles.inputLabel}>Start Date *</Text>
+                  <Text style={styles.inputLabel}>From</Text>
                   <TouchableOpacity 
                     style={[styles.inputWrapper, isDateRangeInvalid && styles.inputWrapperError]}
                     onPress={() => setOpenStartPicker(true)}
@@ -770,7 +777,7 @@ export default function ESSScreen({ route }: any) {
                   >
                     <Calendar size={16} color={isDateRangeInvalid ? dsStatus.danger.strong : "#94A3B8"} style={styles.inputIcon} />
                     <Text style={[styles.textInput, !startDate && { color: '#94A3B8' }]}>
-                      {startDate || "YYYY-MM-DD"}
+                      {startDate ? niceDate(startDate) : "Pick a date"}
                     </Text>
                   </TouchableOpacity>
                   <Modal
@@ -811,7 +818,7 @@ export default function ESSScreen({ route }: any) {
                 </View>
 
                 <View style={styles.dateField}>
-                  <Text style={styles.inputLabel}>End Date *</Text>
+                  <Text style={styles.inputLabel}>To</Text>
                   <TouchableOpacity 
                     style={[styles.inputWrapper, isDateRangeInvalid && styles.inputWrapperError]}
                     onPress={() => setOpenEndPicker(true)}
@@ -819,7 +826,7 @@ export default function ESSScreen({ route }: any) {
                   >
                     <Calendar size={16} color={isDateRangeInvalid ? dsStatus.danger.strong : "#94A3B8"} style={styles.inputIcon} />
                     <Text style={[styles.textInput, !endDate && { color: '#94A3B8' }]}>
-                      {endDate || "YYYY-MM-DD"}
+                      {endDate ? niceDate(endDate) : "Pick a date"}
                     </Text>
                   </TouchableOpacity>
                   <Modal
@@ -943,10 +950,12 @@ export default function ESSScreen({ route }: any) {
                   disabled={isUploading}
                 >
                   <View style={styles.dropzoneIconBox}>
-                    {isUploading ? <ActivityIndicator color="#1373e5" /> : <UploadCloud size={24} color="#1373e5" />}
+                    {isUploading ? <ActivityIndicator color="#1373e5" size="small" /> : <UploadCloud size={18} color="#1373e5" />}
                   </View>
-                  <Text style={styles.dropzoneTitle}>{isUploading ? 'Uploading...' : 'Tap to upload image'}</Text>
-                  <Text style={styles.dropzoneSub}>Supports JPG, PNG (Max 5MB)</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.dropzoneTitle}>{isUploading ? 'Uploading…' : 'Add a photo or document'}</Text>
+                    <Text style={styles.dropzoneSub}>JPG or PNG, up to 5 MB</Text>
+                  </View>
                 </TouchableOpacity>
               ) : (
                 <View style={styles.attachmentCard}>
@@ -1062,18 +1071,18 @@ const styles = StyleSheet.create({
   sumCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, gap: 14, borderWidth: 1, borderColor: '#E2E8F0', marginTop: 12, marginBottom: 12 },
   sumTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sumLabel: { fontSize: 13, color: '#64748B' },
-  sumValue: { fontSize: 28, fontWeight: '700', color: '#0F172A', marginTop: 2 },
+  sumValue: { fontSize: 24, fontWeight: '700', color: '#0F172A', marginTop: 2 },
   sumUnit: { fontSize: 14, fontWeight: '500', color: '#64748B' },
-  sumBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1373E5', borderRadius: 12, paddingHorizontal: 14, height: 38 },
+  sumBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1373E5', borderRadius: 10, paddingHorizontal: 12, height: 34 },
   sumBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
-  sumBtnGhost: { borderRadius: 12, paddingHorizontal: 14, height: 38, justifyContent: 'center', backgroundColor: '#EAF3FD' },
+  sumBtnGhost: { borderRadius: 10, paddingHorizontal: 12, height: 34, justifyContent: 'center', backgroundColor: '#EAF3FD' },
   sumBtnGhostText: { color: '#1373E5', fontSize: 13, fontWeight: '600' },
   sumStats: { flexDirection: 'row', backgroundColor: '#F8FAFC', borderRadius: 14, paddingVertical: 10 },
   sumStat: { flex: 1, alignItems: 'center' },
-  sumStatNum: { fontSize: 17, fontWeight: '700' },
-  sumStatLbl: { fontSize: 11.5, color: '#64748B', marginTop: 2 },
+  sumStatNum: { fontSize: 16, fontWeight: '700' },
+  sumStatLbl: { fontSize: 11, color: '#64748B', marginTop: 2 },
   editBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#EAF3FD', borderRadius: 12, padding: 12, marginBottom: 12 },
-  editBannerText: { flex: 1, fontSize: 12.5, color: '#1E3A8A', lineHeight: 17 },
+  editBannerText: { flex: 1, fontSize: 12, color: '#1E3A8A', lineHeight: 16 },
   editBannerLink: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
   blueTab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' },
   blueTabOn: { backgroundColor: '#FFFFFF' },
@@ -1088,6 +1097,19 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
+  balList: { paddingHorizontal: 16, gap: 10 },
+  balRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 12 },
+  balIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  balTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  balName: { fontSize: 14, fontWeight: '600', color: '#0F172A', flexShrink: 1 },
+  balTag: { backgroundColor: '#FEF3C7', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  balTagText: { fontSize: 11, fontWeight: '600', color: '#B45309' },
+  balSub: { fontSize: 12, color: '#64748B' },
+  balRight: { alignItems: 'flex-end', gap: 2, minWidth: 62 },
+  balLeft: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  balLeftLbl: { fontSize: 11, color: '#94A3B8', marginTop: -2 },
+  balApply: { marginTop: 4, paddingHorizontal: 10, height: 26, borderRadius: 8, backgroundColor: '#EAF2FE', justifyContent: 'center' },
+  balApplyText: { fontSize: 12, fontWeight: '600', color: '#1373E5' },
   tabScrollView: {
     flex: 1,
   },
@@ -1101,9 +1123,9 @@ const styles = StyleSheet.create({
   lvBalanceEmpty: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
   lvBalanceHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lvBalanceIcon: { width: 26, height: 26, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  lvBalanceName: { flex: 1, fontSize: 12.5, fontWeight: '800', color: dsColors.textBody },
-  lvBalanceNum: { fontSize: 22, fontWeight: '900', color: dsColors.text, fontVariant: ['tabular-nums'] },
-  lvBalanceOf: { fontSize: 11.5, fontWeight: '700', color: dsColors.textFaint },
+  lvBalanceName: { flex: 1, fontSize: 12, fontWeight: '800', color: dsColors.textBody },
+  lvBalanceNum: { fontSize: 20, fontWeight: '900', color: dsColors.text, fontVariant: ['tabular-nums'] },
+  lvBalanceOf: { fontSize: 11, fontWeight: '700', color: dsColors.textFaint },
   lvTrack: { height: 5, borderRadius: 999, backgroundColor: dsColors.track, overflow: 'hidden' },
   lvFill: { height: '100%', borderRadius: 999 },
   lvBalanceUsed: { fontSize: 11, fontWeight: '600', color: dsColors.textMuted },
@@ -1113,11 +1135,11 @@ const styles = StyleSheet.create({
   lvRequestTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   lvRequestCenter: { flex: 1, gap: 5 },
   lvRequestTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  lvRequestTitle: { flex: 1, fontSize: 14.5, fontWeight: '800', color: dsColors.text },
+  lvRequestTitle: { flex: 1, fontSize: 14, fontWeight: '800', color: dsColors.text },
   lvRequestMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  lvRequestDates: { fontSize: 12.5, fontWeight: '700', color: dsColors.textBody },
+  lvRequestDates: { fontSize: 12, fontWeight: '700', color: dsColors.textBody },
   lvDaysPill: {
-    fontSize: 11.5, fontWeight: '800', color: dsColors.text, backgroundColor: dsColors.borderSoft,
+    fontSize: 11, fontWeight: '800', color: dsColors.text, backgroundColor: dsColors.borderSoft,
     paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: 'hidden',
   },
   lvReason: { fontSize: 13, color: dsColors.textSecondary, fontStyle: 'italic', lineHeight: 18 },
@@ -1125,7 +1147,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', gap: 6, alignItems: 'flex-start', backgroundColor: dsStatus.danger.bg,
     borderWidth: 1, borderColor: dsStatus.danger.border, borderRadius: 10, padding: 10,
   },
-  lvRejectionText: { flex: 1, fontSize: 12.5, color: dsStatus.danger.strong, fontWeight: '600', lineHeight: 17 },
+  lvRejectionText: { flex: 1, fontSize: 12, color: dsStatus.danger.strong, fontWeight: '600', lineHeight: 16 },
   lvRequestFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 
   scrollContentContainer: {
@@ -1160,7 +1182,7 @@ const styles = StyleSheet.create({
     borderColor: '#1373e5',
   },
   mainTabText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#475569',
   },
@@ -1179,7 +1201,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1245,7 +1267,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   leaveBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
   },
   balanceTypeName: {
@@ -1261,7 +1283,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   balanceRemaining: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1290,7 +1312,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(226, 232, 240, 0.7)',
   },
   balanceFooterText: {
-    fontSize: 10,
+    fontSize: 11,
     color: '#64748B',
   },
 
@@ -1362,7 +1384,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   requestTypeTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1477,7 +1499,7 @@ const styles = StyleSheet.create({
   },
   cancelActionText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#1373e5',
   },
 
@@ -1501,7 +1523,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   emptyStateTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
     marginBottom: 4,
@@ -1521,7 +1543,7 @@ const styles = StyleSheet.create({
   emptyStateButtonText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
 
   /* --- Apply Form Tab --- */
@@ -1534,108 +1556,51 @@ const styles = StyleSheet.create({
   typeSheetList: { marginTop: 6 },
   zeroDaysBadge: { backgroundColor: dsStatus.danger.bg, borderColor: dsStatus.danger.border },
   restNote: { fontSize: 12, fontWeight: '600', color: dsColors.textMuted, marginTop: 8 },
-  halfCard: { marginTop: 12, borderWidth: 1, borderColor: dsColors.primaryBorder, backgroundColor: dsColors.primarySoft, borderRadius: 14, padding: 12, gap: 10 },
+  halfCard: { marginTop: 10, borderWidth: 1, borderColor: dsColors.border, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 10, gap: 8 },
   halfToggle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   halfCheck: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: dsColors.primaryRing, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   halfCheckOn: { backgroundColor: dsColors.primary, borderColor: dsColors.primary },
-  halfTitle: { fontSize: 14, fontWeight: '800', color: dsColors.text },
-  halfSub: { fontSize: 11.5, fontWeight: '600', color: dsColors.textMuted },
+  halfTitle: { fontSize: 13, fontWeight: '600', color: dsColors.text },
+  halfSub: { fontSize: 11, fontWeight: '400', color: dsColors.textMuted },
   halfPeriods: { flexDirection: 'row', gap: 8 },
-  halfPeriod: { flex: 1, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: dsColors.border, backgroundColor: '#FFFFFF', alignItems: 'center' },
+  halfPeriod: { flex: 1, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: dsColors.border, backgroundColor: '#FFFFFF', alignItems: 'center' },
   halfPeriodOn: { borderColor: dsColors.primary, backgroundColor: dsColors.primary },
-  halfPeriodText: { fontSize: 12.5, fontWeight: '700', color: dsColors.textBody },
+  halfPeriodText: { fontSize: 12, fontWeight: '500', color: dsColors.textBody },
   halfPeriodTextOn: { color: '#FFFFFF' },
   applySummary: { borderColor: dsColors.primaryBorder, backgroundColor: '#FBFDFF' },
   applySummaryShort: { borderColor: dsStatus.danger.border },
   applySummaryHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  applySummaryOver: { fontSize: 10, fontWeight: '800', letterSpacing: 0.7, color: dsColors.textFaint },
-  applySummaryTitle: { fontSize: 15, fontWeight: '800', color: dsColors.text, marginTop: 1 },
+  applySummaryOver: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: dsColors.textFaint },
+  applySummaryTitle: { fontSize: 14, fontWeight: '800', color: dsColors.text, marginTop: 1 },
   applySummaryStrip: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: dsColors.bg, borderWidth: 1,
     borderColor: dsColors.borderSoft, borderRadius: 14, paddingVertical: 10,
   },
   applySummaryCol: { flex: 1, alignItems: 'center' },
   applySummaryDivider: { width: 1, height: 24, backgroundColor: dsColors.border },
-  applySummaryNum: { fontSize: 18, fontWeight: '900', color: dsColors.text, fontVariant: ['tabular-nums'] },
-  applySummaryLbl: { fontSize: 10.5, fontWeight: '700', color: dsColors.textMuted, marginTop: 1 },
-  stepHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  stepBadge: {
-    width: 22, height: 22, borderRadius: 7, backgroundColor: dsColors.primarySoft,
-    borderWidth: 1, borderColor: dsColors.primaryBorder, alignItems: 'center', justifyContent: 'center',
-  },
-  stepBadgeText: { fontSize: 11.5, fontWeight: '900', color: dsColors.primary },
-  stepOptional: { fontSize: 11, fontWeight: '700', color: dsColors.textFaint },
-  formContainer: {
-    paddingHorizontal: 16,
-    gap: 14,
-  },
-  formSection: {
-    backgroundColor: dsColors.card,
-    padding: 16,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: dsColors.border,
-    ...dsShadow.card,
-  },
-  formSectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: dsColors.text,
-    flex: 1,
-  },
+  applySummaryNum: { fontSize: 16, fontWeight: '900', color: dsColors.text, fontVariant: ['tabular-nums'] },
+  applySummaryLbl: { fontSize: 11, fontWeight: '700', color: dsColors.textMuted, marginTop: 1 },
+  stepHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  stepBadge: { width: 18, height: 18, borderRadius: 9, backgroundColor: dsColors.primarySoft, alignItems: 'center', justifyContent: 'center', },
+  stepBadgeText: { fontSize: 11, fontWeight: '700', color: dsColors.primary },
+  stepOptional: { fontSize: 11, fontWeight: '500', color: dsColors.textFaint },
+  formContainer: { marginHorizontal: 16, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14, },
+  formSection: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#EEF2F7', },
+  formSectionTitle: { fontSize: 14, fontWeight: '600', color: dsColors.text, flex: 1, },
   typeGrid: {
     gap: 10,
   },
-  typeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: dsColors.border,
-    backgroundColor: dsColors.bg,
-    gap: 12,
-  },
-  typeChipIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  typeChipTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: dsColors.textBody,
-  },
-  typeChipSub: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: dsColors.textFaint,
-    marginTop: 1,
-  },
+  typeChip: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: dsColors.border, backgroundColor: '#F8FAFC', gap: 10, },
+  typeChipIconBox: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', },
+  typeChipTitle: { fontSize: 14, fontWeight: '600', color: dsColors.textBody, },
+  typeChipSub: { fontSize: 12, fontWeight: '400', color: dsColors.textFaint, marginTop: 1, },
   dateSectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  calculatedDaysBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: dsColors.primarySoft,
-    borderWidth: 1,
-    borderColor: dsColors.primaryBorder,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    gap: 4,
-    marginBottom: 12,
-  },
-  calculatedDaysText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: dsColors.primary,
-  },
+  calculatedDaysBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: dsColors.primarySoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, gap: 4, marginBottom: 10, },
+  calculatedDaysText: { fontSize: 11, fontWeight: '600', color: dsColors.primary, },
   dateRow: {
     flexDirection: 'row',
     gap: 12,
@@ -1643,63 +1608,38 @@ const styles = StyleSheet.create({
   dateField: {
     flex: 1,
   },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: dsColors.textMuted,
-    letterSpacing: 0.4,
-    marginBottom: 6,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: dsColors.bg,
-    borderWidth: 1,
-    borderColor: dsColors.border,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-  },
+  inputLabel: { fontSize: 12, fontWeight: '500', color: dsColors.textMuted, marginBottom: 6, },
+  inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: dsColors.border, borderRadius: 10, paddingHorizontal: 10, },
   inputIcon: {
     marginRight: 8,
   },
-  textInput: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: '#0F172A',
-    fontWeight: '500',
-  },
+  textInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: '#0F172A', fontWeight: '400', },
   textAreaWrapper: {
     alignItems: 'flex-start',
     paddingHorizontal: 14,
   },
-  textAreaInput: {
-    height: 90,
-    paddingTop: 12,
-    lineHeight: 20,
-  },
-  submitBtn: {
+  textAreaInput: { height: 72, paddingTop: 10, lineHeight: 20, },
+  submitBtn: { marginTop: 14, minHeight: 42,
     backgroundColor: dsColors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 15,
+    paddingVertical: 10,
     borderRadius: 14,
     gap: 8,
     shadowColor: dsColors.primary,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.12,
     shadowRadius: 12,
     elevation: 5,
-    marginTop: 2,
   },
   submitBtnDisabled: {
     opacity: 0.6,
   },
   submitBtnText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 13,
+    fontWeight: '600',
   },
   /* Date Validation Error */
   inputWrapperError: {
@@ -1753,7 +1693,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   calendarModalTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -1767,48 +1707,13 @@ const styles = StyleSheet.create({
   },
 
   /* Dropzone Attachment */
-  dropzoneContainer: {
-    backgroundColor: dsColors.primarySoft,
-    borderWidth: 1.5,
-    borderColor: dsColors.primaryBorder,
-    borderStyle: 'dashed',
-    borderRadius: 16,
-    paddingVertical: 20,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dropzoneIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  dropzoneTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: dsColors.textBody,
-  },
-  dropzoneSub: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
+  dropzoneContainer: { flexDirection: 'row', gap: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: dsColors.border, borderStyle: 'dashed', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', },
+  dropzoneIconBox: { width: 32, height: 32, borderRadius: 9, backgroundColor: dsColors.primarySoft, alignItems: 'center', justifyContent: 'center', },
+  dropzoneTitle: { fontSize: 13, fontWeight: '600', color: dsColors.textBody, },
+  dropzoneSub: { fontSize: 11, color: '#94A3B8', marginTop: 1, },
 
   /* Attachment Selected Card */
-  attachmentCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: dsColors.primarySoft,
-    borderWidth: 1,
-    borderColor: dsColors.primaryBorder,
-    borderRadius: 14,
-    padding: 12,
-    gap: 12,
-  },
+  attachmentCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: dsColors.border, borderRadius: 12, padding: 10, gap: 10, },
   attachmentIconBox: {
     width: 36,
     height: 36,
@@ -1864,7 +1769,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
     color: '#0F172A',
     marginBottom: 8,
@@ -1885,7 +1790,7 @@ const styles = StyleSheet.create({
   },
   modalCancelButton: {
     flex: 1,
-    height: 46,
+    height: 42,
     borderRadius: 23,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1893,12 +1798,12 @@ const styles = StyleSheet.create({
   },
   modalCancelButtonText: {
     color: '#64748B',
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
   },
   modalButton: {
     flex: 1,
-    height: 46,
+    height: 42,
     borderRadius: 23,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1909,8 +1814,8 @@ const styles = StyleSheet.create({
   },
   modalButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
     letterSpacing: 0.3,
   },
 });

@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
     borderColor: '#BFDBFE',
   },
   switchCountText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
   },
   switchCountTextOn: {
@@ -528,7 +528,7 @@ const styles = StyleSheet.create({
   pulseHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pulseDot: { width: 8, height: 8, borderRadius: 4 },
   pulseLabel: { flex: 1, fontSize: 12.5, color: '#475569', fontWeight: '500' },
-  pulseValue: { fontSize: 26, fontWeight: '800', color: '#0F172A', letterSpacing: -0.4 },
+  pulseValue: { fontSize: 24, fontWeight: '800', color: '#0F172A', letterSpacing: -0.4 },
   pulseNote: { fontSize: 12, fontWeight: '600' },
   hbarRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   hbarLabel: { width: 96, fontSize: 13, color: '#475569' },
@@ -735,12 +735,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   kpiNum: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '900',
     marginTop: 2,
   },
   kpiLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '700',
   },
 
@@ -788,7 +788,7 @@ const styles = StyleSheet.create({
     color: '#1D4ED8',
   },
   twinValue: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '900',
     marginTop: 4,
   },
@@ -916,7 +916,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   todayPillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#DB2777',
   },
