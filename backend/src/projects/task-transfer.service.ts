@@ -344,6 +344,30 @@ export class TaskTransferService {
       })).map((i) => `${i.id}:${i.projectId}`),
     );
 
+    // A row with no Task ID that names a task already on the project — same
+    // title, same first assignee — is that task, not a new one. 4 Dec 2026: an
+    // 84-row upload outlived the gateway timeout, the screen reported an error
+    // while the server finished, the file was uploaded again and every task
+    // was created twice. Re-uploading the same file now updates instead.
+    const titleKey = (projectId: number, title: string) => `${projectId}:${String(title ?? "").trim().replace(/\s+/g, ' ').toLowerCase()}`;
+    const fileTitles = [...new Set(rows.map((r) => String(r['Task Name'] ?? '').trim()).filter(Boolean))];
+    const existingByTitle = new Map<string, { id: number; key: string; assigneeId: number | null }[]>();
+    if (fileTitles.length && projects.length) {
+      const found = await this.prisma.issue.findMany({
+        where: {
+          companyId, isArchived: false, projectId: { in: projects.map((x) => x.id) },
+          OR: fileTitles.map((t) => ({ title: { equals: t, mode: 'insensitive' as const } })),
+        },
+        select: { id: true, key: true, projectId: true, title: true, assigneeId: true },
+        orderBy: { id: 'asc' },
+      });
+      for (const i of found) {
+        const k = titleKey(i.projectId, i.title);
+        existingByTitle.set(k, [...(existingByTitle.get(k) ?? []), i]);
+      }
+    }
+    const claimed = new Set<number>(); // one existing task answers one row
+
     return rows.map((r, idx) => {
       const p: ParsedRow = {
         row: idx + 2, raw: r, sNo: String(r['S.No'] ?? '').trim(),
@@ -450,7 +474,16 @@ export class TaskTransferService {
           if (!Number.isInteger(taskId) || !existingIds.has(`${taskId}:${project.id}`)) {
             p.errors.push(`Task ID ${r['Task ID']} is not a task in this project`);
           } else p.taskId = taskId;
+        } else if (p.title) {
+          const same = (existingByTitle.get(titleKey(project.id, p.title)) ?? []).filter((i) => !claimed.has(i.id));
+          const match = same.find((i) => i.assigneeId === (p.assigneeIds[0] ?? null)) ?? same[0];
+          if (match) {
+            p.taskId = match.id;
+            claimed.add(match.id);
+            p.warnings.push(`Already on the project as ${match.key} — it will be updated, not added again`);
+          }
         }
+        if (p.taskId) claimed.add(p.taskId);
       }
       return p;
     });

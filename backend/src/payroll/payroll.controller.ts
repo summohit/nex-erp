@@ -216,7 +216,12 @@ export class PayrollController {
     const ist = new Date(Date.now() + 330 * 60000);
     const pm = ist.getUTCMonth() === 0 ? 12 : ist.getUTCMonth();
     const py = ist.getUTCMonth() === 0 ? ist.getUTCFullYear() - 1 : ist.getUTCFullYear();
-    if (Number(body.month) !== pm || Number(body.year) !== py) {
+    // 8 Dec 2026: the Super Admin may generate an earlier month for chosen
+    // people (missed slips). Everyone else, and full runs, stay on last month.
+    const ids0 = Array.isArray(body.employeeIds) ? body.employeeIds.filter((n) => Number(n) > 0) : [];
+    const earlier = Number(body.year) * 12 + Number(body.month) < py * 12 + pm;
+    const pastAllowed = earlier && ids0.length > 0 && req.user?.role === 'SUPERADMIN';
+    if (!pastAllowed && (Number(body.month) !== pm || Number(body.year) !== py)) {
       const name = new Date(Date.UTC(py, pm - 1, 1)).toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
       throw new BadRequestException(`Payslips can only be generated for the previous month (${name}).`);
     }
@@ -229,7 +234,7 @@ export class PayrollController {
     }
     return this.payrollService.generatePayslips(
       req.user.companyId, Number(body.month), Number(body.year),
-      { skipLossOfPay: !!body.skipLossOfPay, employeeIds, overwriteIndividual: !!body.overwriteIndividual, note: body.note, actorUserId: req.user.sub },
+      { skipLossOfPay: !!body.skipLossOfPay, employeeIds, includeInactive: pastAllowed, overwriteIndividual: !!body.overwriteIndividual, note: body.note, actorUserId: req.user.sub },
     );
   }
 

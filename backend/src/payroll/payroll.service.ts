@@ -121,12 +121,12 @@ export class PayrollService {
     return c?.lopDayBasis ?? 'CALENDAR';
   }
 
-  private async engineRows(companyId: number, month: number, year: number, fullMonth: boolean) {
+  private async engineRows(companyId: number, month: number, year: number, fullMonth: boolean, includeInactiveIds: number[] = []) {
     if (!this.moduleRef) return new Map<number, any>(); // unit tests build the service on its own
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { PayrollDryRunService } = require('./pay-profiles/payroll-dry-run.service') as typeof import('./pay-profiles/payroll-dry-run.service');
     const dryRun = this.moduleRef.get(PayrollDryRunService, { strict: false });
-    const result = await dryRun.run(companyId, Number(month), Number(year), fullMonth, true);
+    const result = await dryRun.run(companyId, Number(month), Number(year), fullMonth, true, includeInactiveIds);
     return new Map(result.rows.filter((r: any) => r.status !== 'BLOCKED').map((r: any) => [r.employeeId as number, r]));
   }
 
@@ -1052,6 +1052,8 @@ export class PayrollService {
       skipLossOfPay?: boolean;
       /** Point 13: only these people ("generated individually"). */
       employeeIds?: number[];
+      /** 8 Dec 2026: Super Admin, earlier month, named people — let in leavers. */
+      includeInactive?: boolean;
       /** Company-wide run: also redo individually generated drafts. */
       overwriteIndividual?: boolean;
       note?: string;
@@ -1093,7 +1095,7 @@ export class PayrollService {
       // generation drafted a payslip regardless.
       where: {
         companyId,
-        user: { status: { not: 'SUSPENDED' } },
+        ...(individual && opts.includeInactive ? {} : { user: { status: { not: 'SUSPENDED' } } }),
         allowPayrollGenerate: true,
         ...(onlyIds ? { id: { in: onlyIds } } : {}),
         ...(keepIndividual.size ? { id: { notIn: [...keepIndividual] } } : {}),
@@ -1113,7 +1115,7 @@ export class PayrollService {
     const endDate = this.payrollDate(year, month, totalDaysInMonth); // Last day of month
     const holidayKeys = await this.payrollHolidayKeys(companyId, startDate, endDate);
     // Skipping loss of pay = the engine's full month, so PF/ESI are on full pay too.
-    const engine = await this.engineRows(companyId, month, year, !!opts.skipLossOfPay);
+    const engine = await this.engineRows(companyId, month, year, !!opts.skipLossOfPay, individual && opts.includeInactive ? onlyIds! : []);
     const basis = await this.lopBasis(companyId);
 
     const prog = this.progressStart(companyId, opts.actorUserId, 'GENERATE', Number(month), Number(year), employees.length);

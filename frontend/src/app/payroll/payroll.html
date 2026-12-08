@@ -3888,11 +3888,11 @@
       <div class="indiv-row">
         <div class="indiv-field">
           <label>Month</label>
-          <app-searchable-select [options]="monthOptions()" [value]="indivMonth()" [clearable]="false" [disabled]="true" (valueChange)="setIndivPeriod($event, null)"></app-searchable-select>
+          <app-searchable-select [options]="monthOptions()" [value]="indivMonth()" [clearable]="false" [disabled]="!isSuperAdminUser()" (valueChange)="setIndivPeriod($event, null)"></app-searchable-select>
         </div>
         <div class="indiv-field">
           <label>Year</label>
-          <app-searchable-select [options]="yearOptions" [value]="indivYear()" [clearable]="false" [disabled]="true" (valueChange)="setIndivPeriod(null, $event)"></app-searchable-select>
+          <app-searchable-select [options]="yearOptions" [value]="indivYear()" [clearable]="false" [disabled]="!isSuperAdminUser()" (valueChange)="setIndivPeriod(null, $event)"></app-searchable-select>
         </div>
       </div>
 

@@ -56,7 +56,7 @@ export class PayrollDryRunService {
    * first profile and the salary group from that date — so Finance can check the
    * engine against a month already paid, with that month's attendance.
    */
-  async run(companyId: number, month: number, year: number, fullMonth = false, currentProfiles = false) {
+  async run(companyId: number, month: number, year: number, fullMonth = false, currentProfiles = false, includeInactiveIds: number[] = []) {
     if (!(month >= 1 && month <= 12) || !(year >= 2000 && year <= 2100)) throw new BadRequestException('Pick a valid month and year.');
     const monthEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59));
     const fyStart = month >= 4 ? year : year - 1;
@@ -68,8 +68,10 @@ export class PayrollDryRunService {
       where: {
         companyId,
         allowPayrollGenerate: true,
-        offboardingStatus: { not: 'SEPARATED' },
-        user: { status: { notIn: INACTIVE_USER_STATUSES } },
+        // 8 Dec 2026: a Super Admin's past-month slip for named leavers.
+        ...(includeInactiveIds.length
+          ? { id: { in: includeInactiveIds } }
+          : { offboardingStatus: { not: 'SEPARATED' }, user: { status: { notIn: INACTIVE_USER_STATUSES } } }),
       },
       select: {
         id: true, firstName: true, lastName: true, avatarUrl: true, employeeCode: true,

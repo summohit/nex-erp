@@ -76,6 +76,23 @@ describe('TaskTransferService preview', () => {
     expect(r.rows[0]).toMatchObject({ ok: true, action: 'UPDATE' });
   });
 
+  it('matches a re-uploaded row to the task already on the project instead of adding it again', async () => {
+    prisma.issue.findMany
+      .mockResolvedValueOnce([]) // Task ID look-up: none given
+      .mockResolvedValueOnce([
+        { id: 601, key: 'K-1', projectId: 7, title: 'Cutover', assigneeId: 1 },
+        { id: 602, key: 'K-2', projectId: 7, title: 'Cutover', assigneeId: 2 },
+      ]);
+    const r = await svc.preview(1, fileOf([
+      row({ 'Project Code': 'CES/0625/069', 'Task Name': 'Cutover', Phase: 'Implementation', 'Assign to': 'ashish@x.com' }),
+      row({ 'Project Code': 'CES/0625/069', 'Task Name': ' cutover ', Phase: 'Implementation', 'Assign to': 'gaurav@x.com' }),
+      row({ 'Project Code': 'CES/0625/069', 'Task Name': 'Cutover', Phase: 'Implementation', 'Assign to': 'gaurav@x.com' }),
+    ]));
+    expect(r.rows.map((x) => x.action)).toEqual(['UPDATE', 'UPDATE', 'CREATE']);
+    expect(r.rows[0].warnings.join()).toMatch(/K-2/);
+    expect(r.rows[1].warnings.join()).toMatch(/K-1/);
+  });
+
   it('reads headers with stray spaces like the original template', async () => {
     const wb = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet([

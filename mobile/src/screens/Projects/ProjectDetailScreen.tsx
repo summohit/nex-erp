@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AppScreen from '../../components/AppScreen';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
-import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil } from 'lucide-react-native';
+import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil, Flag, Wallet } from 'lucide-react-native';
 import ProjectFormSheet from './ProjectFormSheet';
 import TaskImportSheet from './components/TaskImportSheet';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
@@ -23,6 +23,9 @@ import ArchivedTab from './tabs/ArchivedTab';
 import FieldVisitsTab from './tabs/FieldVisitsTab';
 import DiscussionsTab from './tabs/DiscussionsTab';
 import TicketsTab from './tabs/TicketsTab';
+import MilestonesTab from './tabs/MilestonesTab';
+import BudgetRequestsTab from './tabs/BudgetRequestsTab';
+import { useAuthStore } from '../../store/authStore';
 import { safeGoBack } from '../../navigation/navigationUtils';
 import { PulseSkeleton } from '../../components/SharedUI';
 import BlueHeader from '../../components/BlueHeader';
@@ -31,6 +34,8 @@ const TABS = [
   { id: 'summary',      label: 'Summary',  icon: Globe },
   { id: 'board',        label: 'Board',    icon: Kanban },
   { id: 'list',         label: 'List',     icon: List },
+  { id: 'milestones',   label: 'Milestones', icon: Flag },
+  { id: 'budget',       label: 'Budget',   icon: Wallet },
   { id: 'roadmap',      label: 'Roadmap',  icon: GanttChart },
   { id: 'calendar',     label: 'Calendar', icon: Calendar },
   { id: 'fieldvisits',  label: 'Visits',   icon: Users },
@@ -47,6 +52,8 @@ function TabContent({ activeTab, projectId }: { activeTab: string; projectId: nu
     case 'summary':     return <SummaryTab />;
     case 'board':       return <BoardTab />;
     case 'list':        return <ListTab />;
+    case 'milestones':  return <MilestonesTab projectId={projectId} />;
+    case 'budget':      return <BudgetRequestsTab projectId={projectId} myEmployeeId={useAuthStore.getState().user?.employeeId} />;
     case 'roadmap':     return <RoadmapTab />;
     case 'calendar':    return <CalendarTab />;
     case 'fieldvisits': return <FieldVisitsTab projectId={projectId} />;
