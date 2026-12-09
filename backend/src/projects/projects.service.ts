@@ -146,37 +146,12 @@ export class ProjectsService {
       throw new BadRequestException(`Project with name "${data.name}" already exists`);
     }
 
-    // Generate new project code format: CES/MMYY/SEQ (e.g., CES/0626/01)
-    const now = new Date();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const yy = String(now.getFullYear()).slice(-2);
-    const baseKey = `CES/${mm}${yy}/`;
-
-    // Find the highest sequence number for this month
-    const existingProjects = await this.prisma.project.findMany({
-      where: {
-        companyId,
-        key: { startsWith: baseKey }
-      },
-      select: { key: true }
-    });
-
-    let maxSeq = 0;
-    for (const proj of existingProjects) {
-      const parts = proj.key.split('/');
-      if (parts.length === 3) {
-        const seqNum = parseInt(parts[2], 10);
-        if (!isNaN(seqNum) && seqNum > maxSeq) {
-          maxSeq = seqNum;
-        }
-      }
-    }
-
-    const nextSeq = String(maxSeq + 1).padStart(2, '0');
+    // Project code CES/MMYY/SEQ; SEQ continues across months (nextProjectKey).
+    const nextKey = await this.nextProjectKey(companyId);
     // A subproject's code is not sequenced: it is its parent's code and its own
     // sub code, worked out (and checked free) by createSubproject.
     const sub = data.__subproject as { parentId: number; subCode: string; key: string } | undefined;
-    const finalKey = sub?.key ?? `${baseKey}${nextSeq}`;
+    const finalKey = sub?.key ?? nextKey;
 
     // The form sends a lead contact; this is the Client it resolves to.
     const resolvedClientId = await this.resolveClientId(companyId, data);
@@ -372,16 +347,21 @@ export class ProjectsService {
     const yy = String(now.getFullYear()).slice(-2);
     const baseKey = `CES/${mm}${yy}/`;
 
+    // 9 Dec 2026: the number carries on across months (CES/1126/14 is followed
+    // by CES/1226/15), so look at every CES/MMYY/NN code, not only this month's.
+    // Subproject codes (CES/MMYY/NN-SUB) count by their parent's number.
     const existingProjects = await this.prisma.project.findMany({
-      where: { companyId, key: { startsWith: baseKey } },
+      where: { companyId, key: { startsWith: 'CES/' } },
       select: { key: true },
     });
 
     let maxSeq = 0;
     for (const proj of existingProjects) {
       const parts = proj.key.split('/');
-      if (parts.length === 3) {
-        const seqNum = parseInt(parts[2], 10);
+      // A number longer than 3 digits is a typo, not a sequence (CES/0926/09111, a test board).
+      const seqPart = /^(\d{1,3})(?:\D|$)/.exec(parts[2] || '')?.[1];
+      if (parts.length === 3 && /^\d{4}$/.test(parts[1]) && seqPart) {
+        const seqNum = parseInt(seqPart, 10);
         if (!isNaN(seqNum) && seqNum > maxSeq) {
           maxSeq = seqNum;
         }
@@ -1076,32 +1056,7 @@ export class ProjectsService {
   }
 
   async createAiProject(companyId: number, leadId: number, data: any) {
-    const now = new Date();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const yy = String(now.getFullYear()).slice(-2);
-    const baseKey = `CES/${mm}${yy}/`;
-
-    const existingProjects = await this.prisma.project.findMany({
-      where: {
-        companyId,
-        key: { startsWith: baseKey }
-      },
-      select: { key: true }
-    });
-
-    let maxSeq = 0;
-    for (const proj of existingProjects) {
-      const parts = proj.key.split('/');
-      if (parts.length === 3) {
-        const seqNum = parseInt(parts[2], 10);
-        if (!isNaN(seqNum) && seqNum > maxSeq) {
-          maxSeq = seqNum;
-        }
-      }
-    }
-
-    const nextSeq = String(maxSeq + 1).padStart(2, '0');
-    const finalKey = `${baseKey}${nextSeq}`;
+    const finalKey = await this.nextProjectKey(companyId);
 
     try {
       // Create a client automatically using the project name
