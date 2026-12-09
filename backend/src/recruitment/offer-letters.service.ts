@@ -1498,6 +1498,13 @@ export class OfferLettersService {
         select: { firstName: true, lastName: true, designation: { select: { name: true } } },
       });
     }
+    // Point 5 (9 Dec 2026): nobody picked yet → Shaila Badar signs by default.
+    if (!signer) {
+      signer = await this.prisma.employee.findFirst({
+        where: { companyId: company.id, firstName: { equals: 'Shaila', mode: 'insensitive' }, lastName: { equals: 'Badar', mode: 'insensitive' } },
+        select: { firstName: true, lastName: true, designation: { select: { name: true } } },
+      });
+    }
     const stampUri = await this.getLogoDataUri(settings?.ceoStampUrl || settings?.quotationSignatureUrl || null);
 
     // Flat scalars so a .docx template can lay out its own annexure table.

@@ -1329,15 +1329,17 @@ export class CandidatesComponent implements OnInit {
 
     // Ask for variable pay % and signatory first (8 Dec 2026).
     const ad: any = this.annexureData();
-    const pct = ad && this.annexureAppId() === app.id && ad.variablePayPercent != null ? ad.variablePayPercent : 20;
+    const pct = ad && this.annexureAppId() === app.id && ad.variablePayPercent != null ? ad.variablePayPercent : 0;
     this.genVariablePct.set(pct);
+    // Point 5 (9 Dec 2026): Shaila Badar is preselected; HR can still pick someone else.
+    const shaila: any = this.signatoryOptions().find((p: any) => /^shaila\s+badar$/i.test(String(p.name || '').trim()));
     const remembered = Number(localStorage.getItem('offerLetterSignatoryId')) || null;
-    this.genSignatoryId.set(remembered);
+    this.genSignatoryId.set(shaila?.id ?? remembered);
     this.showGenerateDialog.set(true);
   }
 
   showGenerateDialog = signal(false);
-  genVariablePct = signal<number>(20);
+  genVariablePct = signal<number>(0);
   genSignatoryId = signal<number | null>(null);
   // Point 4 (9 Dec 2026): type a name to find the signatory.
   signatorySearch = signal('');
@@ -1351,13 +1353,14 @@ export class CandidatesComponent implements OnInit {
     const p: any = this.signatoryOptions().find((x: any) => x.id === this.genSignatoryId());
     return p ? p.name + (p.designation ? ' — ' + p.designation : '') : '';
   });
+  selectedSignatory = computed<any>(() => this.signatoryOptions().find((x: any) => x.id === this.genSignatoryId()) || null);
   pickSignatory(id: number | null) { this.genSignatoryId.set(id); this.signatoryPickerOpen.set(false); this.signatorySearch.set(''); }
 
   /** Staff who can sign, sorted by name. */
   signatoryOptions = computed(() =>
     this.employees()
       .filter((e: any) => !e?.user?.status || e.user.status === 'ACTIVE')
-      .map((e: any) => ({ id: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.fullName || `#${e.id}`, designation: e.designation?.name || e.designation || '' }))
+      .map((e: any) => ({ id: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.fullName || `#${e.id}`, designation: e.designation?.name || e.designation || '', avatarUrl: e.avatarUrl || null, initials: ((e.firstName || '?').charAt(0) + (e.lastName || '').charAt(0)).toUpperCase() }))
       .sort((a: any, b: any) => a.name.localeCompare(b.name)));
 
   /** A full postal address has a house/street part and a PIN code, not just a city. */

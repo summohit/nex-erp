@@ -1657,30 +1657,49 @@
           The candidate's address looks incomplete: "{{ cand.address || cand.currentLocation || 'none' }}". The letter needs a full postal address (house, street, city, PIN). Fix it with Edit Offer Terms, or continue anyway.
         </div>
       </div>
-      <div class="form-group">
-        <label class="form-label">Variable pay (% of CTC)</label>
-        <input type="number" min="0" max="100" step="1" class="form-control"
-          [ngModel]="genVariablePct()" (ngModelChange)="genVariablePct.set($event)" />
-        <small style="color:#6b7280;">0 = all fixed. The letter and Annexure show the fixed and variable split.</small>
+      <!-- 9 Dec 2026: redesigned fields -->
+      <div class="gol-field">
+        <label class="gol-label">Variable pay <span>% of CTC</span></label>
+        <div class="gol-pct">
+          <div class="gol-pct-input">
+            <input type="number" min="0" max="100" step="1" [ngModel]="genVariablePct()" (ngModelChange)="genVariablePct.set($event)" />
+            <span>%</span>
+          </div>
+          <div class="gol-chips">
+            <button type="button" *ngFor="let v of [0, 10, 15, 20]" [class.on]="+genVariablePct() === v" (click)="genVariablePct.set(v)">{{ v }}%</button>
+          </div>
+        </div>
+        <p class="gol-hint">0% means the whole CTC is fixed. Otherwise the letter and Annexure show the fixed and variable split.</p>
       </div>
-      <div class="form-group">
-        <label class="form-label">Signed by</label>
-        <!-- Point 4 (9 Dec 2026): searchable instead of a long plain list -->
-        <div class="sig-picker">
-          <input class="form-control" type="text"
-                 [placeholder]="signatoryLabel() || 'Type a name to search…'"
-                 [ngModel]="signatoryPickerOpen() ? signatorySearch() : signatoryLabel()"
-                 (ngModelChange)="signatorySearch.set($event); signatoryPickerOpen.set(true)"
-                 (focus)="signatoryPickerOpen.set(true)">
-          <div class="sig-backdrop" *ngIf="signatoryPickerOpen()" (click)="signatoryPickerOpen.set(false); signatorySearch.set('')"></div>
-          <div class="sig-list" *ngIf="signatoryPickerOpen()">
+
+      <div class="gol-field">
+        <label class="gol-label">Signed by</label>
+        <!-- Chosen person as a card; Change opens a searchable list with its own close button -->
+        <div class="gol-signer" *ngIf="!signatoryPickerOpen()">
+          <ng-container *ngIf="selectedSignatory() as s; else noSigner">
+            <img *ngIf="s.avatarUrl" [src]="s.avatarUrl" alt="" class="sig-av lg"><span *ngIf="!s.avatarUrl" class="sig-av sig-av-i lg">{{ s.initials }}</span>
+            <span class="sig-txt"><strong>{{ s.name }}</strong><small *ngIf="s.designation">{{ s.designation }}</small></span>
+          </ng-container>
+          <ng-template #noSigner><span class="gol-muted">Nobody picked yet</span></ng-template>
+          <button type="button" class="gol-change" (click)="signatoryPickerOpen.set(true)">Change</button>
+        </div>
+
+        <div class="gol-search" *ngIf="signatoryPickerOpen()">
+          <div class="gol-search-bar">
+            <svg lucideSearch size="15"></svg>
+            <input type="text" placeholder="Search by name or designation" [ngModel]="signatorySearch()" (ngModelChange)="signatorySearch.set($event)" autofocus>
+            <button type="button" class="gol-search-close" title="Close list" (click)="signatoryPickerOpen.set(false); signatorySearch.set('')"><svg lucideX size="15"></svg></button>
+          </div>
+          <div class="sig-list">
             <button type="button" *ngFor="let p of filteredSignatoryOptions()" [class.on]="p.id === genSignatoryId()" (click)="pickSignatory(p.id)">
-              <strong>{{ p.name }}</strong><small *ngIf="p.designation">{{ p.designation }}</small>
+              <img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="" class="sig-av"><span *ngIf="!p.avatarUrl" class="sig-av sig-av-i">{{ p.initials }}</span>
+              <span class="sig-txt"><strong>{{ p.name }}</strong><small *ngIf="p.designation">{{ p.designation }}</small></span>
+              <svg *ngIf="p.id === genSignatoryId()" lucideCheck size="16" class="sig-tick"></svg>
             </button>
             <p *ngIf="!filteredSignatoryOptions().length">No one matches "{{ signatorySearch() }}"</p>
           </div>
         </div>
-        <small style="color:#6b7280;">Name and designation print above "Authorised Signatory", with the company stamp. Remembered for next time.</small>
+        <p class="gol-hint">Their name and designation print above "Authorised Signatory", with the company stamp.</p>
       </div>
     </div>
     <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;">

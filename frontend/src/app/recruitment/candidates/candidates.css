@@ -6417,3 +6417,37 @@
 .sig-list strong { font-size: 13px; color: #0f172a; font-weight: 600; }
 .sig-list small { font-size: 12px; color: #64748b; }
 .sig-list p { margin: 0; padding: 10px; font-size: 13px; color: #94a3b8; }
+
+/* 9 Dec: list opens inside the dialog (pushes content, no clipping) and shows photos */
+.sig-list { position: static; margin-top: 6px; box-shadow: none; max-height: 220px; }
+.sig-backdrop { display: none; }
+.sig-list button { flex-direction: row; align-items: center; gap: 10px; }
+.sig-av { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.sig-av-i { display: inline-flex; align-items: center; justify-content: center; background: #dbeafe; color: #1d4ed8; font-size: 11px; font-weight: 700; }
+.sig-txt { display: flex; flex-direction: column; min-width: 0; }
+
+/* 9 Dec 2026: Generate offer letter dialog */
+.gol-field { margin-bottom: 20px; }
+.gol-label { display: block; font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 8px; }
+.gol-label span { font-weight: 500; color: #94a3b8; margin-left: 4px; }
+.gol-hint { margin: 6px 0 0; font-size: 12px; color: #64748b; line-height: 1.45; }
+.gol-muted { color: #94a3b8; font-size: 13px; flex: 1; }
+.gol-pct { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gol-pct-input { display: flex; align-items: center; height: 40px; width: 110px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0 12px; background: #fff; }
+.gol-pct-input:focus-within { border-color: #1373e5; box-shadow: 0 0 0 3px rgba(19,115,229,.12); }
+.gol-pct-input input { border: 0; outline: 0; width: 100%; font-size: 14px; font-weight: 600; color: #0f172a; background: transparent; }
+.gol-pct-input span { color: #94a3b8; font-weight: 600; }
+.gol-chips { display: flex; gap: 6px; }
+.gol-chips button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #fff; font-size: 12px; font-weight: 600; color: #475569; cursor: pointer; }
+.gol-chips button.on { background: #eff6ff; border-color: #1373e5; color: #1373e5; }
+.gol-signer { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+.gol-signer .sig-txt { flex: 1; }
+.gol-change { height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-size: 13px; font-weight: 600; color: #1373e5; cursor: pointer; }
+.gol-search { border: 1px solid #1373e5; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 3px rgba(19,115,229,.1); }
+.gol-search-bar { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; height: 42px; border-bottom: 1px solid #e2e8f0; color: #94a3b8; }
+.gol-search-bar input { flex: 1; border: 0; outline: 0; font-size: 14px; color: #0f172a; background: transparent; }
+.gol-search-close { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: #f1f5f9; color: #475569; cursor: pointer; }
+.gol-search-close:hover { background: #e2e8f0; }
+.gol-search .sig-list { margin: 0; border: 0; border-radius: 0; max-height: 240px; }
+.sig-av.lg { width: 38px; height: 38px; font-size: 13px; }
+.sig-tick { margin-left: auto; color: #1373e5; flex-shrink: 0; }
