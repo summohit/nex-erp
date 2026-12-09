@@ -12024,3 +12024,12 @@ input[type=text], input[type=email], input[type=password] {
 /* Point 5 (4 Dec 2026): status list opened from the Tasks table */
 .list-status-backdrop { position: fixed; inset: 0; z-index: 1190; }
 .list-status-menu { position: fixed !important; z-index: 1200 !important; width: 230px; margin: 0 !important; transform: none !important; }
+
+/* Point 2 (9 Dec 2026): bulk approve / reject bar above the Tasks table */
+.list-bulk-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #eff6ff; border-bottom: 1px solid #bfdbfe; }
+.list-bulk-count { font-size: 13px; font-weight: 600; color: #1e40af; margin-right: auto; }
+.list-bulk-btn { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+.list-bulk-btn.approve { background: #16a34a; color: #fff; }
+.list-bulk-btn.reject { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+.list-bulk-btn.ghost { background: #fff; color: #475569; border-color: #e2e8f0; }
+.list-bulk-btn:disabled { opacity: .6; cursor: default; }

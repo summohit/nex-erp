@@ -1,3 +1,4 @@
+import { firstValueFrom } from 'rxjs';
 import { Component, signal, computed, effect, inject, OnInit, OnDestroy, ViewChild, ElementRef, ViewEncapsulation } from '@angular/core';
 import { forkJoin, of } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
@@ -4243,6 +4244,46 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       },
       error: (err) => this.toast.error(err?.error?.message || 'Could not resubmit that task'),
     });
+  }
+
+  // Point 2 (9 Dec 2026): tick several pending tasks in the Tasks table and decide them together.
+  /** Only tasks awaiting approval that this user may decide can be ticked. */
+  listRowSelection = {
+    mode: 'multiRow' as const,
+    checkboxes: true,
+    headerCheckbox: true,
+    selectAll: 'filtered' as const,
+    isRowSelectable: (node: any) => !!node?.data && this.isAwaitingApproval(node.data) && this.canDecideApproval(node.data),
+  };
+  /** The tick box column sits first, before the pinned ID column. */
+  listSelectionColumn = { pinned: 'left' as const, width: 48, minWidth: 48, maxWidth: 48, resizable: false, sortable: false, suppressHeaderMenuButton: true };
+  listSelected = signal<any[]>([]);
+  listBulkBusy = signal(false);
+  onListSelectionChanged() { this.listSelected.set(this.listGridApi?.getSelectedRows?.() || []); }
+  clearListSelection() { this.listGridApi?.deselectAll?.(); this.listSelected.set([]); }
+  async bulkDecideIssues(action: 'APPROVE' | 'REJECT') {
+    const rows = this.listSelected();
+    if (!this.projectId || !rows.length || this.listBulkBusy()) return;
+    const n = rows.length, noun = n === 1 ? 'task' : 'tasks';
+    let reason: string | undefined;
+    if (action === 'REJECT') {
+      const typed = await this.dialog.prompt(`Why are these ${n} ${noun} being rejected?`, 'Reject selected', {
+        placeholder: 'One reason, sent with every rejection', confirmLabel: `Reject ${n}`, required: true,
+      });
+      if (!typed || !typed.trim()) return;
+      reason = typed.trim();
+    } else if (!(await this.dialog.confirm(`Approve ${n} selected ${noun}?`, 'Approve selected', 'Approve', 'Cancel'))) return;
+    this.listBulkBusy.set(true);
+    let done = 0;
+    for (const r of rows) {
+      try { await firstValueFrom(this.projectsService.reviewIssueApproval(this.projectId, r.id, action, reason)); done++; } catch { /* keep going */ }
+    }
+    this.listBulkBusy.set(false);
+    this.clearListSelection();
+    this.loadBoardAndIssues();
+    const label = action === 'APPROVE' ? 'approved' : 'rejected';
+    if (done === n) this.toast.success(`${done} ${noun} ${label}`);
+    else this.toast.error(`${done} of ${n} tasks ${label}. Refresh and try the rest again.`);
   }
 
   decideIssueApproval(issue: any, action: 'APPROVE' | 'REJECT') {

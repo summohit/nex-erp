@@ -1515,7 +1515,7 @@ export class TaskHoursRequestsTabComponent {
   }
   bulkClear(type: string) { this.bulkSel.set({ ...this.bulkSel(), [type]: new Set() }); }
 
-  async bulkDecide(type: 'SCOPE' | 'TICKETS' | 'VISIT_LOCATIONS' | 'FIELD_VISITS', decision: 'APPROVED' | 'REJECTED') {
+  async bulkDecide(type: 'SCOPE' | 'TICKETS' | 'VISIT_LOCATIONS' | 'FIELD_VISITS' | 'BUDGET', decision: 'APPROVED' | 'REJECTED') {
     const ids = Array.from(this.bulkSel()[type] ?? []);
     if (!ids.length || this.bulkBusy()) return;
     const noun = ids.length === 1 ? 'request' : 'requests';
@@ -1534,7 +1534,8 @@ export class TaskHoursRequestsTabComponent {
     let done = 0;
     for (const id of ids) {
       try {
-        if (type === 'SCOPE') await firstValueFrom(this.projectsApi.reviewScopeRequest(id, decision, reason));
+        if (type === 'BUDGET') await firstValueFrom(this.budgetApi.review(id, decision, reason));
+        else if (type === 'SCOPE') await firstValueFrom(this.projectsApi.reviewScopeRequest(id, decision, reason));
         else if (type === 'TICKETS') await firstValueFrom(this.ticketsApi.review(id, decision, reason));
         else if (type === 'VISIT_LOCATIONS') await firstValueFrom(this.locationApi.review(id, decision, reason));
         else await firstValueFrom(decision === 'APPROVED' ? this.fieldVisitApi.approve(id) : this.fieldVisitApi.reject(id, reason!));

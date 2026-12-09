@@ -3043,3 +3043,8 @@ tr.thr-row-selected td { background: #f8fbff !important; }
 @media (max-width: 768px) {
   .ta-table-wrap { overflow-x: auto !important; max-width: 100%; }
 }
+
+/* Point 2 (9 Dec 2026): bulk select on budget request cards */
+.prq-select-all { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #475569; margin: 4px 0 8px; cursor: pointer; }
+.prq-card-check { width: 16px; height: 16px; margin-right: 6px; cursor: pointer; accent-color: #1373e5; }
+.prq-card.is-selected { border-color: #1373e5; box-shadow: 0 0 0 1px #1373e5 inset; }

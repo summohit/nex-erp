@@ -1328,9 +1328,16 @@
       </div>
     </div>
 
-    <div style="background: white; border-radius: 8px; border: 1px solid #e2e8f0; flex: 1; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+    <div style="background: white; border-radius: 8px; border: 1px solid #e2e8f0; flex: 1; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); display: flex; flex-direction: column;">
+      <!-- Point 2 (9 Dec 2026): decide several pending tasks at once -->
+      <div class="list-bulk-bar" *ngIf="listSelected().length">
+        <span class="list-bulk-count">{{ listSelected().length }} selected</span>
+        <button type="button" class="list-bulk-btn approve" [disabled]="listBulkBusy()" (click)="bulkDecideIssues('APPROVE')">Approve</button>
+        <button type="button" class="list-bulk-btn reject" [disabled]="listBulkBusy()" (click)="bulkDecideIssues('REJECT')">Reject</button>
+        <button type="button" class="list-bulk-btn ghost" [disabled]="listBulkBusy()" (click)="clearListSelection()">Clear</button>
+      </div>
       <ag-grid-angular
-        style="width: 100%; height: 100%;"
+        style="width: 100%; flex: 1; min-height: 0;"
         class="ag-theme-quartz project-board-task-grid"
         [theme]="'legacy'"
         [rowData]="filteredListIssues()"
@@ -1340,6 +1347,9 @@
         (cellClicked)="onListGridCellClicked($event)"
         (cellValueChanged)="onListGridCellValueChanged($event)"
         (gridReady)="onListGridReady($event)"
+        [rowSelection]="listRowSelection"
+        [selectionColumnDef]="listSelectionColumn"
+        (selectionChanged)="onListSelectionChanged()"
         [pagination]="true"
         [paginationPageSize]="7"
         [paginationPageSizeSelector]="paginationPageSizeSelector"

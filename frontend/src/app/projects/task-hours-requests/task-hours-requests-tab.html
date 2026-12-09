@@ -1019,9 +1019,24 @@
       <p>Nothing is asking for more money or more hours.</p>
     </div>
 
-    <article class="prq-card" *ngFor="let b of filteredBudgetRequests()">
+    <!-- Point 2 (9 Dec 2026): pick several budget requests and decide them together (admins). -->
+    <ng-container *ngIf="isAdmin() && filteredBudgetRequests().length">
+      <label class="prq-select-all">
+        <input type="checkbox" [checked]="bulkAllOn('BUDGET', filteredBudgetRequests())" (change)="bulkToggleAll('BUDGET', filteredBudgetRequests(), $any($event.target).checked)">
+        Select all ({{ filteredBudgetRequests().length }})
+      </label>
+      <div class="thr-bulk-bar" *ngIf="bulkCount('BUDGET') > 0">
+        <span class="thr-bulk-count">{{ bulkCount('BUDGET') }} selected</span>
+        <button type="button" class="thr-bulk-btn primary" [disabled]="bulkBusy()" (click)="bulkDecide('BUDGET', 'APPROVED')">Approve</button>
+        <button type="button" class="thr-bulk-btn danger" [disabled]="bulkBusy()" (click)="bulkDecide('BUDGET', 'REJECTED')">Reject</button>
+        <button type="button" class="thr-bulk-btn ghost" (click)="bulkClear('BUDGET')">Clear</button>
+      </div>
+    </ng-container>
+
+    <article class="prq-card" *ngFor="let b of filteredBudgetRequests()" [class.is-selected]="bulkHas('BUDGET', b.id)">
       <div class="prq-card-head">
         <div class="prq-card-ident">
+          <input *ngIf="isAdmin()" type="checkbox" class="prq-card-check" [attr.aria-label]="'Select budget request ' + b.id" [disabled]="!bulkCan(b)" [checked]="bulkHas('BUDGET', b.id)" (change)="bulkToggle('BUDGET', b.id)">
           <span class="prq-project" *ngIf="b.project">
             <svg lucideFolderKanban size="13"></svg> {{ b.project.name }}
           </span>
