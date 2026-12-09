@@ -1339,6 +1339,19 @@ export class CandidatesComponent implements OnInit {
   showGenerateDialog = signal(false);
   genVariablePct = signal<number>(20);
   genSignatoryId = signal<number | null>(null);
+  // Point 4 (9 Dec 2026): type a name to find the signatory.
+  signatorySearch = signal('');
+  signatoryPickerOpen = signal(false);
+  filteredSignatoryOptions = computed(() => {
+    const q = this.signatorySearch().toLowerCase().trim();
+    const list = this.signatoryOptions();
+    return q ? list.filter((p: any) => `${p.name} ${p.designation || ''}`.toLowerCase().includes(q)) : list;
+  });
+  signatoryLabel = computed(() => {
+    const p: any = this.signatoryOptions().find((x: any) => x.id === this.genSignatoryId());
+    return p ? p.name + (p.designation ? ' — ' + p.designation : '') : '';
+  });
+  pickSignatory(id: number | null) { this.genSignatoryId.set(id); this.signatoryPickerOpen.set(false); this.signatorySearch.set(''); }
 
   /** Staff who can sign, sorted by name. */
   signatoryOptions = computed(() =>

@@ -1665,10 +1665,21 @@
       </div>
       <div class="form-group">
         <label class="form-label">Signed by</label>
-        <select class="form-control" [ngModel]="genSignatoryId()" (ngModelChange)="genSignatoryId.set($event ? +$event : null)">
-          <option [ngValue]="null">Pick a person…</option>
-          <option *ngFor="let p of signatoryOptions()" [ngValue]="p.id">{{ p.name }}{{ p.designation ? ' — ' + p.designation : '' }}</option>
-        </select>
+        <!-- Point 4 (9 Dec 2026): searchable instead of a long plain list -->
+        <div class="sig-picker">
+          <input class="form-control" type="text"
+                 [placeholder]="signatoryLabel() || 'Type a name to search…'"
+                 [ngModel]="signatoryPickerOpen() ? signatorySearch() : signatoryLabel()"
+                 (ngModelChange)="signatorySearch.set($event); signatoryPickerOpen.set(true)"
+                 (focus)="signatoryPickerOpen.set(true)">
+          <div class="sig-backdrop" *ngIf="signatoryPickerOpen()" (click)="signatoryPickerOpen.set(false); signatorySearch.set('')"></div>
+          <div class="sig-list" *ngIf="signatoryPickerOpen()">
+            <button type="button" *ngFor="let p of filteredSignatoryOptions()" [class.on]="p.id === genSignatoryId()" (click)="pickSignatory(p.id)">
+              <strong>{{ p.name }}</strong><small *ngIf="p.designation">{{ p.designation }}</small>
+            </button>
+            <p *ngIf="!filteredSignatoryOptions().length">No one matches "{{ signatorySearch() }}"</p>
+          </div>
+        </div>
         <small style="color:#6b7280;">Name and designation print above "Authorised Signatory", with the company stamp. Remembered for next time.</small>
       </div>
     </div>
