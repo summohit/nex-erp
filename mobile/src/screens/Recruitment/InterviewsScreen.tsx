@@ -6,6 +6,9 @@ import {
 } from 'react-native';
 import { Search, X, Star, Phone, Mail, FileText, Video, Trash2 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import ScheduleInterviewSheet from './ScheduleInterviewSheet';
+import BlueHeader from '../../components/BlueHeader';
+import AttendanceChips from '../../components/AttendanceChips';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
 import { useAuthStore } from '../../store/authStore';
@@ -45,6 +48,21 @@ export default function InterviewsScreen() {
   const [rating, setRating] = useState(0);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [schedOpen, setSchedOpen] = useState(false);
+  // Assign interviewer (web: "Assign interviewer" on a row): HR picks someone else.
+  const [assigning, setAssigning] = useState(false);
+  const [people, setPeople] = useState<any[]>([]);
+  const [pq, setPq] = useState('');
+  const startAssign = async () => {
+    setAssigning(true); setPq('');
+    if (!people.length) { const { data } = await apiClient.get('/employees/basic-list').catch(() => ({ data: [] })); setPeople((data || []).filter((e: any) => e?.user?.status !== 'SUSPENDED')); }
+  };
+  const assign = async (e: any) => {
+    try {
+      await apiClient.put(`/recruitment/applications/interviews/${open.id}`, { interviewerId: e.id });
+      setOpen({ ...open, interviewerId: e.id, interviewer: e }); setAssigning(false); load();
+    } catch (err) { Alert.alert('Could not assign', errMsg(err)); }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -112,6 +130,11 @@ export default function InterviewsScreen() {
           </TouchableOpacity>
         ))}
       </View>
+      {isHr && (
+        <TouchableOpacity style={styles.schedBtn} onPress={() => setSchedOpen(true)} activeOpacity={0.85}>
+          <Text style={styles.schedText}>+ Schedule interview</Text>
+        </TouchableOpacity>
+      )}
       <View style={styles.search}>
         <Search size={16} color="#94A3B8" />
         <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder="Search candidate, job, interviewer" placeholderTextColor="#94A3B8" autoCorrect={false} clearButtonMode="while-editing" />
@@ -122,7 +145,12 @@ export default function InterviewsScreen() {
   const a = open?.application;
 
   return (
-    <AppScreen showBack title="Interviews" subtitle={`${counts.UPCOMING} scheduled · ${counts.NEEDS_REVIEW} need feedback`}>
+    <AppScreen hideHeader>
+      <View style={{ paddingHorizontal: 16 }}>
+        <BlueHeader back crumb="Recruitment" title="Interviews" subtitle={`${counts.UPCOMING} scheduled · ${counts.NEEDS_REVIEW} need feedback`} overlap={false}>
+          <View style={{ marginBottom: 4 }}><AttendanceChips group="recruitment" active="/recruitment/interviews" /></View>
+        </BlueHeader>
+      </View>
       {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : (
         <FlatList
           data={shown}
@@ -188,6 +216,27 @@ export default function InterviewsScreen() {
                     </TouchableOpacity>
                   </>
                 )}
+                {isHr && open.status !== 'CANCELLED' && bucketOf(open) !== 'COMPLETED' && (assigning ? (
+                  <View style={{ gap: 8 }}>
+                    <View style={styles.search}>
+                      <Search size={16} color="#94A3B8" />
+                      <TextInput autoFocus style={styles.searchInput} value={pq} onChangeText={setPq} placeholder="Search interviewer" placeholderTextColor="#94A3B8" />
+                      <TouchableOpacity onPress={() => setAssigning(false)}><Text style={{ color: '#1373E5', fontWeight: '600' }}>Close</Text></TouchableOpacity>
+                    </View>
+                    {people.filter((e) => `${e.firstName} ${e.lastName || ''} ${e.employeeCode || ''}`.toLowerCase().includes(pq.trim().toLowerCase())).slice(0, 30).map((e) => (
+                      <TouchableOpacity key={e.id} style={styles.personRow} onPress={() => assign(e)}>
+                        <Avatar person={e} size={30} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 14, color: '#0F172A', fontWeight: '500' }}>{`${e.firstName} ${e.lastName || ''}`.trim()}</Text>
+                          <Text style={{ fontSize: 11.5, color: '#64748B' }}>{e.designation?.name || e.department?.name || ''}</Text>
+                        </View>
+                        {e.id === open.interviewerId && <Text style={{ fontSize: 11.5, color: '#1373E5', fontWeight: '600' }}>Current</Text>}
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : (
+                  <TouchableOpacity style={styles.secondary} onPress={startAssign}><Text style={styles.secondaryText}>Assign interviewer</Text></TouchableOpacity>
+                ))}
                 {isHr && (
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     {open.status !== 'CANCELLED' && bucketOf(open) !== 'COMPLETED' && (
@@ -201,12 +250,16 @@ export default function InterviewsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <ScheduleInterviewSheet visible={schedOpen} onClose={() => setSchedOpen(false)} onDone={() => { setSchedOpen(false); setBucket('UPCOMING'); load(); }} />
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
   list: { padding: 16, paddingBottom: 120, gap: 8 },
+  schedBtn: { height: 42, borderRadius: 12, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center' },
+  schedText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   kpis: { flexDirection: 'row', gap: 6 },
   kpi: { flex: 1, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 2, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   kpiNum: { fontSize: 18, fontWeight: '800' },

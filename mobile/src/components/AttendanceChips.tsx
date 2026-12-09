@@ -43,7 +43,7 @@ const navKey = (r?: string) => {
  */
 export default function AttendanceChips({ active, tone = 'blue', group = 'attendance' }: {
   /** Which menu group to show: Attendance (default) or Employees. */
-  group?: 'attendance' | 'employees' | 'delivery';
+  group?: 'attendance' | 'employees' | 'delivery' | 'recruitment';
   /** Menu route of the page this sits on, e.g. '/attendance' or '/timesheets'. */
   active: string;
   /** 'blue' inside the blue header, 'light' on a white page. */
@@ -52,6 +52,7 @@ export default function AttendanceChips({ active, tone = 'blue', group = 'attend
   const navigation = useNavigation<any>();
   const { sections, fetchMenus } = useMenuStore();
   const userKey = String(useAuthStore((st) => st.user?.id) ?? '');
+  const isSuperAdmin = useAuthStore((st) => st.user?.role) === 'SUPERADMIN';
   const [canRoster, setCanRoster] = useState<boolean | undefined>(rosterAccess[userKey]);
   useEffect(() => {
     let live = true;
@@ -66,6 +67,8 @@ export default function AttendanceChips({ active, tone = 'blue', group = 'attend
       ? ['/employees/directory', '/employees', '/employees/org-chart', '/employees/documents']
       : group === 'delivery'
         ? ['/projects', '/tasks', '/field-visits']
+        : group === 'recruitment'
+        ? ['/recruitment/jobs', '/recruitment/candidates', '/recruitment/interviews', '/recruitment']
         : ['/attendance', '/attendance/timesheets'];
     const mod = mods.find((m) => (m.subItems ?? []).some((x) => anchors.includes(x.route ?? '')));
     const seen = new Set<string>();
@@ -80,6 +83,17 @@ export default function AttendanceChips({ active, tone = 'blue', group = 'attend
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(sub);
+    }
+    if (group === 'delivery' && isSuperAdmin && out.some((x) => x.route === '/projects') && !out.some((x) => x.route === '/delivery-report')) {
+      out.push({ id: 'm-delivery-report', title: 'Delivery report', route: '/delivery-report' } as MenuItem);
+    }
+    // Offer letters and Reports have no menu entry on the web (reached from
+    // buttons there), so add them after Candidates for whoever sees Candidates.
+    if (group === 'recruitment' && out.some((x) => x.route === '/recruitment/candidates')) {
+      for (const extra of [
+        { id: 'm-offer-letters', title: 'Offer letters', route: '/recruitment/offer-letters' },
+        { id: 'm-hiring-reports', title: 'Reports', route: '/recruitment/reports' },
+      ]) if (!out.some((x) => x.route === extra.route)) out.push(extra as MenuItem);
     }
     if (group !== 'attendance') return out;
     if (out.length && !seen.has(navKey('/timesheets')!)) {
@@ -98,7 +112,7 @@ export default function AttendanceChips({ active, tone = 'blue', group = 'attend
       ]) if (!seen.has(navKey(extra.route)!)) { seen.add(navKey(extra.route)!); out.push(extra as MenuItem); }
     }
     return out;
-  }, [sections, canRoster, group]);
+  }, [sections, canRoster, group, isSuperAdmin]);
 
   // The menu may name this page by another route to the same screen
   // (e.g. '/attendance/timesheets' for '/attendance'): then match on the screen.
@@ -112,6 +126,9 @@ export default function AttendanceChips({ active, tone = 'blue', group = 'attend
   const [contentW, setContentW] = useState(0);
   const canLeft = x > 4;
   const canRight = x + viewW < contentW - 4;
+  // Where the active tab sits; re-applied once the row knows its full width,
+  // otherwise the scroll is clamped and the last tab stays cut off.
+  const activeX = useRef<number | null>(null);
   const nudge = (dir: 1 | -1) => scroller.current?.scrollTo({ x: Math.max(0, x + dir * viewW * 0.6), animated: true });
 
   if (items.length < 2) return null;
@@ -133,14 +150,14 @@ export default function AttendanceChips({ active, tone = 'blue', group = 'attend
         scrollEventThrottle={32}
         onScroll={(e) => setX(e.nativeEvent.contentOffset.x)}
         onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
-        onContentSizeChange={(w) => setContentW(w)}>
+        onContentSizeChange={(w) => { setContentW(w); if (activeX.current != null) scroller.current?.scrollTo({ x: Math.max(0, activeX.current - 72), animated: false }); }}>
         {items.map((it) => {
           const on = it.id === activeId;
           return (
             <TouchableOpacity
               key={it.id}
               activeOpacity={0.85}
-              onLayout={on ? (e) => scroller.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - 72), animated: false }) : undefined}
+              onLayout={on ? (e) => { activeX.current = e.nativeEvent.layout.x; scroller.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - 72), animated: false }); } : undefined}
               onPress={() => {
                 if (on) return;
                 const nav = ROUTE_TO_NAV[it.route!];

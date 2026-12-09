@@ -10,8 +10,7 @@ import AppScreen from '../../components/AppScreen';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
   Search, Star, Clock, Archive, User, Plus, Sparkles, Calculator,
-  ChevronRight, Kanban, Activity, LayoutGrid, Users
-} from 'lucide-react-native';
+  ChevronRight, Kanban, Activity, LayoutGrid, Users, BarChart3 } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { useProjectStore } from '../../store/projectStore';
 import { useAuthStore } from '../../store/authStore';
@@ -249,6 +248,11 @@ export default function ProjectsScreen() {
         {(user?.role === 'SUPERADMIN' || (projects || []).some((p: any) => isCurrentUserPM(p, user))) && (
           <TouchableOpacity style={[styles.newBtn, { paddingHorizontal: 10 }]} onPress={() => navigation.navigate('ResourceEstimate')} activeOpacity={0.85} accessibilityLabel="Resource estimate">
             <Calculator size={15} color="#fff" strokeWidth={2.4} />
+          </TouchableOpacity>
+        )}
+        {user?.role === 'SUPERADMIN' && (
+          <TouchableOpacity style={[styles.newBtn, { paddingHorizontal: 10 }]} onPress={() => navigation.navigate('DeliveryReport')} activeOpacity={0.85} accessibilityLabel="Delivery report">
+            <BarChart3 size={15} color="#fff" strokeWidth={2.4} />
           </TouchableOpacity>
         )}
         {canArchiveProjects && (

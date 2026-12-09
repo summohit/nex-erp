@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect, useRoute } from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -45,6 +45,9 @@ import {
   Users,
 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import ScheduleInterviewSheet from './ScheduleInterviewSheet';
+import BlueHeader from '../../components/BlueHeader';
+import AttendanceChips from '../../components/AttendanceChips';
 import { apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
 import { useAuthStore } from '../../store/authStore';
@@ -246,6 +249,7 @@ const parseAiSummary = (raw?: string | null): ParsedAiSummary | null => {
 
 export default function CandidatesScreen() {
   const route = useRoute<any>();
+  const navigation = useNavigation<any>();
   const role = useAuthStore((s) => s.user?.role) || '';
   const [apps, setApps] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -342,6 +346,14 @@ export default function CandidatesScreen() {
       .catch(() => setInterviews([]));
   };
 
+  // Opened from Offer letters or a job: go straight to that application (as the web's drawer).
+  const wantApp = route.params?.openApplicationId;
+  useEffect(() => {
+    if (!wantApp || !apps.length) return;
+    const a = apps.find((x) => x.id === wantApp);
+    if (a) { setJobId(a.jobId ?? a.job?.id ?? null); openCandidate(a); navigation.setParams({ openApplicationId: undefined }); }
+  }, [wantApp, apps]);
+
   const refreshOpen = async (id: number) => {
     await load();
     const { data } = await apiClient
@@ -405,7 +417,10 @@ export default function CandidatesScreen() {
       ]
     );
 
-  const openSchedule = async () => {
+  // The full schedule form, shared with the Interviews page (as on the web).
+  const [schedSheet, setSchedSheet] = useState(false);
+  const openSchedule = async () => { setSchedSheet(true); };
+  const openScheduleOld = async () => {
     const t = new Date(Date.now() + 86_400_000);
     setSchedule({
       title: 'Technical Round 1',
@@ -590,15 +605,16 @@ export default function CandidatesScreen() {
   );
 
   return (
-    <AppScreen
-      showBack
-      title="Candidates"
-      subtitle={`${inJob.length} candidates${
+    <AppScreen hideHeader>
+      <View style={{ paddingHorizontal: 16 }}>
+        <BlueHeader back crumb="Recruitment" title="Candidates" subtitle={`${inJob.length} candidates${
         route.params?.jobTitle && jobId === route.params?.jobId
           ? ` · ${route.params.jobTitle}`
           : ''
-      }`}
-    >
+      }`} overlap={false}>
+          <View style={{ marginBottom: 4 }}><AttendanceChips group="recruitment" active="/recruitment/candidates" /></View>
+        </BlueHeader>
+      </View>
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} size="large" />
       ) : (
@@ -1544,6 +1560,13 @@ export default function CandidatesScreen() {
         </KeyboardAvoidingView>
       </View>
     </Modal>
+      <ScheduleInterviewSheet
+        visible={schedSheet && !!open}
+        application={open}
+        doneRounds={(interviews || []).filter((x: any) => x.status === 'COMPLETED').map((x: any) => x.title || '')}
+        onClose={() => setSchedSheet(false)}
+        onDone={() => { setSchedSheet(false); if (open) openCandidate(open); }}
+      />
     </AppScreen>
   );
 }

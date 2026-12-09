@@ -30,6 +30,10 @@ import ProfileCompletionScreen from '../screens/Team/ProfileCompletionScreen';
 import EmployeeDocumentsScreen from '../screens/Team/EmployeeDocumentsScreen';
 import AppreciationScreen from '../screens/Team/AppreciationScreen';
 import ShiftRosterScreen from '../screens/Team/ShiftRosterScreen';
+import ShiftAttendanceScreen from '../screens/Team/ShiftAttendanceScreen';
+import OfferLettersScreen from '../screens/Recruitment/OfferLettersScreen';
+import HiringReportsScreen from '../screens/Recruitment/HiringReportsScreen';
+import JobDetailScreen from '../screens/Recruitment/JobDetailScreen';
 import LeaveQuotaScreen from '../screens/Team/LeaveQuotaScreen';
 import AssetsScreen from '../screens/Team/AssetsScreen';
 import JobPostingsScreen from '../screens/Recruitment/JobPostingsScreen';
@@ -54,6 +58,7 @@ import MyShiftScreen from '../screens/Team/MyShiftScreen';
 import NoticesScreen from '../screens/Team/NoticesScreen';
 import MyTasksScreen from '../screens/Team/MyTasksScreen';
 import WeeklyTimesheetScreen from '../screens/Team/WeeklyTimesheetScreen';
+import DeliveryReportScreen from '../screens/Projects/DeliveryReportScreen';
 import ApprovalsScreen from '../screens/Team/ApprovalsScreen';
 import TeamAttendanceScreen from '../screens/Team/TeamAttendanceScreen';
 import PermissionOnboardingScreen, { PERMISSIONS_ONBOARDED_KEY } from '../screens/Onboarding/PermissionOnboardingScreen';
@@ -198,6 +203,10 @@ export default function AppNavigator() {
             <Stack.Screen name="EmployeeDocuments" component={EmployeeDocumentsScreen} />
             <Stack.Screen name="Appreciation" component={AppreciationScreen} />
             <Stack.Screen name="ShiftRoster" component={ShiftRosterScreen} />
+            <Stack.Screen name="ShiftAttendance" component={ShiftAttendanceScreen} />
+            <Stack.Screen name="OfferLetters" component={OfferLettersScreen} />
+            <Stack.Screen name="HiringReports" component={HiringReportsScreen} />
+            <Stack.Screen name="JobDetail" component={JobDetailScreen} />
             <Stack.Screen name="LeaveQuota" component={LeaveQuotaScreen} />
             <Stack.Screen name="Assets" component={AssetsScreen} />
             <Stack.Screen name="JobPostings" component={JobPostingsScreen} />
@@ -222,6 +231,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Notices" component={NoticesScreen} />
             <Stack.Screen name="MyTasks" component={MyTasksScreen} />
             <Stack.Screen name="WeeklyTimesheet" component={WeeklyTimesheetScreen} />
+            <Stack.Screen name="DeliveryReport" component={DeliveryReportScreen} />
             <Stack.Screen name="Approvals" component={ApprovalsScreen} />
             <Stack.Screen name="TeamAttendance" component={TeamAttendanceScreen} />
           </>

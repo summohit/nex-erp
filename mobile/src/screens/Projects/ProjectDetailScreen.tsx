@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AppScreen from '../../components/AppScreen';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
-import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil, Flag, Wallet, ShieldCheck, LayoutGrid, X, ChevronDown, Timer, FolderTree } from 'lucide-react-native';
+import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil, Flag, Wallet, ShieldCheck, LayoutGrid, X, ChevronDown, Timer, FolderTree, Copy } from 'lucide-react-native';
 import ProjectFormSheet from './ProjectFormSheet';
 import TaskImportSheet from './components/TaskImportSheet';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
@@ -32,6 +32,7 @@ import { PulseSkeleton } from '../../components/SharedUI';
 import BlueHeader from '../../components/BlueHeader';
 import HoursRequestsTab from './tabs/HoursRequestsTab';
 import SubprojectsTab from './tabs/SubprojectsTab';
+import DuplicateProjectSheet from './DuplicateProjectSheet';
 
 const MAIN_TABS = ['summary', 'board', 'list', 'roadmap'];
 const TABS = [
@@ -106,6 +107,8 @@ export default function ProjectDetailScreen() {
 
   const [activeTab, setActiveTab] = useState('board');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [dupOpen, setDupOpen] = useState(false);
+  const isSuperAdmin = useAuthStore((st) => st.user?.role) === 'SUPERADMIN';
   const tabRowRef = React.useRef<any>(null);
   React.useEffect(() => {
     if (!MAIN_TABS.includes(activeTab)) setTimeout(() => tabRowRef.current?.scrollToEnd({ animated: true }), 80);
@@ -199,6 +202,12 @@ export default function ProjectDetailScreen() {
                   <Text style={styles.hBtnText}>Excel</Text>
                 </TouchableOpacity>
               )}
+              {isSuperAdmin && !!currentProject && (
+                <TouchableOpacity style={styles.hBtn} onPress={() => setDupOpen(true)} accessibilityLabel="Duplicate project">
+                  <Copy size={14} color="#fff" />
+                  <Text style={styles.hBtnText}>Duplicate</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </BlueHeader>
         </View>
@@ -231,6 +240,13 @@ export default function ProjectDetailScreen() {
             {archivedCount + evidenceCount > 0 && <View style={styles.moreDot} />}
           </TouchableOpacity>
         </View>
+
+        <DuplicateProjectSheet
+          project={currentProject}
+          visible={dupOpen}
+          onClose={() => setDupOpen(false)}
+          onDone={(p) => { setDupOpen(false); if (p?.id) navigation.push('ProjectDetail', { projectId: p.id, projectName: p.name }); }}
+        />
 
         <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
           <Pressable style={styles.moreBackdrop} onPress={() => setMoreOpen(false)} />

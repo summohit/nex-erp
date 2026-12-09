@@ -34,6 +34,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader from '../../components/BlueHeader';
+import AttendanceChips from '../../components/AttendanceChips';
 import { apiClient } from '../../api/apiClient';
 import { htmlToText } from '../../utils/htmlText';
 import { theme } from '../../theme/theme';
@@ -337,7 +339,7 @@ export default function JobPostingsScreen() {
           <Text style={styles.sectionTitle}>
             {status ? `${status} Postings` : 'All Postings'} ({shown.length})
           </Text>
-          <Text style={styles.sectionSub}>Tap any card to edit details or candidates</Text>
+          <Text style={styles.sectionSub}>Tap a job to see its details and applicants</Text>
         </View>
 
         <TouchableOpacity style={styles.createBtn} onPress={() => openForm()} activeOpacity={0.8}>
@@ -349,11 +351,12 @@ export default function JobPostingsScreen() {
   );
 
   return (
-    <AppScreen
-      showBack
-      title="Job Postings"
-      subtitle={`${openCount} open · ${jobs.length} total`}
-    >
+    <AppScreen hideHeader>
+      <View style={{ paddingHorizontal: 16 }}>
+        <BlueHeader back crumb="Recruitment" title="Job postings" subtitle={`${openCount} open · ${jobs.length} total`} overlap={false}>
+          <View style={{ marginBottom: 4 }}><AttendanceChips group="recruitment" active="/recruitment/jobs" /></View>
+        </BlueHeader>
+      </View>
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} size="large" />
       ) : (
@@ -396,7 +399,7 @@ export default function JobPostingsScreen() {
               <View style={styles.card}>
                 <TouchableOpacity
                   style={styles.cardTop}
-                  onPress={() => openForm(j)}
+                  onPress={() => navigation.navigate('JobDetail', { jobId: j.id })}
                   activeOpacity={0.8}
                 >
                   <View style={styles.iconBox}>
@@ -492,6 +495,10 @@ export default function JobPostingsScreen() {
                   )}
 
                   <View style={{ flex: 1 }} />
+
+                  <TouchableOpacity style={[styles.actionPillOpen, { marginRight: 6 }]} onPress={() => openForm(j)}>
+                    <Text style={styles.actionPillOpenText}>Edit</Text>
+                  </TouchableOpacity>
 
                   {j.status !== 'Open' ? (
                     <TouchableOpacity
