@@ -1,3 +1,4 @@
+import { isCurrentUserPM } from '../../hooks/useProjectPermissions';
 import React, { useCallback, useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -8,7 +9,7 @@ import ProjectFormSheet from './ProjectFormSheet';
 import AppScreen from '../../components/AppScreen';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
-  Search, Star, Clock, Archive, User, Plus, Sparkles,
+  Search, Star, Clock, Archive, User, Plus, Sparkles, Calculator,
   ChevronRight, Kanban, Activity, LayoutGrid, Users
 } from 'lucide-react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
@@ -18,7 +19,7 @@ import FeedbackModal, { ModalType } from '../../components/FeedbackModal';
 import { GradientBanner, PulseSkeleton } from '../../components/SharedUI';
 
 const { width } = Dimensions.get('window');
-const HORIZONTAL_CARD_WIDTH = (width - 48) / 2; // 2 column width for horizontal scroll
+const HORIZONTAL_CARD_WIDTH = width * 0.78;
 const VERTICAL_CARD_WIDTH = '100%'; // 1 column list
 const MAX_STACK_AVATARS = 4;
 
@@ -149,96 +150,72 @@ export default function ProjectsScreen() {
     return projects.filter((p: any) => recentlyViewedIds.includes(p.id));
   }, [projects, recentlyViewedIds]);
 
+  const WS: Record<string, { l: string; bg: string; fg: string }> = {
+    DRAFT: { l: 'Draft', bg: '#F1F5F9', fg: '#475569' }, NOT_STARTED: { l: 'Not started', bg: '#F1F5F9', fg: '#475569' },
+    IN_PROGRESS: { l: 'In progress', bg: '#EAF2FE', fg: '#1373E5' }, ON_HOLD: { l: 'On hold', bg: '#FEF3C7', fg: '#B45309' },
+    AT_RISK: { l: 'At risk', bg: '#FEE2E2', fg: '#B91C1C' }, COMPLETED: { l: 'Completed', bg: '#DCFCE7', fg: '#15803D' },
+    CANCELLED: { l: 'Cancelled', bg: '#F1F5F9', fg: '#64748B' },
+  };
+  const ACCENTS = ['#1373E5', '#7C3AED', '#0891B2', '#16A34A', '#EA580C', '#DB2777'];
+
   const renderCard = (p: any, index: number, isHorizontal: boolean = false) => {
     const isStarred = !!myMemberOf(p)?.isStarred;
-    const issueCount = p._count?.issues ?? 0;
+    const total = p.totalIssues ?? p._count?.issues ?? 0;
+    const done = p.doneIssues ?? 0;
+    const pct = Math.max(0, Math.min(100, Math.round(p.progress ?? (total ? (done / total) * 100 : 0))));
     const members: any[] = p.members || [];
-    const visibleMembers = members.slice(0, MAX_STACK_AVATARS);
-    const overflowCount = Math.max(0, members.length - visibleMembers.length);
+    const visible = members.slice(0, 4);
+    const extra = Math.max(0, members.length - visible.length);
+    const ws = WS[p.workStatus] || null;
+    const end = p.endDate ? new Date(p.endDate) : null;
+    const late = !!end && end < new Date() && p.workStatus !== 'COMPLETED' && p.workStatus !== 'CANCELLED';
+    const accent = p.color && /^#/.test(p.color) ? p.color : ACCENTS[index % ACCENTS.length];
 
     return (
       <TouchableOpacity
         key={p.id}
-        style={[styles.boardCard, { width: isHorizontal ? HORIZONTAL_CARD_WIDTH : VERTICAL_CARD_WIDTH }]}
+        style={[styles.pCard, isHorizontal && { width: HORIZONTAL_CARD_WIDTH, marginRight: 10 }]}
         onPress={() => handleProjectPress(p)}
         activeOpacity={0.8}
       >
-        <GradientBanner colorStr={p.color} index={index} style={styles.cardBanner}>
-          <View style={styles.bannerActions}>
+        <View style={[styles.pAccent, { backgroundColor: accent }]} />
+        <View style={styles.pBody}>
+          <View style={styles.pTop}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.pName} numberOfLines={1}>{p.name}</Text>
+              <Text style={styles.pKey} numberOfLines={1}>{p.key}{ws ? '' : ''}</Text>
+            </View>
+            {ws && <View style={[styles.pPill, { backgroundColor: ws.bg }]}><Text style={[styles.pPillText, { color: ws.fg }]}>{ws.l}</Text></View>}
+            <TouchableOpacity hitSlop={8} onPress={(e) => handleToggleStar(p.id, e)} style={styles.pIconBtn}>
+              <Star size={15} color={isStarred ? '#F59E0B' : '#94A3B8'} fill={isStarred ? '#F59E0B' : 'none'} />
+            </TouchableOpacity>
             {canArchiveProjects && (
-              <TouchableOpacity
-                style={styles.actionBtn}
-                onPress={(e) => handleArchive(p, e)}
-                activeOpacity={0.7}
-              >
-                <Archive size={14} color="#FFFFFF" />
+              <TouchableOpacity hitSlop={8} onPress={(e) => handleArchive(p, e)} style={styles.pIconBtn}>
+                <Archive size={15} color="#94A3B8" />
               </TouchableOpacity>
             )}
-
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={(e) => handleToggleStar(p.id, e)}
-              activeOpacity={0.7}
-            >
-              <Star
-                size={14}
-                color={isStarred ? "#0f4f9c" : "#FFFFFF"}
-                fill={isStarred ? "#0f4f9c" : "none"}
-              />
-            </TouchableOpacity>
           </View>
-
-          {/* Team avatar stack, overlapping circles bottom-left of the banner */}
-          {visibleMembers.length > 0 && (
-            <View style={styles.teamStackOverlay}>
-              {visibleMembers.map((m, mi) => {
+          <View style={styles.pBarRow}>
+            <View style={styles.pBar}><View style={[styles.pBarFill, { width: `${pct}%`, backgroundColor: pct >= 100 ? '#16A34A' : accent }]} /></View>
+            <Text style={styles.pPct}>{pct}%</Text>
+          </View>
+          <View style={styles.pMeta}>
+            <View style={styles.pAvatars}>
+              {visible.map((m, mi) => {
                 const emp = m.employee || m;
-                const avatarUrl = emp?.avatarUrl;
-                const initial = (emp?.firstName || '?').charAt(0).toUpperCase();
-                const color = getMemberColor(m.employeeId || emp?.id || mi);
                 return (
-                  <View
-                    key={m.employeeId || mi}
-                    style={[
-                      styles.teamAvatarCircle,
-                      { marginLeft: mi === 0 ? 0 : -8, zIndex: visibleMembers.length - mi },
-                      !avatarUrl && { backgroundColor: color },
-                    ]}
-                  >
-                    {avatarUrl ? (
-                      <Image source={{ uri: avatarUrl }} style={styles.teamAvatarImg} />
-                    ) : (
-                      <Text style={styles.teamAvatarInitial}>{initial}</Text>
-                    )}
+                  <View key={m.employeeId || mi} style={[styles.pAv, { marginLeft: mi ? -7 : 0, zIndex: 9 - mi }, !emp?.avatarUrl && { backgroundColor: getMemberColor(m.employeeId || mi) }]}>
+                    {emp?.avatarUrl ? <Image source={{ uri: emp.avatarUrl }} style={styles.pAvImg} /> : <Text style={styles.pAvTxt}>{(emp?.firstName || '?').charAt(0).toUpperCase()}</Text>}
                   </View>
                 );
               })}
-              {overflowCount > 0 && (
-                <View style={[styles.teamAvatarCircle, styles.teamAvatarOverflow, { marginLeft: -8 }]}>
-                  <Text style={styles.teamAvatarOverflowText}>+{overflowCount}</Text>
-                </View>
-              )}
+              {extra > 0 && <View style={[styles.pAv, { marginLeft: -7, backgroundColor: '#E2E8F0' }]}><Text style={[styles.pAvTxt, { color: '#475569' }]}>+{extra}</Text></View>}
             </View>
-          )}
-        </GradientBanner>
-
-        <View style={styles.cardFooter}>
-          <Text style={styles.boardTitle} numberOfLines={1}>{p.name}</Text>
-          <View style={styles.cardMetaRow}>
-            {p.key && (
-              <View style={styles.keyBadge}>
-                <Text style={styles.keyText}>{p.key}</Text>
-              </View>
-            )}
-            {issueCount > 0 && (
-              <View style={styles.taskBadge}>
-                <Text style={styles.taskBadgeText}>{issueCount} tasks</Text>
-              </View>
-            )}
-            {members.length > 0 && (
-              <View style={styles.teamCountBadge}>
-                <Users size={11} color="#64748B" />
-                <Text style={styles.teamCountText}>{members.length}</Text>
+            <Text style={styles.pMetaText}>{done}/{total} tasks</Text>
+            {end && (
+              <View style={styles.pDue}>
+                <Clock size={11} color={late ? '#DC2626' : '#94A3B8'} />
+                <Text style={[styles.pMetaText, late && { color: '#DC2626', fontWeight: '600' }]}>{end.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</Text>
               </View>
             )}
           </View>
@@ -269,6 +246,11 @@ export default function ProjectsScreen() {
             onChangeText={setSearchQuery}
           />
         </View>
+        {(user?.role === 'SUPERADMIN' || (projects || []).some((p: any) => isCurrentUserPM(p, user))) && (
+          <TouchableOpacity style={[styles.newBtn, { paddingHorizontal: 10 }]} onPress={() => navigation.navigate('ResourceEstimate')} activeOpacity={0.85} accessibilityLabel="Resource estimate">
+            <Calculator size={15} color="#fff" strokeWidth={2.4} />
+          </TouchableOpacity>
+        )}
         {canArchiveProjects && (
           <TouchableOpacity style={styles.newBtn} onPress={() => setFormOpen(true)} activeOpacity={0.85} accessibilityLabel="New project">
             <Plus size={15} color="#fff" strokeWidth={2.6} />
@@ -345,7 +327,7 @@ export default function ProjectsScreen() {
         )}
 
         {/* 🕒 RECENTLY VIEWED SECTION */}
-        {(activeTab === 'all' || activeTab === 'recent') && recentlyViewedProjects.length > 0 && (
+        {activeTab === 'recent' && recentlyViewedProjects.length > 0 && (
           <View style={styles.sectionContainer}>
             <View style={styles.sectionHeader}>
               <Clock size={18} color="#64748B" />
@@ -371,11 +353,11 @@ export default function ProjectsScreen() {
             <View style={styles.boardsGrid}>
               {isLoading && projects.length === 0 ? (
                 [1, 2, 3, 4].map((key) => (
-                  <View key={key} style={[styles.boardCard, { width: VERTICAL_CARD_WIDTH }]}>
-                    <PulseSkeleton style={styles.cardBanner} />
-                    <View style={styles.cardFooter}>
-                      <PulseSkeleton style={{ width: '65%', height: 14, borderRadius: 4, marginBottom: 6 }} />
-                      <PulseSkeleton style={{ width: '35%', height: 10, borderRadius: 4 }} />
+                  <View key={key} style={[styles.pCard, { padding: 12 }]}>
+                    <View style={{ flex: 1, gap: 8 }}>
+                      <PulseSkeleton style={{ width: '65%', height: 14, borderRadius: 4 }} />
+                      <PulseSkeleton style={{ width: '100%', height: 6, borderRadius: 3 }} />
+                      <PulseSkeleton style={{ width: '40%', height: 10, borderRadius: 4 }} />
                     </View>
                   </View>
                 ))
@@ -411,6 +393,26 @@ export default function ProjectsScreen() {
 }
 
 const styles = StyleSheet.create({
+  pCard: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', overflow: 'hidden', marginBottom: 8 },
+  pAccent: { width: 4 },
+  pBody: { flex: 1, padding: 12, gap: 8 },
+  pTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pName: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  pKey: { fontSize: 11.5, color: '#64748B', marginTop: 1 },
+  pPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  pPillText: { fontSize: 10.5, fontWeight: '600' },
+  pIconBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8FAFC' },
+  pBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pBar: { flex: 1, height: 5, borderRadius: 3, backgroundColor: '#EEF2F7', overflow: 'hidden' },
+  pBarFill: { height: 5, borderRadius: 3 },
+  pPct: { fontSize: 11.5, fontWeight: '600', color: '#334155', width: 34, textAlign: 'right' },
+  pMeta: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pAvatars: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  pAv: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  pAvImg: { width: 22, height: 22 },
+  pAvTxt: { fontSize: 9, fontWeight: '700', color: '#fff' },
+  pMetaText: { fontSize: 11.5, color: '#64748B' },
+  pDue: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
@@ -498,9 +500,7 @@ const styles = StyleSheet.create({
 
   /* Boards Grid */
   boardsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
+    flexDirection: 'column',
   },
   horizontalGrid: {
     gap: 12,

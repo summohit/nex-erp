@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Platform, FlatList, RefreshControl, Animated, Image, Modal, Alert, ActivityIndicator, TextInput } from 'react-native';
 import { useAuthStore } from '../../../store/authStore';
 import { useProjectStore } from '../../../store/projectStore';
-import { AlertCircle, CheckCircle, Clock, Plus, ArrowDown, Minus, ArrowUp, Flame, MessageSquare, Paperclip } from 'lucide-react-native';
+import { AlertCircle, CheckCircle, Clock, Plus, ArrowDown, Minus, ArrowUp, Flame, MessageSquare, Paperclip , CalendarDays } from 'lucide-react-native';
 import IssueFormModal from '../modals/IssueFormModal';
 import IssueDetailModal from '../modals/IssueDetailModal';
 import { useProjectPermissions } from '../../../hooks/useProjectPermissions';
@@ -437,9 +437,16 @@ export default function BoardTab() {
           )}
 
           <View style={styles.issueFooter}>
-            <View style={styles.issueTypeBadge}>
-              <Text style={styles.issueTypeText}>{item.type || 'TASK'}</Text>
-            </View>
+            {(() => {
+              if (!item.dueDate) return <View />;
+              const late = new Date(item.dueDate) < new Date() && item.status !== 'DONE';
+              return (
+                <View style={[styles.dueChip, late && styles.dueChipLate]}>
+                  <CalendarDays size={11} color={late ? '#DC2626' : '#64748B'} />
+                  <Text style={[styles.dueChipText, late && { color: '#DC2626' }]}>{new Date(item.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</Text>
+                </View>
+              );
+            })()}
             {(() => {
               const members: any[] = Array.isArray(item.members) && item.members.length > 0
                 ? item.members
@@ -474,6 +481,9 @@ export default function BoardTab() {
                     <View style={[styles.assigneeAvatar, styles.assigneeAvatarOverflow, { marginLeft: -8 }]}>
                       <Text style={styles.assigneeOverflowText}>+{overflow}</Text>
                     </View>
+                  )}
+                  {members.length === 1 && (
+                    <Text style={styles.assigneeName} numberOfLines={1}>{(members[0].employee || members[0]).firstName || ''}</Text>
                   )}
                 </View>
               );
@@ -670,14 +680,14 @@ const styles = StyleSheet.create({
   fDot: { width: 8, height: 8, borderRadius: 4 },
   filterNote: { fontSize: 12, color: '#64748B' },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sheetLabel: { fontSize: 13, fontWeight: '700', color: '#0F172A', marginTop: 14, marginBottom: 8 },
-  done: { color: '#2563EB', fontWeight: '700', fontSize: 15 },
+  sheetLabel: { fontSize: 13, fontWeight: '600', color: '#0F172A', marginTop: 14, marginBottom: 8 },
+  done: { color: '#2563EB', fontWeight: '700', fontSize: 14 },
   moveBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
   moveSheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 34 },
-  moveTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A', marginBottom: 10 },
+  moveTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A', marginBottom: 10 },
   moveRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   moveDot: { width: 10, height: 10, borderRadius: 5 },
-  moveName: { flex: 1, fontSize: 15, color: '#0F172A', fontWeight: '600' },
+  moveName: { flex: 1, fontSize: 14, color: '#0F172A', fontWeight: '600' },
   moveWhy: { fontSize: 12, color: '#64748B' },
   moveOpen: { marginTop: 14, height: 44, borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center' },
   moveOpenText: { color: '#0F172A', fontWeight: '600' },
@@ -710,7 +720,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   columnName: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     color: '#0F172A',
     flex: 1,
@@ -739,16 +749,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 12,
   },
-  issueCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    elevation: 2,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
+  issueCard: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E8EDF4' },
   skeletonCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
@@ -783,7 +784,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   issueKey: {
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: '600',
     color: '#64748B',
   },
@@ -797,7 +798,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   issueTitle: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '600',
     color: '#1E293B',
     marginBottom: 8,
@@ -845,7 +846,7 @@ const styles = StyleSheet.create({
   },
   rejectedPillText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1373e5',
     letterSpacing: 0.3,
   },
@@ -897,6 +898,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#64748B',
   },
+  dueChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F1F5F9', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 },
+  dueChipLate: { backgroundColor: '#FEF2F2' },
+  dueChipText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  assigneeName: { fontSize: 11.5, color: '#475569', marginLeft: 6, maxWidth: 90 },
   issueFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -960,7 +965,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   androidModalTitle: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
     marginBottom: 16,
@@ -973,7 +978,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   androidModalOptionText: {
-    fontSize: 16,
+    fontSize: 14,
     color: '#1E293B',
     fontWeight: '500',
   },

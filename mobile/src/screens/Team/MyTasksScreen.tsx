@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator,
-  Alert, TextInput, Modal, Image,
+  Alert, TextInput, Modal, Image, Switch,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import EmployeeHeader from '../../components/EmployeeHeader';
+import { ChevronDown, Check } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
 import { workService, MyTask, TaskScope, PersonLite } from '../../api/workService';
 import { theme } from '../../theme/theme';
@@ -47,6 +48,7 @@ export default function MyTasksScreen() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<MyTask | null>(null);
   const [picker, setPicker] = useState(false);
+  const [dd, setDd] = useState<'scope' | 'status' | null>(null);
   const [people, setPeople] = useState<PersonLite[]>([]);
   const [peopleQuery, setPeopleQuery] = useState('');
   // "Request more hours" on the open task.
@@ -123,6 +125,8 @@ export default function MyTasksScreen() {
     return people.filter((p) => !q || personName(p).toLowerCase().includes(q) || String(p.employeeCode || '').toLowerCase().includes(q));
   }, [people, peopleQuery]);
 
+  const QUICK: [Quick, string][] = [['ALL', 'All statuses'], ['OVERDUE', 'Overdue'], ['TODO', 'To do'], ['IN_PROGRESS', 'In progress'], ['IN_REVIEW', 'In review']];
+
   const scopes: { key: TaskScope; label: string }[] = [
     { key: 'mine', label: 'Assigned to me' },
     { key: 'created', label: 'Created by me' },
@@ -153,38 +157,59 @@ export default function MyTasksScreen() {
   return (
     <AppScreen hideHeader showBottomNav>
       <EmployeeHeader group="delivery" crumb="Delivery" active="/tasks" title={scope === 'all' ? 'All tasks' : 'My tasks'} subtitle="Project, general and pre-sales tasks" />
-      <View style={styles.top}>
-        <View style={styles.segment}>
-          {scopes.map((s) => (
-            <TouchableOpacity key={s.key} style={[styles.segBtn, scope === s.key && styles.segActive]}
-              onPress={() => { setScope(s.key); setPerson(null); }}>
-              <Text style={[styles.segText, scope === s.key && styles.segTextActive]}>{s.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <View style={styles.searchRow}>
-          <TextInput style={styles.search} placeholder="Search tasks, keys, people…" value={query} onChangeText={setQuery} />
-          <TouchableOpacity style={[styles.toggle, includeDone && styles.toggleOn]} onPress={() => setIncludeDone((v) => !v)}>
-            <Text style={[styles.toggleText, includeDone && styles.toggleTextOn]}>{includeDone ? '✓ Completed' : 'Completed'}</Text>
+      <View style={styles.filterCard}>
+        <TextInput style={styles.search} placeholder="Search tasks, keys, people…" placeholderTextColor="#94A3B8" value={query} onChangeText={setQuery} />
+        <View style={styles.ddRow}>
+          <TouchableOpacity style={styles.dd} onPress={() => setDd('scope')}>
+            <Text style={styles.ddText} numberOfLines={1}>{scopes.find((x) => x.key === scope)?.label}</Text>
+            <ChevronDown size={14} color="#64748B" />
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.dd, (quick !== 'ALL' || includeDone) && styles.ddOn]} onPress={() => setDd('status')}>
+            <Text style={[styles.ddText, (quick !== 'ALL' || includeDone) && styles.ddTextOn]} numberOfLines={1}>
+              {quick === 'ALL' ? 'Status' : QUICK.find(([k]) => k === quick)?.[1]}{includeDone ? ' +done' : ''}
+            </Text>
+            <ChevronDown size={14} color="#64748B" />
+          </TouchableOpacity>
+          {scope === 'all' && (
+            <TouchableOpacity style={[styles.dd, !!person && styles.ddOn]} onPress={openPicker}>
+              <Text style={[styles.ddText, !!person && styles.ddTextOn]} numberOfLines={1}>{person ? personName(person) : 'Person'}</Text>
+              <ChevronDown size={14} color="#64748B" />
+            </TouchableOpacity>
+          )}
         </View>
-
-        {scope === 'all' && (
-          <TouchableOpacity style={styles.personBtn} onPress={openPicker}>
-            <Text style={styles.personText}>👤 {person ? personName(person) : 'All people'}</Text>
-            {person && <Text style={styles.clear} onPress={() => setPerson(null)}>Clear</Text>}
+        {(quick !== 'ALL' || includeDone || !!person || !!query) && (
+          <TouchableOpacity onPress={() => { setQuick('ALL'); setIncludeDone(false); setPerson(null); setQuery(''); }}>
+            <Text style={styles.clearAll}>Clear filters</Text>
           </TouchableOpacity>
         )}
-
-        <View style={styles.chips}>
-          {([['ALL', 'All'], ['OVERDUE', 'Overdue'], ['TODO', 'To do'], ['IN_PROGRESS', 'In progress'], ['IN_REVIEW', 'Review']] as [Quick, string][]).map(([k, label]) => (
-            <TouchableOpacity key={k} style={[styles.chip, quick === k && styles.chipOn]} onPress={() => setQuick(k)}>
-              <Text style={[styles.chipText, quick === k && styles.chipTextOn]}>{label} {counts[k]}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
       </View>
+
+      <Modal visible={!!dd} transparent animationType="fade" onRequestClose={() => setDd(null)}>
+        <TouchableOpacity style={styles.ddBackdrop} activeOpacity={1} onPress={() => setDd(null)}>
+          <View style={styles.ddSheet}>
+            <Text style={styles.ddTitle}>{dd === 'scope' ? 'Show' : 'Status'}</Text>
+            {dd === 'scope' && scopes.map((x) => (
+              <TouchableOpacity key={x.key} style={styles.ddItem} onPress={() => { setScope(x.key); setPerson(null); setDd(null); }}>
+                <Text style={[styles.ddItemText, scope === x.key && styles.ddTextOn]}>{x.label}</Text>
+                {scope === x.key && <Check size={16} color="#1373E5" />}
+              </TouchableOpacity>
+            ))}
+            {dd === 'status' && <>
+              {QUICK.map(([k, label]) => (
+                <TouchableOpacity key={k} style={styles.ddItem} onPress={() => { setQuick(k); setDd(null); }}>
+                  <Text style={[styles.ddItemText, quick === k && styles.ddTextOn]}>{label}</Text>
+                  <Text style={styles.ddCount}>{counts[k]}</Text>
+                  {quick === k && <Check size={16} color="#1373E5" />}
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity style={[styles.ddItem, { borderTopWidth: 1, borderTopColor: '#EEF2F7' }]} onPress={() => setIncludeDone((v) => !v)}>
+                <Text style={styles.ddItemText}>Include completed</Text>
+                <Switch value={includeDone} onValueChange={setIncludeDone} trackColor={{ true: '#1373E5' }} />
+              </TouchableOpacity>
+            </>}
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {loading ? <ActivityIndicator style={styles.loader} color={theme.colors.primary} /> : (
         <FlatList
@@ -303,7 +328,20 @@ const styles = StyleSheet.create({
   segText: { fontSize: 12.5, fontWeight: '600', color: '#64748B' },
   segTextActive: { color: theme.colors.primary },
   searchRow: { flexDirection: 'row', gap: 8 },
-  search: { flex: 1, height: 40, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, paddingHorizontal: 12, backgroundColor: '#fff', color: theme.colors.textPrimary },
+  search: { height: 38, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 12, backgroundColor: '#F8FAFC', fontSize: 13, color: theme.colors.textPrimary },
+  filterCard: { marginHorizontal: 16, marginTop: 10, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 10, gap: 8 },
+  ddRow: { flexDirection: 'row', gap: 6 },
+  dd: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, height: 34, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#fff' },
+  ddOn: { borderColor: '#93C5FD', backgroundColor: '#EFF6FF' },
+  ddText: { flex: 1, fontSize: 12, fontWeight: '500', color: '#334155' },
+  ddTextOn: { color: '#1373E5', fontWeight: '600' },
+  clearAll: { fontSize: 12, fontWeight: '600', color: '#1373E5', alignSelf: 'flex-end' },
+  ddBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 28 },
+  ddSheet: { backgroundColor: '#fff', borderRadius: 16, paddingVertical: 8 },
+  ddTitle: { fontSize: 12, fontWeight: '600', color: '#64748B', paddingHorizontal: 16, paddingVertical: 8 },
+  ddItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, height: 46 },
+  ddItemText: { flex: 1, fontSize: 14, color: '#0F172A' },
+  ddCount: { fontSize: 12, color: '#64748B' },
   toggle: { height: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border, justifyContent: 'center', backgroundColor: '#fff' },
   toggleOn: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
   toggleText: { fontSize: 12.5, fontWeight: '600', color: '#475569' },

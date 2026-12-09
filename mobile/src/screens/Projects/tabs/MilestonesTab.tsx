@@ -4,7 +4,7 @@ import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, RefreshControl,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Flag, Plus, MoreVertical, X, Calendar } from 'lucide-react-native';
+import { Flag, Plus, MoreVertical, X, Calendar, CheckCircle2, IndianRupee, Clock, ChevronDown } from 'lucide-react-native';
 import { apiClient } from '../../../api/apiClient';
 
 /**
@@ -44,6 +44,8 @@ export default function MilestonesTab({ projectId }: { projectId: number }) {
   const [dateFor, setDateFor] = useState<'startDate' | 'dueDate' | null>(null);
   const [saving, setSaving] = useState(false);
   const [menu, setMenu] = useState<M | null>(null);
+  const [pickStatus, setPickStatus] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -60,12 +62,17 @@ export default function MilestonesTab({ projectId }: { projectId: number }) {
       name: m.name, description: m.description || '', startDate: m.startDate?.slice(0, 10) || '', dueDate: m.dueDate?.slice(0, 10) || '',
       status: m.status, amount: m.amount != null ? String(m.amount) : '', percentage: m.percentage != null ? String(m.percentage) : '',
     } : { ...blank });
+    setErrors({});
     setEditing(m ? m.id : 'new');
   };
 
   const save = async () => {
-    if (!form.name.trim()) { Alert.alert('Milestone name is required'); return; }
-    if (form.startDate && form.dueDate && form.dueDate < form.startDate) { Alert.alert('Due date is before the start date'); return; }
+    const e: Record<string, string> = {};
+    if (!form.name.trim()) e.name = 'Milestone name is required.';
+    if (form.startDate && form.dueDate && form.dueDate < form.startDate) e.dueDate = 'Due date cannot be before the start date.';
+    if (form.percentage !== '' && (Number(form.percentage) < 0 || Number(form.percentage) > 100)) e.percentage = 'Enter a value from 0 to 100.';
+    setErrors(e);
+    if (Object.keys(e).length) return;
     const payload: any = {
       name: form.name.trim(), description: form.description || null,
       startDate: form.startDate || null, dueDate: form.dueDate || null, status: form.status,
@@ -110,30 +117,34 @@ export default function MilestonesTab({ projectId }: { projectId: number }) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={s.wrap} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
-        <View style={s.kpi}>
-          <View style={s.kpiCell}><Text style={s.kpiVal}>{all.length}</Text><Text style={s.kpiLbl}>Milestones</Text></View>
-          <View style={s.kpiCell}><Text style={[s.kpiVal, { color: '#15803D' }]}>{done}</Text><Text style={s.kpiLbl}>Completed</Text></View>
-          {data?.totals ? (
-            <View style={s.kpiCell}><Text style={s.kpiVal}>{money(data.totals.milestoneValue)}</Text><Text style={s.kpiLbl}>Value</Text></View>
-          ) : (
-            <View style={s.kpiCell}><Text style={s.kpiVal}>{all.length - done}</Text><Text style={s.kpiLbl}>Open</Text></View>
+        <View style={s.kpiCard}>
+          <View style={s.kpiRow}>
+            {[
+              { I: Flag, v: String(all.length), l: 'Milestones', c: '#1373E5', bg: '#EAF2FE' },
+              { I: CheckCircle2, v: String(done), l: 'Completed', c: '#16A34A', bg: '#DCFCE7' },
+              data?.totals
+                ? { I: IndianRupee, v: money(data.totals.milestoneValue), l: 'Value', c: '#7C3AED', bg: '#F3E8FF' }
+                : { I: Clock, v: String(all.length - done), l: 'Open', c: '#D97706', bg: '#FEF3C7' },
+            ].map((k) => (
+              <View key={k.l} style={s.kpiItem}>
+                <View style={[s.kpiIcon, { backgroundColor: k.bg }]}><k.I size={15} color={k.c} /></View>
+                <View><Text style={s.kpiVal}>{k.v}</Text><Text style={s.kpiLbl}>{k.l}</Text></View>
+              </View>
+            ))}
+          </View>
+          {data?.totals?.unallocated != null && (
+            <Text style={s.kpiFoot}>Budget {money(data.totals.budgetAmount)} · unallocated {money(data.totals.unallocated)}</Text>
           )}
         </View>
-        {data?.totals?.unallocated != null && (
-          <Text style={s.hint}>Budget {money(data.totals.budgetAmount)} · unallocated {money(data.totals.unallocated)}</Text>
-        )}
 
         <View style={s.topRow}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} style={{ flex: 1 }}>
-            {FILTERS.map((f) => (
-              <TouchableOpacity key={f} style={[s.chip, filter === f && s.chipOn]} onPress={() => setFilter(f)}>
-                <Text style={[s.chipText, filter === f && { color: '#1373E5' }]}>{f === 'ALL' ? 'All' : STATUS[f].label}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <TouchableOpacity style={[s.dd, filter !== 'ALL' && s.ddOn]} onPress={() => setPickStatus(true)}>
+            <Text style={[s.ddText, filter !== 'ALL' && { color: '#1373E5', fontWeight: '600' }]}>{filter === 'ALL' ? 'All statuses' : STATUS[filter].label}</Text>
+            <ChevronDown size={14} color="#64748B" />
+          </TouchableOpacity>
           {data?.canManage && (
             <TouchableOpacity style={s.addBtn} onPress={() => open()}>
-              <Plus size={15} color="#fff" /><Text style={s.addText}>Add</Text>
+              <Plus size={15} color="#fff" /><Text style={s.addText}>Add milestone</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -170,6 +181,23 @@ export default function MilestonesTab({ projectId }: { projectId: number }) {
         })}
       </ScrollView>
 
+      <Modal visible={pickStatus} transparent animationType="fade" onRequestClose={() => setPickStatus(false)}>
+        <TouchableOpacity style={[s.backdrop, { justifyContent: 'center', padding: 28 }]} activeOpacity={1} onPress={() => setPickStatus(false)}>
+          <View style={[s.sheet, { borderRadius: 16, paddingBottom: 10, gap: 0 }]}>
+            <Text style={[s.label, { marginBottom: 4 }]}>Status</Text>
+            {FILTERS.map((f) => {
+              const n = f === 'ALL' ? all.length : all.filter((m) => m.status === f).length;
+              return (
+                <TouchableOpacity key={f} style={s.ddItem} onPress={() => { setFilter(f); setPickStatus(false); }}>
+                  <Text style={[s.actionText, { flex: 1 }, filter === f && { color: '#1373E5', fontWeight: '600' }]}>{f === 'ALL' ? 'All statuses' : STATUS[f].label}</Text>
+                  <Text style={s.meta}>{n}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
       {/* Row actions */}
       <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
         <TouchableOpacity style={s.backdrop} activeOpacity={1} onPress={() => setMenu(null)}>
@@ -200,20 +228,22 @@ export default function MilestonesTab({ projectId }: { projectId: number }) {
               <TouchableOpacity onPress={() => setEditing(null)}><X size={20} color="#64748B" /></TouchableOpacity>
             </View>
             <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
-              <Text style={s.label}>Name *</Text>
-              <TextInput style={s.input} value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} placeholder="e.g. Design sign-off" placeholderTextColor="#94A3B8" />
+              <Text style={s.label}>Name <Text style={s.req}>*</Text></Text>
+              <TextInput style={[s.input, !!errors.name && s.inputErr]} value={form.name} onChangeText={(v) => { setForm({ ...form, name: v }); setErrors((x) => ({ ...x, name: '' })); }} placeholder="e.g. Design sign-off" placeholderTextColor="#94A3B8" />
+              {!!errors.name && <Text style={s.errText}>{errors.name}</Text>}
               <Text style={s.label}>Description</Text>
               <TextInput style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} multiline value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} placeholderTextColor="#94A3B8" />
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 {(['startDate', 'dueDate'] as const).map((k) => (
                   <View key={k} style={{ flex: 1 }}>
                     <Text style={s.label}>{k === 'startDate' ? 'Start' : 'Due'}</Text>
-                    <TouchableOpacity style={s.input} onPress={() => setDateFor(k)}>
+                    <TouchableOpacity style={[s.input, k === 'dueDate' && !!errors.dueDate && s.inputErr]} onPress={() => { setDateFor(k); setErrors((x) => ({ ...x, dueDate: '' })); }}>
                       <Text style={{ fontSize: 13, color: form[k] ? '#0F172A' : '#94A3B8' }}>{form[k] ? fmt(form[k]) : 'Pick date'}</Text>
                     </TouchableOpacity>
                   </View>
                 ))}
               </View>
+              {!!errors.dueDate && <Text style={s.errText}>{errors.dueDate}</Text>}
               <Text style={s.label}>Status</Text>
               <View style={s.chipsWrap}>
                 {Object.keys(STATUS).map((k) => (
@@ -230,7 +260,8 @@ export default function MilestonesTab({ projectId }: { projectId: number }) {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.label}>% of contract</Text>
-                    <TextInput style={s.input} keyboardType="numeric" value={form.percentage} onChangeText={(v) => setForm({ ...form, percentage: v.replace(/[^0-9.]/g, '') })} />
+                    <TextInput style={[s.input, !!errors.percentage && s.inputErr]} keyboardType="numeric" value={form.percentage} onChangeText={(v) => { setForm({ ...form, percentage: v.replace(/[^0-9.]/g, '') }); setErrors((x) => ({ ...x, percentage: '' })); }} />
+                    {!!errors.percentage && <Text style={s.errText}>{errors.percentage}</Text>}
                   </View>
                 </View>
               )}
@@ -253,18 +284,37 @@ export default function MilestonesTab({ projectId }: { projectId: number }) {
 }
 
 export const s = StyleSheet.create({
+  kpiCard: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 12, gap: 10 },
+  kpiRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+  kpiItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  kpiIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  kpiFoot: { fontSize: 12, color: '#64748B', borderTopWidth: 1, borderTopColor: '#EEF2F7', paddingTop: 8 },
+  dd: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#fff' },
+  ddOn: { borderColor: '#93C5FD', backgroundColor: '#EFF6FF' },
+  ddText: { flex: 1, fontSize: 12.5, fontWeight: '500', color: '#334155' },
+  changeBox: { backgroundColor: '#F8FAFC', borderRadius: 10, padding: 8, gap: 4 },
+  changeRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  changeLbl: { fontSize: 12, color: '#64748B' },
+  changeVal: { fontSize: 12.5, fontWeight: '600', color: '#0F172A' },
+  req: { color: '#DC2626' },
+  inputErr: { borderColor: '#F87171', backgroundColor: '#FEF2F2' },
+  errText: { fontSize: 12, color: '#DC2626', marginTop: -4 },
+  amtChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  amtText: { fontSize: 13, fontWeight: '600' },
+  reason: { fontSize: 13, color: '#334155', backgroundColor: '#F8FAFC', borderLeftWidth: 3, borderLeftColor: '#CBD5E1', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
+  ddItem: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
   wrap: { padding: 16, gap: 10, paddingBottom: 40 },
   kpi: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', paddingVertical: 12 },
   kpiCell: { flex: 1, alignItems: 'center' },
-  kpiVal: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
-  kpiLbl: { fontSize: 11.5, color: '#64748B', marginTop: 2 },
+  kpiVal: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  kpiLbl: { fontSize: 11, color: '#64748B' },
   hint: { fontSize: 12, color: '#64748B' },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#fff' },
   chipOn: { borderColor: '#1373E5', backgroundColor: '#EAF2FE' },
   chipText: { fontSize: 12, fontWeight: '500', color: '#475569' },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#1373E5', borderRadius: 10, paddingHorizontal: 12, height: 32 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#1373E5', borderRadius: 9, paddingHorizontal: 12, height: 34 },
   addText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   empty: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   emptyText: { fontSize: 13, color: '#64748B' },

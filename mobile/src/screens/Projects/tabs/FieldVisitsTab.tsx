@@ -206,10 +206,10 @@ export default function FieldVisitsTab({ projectId }: Props) {
 
 const styles = StyleSheet.create({
   reqHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  reqNo: { fontSize: 12, fontWeight: '700', color: '#64748B' },
+  reqNo: { fontSize: 12, fontWeight: '600', color: '#64748B' },
   reqBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  reqBadgeText: { fontSize: 11, fontWeight: '700' },
-  reqSite: { fontSize: 15, fontWeight: '700', color: '#0F172A', marginTop: 6 },
+  reqBadgeText: { fontSize: 11, fontWeight: '600' },
+  reqSite: { fontSize: 14, fontWeight: '700', color: '#0F172A', marginTop: 6 },
   reqMeta: { fontSize: 12.5, color: '#475569', marginTop: 3 },
   historyTitle: { fontSize: 12.5, fontWeight: '700', color: '#64748B', textTransform: 'uppercase', marginTop: 8, marginBottom: 4 },
   container: { flex: 1, backgroundColor: '#F8FAFC' },
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyBox: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 60, gap: 10 },
   emptyIconCircle: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#eff6ff', justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
-  emptyTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
   emptySub: { fontSize: 13, color: '#94A3B8', textAlign: 'center', paddingHorizontal: 32, lineHeight: 19 },
 
   card: {
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   avatar: { width: 42, height: 42, borderRadius: 21 },
   avatarPlaceholder: { backgroundColor: '#eff6ff', justifyContent: 'center', alignItems: 'center' },
   employeeInfo: { flex: 1 },
-  employeeName: { fontSize: 14.5, fontWeight: '800', color: '#0F172A' },
+  employeeName: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
   visitDate: { fontSize: 11.5, color: '#64748B', marginTop: 1, fontWeight: '500' },
   statusPill: {
     flexDirection: 'row',
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.2 },
+  statusText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.2 },
 
   purposeBox: {
     backgroundColor: '#F8FAFC',
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 10,
   },
-  metricText: { fontSize: 12, fontWeight: '700', color: '#334155' },
+  metricText: { fontSize: 12, fontWeight: '600', color: '#334155' },
 
   routeBox: {
     backgroundColor: '#F8FAFC',
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: '#1373e5',
   },
-  notesLabel: { fontSize: 10, fontWeight: '800', color: '#94A3B8', marginBottom: 3, letterSpacing: 0.5 },
+  notesLabel: { fontSize: 10, fontWeight: '600', color: '#94A3B8', marginBottom: 3, letterSpacing: 0.5 },
   notesText: { fontSize: 12.5, color: '#334155', lineHeight: 18 },
 
   photoStrip: { marginTop: 4 },

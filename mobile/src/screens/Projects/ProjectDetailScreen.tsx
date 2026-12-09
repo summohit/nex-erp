@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AppScreen from '../../components/AppScreen';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
-import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil, Flag, Wallet } from 'lucide-react-native';
+import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil, Flag, Wallet, ShieldCheck, LayoutGrid, X, ChevronDown, Timer, FolderTree } from 'lucide-react-native';
 import ProjectFormSheet from './ProjectFormSheet';
 import TaskImportSheet from './components/TaskImportSheet';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
@@ -25,17 +25,24 @@ import DiscussionsTab from './tabs/DiscussionsTab';
 import TicketsTab from './tabs/TicketsTab';
 import MilestonesTab from './tabs/MilestonesTab';
 import BudgetRequestsTab from './tabs/BudgetRequestsTab';
+import TaskApprovalsTab from './tabs/TaskApprovalsTab';
 import { useAuthStore } from '../../store/authStore';
 import { safeGoBack } from '../../navigation/navigationUtils';
 import { PulseSkeleton } from '../../components/SharedUI';
 import BlueHeader from '../../components/BlueHeader';
+import HoursRequestsTab from './tabs/HoursRequestsTab';
+import SubprojectsTab from './tabs/SubprojectsTab';
 
+const MAIN_TABS = ['summary', 'board', 'list', 'roadmap'];
 const TABS = [
   { id: 'summary',      label: 'Summary',  icon: Globe },
   { id: 'board',        label: 'Board',    icon: Kanban },
   { id: 'list',         label: 'List',     icon: List },
   { id: 'milestones',   label: 'Milestones', icon: Flag },
   { id: 'budget',       label: 'Budget',   icon: Wallet },
+  { id: 'approvals',    label: 'Approvals', icon: ShieldCheck },
+  { id: 'hours',        label: 'Requests', icon: Timer },
+  { id: 'subprojects',  label: 'Subprojects', icon: FolderTree },
   { id: 'roadmap',      label: 'Roadmap',  icon: GanttChart },
   { id: 'calendar',     label: 'Calendar', icon: Calendar },
   { id: 'fieldvisits',  label: 'Visits',   icon: Users },
@@ -49,11 +56,14 @@ const TABS = [
 
 function TabContent({ activeTab, projectId }: { activeTab: string; projectId: number }) {
   switch (activeTab) {
+    case 'hours': return <HoursRequestsTab projectId={projectId} />;
+    case 'subprojects': return <SubprojectsTab projectId={projectId} />;
     case 'summary':     return <SummaryTab />;
     case 'board':       return <BoardTab />;
     case 'list':        return <ListTab />;
     case 'milestones':  return <MilestonesTab projectId={projectId} />;
     case 'budget':      return <BudgetRequestsTab projectId={projectId} myEmployeeId={useAuthStore.getState().user?.employeeId} />;
+    case 'approvals':   return <TaskApprovalsTab projectId={projectId} />;
     case 'roadmap':     return <RoadmapTab />;
     case 'calendar':    return <CalendarTab />;
     case 'fieldvisits': return <FieldVisitsTab projectId={projectId} />;
@@ -95,6 +105,11 @@ export default function ProjectDetailScreen() {
   const { fetchProjectDetails, isLoading, currentProject, currentIssues, accessDenied } = useProjectStore();
 
   const [activeTab, setActiveTab] = useState('board');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const tabRowRef = React.useRef<any>(null);
+  React.useEffect(() => {
+    if (!MAIN_TABS.includes(activeTab)) setTimeout(() => tabRowRef.current?.scrollToEnd({ animated: true }), 80);
+  }, [activeTab]);
   // Excel export / import of tasks, as on the web: owner, PMs and admins.
   const [transferOpen, setTransferOpen] = useState(false);
   const perms = useProjectPermissions(currentProject);
@@ -162,6 +177,7 @@ export default function ProjectDetailScreen() {
           <BlueHeader
             back
             crumb="Projects"
+            longTitle
             title={currentProject?.name || projectName || 'Project'}
             subtitle={[currentProject?.key, currentProject?.members?.length ? `${currentProject.members.length} members` : null].filter(Boolean).join(' · ') || undefined}
             overlap={false}
@@ -194,40 +210,51 @@ export default function ProjectDetailScreen() {
           onSaved={() => projectId && fetchProjectDetails(projectId)}
         />
 
-        {/* Scrollable Tabs */}
-        <View style={styles.tabsContainer}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.tabsScroll}
-          >
-            {TABS.map(tab => {
-              const Icon = tab.icon;
+        {/* Tabs: main ones + the section picked from More (scrolls), More pinned right */}
+        <View style={[styles.tabsContainer, { flexDirection: 'row', alignItems: 'center' }]}>
+          <ScrollView ref={tabRowRef} horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={[styles.tabsScroll, { paddingRight: 8 }]}>
+            {TABS.filter((tab) => MAIN_TABS.includes(tab.id) || tab.id === activeTab).map(tab => {
               const isActive = activeTab === tab.id;
-              const badgeCount = tab.id === 'archived' ? archivedCount : tab.id === 'evidence' ? evidenceCount : 0;
-              const showBadge = badgeCount > 0;
+              const Icon = tab.icon;
+              const extra = !MAIN_TABS.includes(tab.id);
               return (
-                <TouchableOpacity
-                  key={tab.id}
-                  style={[styles.tabBtn, isActive && styles.tabBtnActive]}
-                  onPress={() => setActiveTab(tab.id)}
-                >
-                  <Icon size={15} color={isActive ? '#FFFFFF' : '#64748B'} />
-                  <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-                    {tab.label}
-                  </Text>
-                  {showBadge && (
-                    <View style={[styles.tabBadge, isActive && styles.tabBadgeActive]}>
-                      <Text style={[styles.tabBadgeText, isActive && styles.tabBadgeTextActive]}>
-                        {badgeCount}
-                      </Text>
-                    </View>
-                  )}
+                <TouchableOpacity key={tab.id} style={[styles.tabBtn, isActive && styles.tabBtnActive, { paddingHorizontal: 13 }]} onPress={() => setActiveTab(tab.id)}>
+                  {extra && <Icon size={14} color={isActive ? '#fff' : '#64748B'} />}
+                  <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]} numberOfLines={1}>{tab.label}</Text>
                 </TouchableOpacity>
               );
             })}
           </ScrollView>
+          <TouchableOpacity style={[styles.tabBtn, styles.moreBtn, { marginRight: 16 }]} onPress={() => setMoreOpen(true)} accessibilityLabel="More project sections">
+            <LayoutGrid size={14} color="#1373E5" />
+            <Text style={[styles.tabLabel, { color: '#1373E5' }]}>More</Text>
+            {archivedCount + evidenceCount > 0 && <View style={styles.moreDot} />}
+          </TouchableOpacity>
         </View>
+
+        <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
+          <Pressable style={styles.moreBackdrop} onPress={() => setMoreOpen(false)} />
+          <View style={styles.moreSheet}>
+            <View style={styles.moreHead}>
+              <Text style={styles.moreTitle}>Project sections</Text>
+              <TouchableOpacity hitSlop={10} onPress={() => setMoreOpen(false)}><X size={20} color="#64748B" /></TouchableOpacity>
+            </View>
+            <View style={styles.moreGrid}>
+              {TABS.filter((tab) => tab.id !== 'subprojects' || ['SUPERADMIN', 'ADMIN'].includes(useAuthStore.getState().user?.role || '') || !!currentProject?.parent || !!currentProject?.subprojects?.length).map((tab) => {
+                const Icon = tab.icon;
+                const on = activeTab === tab.id;
+                const badge = tab.id === 'archived' ? archivedCount : tab.id === 'evidence' ? evidenceCount : 0;
+                return (
+                  <TouchableOpacity key={tab.id} style={[styles.moreItem, on && styles.moreItemOn]} onPress={() => { setActiveTab(tab.id); setMoreOpen(false); }}>
+                    <View style={[styles.moreIcon, on && { backgroundColor: '#1373E5' }]}><Icon size={18} color={on ? '#fff' : '#1373E5'} /></View>
+                    <Text style={[styles.moreLabel, on && { color: '#1373E5' }]} numberOfLines={1}>{tab.label}</Text>
+                    {badge > 0 && <View style={styles.moreBadge}><Text style={styles.moreBadgeText}>{badge}</Text></View>}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </Modal>
 
         {/* Content Area */}
         <View style={styles.content}>
@@ -256,6 +283,19 @@ export default function ProjectDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  moreBtn: { backgroundColor: '#EAF2FE', borderWidth: 1, borderColor: '#BFDBFE' },
+  moreDot: { position: 'absolute', top: 2, right: 4, width: 7, height: 7, borderRadius: 4, backgroundColor: '#DC2626' },
+  moreBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)' },
+  moreSheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 },
+  moreHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  moreTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
+  moreGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
+  moreItem: { width: '25%', alignItems: 'center', gap: 6, paddingVertical: 8, borderRadius: 12 },
+  moreItemOn: { backgroundColor: '#F1F6FE' },
+  moreIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#EAF2FE', alignItems: 'center', justifyContent: 'center' },
+  moreLabel: { fontSize: 12, fontWeight: '500', color: '#334155' },
+  moreBadge: { position: 'absolute', top: 2, right: 14, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  moreBadgeText: { fontSize: 10, fontWeight: '700', color: '#fff' },
   container: { flex: 1, backgroundColor: '#F4F7FB' },
   safeArea: { flex: 1 },
   headerContent: {
@@ -271,7 +311,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.7)',
   },
   headerBtns: { flexDirection: 'row', gap: 8 },
-  hBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 12, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)' },
+  hBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 11, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)' },
   hBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '600' },
   teamBtn: {
     padding: 8,
@@ -281,7 +321,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    fontSize: 20,
+    fontSize: 17,
     fontWeight: '700',
     color: '#FFFFFF',
     textShadowColor: 'rgba(0,0,0,0.2)',
@@ -300,14 +340,15 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   tabsScroll: {
+    flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    gap: 8,
+    gap: 6,
   },
   tabBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 20,
     backgroundColor: '#F1F5F9',
@@ -325,7 +366,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabBadgeActive: { backgroundColor: 'rgba(255,255,255,0.3)' },
-  tabBadgeText: { fontSize: 11, fontWeight: '700', color: '#475569' },
+  tabBadgeText: { fontSize: 11, fontWeight: '600', color: '#475569' },
   tabBadgeTextActive: { color: '#FFFFFF' },
   content: { flex: 1, backgroundColor: '#F8FAFC' },
   loadingContainer: {
@@ -366,7 +407,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   accessDeniedTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     color: '#0F172A',
     marginBottom: 8,

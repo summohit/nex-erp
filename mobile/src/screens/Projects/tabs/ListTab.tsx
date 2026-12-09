@@ -126,6 +126,7 @@ const IssueRow = React.memo(({ issue, onPress, approval, now }: {
               </View>
             )
           ) : null}
+          {issue.assignee ? <Text style={styles.assigneeName} numberOfLines={1}>{issue.assignee.firstName}</Text> : <Text style={[styles.assigneeName, { color: '#94A3B8' }]}>Unassigned</Text>}
           <ChevronRight size={14} color="#CBD5E1" />
         </View>
       </View>
@@ -320,22 +321,11 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingBottom: 32 },
   listEmptyContent: { flexGrow: 1 },
 
-  issueRow: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    marginBottom: 10,
-    overflow: 'hidden',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
+  issueRow: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 12, marginBottom: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#E8EDF4' },
   priorityBar: { width: 4 },
-  issueContent: { flex: 1, padding: 13 },
+  issueContent: { flex: 1, padding: 11 },
   issueTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  issueKey: { fontSize: 11, fontWeight: '700', color: '#94A3B8' },
+  issueKey: { fontSize: 11, fontWeight: '600', color: '#1373E5' },
   statusChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -344,8 +334,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     gap: 4,
   },
-  statusChipText: { fontSize: 10, fontWeight: '700' },
-  issueTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A', lineHeight: 20, marginBottom: 10 },
+  statusChipText: { fontSize: 10, fontWeight: '600' },
+  issueTitle: { fontSize: 13.5, fontWeight: '600', color: '#0F172A', lineHeight: 19, marginBottom: 8 },
   issueFooterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6, marginBottom: 2 },
   metaChip: {
@@ -365,11 +355,12 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     gap: 4,
   },
-  priorityChipText: { fontSize: 10, fontWeight: '700' },
+  priorityChipText: { fontSize: 10, fontWeight: '600' },
   dueDate: { fontSize: 11, color: '#64748B', fontWeight: '500' },
   dueDateOverdue: { color: '#1373e5' },
   spacer: { flex: 1 },
   assigneeAvatar: { width: 22, height: 22, borderRadius: 11 },
+  assigneeName: { fontSize: 11.5, color: '#475569', maxWidth: 90 },
   assigneeAvatarFallback: {
     width: 22,
     height: 22,
@@ -378,9 +369,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  assigneeInitial: { color: '#FFF', fontSize: 10, fontWeight: '700' },
+  assigneeInitial: { color: '#FFF', fontSize: 10, fontWeight: '600' },
 
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 60 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#334155' },
+  emptyTitle: { fontSize: 14, fontWeight: '700', color: '#334155' },
   emptySubtitle: { fontSize: 13, color: '#94A3B8' },
 });

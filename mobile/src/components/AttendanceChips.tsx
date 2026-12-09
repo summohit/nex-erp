@@ -144,7 +144,7 @@ export default function AttendanceChips({ active, tone = 'blue', group = 'attend
               onPress={() => {
                 if (on) return;
                 const nav = ROUTE_TO_NAV[it.route!];
-                navigateTo(navigation, nav.screen, nav.params);
+                navigateTo(navigation, nav.screen, it.route === '/timesheets' ? { ...(nav.params || {}), group } : nav.params);
               }}
               style={[s.tab, on && s.tabOn]}>
               <Text style={[s.text, blue ? s.textBlue : s.textLight, on && s.textOn]} numberOfLines={1}>{it.title}</Text>

@@ -215,6 +215,7 @@ function getItemTheme(item: { id?: string; route?: string }): ItemTheme {
 export const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
   '/dashboard': { screen: 'Home' },
   '/projects': { screen: 'Projects' },
+  '/resource-estimate': { screen: 'ResourceEstimate' },
   '/attendance/timesheets': { screen: 'Attendance', params: { initialTab: 'timesheets' } },
   '/attendance/leaves': { screen: 'Leaves', params: { initialTab: 'leaves' } },
   '/crm/leads': { screen: 'CRM' },

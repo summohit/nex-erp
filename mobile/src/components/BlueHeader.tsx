@@ -26,6 +26,7 @@ export default function BlueHeader({
   overlap = true,
   bleed = 16,
   crumb,
+  longTitle,
   back,
 }: {
   title: string;
@@ -41,6 +42,8 @@ export default function BlueHeader({
   bleed?: number;
   /** Breadcrumb above the title, e.g. 'Attendance' shows "Attendance › <title>". */
   crumb?: string;
+  /** Show only the crumb (no title repeat) and let a long title wrap to two lines. */
+  longTitle?: boolean;
   /** Show a back arrow that goes back (when there is somewhere to go). */
   back?: boolean;
 }) {
@@ -63,8 +66,10 @@ export default function BlueHeader({
           </TouchableOpacity>
         )}
         <View style={s.flex}>
-          {!!crumb && <Text style={s.crumb} numberOfLines={1}>{crumb}  ›  <Text style={s.crumbHere}>{title}</Text></Text>}
-          <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>
+          {!!crumb && <Text style={s.crumb} numberOfLines={1}>{crumb}{longTitle ? '' : <>  ›  <Text style={s.crumbHere}>{title}</Text></>}</Text>}
+          {longTitle
+            ? <Text style={[s.title, { fontSize: 17, fontWeight: '700', lineHeight: 22 }]} numberOfLines={2}>{title}</Text>
+            : <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>}
           {!!subtitle && <Text style={s.sub} numberOfLines={1}>{subtitle}</Text>}
         </View>
         {!onBack && !!onMenu && (
@@ -82,7 +87,7 @@ export default function BlueHeader({
             : <Text style={s.avatarText}>{initials}</Text>}
         </TouchableOpacity>
       </View>
-      {!!children && <View style={s.below}>{children}</View>}
+      {!!children && <View style={[s.below, longTitle && { marginTop: 12 }]}>{children}</View>}
     </View>
   );
 }

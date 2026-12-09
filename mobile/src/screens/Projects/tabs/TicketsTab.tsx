@@ -726,8 +726,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   emptyTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
   },
@@ -794,7 +794,7 @@ const styles = StyleSheet.create({
   },
   ticketNumText: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#4338CA',
   },
   priorityBadge: {
@@ -863,7 +863,7 @@ const styles = StyleSheet.create({
   },
   metaAvatarText: {
     fontSize: 8.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#4338CA',
   },
   metaChipText: {
@@ -962,7 +962,7 @@ const styles = StyleSheet.create({
   },
   rejectTicketBtnText: {
     color: '#DC2626',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 12.5,
   },
   approveTicketBtn: {
@@ -976,7 +976,7 @@ const styles = StyleSheet.create({
   },
   approveTicketBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 12.5,
   },
   waitingNoticeText: {
@@ -1007,8 +1007,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dialogTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#0F172A',
   },
   dialogSubtitle: {
@@ -1078,8 +1078,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   raiseModalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#0F172A',
   },
   raiseSendBtn: {
@@ -1090,7 +1090,7 @@ const styles = StyleSheet.create({
   },
   raiseSendBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13.5,
   },
   raiseBody: {
@@ -1234,6 +1234,6 @@ const styles = StyleSheet.create({
   submitRaiseBtnText: {
     color: '#FFFFFF',
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: 14,
   },
 });

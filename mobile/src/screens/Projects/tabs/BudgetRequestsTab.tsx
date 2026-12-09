@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, Modal, TextInput, ActivityIndicator, Alert,
   KeyboardAvoidingView, Platform, RefreshControl,
 } from 'react-native';
-import { Plus, X, Wallet } from 'lucide-react-native';
+import { Plus, X, Wallet, Clock, IndianRupee, Hourglass, User, CheckCircle2 } from 'lucide-react-native';
 import { apiClient } from '../../../api/apiClient';
 import { s } from './MilestonesTab';
 
@@ -40,6 +40,7 @@ export default function BudgetRequestsTab({ projectId, myEmployeeId }: { project
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({ hours: '', budget: '', reason: '' });
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [rejecting, setRejecting] = useState<R | null>(null);
   const [rejectNote, setRejectNote] = useState('');
@@ -58,8 +59,12 @@ export default function BudgetRequestsTab({ projectId, myEmployeeId }: { project
   const submit = async () => {
     const h = Number(form.hours) || 0;
     const b = Number(form.budget) || 0;
-    if (h <= 0 && b <= 0) { Alert.alert('Ask for additional hours, additional budget, or both.'); return; }
-    if (!form.reason.trim()) { Alert.alert('A reason is required — it is what the approver rules on.'); return; }
+    const e: Record<string, string> = {};
+    if (h <= 0 && b <= 0) e.amount = 'Enter additional hours, additional budget, or both.';
+    if (!form.reason.trim()) e.reason = 'Reason is required — the approver decides on it.';
+    else if (form.reason.trim().length < 10) e.reason = 'Please write at least 10 characters.';
+    setErrors(e);
+    if (Object.keys(e).length) return;
     setSaving(true);
     try {
       await apiClient.post(`/projects/${projectId}/budget-requests`, {
@@ -102,18 +107,25 @@ export default function BudgetRequestsTab({ projectId, myEmployeeId }: { project
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={s.wrap} refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
-        <View style={s.kpi}>
-          <View style={s.kpiCell}><Text style={s.kpiVal}>{hrs(data?.current.estimatedHours)}</Text><Text style={s.kpiLbl}>Estimated</Text></View>
-          <View style={s.kpiCell}><Text style={s.kpiVal}>{money(data?.current.budgetAmount)}</Text><Text style={s.kpiLbl}>Budget</Text></View>
-          <View style={s.kpiCell}><Text style={[s.kpiVal, waiting ? { color: '#B45309' } : null]}>{waiting}</Text><Text style={s.kpiLbl}>Waiting</Text></View>
+        <View style={s.kpiCard}>
+          <View style={s.kpiRow}>
+            {[
+              { I: Clock, v: hrs(data?.current.estimatedHours), l: 'Estimated', c: '#1373E5', bg: '#EAF2FE' },
+              { I: IndianRupee, v: money(data?.current.budgetAmount), l: 'Budget', c: '#7C3AED', bg: '#F3E8FF' },
+              { I: Hourglass, v: String(waiting), l: 'Waiting', c: '#D97706', bg: '#FEF3C7' },
+            ].map((k) => (
+              <View key={k.l} style={s.kpiItem}>
+                <View style={[s.kpiIcon, { backgroundColor: k.bg }]}><k.I size={15} color={k.c} /></View>
+                <View style={{ flexShrink: 1 }}><Text style={s.kpiVal} numberOfLines={1}>{k.v}</Text><Text style={s.kpiLbl}>{k.l}</Text></View>
+              </View>
+            ))}
+          </View>
         </View>
 
         {data?.canRequest && (
-          <View style={[s.topRow, { justifyContent: 'flex-end' }]}>
-            <TouchableOpacity style={s.addBtn} onPress={() => { setForm({ hours: '', budget: '', reason: '' }); setFormOpen(true); }}>
-              <Plus size={15} color="#fff" /><Text style={s.addText}>Raise request</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity style={[s.addBtn, { justifyContent: 'center' }]} onPress={() => { setForm({ hours: '', budget: '', reason: '' }); setErrors({}); setFormOpen(true); }}>
+            <Plus size={15} color="#fff" /><Text style={s.addText}>Raise budget request</Text>
+          </TouchableOpacity>
         )}
 
         {list.length === 0 ? (
@@ -124,16 +136,21 @@ export default function BudgetRequestsTab({ projectId, myEmployeeId }: { project
           return (
             <View key={r.id} style={s.card}>
               <View style={s.row}>
-                <Text style={s.name}>
-                  {[r.additionalHours ? `+${hrs(r.additionalHours)}` : null, r.additionalBudget ? `+${money(r.additionalBudget)}` : null].filter(Boolean).join(' · ')}
-                </Text>
+                <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {!!r.additionalHours && <View style={[s.amtChip, { backgroundColor: '#EAF2FE' }]}><Clock size={12} color="#1373E5" /><Text style={[s.amtText, { color: '#1373E5' }]}>+{hrs(r.additionalHours)}</Text></View>}
+                  {!!r.additionalBudget && <View style={[s.amtChip, { backgroundColor: '#F3E8FF' }]}><IndianRupee size={12} color="#7C3AED" /><Text style={[s.amtText, { color: '#7C3AED' }]}>+{money(r.additionalBudget).replace('₹', '')}</Text></View>}
+                </View>
                 <View style={[s.pill, { backgroundColor: st.bg }]}><Text style={[s.pillText, { color: st.fg }]}>{st.label}</Text></View>
               </View>
-              <Text style={s.desc}>{r.reason}</Text>
-              <Text style={s.meta}>By {name(r.requestedBy)} · {day(r.createdAt)}</Text>
-              {r.status === 'APPROVED' && r.hoursBefore !== r.hoursAfter && <Text style={s.meta}>Hours {hrs(r.hoursBefore)} → {hrs(r.hoursAfter)}</Text>}
-              {r.status === 'APPROVED' && r.budgetBefore !== r.budgetAfter && <Text style={s.meta}>Budget {money(r.budgetBefore)} → {money(r.budgetAfter)}</Text>}
-              {r.reviewedBy && r.status !== 'REQUESTED' && <Text style={s.meta}>{st.label} by {name(r.reviewedBy)} · {day(r.reviewedAt)}</Text>}
+              <Text style={s.reason}>{r.reason}</Text>
+              {r.status === 'APPROVED' && (r.hoursBefore !== r.hoursAfter || r.budgetBefore !== r.budgetAfter) && (
+                <View style={s.changeBox}>
+                  {r.hoursBefore !== r.hoursAfter && <View style={s.changeRow}><Text style={s.changeLbl}>Hours</Text><Text style={s.changeVal}>{hrs(r.hoursBefore)} → <Text style={{ color: '#15803D' }}>{hrs(r.hoursAfter)}</Text></Text></View>}
+                  {r.budgetBefore !== r.budgetAfter && <View style={s.changeRow}><Text style={s.changeLbl}>Budget</Text><Text style={s.changeVal}>{money(r.budgetBefore)} → <Text style={{ color: '#15803D' }}>{money(r.budgetAfter)}</Text></Text></View>}
+                </View>
+              )}
+              <View style={s.metaRow}><User size={12} color="#94A3B8" /><Text style={s.meta}>Raised by {name(r.requestedBy)} · {day(r.createdAt)}</Text></View>
+              {r.reviewedBy && r.status !== 'REQUESTED' && <View style={s.metaRow}><CheckCircle2 size={12} color="#94A3B8" /><Text style={s.meta}>{st.label} by {name(r.reviewedBy)} · {day(r.reviewedAt)}</Text></View>}
               {!!r.rejectionReason && <Text style={[s.meta, { color: '#B91C1C' }]}>Reason: {r.rejectionReason}</Text>}
               {r.status === 'REQUESTED' && (data?.canApprove || mine) && (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
@@ -163,17 +180,20 @@ export default function BudgetRequestsTab({ projectId, myEmployeeId }: { project
             <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
               <Text style={s.hint}>Now: {hrs(data?.current.estimatedHours)} · {money(data?.current.budgetAmount)}</Text>
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.label}>Additional hours</Text>
-                  <TextInput style={s.input} keyboardType="numeric" value={form.hours} onChangeText={(v) => setForm({ ...form, hours: v.replace(/[^0-9.]/g, '') })} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={s.label}>Additional hours <Text style={s.req}>*</Text></Text>
+                  <TextInput style={[s.input, !!errors.amount && s.inputErr]} keyboardType="numeric" placeholder="0" placeholderTextColor="#94A3B8" value={form.hours} onChangeText={(v) => { setForm({ ...form, hours: v.replace(/[^0-9.]/g, '') }); setErrors((x) => ({ ...x, amount: '' })); }} />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.label}>Additional budget (₹)</Text>
-                  <TextInput style={s.input} keyboardType="numeric" value={form.budget} onChangeText={(v) => setForm({ ...form, budget: v.replace(/[^0-9.]/g, '') })} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={s.label}>Additional budget (₹) <Text style={s.req}>*</Text></Text>
+                  <TextInput style={[s.input, !!errors.amount && s.inputErr]} keyboardType="numeric" placeholder="0" placeholderTextColor="#94A3B8" value={form.budget} onChangeText={(v) => { setForm({ ...form, budget: v.replace(/[^0-9.]/g, '') }); setErrors((x) => ({ ...x, amount: '' })); }} />
                 </View>
               </View>
-              <Text style={s.label}>Reason *</Text>
-              <TextInput style={[s.input, { minHeight: 80, textAlignVertical: 'top' }]} multiline value={form.reason} onChangeText={(v) => setForm({ ...form, reason: v })} placeholder="Why does the project need this?" placeholderTextColor="#94A3B8" />
+              {!!errors.amount && <Text style={s.errText}>{errors.amount}</Text>}
+              <Text style={s.hint}>Fill at least one of hours or budget.</Text>
+              <Text style={s.label}>Reason <Text style={s.req}>*</Text></Text>
+              <TextInput style={[s.input, { minHeight: 80, textAlignVertical: 'top', paddingTop: 10 }, !!errors.reason && s.inputErr]} multiline value={form.reason} onChangeText={(v) => { setForm({ ...form, reason: v }); setErrors((x) => ({ ...x, reason: '' })); }} placeholder="Why does the project need this?" placeholderTextColor="#94A3B8" />
+              {!!errors.reason && <Text style={s.errText}>{errors.reason}</Text>}
               <Text style={s.hint}>Per-member hours and attachments are on the web for now.</Text>
               <TouchableOpacity style={[s.saveBtn, saving && { opacity: 0.6 }]} disabled={saving} onPress={submit}>
                 {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveText}>Send for approval</Text>}

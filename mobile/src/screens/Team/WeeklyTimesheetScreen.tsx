@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, TextInput, Modal,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react-native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, AlertTriangle, ChevronDown, ChevronUp, Clock, Briefcase } from 'lucide-react-native';
+import IssueDetailModal from '../Projects/modals/IssueDetailModal';
+import { useProjectStore } from '../../store/projectStore';
+import { projectService } from '../../api/projectService';
 import AppScreen from '../../components/AppScreen';
 import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import AttendanceChips from '../../components/AttendanceChips';
@@ -54,6 +57,7 @@ type WorkForm = { date: string; id: number | null; hours: string; mins: string; 
  */
 export default function WeeklyTimesheetScreen() {
   const navigation = useNavigation<any>();
+  const routeGroup: 'attendance' | 'delivery' = (useRoute<any>().params?.group === 'delivery') ? 'delivery' : 'attendance';
   const [tab, setTab] = useState<'MINE' | 'REVIEW'>('MINE');
   const [weekStart, setWeekStart] = useState(() => mondayOf(new Date()));
   const [week, setWeek] = useState<TsWeek | null>(null);
@@ -61,6 +65,31 @@ export default function WeeklyTimesheetScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ issue: any; projectId: number } | null>(null);
+  const [opening, setOpening] = useState<number | null>(null);
+  /** Tap on a logged task: find its project, load the task and show the full details. */
+  const openTask = async (e: TsEntry) => {
+    if (!e.issueId || opening) return;
+    setOpening(e.id);
+    try {
+      const known = [...tasks.onDate, ...tasks.all].find((x: any) => x.id === e.issueId && x.projectId);
+      let pid: number | undefined = known?.projectId;
+      if (!pid) {
+        const projects: any[] = await projectService.getProjects();
+        const keyPrefix = (e.issueKey || '').replace(/-\d+$/, '');
+        pid = projects.find((p) => p.key === keyPrefix || p.key === e.projectCode || p.name === e.projectName)?.id;
+      }
+      if (!pid) { Alert.alert('Task not found', 'You may not have access to this project.'); return; }
+      // Load the project like the project page does, so the task window has
+      // the board, permissions and the latest copy of the task.
+      await useProjectStore.getState().fetchProjectDetails(pid);
+      const issue = useProjectStore.getState().currentIssues.find((x: any) => x.id === e.issueId);
+      if (!issue) { Alert.alert('Task not found', 'It may have been deleted or moved.'); return; }
+      setDetail({ issue, projectId: pid });
+    } catch {
+      Alert.alert('Could not open task', 'Please try again.');
+    } finally { setOpening(null); }
+  };
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<TsPending | null>(null);
   const [reason, setReason] = useState('');
@@ -200,28 +229,34 @@ export default function WeeklyTimesheetScreen() {
 
   const renderEntries = (d: TsDay, mine: boolean) => (
     <View style={s.entries}>
-      <Text style={s.meta}>In {time(d.clockIn)} · Out {d.sessionOpen ? 'still in' : time(d.clockOut)}</Text>
+      {(d.clockIn || d.clockOut || d.sessionOpen) && (
+        <View style={s.inOut}><Clock size={12} color="#64748B" /><Text style={s.meta}>In {time(d.clockIn)}  ·  Out {d.sessionOpen ? 'still in' : time(d.clockOut)}</Text></View>
+      )}
       {d.entries.length === 0 ? <Text style={s.meta}>Nothing logged this day.</Text> : d.entries.map((e) => {
         const editable = mine && e.kind === 'WORK' && !!e.workId && d.status !== 'APPROVED';
+        const isTask = !!e.issueId && !!e.issueKey;
         return (
-          <View key={`${e.kind}-${e.id}`} style={s.entry}>
+          <TouchableOpacity key={`${e.kind}-${e.id}`} style={s.entry} activeOpacity={isTask ? 0.7 : 1} disabled={!isTask} onPress={() => openTask(e)}>
             <View style={s.flex}>
-              <Text style={s.entryTitle} numberOfLines={2}>
-                {e.issueKey ? `${e.issueKey} · ${e.issueTitle}` : e.title || e.note || kindLabel(e)}
-              </Text>
-              <Text style={s.meta} numberOfLines={1}>
-                {kindLabel(e)} · {e.projectName || 'General'}{e.endedAt ? ` · ${time(e.startedAt)}–${time(e.endedAt)}` : ''}
-              </Text>
-              {!!e.note && e.issueKey && <Text style={s.note}>{e.note}</Text>}
-            </View>
-            <Text style={s.entryHours}>{hm(e.hours)}</Text>
-            {editable && (
-              <View style={s.entryActions}>
-                <TouchableOpacity hitSlop={6} onPress={() => openWork(d.date.slice(0, 10), e)}><Pencil size={15} color="#475569" /></TouchableOpacity>
-                <TouchableOpacity hitSlop={6} onPress={() => deleteWork(e)}><Trash2 size={15} color="#DC2626" /></TouchableOpacity>
+              {isTask && <Text style={s.entryKey}>{e.issueKey}</Text>}
+              <Text style={s.entryTitle} numberOfLines={2}>{isTask ? e.issueTitle : e.title || e.note || kindLabel(e)}</Text>
+              <View style={s.entryMetaRow}>
+                <View style={s.kindChip}><Text style={s.kindText}>{kindLabel(e)}</Text></View>
+                <Briefcase size={11} color="#94A3B8" />
+                <Text style={[s.meta, s.flex]} numberOfLines={1}>{e.projectName || 'General'}{e.endedAt ? ` · ${time(e.startedAt)}–${time(e.endedAt)}` : ''}</Text>
               </View>
-            )}
-          </View>
+              {!!e.note && isTask && <Text style={s.note} numberOfLines={2}>{e.note}</Text>}
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 8 }}>
+              {opening === e.id ? <ActivityIndicator size="small" color="#1373E5" /> : <View style={s.hoursPill}><Text style={s.entryHours}>{hm(e.hours)}</Text></View>}
+              {editable ? (
+                <View style={s.entryActions}>
+                  <TouchableOpacity hitSlop={6} onPress={() => openWork(d.date.slice(0, 10), e)}><Pencil size={15} color="#475569" /></TouchableOpacity>
+                  <TouchableOpacity hitSlop={6} onPress={() => deleteWork(e)}><Trash2 size={15} color="#DC2626" /></TouchableOpacity>
+                </View>
+              ) : isTask ? <ChevronRight size={16} color="#CBD5E1" /> : null}
+            </View>
+          </TouchableOpacity>
         );
       })}
     </View>
@@ -311,11 +346,11 @@ export default function WeeklyTimesheetScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}>
           <BlueHeader
             title="Timesheets"
-            crumb="Attendance"
+            crumb={routeGroup === 'delivery' ? 'Delivery' : 'Attendance'}
             subtitle={reviewing ? `${pending.length} day${pending.length === 1 ? '' : 's'} waiting for you` : 'Hours logged against your work'}
             onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
             onMenu={openDrawer}>
-            <View style={{ marginBottom: 12 }}><AttendanceChips active="/timesheets" /></View>
+            <View style={{ marginBottom: 12 }}><AttendanceChips group={routeGroup} active="/timesheets" /></View>
             {pending.length > 0 && (
               <View style={s.chips}>
                 {(['MINE', 'REVIEW'] as const).map((t) => (
@@ -468,6 +503,7 @@ export default function WeeklyTimesheetScreen() {
               </View>
             </View>
           </Modal>
+          {detail && <IssueDetailModal visible issue={detail.issue} projectId={detail.projectId} onClose={() => setDetail(null)} />}
         </ScrollView>
       )}
     </AppScreen>
@@ -521,9 +557,15 @@ const s = StyleSheet.create({
   flag: { fontSize: 12, color: '#B45309' },
   rejected: { fontSize: 12.5, color: '#B91C1C', marginTop: 6 },
   entries: { marginTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 10, gap: 10 },
-  entry: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  entryTitle: { fontSize: 13.5, fontWeight: '600', color: '#0F172A' },
-  entryHours: { fontSize: 13.5, fontWeight: '700', color: '#0F172A' },
+  entry: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#EEF2F7', borderRadius: 12, padding: 10 },
+  entryKey: { fontSize: 11, fontWeight: '600', color: '#1373E5', marginBottom: 2 },
+  entryTitle: { fontSize: 13, fontWeight: '600', color: '#0F172A', lineHeight: 18 },
+  entryMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
+  kindChip: { backgroundColor: '#E2E8F0', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  kindText: { fontSize: 10.5, fontWeight: '600', color: '#475569' },
+  hoursPill: { backgroundColor: '#EAF2FE', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  inOut: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  entryHours: { fontSize: 12.5, fontWeight: '700', color: '#1373E5' },
   entryActions: { flexDirection: 'row', gap: 12, paddingTop: 2 },
   note: { fontSize: 12, color: '#64748B', fontStyle: 'italic', marginTop: 2 },
   meta: { fontSize: 12, color: '#64748B' },

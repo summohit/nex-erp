@@ -28,6 +28,7 @@ import {
   Search,
   ArrowUpDown,
   CheckCheck,
+  ChevronDown,
   CheckSquare,
   Square,
   MessageSquare,
@@ -36,6 +37,7 @@ import {
   ChevronRight,
 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import EmployeeHeader from '../../components/EmployeeHeader';
 import { apiClient } from '../../api/apiClient';
 import { Avatar, PersonTap, PersonLite, PersonSheetHost } from '../../components/PersonSheet';
 import { htmlToText } from '../../utils/htmlText';
@@ -317,6 +319,7 @@ export default function ApprovalRequestsScreen() {
   const [query, setQuery] = useState('');
   const [period, setPeriod] = useState<Period>('ALL');
   const [newestFirst, setNewestFirst] = useState(true);
+  const [dd, setDd] = useState<'type' | 'date' | null>(null);
 
   // Batch triage state
   const [isBatchMode, setIsBatchMode] = useState(false);
@@ -570,26 +573,24 @@ export default function ApprovalRequestsScreen() {
   };
 
   return (
-    <AppScreen
-      title="Approval Requests"
-      subtitle={screenSubtitle}
-      right={
-        total > 0 ? (
+    <AppScreen hideHeader showBottomNav>
+      <EmployeeHeader
+        group="delivery"
+        crumb="Delivery"
+        active="/task-requests"
+        title="Approval requests"
+        subtitle={screenSubtitle}
+        right={total > 0 ? (
           <TouchableOpacity
             style={[styles.headerActionBtn, isBatchMode && styles.headerActionBtnActive]}
-            onPress={() => {
-              setIsBatchMode((v) => !v);
-              setSelectedIds(new Set());
-            }}
+            onPress={() => { setIsBatchMode((v) => !v); setSelectedIds(new Set()); }}
             activeOpacity={0.75}
-            accessibilityRole="button"
             accessibilityLabel="Batch select"
           >
-            <CheckCheck size={18} color={isBatchMode ? '#FFFFFF' : '#0F172A'} strokeWidth={2.4} />
+            <CheckCheck size={17} color={isBatchMode ? '#1373E5' : '#FFFFFF'} strokeWidth={2.4} />
           </TouchableOpacity>
-        ) : null
-      }
-    >
+        ) : null}
+      />
       {loading ? (
         <ActivityIndicator style={styles.loader} color={theme.colors.primary} size="large" />
       ) : (
@@ -627,87 +628,42 @@ export default function ApprovalRequestsScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Quick Date Period Filter Strip */}
-            <View style={styles.periodStrip}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.periodRow}
-                style={styles.periodScroll}
-              >
-                {PERIODS.map((p) => {
-                  const isActive = period === p.key;
-                  return (
-                    <TouchableOpacity
-                      key={p.key}
-                      style={[styles.periodChip, isActive && styles.periodChipActive]}
-                      onPress={() => {
-                        setPeriod(p.key);
-                        setSelectedIds(new Set());
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={[styles.periodText, isActive && styles.periodTextActive]}>{p.label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+            <View style={styles.ddRow}>
+              <TouchableOpacity style={[styles.dd, styles.ddOn]} onPress={() => setDd('type')}>
+                {(() => { const q = QUEUES.find((x) => x.key === tab); const I = q?.Icon; return I ? <I size={13} color="#1373E5" strokeWidth={2.2} /> : null; })()}
+                <Text style={[styles.ddText, styles.ddTextOn]} numberOfLines={1}>{QUEUES.find((x) => x.key === tab)?.label} · {shown[tab]?.length ?? 0}</Text>
+                <ChevronDown size={14} color="#64748B" />
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.dd, { flex: 0.75 }, period !== 'ALL' && styles.ddOn]} onPress={() => setDd('date')}>
+                <Text style={[styles.ddText, period !== 'ALL' && styles.ddTextOn]} numberOfLines={1}>{period === 'ALL' ? 'Any date' : PERIODS.find((p) => p.key === period)?.label}</Text>
+                <ChevronDown size={14} color="#64748B" />
+              </TouchableOpacity>
             </View>
 
-            {/* Category Tabs Strip */}
-            <View style={styles.tabsWrapper}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.tabsContent}
-                style={styles.tabsScroll}
-              >
-                {QUEUES.filter((qDef) => data[qDef.key] !== null).map((qDef) => {
-                  const isSelected = qDef.key === tab;
-                  const count = shown[qDef.key]?.length ?? 0;
-                  const TabIcon = qDef.Icon;
-                  return (
-                    <TouchableOpacity
-                      key={qDef.key}
-                      style={[styles.tab, isSelected && styles.tabActive]}
-                      onPress={() => handleTabChange(qDef.key)}
-                      activeOpacity={0.8}
-                    >
-                      <TabIcon size={14} color={isSelected ? '#FFFFFF' : '#475569'} strokeWidth={2.2} />
-                      <Text
-                        style={[
-                          styles.tabText,
-                          isSelected && styles.tabTextActive,
-                          count === 0 && !isSelected && styles.tabTextZero,
-                        ]}
-                      >
-                        {qDef.label}
-                      </Text>
-                      <View
-                        style={[
-                          styles.tabBadge,
-                          isSelected
-                            ? styles.tabBadgeActive
-                            : count === 0
-                            ? styles.tabBadgeZero
-                            : styles.tabBadgeInactive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.tabBadgeText,
-                            isSelected && styles.tabBadgeTextActive,
-                            count === 0 && !isSelected && styles.tabBadgeTextZero,
-                          ]}
-                        >
-                          {count}
-                        </Text>
-                      </View>
+            <Modal visible={!!dd} transparent animationType="fade" onRequestClose={() => setDd(null)}>
+              <TouchableOpacity style={styles.ddBackdrop} activeOpacity={1} onPress={() => setDd(null)}>
+                <View style={styles.ddSheet}>
+                  <Text style={styles.ddTitle}>{dd === 'type' ? 'Request type' : 'Raised'}</Text>
+                  {dd === 'type' && QUEUES.filter((qDef) => data[qDef.key] !== null).map((qDef) => {
+                    const I = qDef.Icon; const on = qDef.key === tab;
+                    return (
+                      <TouchableOpacity key={qDef.key} style={styles.ddItem} onPress={() => { handleTabChange(qDef.key); setDd(null); }}>
+                        <I size={15} color={on ? '#1373E5' : '#64748B'} strokeWidth={2.2} />
+                        <Text style={[styles.ddItemText, on && styles.ddTextOn]}>{qDef.label}</Text>
+                        <Text style={styles.ddCount}>{shown[qDef.key]?.length ?? 0}</Text>
+                        {on && <Check size={16} color="#1373E5" />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {dd === 'date' && PERIODS.map((p) => (
+                    <TouchableOpacity key={p.key} style={styles.ddItem} onPress={() => { setPeriod(p.key); setSelectedIds(new Set()); setDd(null); }}>
+                      <Text style={[styles.ddItemText, period === p.key && styles.ddTextOn]}>{p.key === 'ALL' ? 'Any date' : p.label}</Text>
+                      {period === p.key && <Check size={16} color="#1373E5" />}
                     </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
+                  ))}
+                </View>
+              </TouchableOpacity>
+            </Modal>
 
             {/* Active Filter Clear Bar (Shows only when filter or search is applied) */}
             {(query.trim() !== '' || period !== 'ALL') && (
@@ -1042,51 +998,27 @@ export default function ApprovalRequestsScreen() {
 }
 
 const styles = StyleSheet.create({
+  ddRow: { flexDirection: 'row', gap: 6 },
+  dd: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#fff' },
+  ddOn: { borderColor: '#93C5FD', backgroundColor: '#EFF6FF' },
+  ddText: { flex: 1, fontSize: 12, fontWeight: '500', color: '#334155' },
+  ddTextOn: { color: '#1373E5', fontWeight: '600' },
+  ddBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 28 },
+  ddSheet: { backgroundColor: '#fff', borderRadius: 16, paddingVertical: 8 },
+  ddTitle: { fontSize: 12, fontWeight: '600', color: '#64748B', paddingHorizontal: 16, paddingVertical: 8 },
+  ddItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, height: 46 },
+  ddItemText: { flex: 1, fontSize: 14, color: '#0F172A' },
+  ddCount: { fontSize: 12, color: '#64748B' },
   loader: { marginTop: 60 },
 
   // Header Right Action Button
-  headerActionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  headerActionBtnActive: {
-    backgroundColor: '#1373E5',
-    borderColor: '#1373E5',
-  },
+  headerActionBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  headerActionBtnActive: { backgroundColor: '#FFFFFF' },
 
   // Search & Filter Deck
-  filterDeck: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderColor: '#F1F5F9',
-    paddingTop: 8,
-    paddingBottom: 2,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 8,
-    marginBottom: 8,
-  },
-  searchBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    height: 40,
-    gap: 8,
-  },
+  filterDeck: { marginHorizontal: 16, marginTop: 10, marginBottom: 4, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 10, gap: 8 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 10, height: 36, gap: 6 },
   searchInput: {
     flex: 1,
     fontSize: 13,
@@ -1096,17 +1028,7 @@ const styles = StyleSheet.create({
   clearSearchBtn: {
     padding: 4,
   },
-  sortBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 11,
-    height: 40,
-    gap: 5,
-  },
+  sortBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 10, height: 36, gap: 4 },
   sortBtnActive: {
     backgroundColor: '#EFF6FF',
     borderColor: '#BFDBFE',
@@ -1226,16 +1148,7 @@ const styles = StyleSheet.create({
   },
 
   // Active Filter Bar
-  activeFilterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#EFF6FF',
-    borderTopWidth: 1,
-    borderColor: '#DBEAFE',
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-  },
+  activeFilterBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   activeFilterText: {
     flex: 1,
     fontSize: 11,

@@ -41,7 +41,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const MetricCard = ({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: number; color: string }) => (
-  <View style={[styles.metricCard, { borderLeftColor: color }]}>
+  <View style={styles.metricCard}>
     <View style={[styles.metricIcon, { backgroundColor: color + '18' }]}>{icon}</View>
     <Text style={styles.metricValue}>{value}</Text>
     <Text style={styles.metricLabel}>{label}</Text>
@@ -166,142 +166,77 @@ export default function SummaryTab() {
       refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} colors={['#1373e5']} tintColor="#1373e5" />}
     >
 
-      {/* Project Info Card */}
-      <View style={styles.projectInfoCard}>
-        <Text style={styles.projectName}>{currentProject?.name}</Text>
-        {currentProject?.description ? (
-          <Text style={styles.projectDesc} numberOfLines={3}>{currentProject.description}</Text>
-        ) : null}
-        <View style={styles.projectMeta}>
-          {currentProject?.status ? (
-            <TouchableOpacity 
-              style={[styles.statusPill, { backgroundColor: '#E25E3E18' }]} 
-              onPress={handleStatusChange} 
-              disabled={isUpdatingStatus}
-            >
-              {isUpdatingStatus ? (
-                <ActivityIndicator size="small" color="#1373e5" />
-              ) : (
-                <Text style={[styles.statusPillText, { color: '#1373e5' }]}>{currentProject.status}</Text>
-              )}
-            </TouchableOpacity>
-          ) : null}
-          {currentProject?.billingType ? (
-            <View style={styles.statusPill}>
-              <Text style={styles.statusPillText}>{currentProject.billingType}</Text>
+      {/* Overview KPI card */}
+      {(() => {
+        const done = statusOverview.find((x) => x.status === 'DONE')?.count || 0;
+        const pct = totalIssues ? Math.round((done / totalIssues) * 100) : 0;
+        const est = timeTracking?.estimatedHours || 0;
+        const logged = timeTracking?.loggedHours || 0;
+        const over = est > 0 && logged > est;
+        return (
+          <View style={styles.hero}>
+            <View style={styles.heroTop}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.heroLabel}>Overall progress</Text>
+                <Text style={styles.heroValue}>{pct}%<Text style={styles.heroSub}>  {done} of {totalIssues} tasks done</Text></Text>
+              </View>
+              {currentProject?.status ? (
+                <TouchableOpacity style={styles.heroPill} onPress={handleStatusChange} disabled={isUpdatingStatus}>
+                  {isUpdatingStatus ? <ActivityIndicator size="small" color="#1373e5" /> : <Text style={styles.heroPillText}>{String(currentProject.status).replace(/_/g, ' ')}</Text>}
+                </TouchableOpacity>
+              ) : null}
             </View>
-          ) : null}
-        </View>
-      </View>
-
-      {/* Metrics Row */}
-      <Text style={styles.sectionTitle}>Last 7 Days Activity</Text>
-      <View style={styles.metricsGrid}>
-        <MetricCard
-          icon={<CheckCircle size={18} color="#10B981" />}
-          label="Completed"
-          value={metrics.completedLast7Days}
-          color="#10B981"
-        />
-        <MetricCard
-          icon={<TrendingUp size={18} color="#3B82F6" />}
-          label="Updated"
-          value={metrics.updatedLast7Days}
-          color="#3B82F6"
-        />
-        <MetricCard
-          icon={<Plus size={18} color="#8B5CF6" />}
-          label="Created"
-          value={metrics.createdLast7Days}
-          color="#8B5CF6"
-        />
-        <MetricCard
-          icon={<AlertCircle size={18} color="#1373e5" />}
-          label="Due Soon"
-          value={metrics.dueSoonNext7Days}
-          color="#1373e5"
-        />
-      </View>
-
-      {/* Status Overview */}
-      {statusOverview.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Status Overview</Text>
-          <View style={styles.card}>
-            {statusOverview.map(s => {
-              const pct = totalIssues > 0 ? (s.count / totalIssues) * 100 : 0;
-              const color = STATUS_COLORS[s.status] || '#94A3B8';
-              return (
-                <View key={s.status} style={styles.statusRow}>
-                  <View style={styles.statusLabelRow}>
-                    <View style={[styles.statusDot, { backgroundColor: color }]} />
-                    <Text style={styles.statusLabel}>{s.status.replace('_', ' ')}</Text>
-                    <Text style={styles.statusCount}>{s.count}</Text>
-                  </View>
-                  <View style={styles.progressBar}>
-                    <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: color }]} />
-                  </View>
+            <View style={styles.heroBar}><View style={[styles.heroFill, { width: `${pct}%` }]} /></View>
+            {totalIssues > 0 && (
+              <View style={styles.stackBar}>
+                {statusOverview.map((x) => <View key={x.status} style={{ flex: x.count, backgroundColor: STATUS_COLORS[x.status] || '#94A3B8' }} />)}
+              </View>
+            )}
+            <View style={styles.legend}>
+              {statusOverview.map((x) => (
+                <View key={x.status} style={styles.legendItem}>
+                  <View style={[styles.statusDot, { backgroundColor: STATUS_COLORS[x.status] || '#94A3B8', marginRight: 0 }]} />
+                  <Text style={styles.legendText}>{x.status.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}</Text>
+                  <Text style={styles.legendCount}>{x.count}</Text>
                 </View>
-              );
-            })}
-            <Text style={styles.totalText}>Total: {totalIssues} issues</Text>
+              ))}
+            </View>
+            {(est > 0 || logged > 0) && (
+              <View style={styles.heroFoot}>
+                <Clock size={13} color={over ? '#DC2626' : '#64748B'} />
+                <Text style={[styles.heroFootText, over && { color: '#DC2626' }]}>{logged.toFixed(1)}h logged of {est.toFixed(1)}h estimated{over ? ' · over estimate' : ''}</Text>
+              </View>
+            )}
+            {!!currentProject?.billingType && <Text style={styles.heroBilling}>{String(currentProject.billingType).replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}</Text>}
           </View>
-        </>
-      )}
+        );
+      })()}
 
-      {/* Priority Breakdown */}
+      {/* Last 7 days */}
+      <Text style={styles.sectionTitle}>Last 7 days</Text>
+      <View style={styles.metricsGrid}>
+        <MetricCard icon={<CheckCircle size={14} color="#10B981" />} label="Completed" value={metrics.completedLast7Days} color="#10B981" />
+        <MetricCard icon={<TrendingUp size={14} color="#3B82F6" />} label="Updated" value={metrics.updatedLast7Days} color="#3B82F6" />
+        <MetricCard icon={<Plus size={14} color="#8B5CF6" />} label="Created" value={metrics.createdLast7Days} color="#8B5CF6" />
+        <MetricCard icon={<AlertCircle size={14} color="#EA580C" />} label="Due soon" value={metrics.dueSoonNext7Days} color="#EA580C" />
+      </View>
+
+      {/* Priority */}
       {priorityBreakdown.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Priority Breakdown</Text>
-          <View style={[styles.card, styles.priorityRow]}>
-            {priorityBreakdown.map(p => {
+          <Text style={styles.sectionTitle}>Priority</Text>
+          <View style={styles.card}>
+            {priorityBreakdown.map((p) => {
               const color = PRIORITY_COLORS[p.priority] || '#94A3B8';
               const pct = totalIssues > 0 ? Math.round((p.count / totalIssues) * 100) : 0;
               return (
-                <View key={p.priority} style={styles.priorityItem}>
-                  <View style={[styles.priorityCircle, { backgroundColor: color + '20', borderColor: color }]}>
-                    <Text style={[styles.priorityCount, { color }]}>{p.count}</Text>
-                  </View>
-                  <Text style={styles.priorityLabel}>{p.priority}</Text>
-                  <Text style={styles.priorityPct}>{pct}%</Text>
+                <View key={p.priority} style={styles.prioRow}>
+                  <Text style={styles.prioLabel}>{p.priority.charAt(0) + p.priority.slice(1).toLowerCase()}</Text>
+                  <View style={styles.prioBar}><View style={{ width: `${pct}%`, height: 6, borderRadius: 3, backgroundColor: color }} /></View>
+                  <Text style={styles.prioCount}>{p.count}</Text>
                 </View>
               );
             })}
-          </View>
-        </>
-      )}
-
-      {/* Time Tracking */}
-      {timeTracking && (timeTracking.estimatedHours > 0 || timeTracking.loggedHours > 0) && (
-        <>
-          <Text style={styles.sectionTitle}>Time Tracking</Text>
-          <View style={styles.card}>
-            <View style={styles.timeRow}>
-              <View style={styles.timeStat}>
-                <Timer size={16} color="#8B5CF6" />
-                <Text style={styles.timeValue}>{timeTracking.estimatedHours.toFixed(1)}h</Text>
-                <Text style={styles.timeSubLabel}>Estimated</Text>
-              </View>
-              <View style={styles.timeVsDivider} />
-              <View style={styles.timeStat}>
-                <Clock size={16} color="#10B981" />
-                <Text style={styles.timeValue}>{timeTracking.loggedHours.toFixed(1)}h</Text>
-                <Text style={styles.timeSubLabel}>Logged</Text>
-              </View>
-            </View>
-            {timeTracking.estimatedHours > 0 && (
-              <View style={styles.progressBar}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      width: `${Math.min((timeTracking.loggedHours / timeTracking.estimatedHours) * 100, 100)}%`,
-                      backgroundColor: timeTracking.loggedHours > timeTracking.estimatedHours ? '#1373e5' : '#10B981',
-                    },
-                  ]}
-                />
-              </View>
-            )}
           </View>
         </>
       )}
@@ -309,7 +244,7 @@ export default function SummaryTab() {
       {/* Team Workload */}
       {teamWorkload.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Team Workload</Text>
+          <Text style={styles.sectionTitle}>Team workload</Text>
           <View style={styles.card}>
             {teamWorkload.slice(0, 8).map(member => {
               const maxCount = Math.max(...teamWorkload.map(m => m.count));
@@ -340,7 +275,7 @@ export default function SummaryTab() {
       {/* Recent Activity */}
       {recentActivity && recentActivity.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Recent Activity</Text>
+          <Text style={styles.sectionTitle}>Recent activity</Text>
           <View style={styles.card}>
             {recentActivity.slice(0, 10).map((item: any, idx: number) => (
               <View key={item.id ?? idx} style={[styles.activityItem, idx === recentActivity.slice(0, 10).length - 1 && styles.activityItemLast]}>
@@ -390,11 +325,32 @@ export default function SummaryTab() {
 }
 
 const styles = StyleSheet.create({
+  hero: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 14, marginBottom: 16, gap: 10 },
+  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  heroLabel: { fontSize: 12, color: '#64748B', fontWeight: '500' },
+  heroValue: { fontSize: 22, fontWeight: '700', color: '#0F172A', marginTop: 2 },
+  heroSub: { fontSize: 12.5, fontWeight: '500', color: '#64748B' },
+  heroPill: { backgroundColor: '#EAF2FE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  heroPillText: { fontSize: 11.5, fontWeight: '600', color: '#1373E5' },
+  heroBar: { height: 6, borderRadius: 3, backgroundColor: '#EEF2F7', overflow: 'hidden' },
+  heroFill: { height: 6, borderRadius: 3, backgroundColor: '#16A34A' },
+  stackBar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', gap: 2 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, columnGap: 14 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendText: { fontSize: 12, color: '#475569' },
+  legendCount: { fontSize: 12, fontWeight: '600', color: '#0F172A' },
+  heroFoot: { flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 10 },
+  heroFootText: { fontSize: 12.5, color: '#475569' },
+  heroBilling: { fontSize: 11.5, color: '#94A3B8' },
+  prioRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
+  prioLabel: { width: 62, fontSize: 12.5, color: '#334155' },
+  prioBar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: '#EEF2F7', overflow: 'hidden' },
+  prioCount: { width: 32, textAlign: 'right', fontSize: 12.5, fontWeight: '600', color: '#0F172A' },
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   content: { padding: 16 },
   loadingContainer: { padding: 16, gap: 16 },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 80 },
-  emptyText: { fontSize: 15, color: '#94A3B8', fontWeight: '500' },
+  emptyText: { fontSize: 14, color: '#94A3B8', fontWeight: '500' },
 
   projectInfoCard: {
     backgroundColor: '#FFFFFF',
@@ -407,7 +363,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  projectName: { fontSize: 18, fontWeight: '700', color: '#0F172A', marginBottom: 6 },
+  projectName: { fontSize: 15, fontWeight: '700', color: '#0F172A', marginBottom: 6 },
   projectDesc: { fontSize: 13, color: '#64748B', lineHeight: 20, marginBottom: 10 },
   projectMeta: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   statusPill: {
@@ -426,46 +382,19 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  metricsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 20,
-  },
-  metricCard: {
-    flex: 1,
-    minWidth: '45%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 14,
-    borderLeftWidth: 3,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  metricIcon: { width: 32, height: 32, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-  metricValue: { fontSize: 22, fontWeight: '800', color: '#0F172A', marginBottom: 2 },
+  metricsGrid: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  metricCard: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E8EDF4', paddingVertical: 10, alignItems: 'center' },
+  metricIcon: { width: 26, height: 26, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
+  metricValue: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
   metricLabel: { fontSize: 11, color: '#64748B', fontWeight: '500' },
 
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 20,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 14, marginBottom: 16 },
 
   statusRow: { marginBottom: 12 },
   statusLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 5 },
   statusDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
   statusLabel: { flex: 1, fontSize: 13, color: '#334155', fontWeight: '500' },
-  statusCount: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  statusCount: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
   progressBar: {
     height: 6,
     backgroundColor: '#F1F5F9',
@@ -485,14 +414,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  priorityCount: { fontSize: 18, fontWeight: '800' },
+  priorityCount: { fontSize: 15, fontWeight: '700' },
   priorityLabel: { fontSize: 10, fontWeight: '600', color: '#64748B' },
   priorityPct: { fontSize: 10, color: '#94A3B8' },
 
   timeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   timeStat: { flex: 1, alignItems: 'center', gap: 4 },
   timeVsDivider: { width: 1, height: 40, backgroundColor: '#E2E8F0' },
-  timeValue: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
+  timeValue: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
   timeSubLabel: { fontSize: 11, color: '#64748B', fontWeight: '500' },
 
   workloadRow: {
@@ -511,11 +440,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  memberAvatarText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+  memberAvatarText: { color: '#FFF', fontSize: 12, fontWeight: '600' },
   memberName: { flex: 1, fontSize: 12, color: '#334155', fontWeight: '500' },
   workloadBarContainer: { flex: 1, height: 8, backgroundColor: '#F1F5F9', borderRadius: 4, overflow: 'hidden' },
   workloadBar: { height: 8, backgroundColor: '#1373e5', borderRadius: 4 },
-  workloadCount: { width: 24, fontSize: 12, fontWeight: '700', color: '#0F172A', textAlign: 'right' },
+  workloadCount: { width: 24, fontSize: 12, fontWeight: '600', color: '#0F172A', textAlign: 'right' },
 
   activityItem: {
     flexDirection: 'row',
@@ -534,7 +463,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   activityContent: { flex: 1 },
-  activityUser: { fontSize: 13, fontWeight: '700', color: '#0F172A', marginBottom: 2 },
+  activityUser: { fontSize: 13, fontWeight: '600', color: '#0F172A', marginBottom: 2 },
   activityAction: { fontSize: 12, color: '#64748B', lineHeight: 18 },
   activityIssue: { fontWeight: '600', color: '#334155' },
   activityTime: { fontSize: 11, color: '#94A3B8', marginTop: 3 },

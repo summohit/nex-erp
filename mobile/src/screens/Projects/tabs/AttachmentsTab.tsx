@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 40,
   },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#334155' },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#334155' },
   emptySubtitle: { fontSize: 13, color: '#94A3B8', textAlign: 'center', lineHeight: 20 },
   fab: {
     position: 'absolute',

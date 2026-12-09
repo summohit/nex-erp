@@ -20,6 +20,8 @@ type Picker = 'PHASE' | 'MILESTONE' | 'SME' | null;
  * fields belong to whoever runs the project. The server refuses anyone else
  * either way; hiding the controls just avoids offering a save that fails.
  */
+const NO_COLUMNS: any[] = [];
+
 export default function TaskPlanningCard({
   issue, projectId, canManage, canAssignHours, onChanged,
 }: {
@@ -31,7 +33,8 @@ export default function TaskPlanningCard({
 }) {
   const project = useProjectStore((s) => s.currentProject);
   const allIssues = useProjectStore((s) => s.currentIssues);
-  const columns = useProjectStore((s) => s.currentBoard?.columns || []);
+  const boardColumns = useProjectStore((s) => s.currentBoard?.columns);
+  const columns = boardColumns || NO_COLUMNS;
 
   const [phases, setPhases] = useState<any[]>([]);
   const [milestones, setMilestones] = useState<any[]>([]);

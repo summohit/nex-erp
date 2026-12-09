@@ -18,6 +18,7 @@ import DashboardScreen from '../screens/Dashboard/DashboardScreen';
 import ProfileScreen from '../screens/Profile/ProfileScreen';
 import ProjectsScreen from '../screens/Projects/ProjectsScreen';
 import ProjectDetailScreen from '../screens/Projects/ProjectDetailScreen';
+import ResourceEstimateScreen from '../screens/Projects/ResourceEstimateScreen';
 import TeamMembersScreen from '../screens/Projects/TeamMembersScreen';
 import ApprovalRequestsScreen from '../screens/Team/ApprovalRequestsScreen';
 import EmployeeDirectoryScreen from '../screens/Team/EmployeeDirectoryScreen';
@@ -183,6 +184,7 @@ export default function AppNavigator() {
           <>
             <Stack.Screen name="MainTabs" component={MainTabNavigator} />
             <Stack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
+            <Stack.Screen name="ResourceEstimate" component={ResourceEstimateScreen} />
             <Stack.Screen name="TeamMembers" component={TeamMembersScreen} />
             <Stack.Screen name="ApprovalRequests" component={ApprovalRequestsScreen} />
             <Stack.Screen name="EmployeeDirectory" component={EmployeeDirectoryScreen} />

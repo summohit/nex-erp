@@ -174,7 +174,7 @@ export default function ReportsTab() {
       <View style={styles.kpiRow}>
         <View style={styles.kpiCard}>
           <Text style={styles.kpiValue}>{completionPct}%</Text>
-          <Text style={styles.kpiLabel}>Completion</Text>
+          <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit>Done %</Text>
         </View>
         <View style={styles.kpiCard}>
           <Text style={[styles.kpiValue, { color: '#1373e5' }]}>{overdueCount}</Text>
@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   content: { padding: 16 },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  emptyText: { fontSize: 15, color: '#94A3B8', fontWeight: '500' },
+  emptyText: { fontSize: 14, color: '#94A3B8', fontWeight: '500' },
 
   kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   kpiCard: {
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 1,
   },
-  kpiValue: { fontSize: 20, fontWeight: '800', color: '#1373e5', marginBottom: 2 },
+  kpiValue: { fontSize: 17, fontWeight: '700', color: '#1373e5', marginBottom: 2 },
   kpiLabel: { fontSize: 10, color: '#94A3B8', fontWeight: '600', textAlign: 'center' },
 
   sectionCard: {
@@ -380,22 +380,22 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
+  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
 
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
   bigProgressBar: { flex: 1, height: 10, backgroundColor: '#F1F5F9', borderRadius: 5, overflow: 'hidden' },
   bigProgressFill: { height: 10, backgroundColor: '#10B981', borderRadius: 5 },
-  progressPct: { fontSize: 15, fontWeight: '800', color: '#10B981', width: 44, textAlign: 'right' },
+  progressPct: { fontSize: 14, fontWeight: '700', color: '#10B981', width: 44, textAlign: 'right' },
   progressSubtitle: { fontSize: 12, color: '#94A3B8' },
 
   axisLabel: { fontSize: 10, color: '#94A3B8', fontWeight: '500' },
-  barTopLabel: { fontSize: 10, fontWeight: '700', color: '#334155' },
+  barTopLabel: { fontSize: 10, fontWeight: '600', color: '#334155' },
 
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendLabel: { fontSize: 11, color: '#64748B' },
-  legendValue: { fontSize: 11, fontWeight: '700', color: '#0F172A' },
+  legendValue: { fontSize: 11, fontWeight: '600', color: '#0F172A' },
 
   workloadList: { marginTop: 12, gap: 8 },
   workloadItem: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -407,13 +407,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  workloadAvatarText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+  workloadAvatarText: { color: '#FFF', fontSize: 12, fontWeight: '600' },
   workloadName: { flex: 1, fontSize: 13, color: '#334155', fontWeight: '500' },
   workloadCount: { fontSize: 12, color: '#94A3B8', fontWeight: '600' },
 
   timeStatsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   timeStat: { flex: 1, alignItems: 'center', gap: 4 },
   timeDivider: { width: 1, height: 40, backgroundColor: '#E2E8F0' },
-  timeStatValue: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
+  timeStatValue: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
   timeStatLabel: { fontSize: 11, color: '#94A3B8', fontWeight: '500' },
 });
