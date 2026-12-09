@@ -278,6 +278,21 @@
           </span>
         </div>
 
+        <!-- Point 3 (9 Dec 2026): an approved ticket is worked here, never on the task board -->
+        <div class="tk-work" *ngIf="isWorkable(t) && canWork(t)">
+          <label>Status
+            <select [ngModel]="t.status" (ngModelChange)="setWork(t, { status: $event })" [disabled]="isBusy(t.id)">
+              <option *ngFor="let s of WORK_STATUSES" [value]="s.value">{{ s.label }}</option>
+            </select>
+          </label>
+          <label>Assignee
+            <select [ngModel]="t.proposedAssignee?.id ?? null" (ngModelChange)="setWork(t, { assigneeId: $event })" [disabled]="isBusy(t.id)">
+              <option [ngValue]="null">Unassigned</option>
+              <option *ngFor="let m of members()" [ngValue]="m.id">{{ m.name || (m.firstName + ' ' + m.lastName) }}</option>
+            </select>
+          </label>
+        </div>
+
         <div class="tk-rejected" *ngIf="t.status === 'REJECTED' && t.rejectionReason">
           <svg lucideAlertTriangle size="14"></svg>
           <span>
@@ -295,7 +310,7 @@
 
           <ng-container *ngIf="isAdmin()">
             <button class="tk-btn-approve" (click)="approve(t)" [disabled]="isBusy(t.id)">
-              <svg lucideCheck size="13"></svg> Approve &amp; create task
+              <svg lucideCheck size="13"></svg> Approve
             </button>
             <button class="tk-btn-reject" (click)="reject(t)" [disabled]="isBusy(t.id)">
               <svg lucideX size="13"></svg> Reject

@@ -73,8 +73,10 @@ export class TicketsTabComponent {
   readonly STATUSES: { value: string; label: string }[] = [
     { value: 'ALL', label: 'All' },
     { value: 'REQUESTED', label: 'Awaiting approval' },
-    { value: 'CONVERTED', label: 'Converted to task' },
-    { value: 'COMPLETED', label: 'Completed' },
+    { value: 'APPROVED', label: 'To do' },
+    { value: 'IN_PROGRESS', label: 'In progress' },
+    { value: 'COMPLETED', label: 'Done' },
+    { value: 'CONVERTED', label: 'Converted to task (old)' },
     { value: 'REJECTED', label: 'Rejected' },
     { value: 'CANCELLED', label: 'Cancelled' },
   ];
@@ -156,6 +158,8 @@ export class TicketsTabComponent {
           };
         }).filter(Boolean) ?? [];
         this.members.set(list);
+        const me = this.myEmployeeId();
+        this.isPmHere.set(!!me && (p?.leadId === me || list.some((m: any) => m.id === me && m.memberRole === 'PROJECT_MANAGER')));
       },
       error: () => this.members.set([]),
     });
@@ -299,9 +303,8 @@ export class TicketsTabComponent {
     this.api.review(ticket.id, 'APPROVED').subscribe({
       next: () => {
         this.setBusy(ticket.id, false);
-        // Approval creates the task in the same breath — say so, because the
-        // user did not press anything called "create task".
-        this.toast.success(`${ticket.ticketNumber} approved and converted to a task.`);
+        // Point 3 (9 Dec 2026): approval keeps it a ticket; no task is made.
+        this.toast.success(`${ticket.ticketNumber} approved. Work it from this Tickets tab.`);
         this.reload();
       },
       error: (e) => { this.setBusy(ticket.id, false); this.fail(e, 'Could not approve that ticket.'); },
@@ -357,12 +360,39 @@ export class TicketsTabComponent {
   statusLabel(status: ProjectTicketStatus): string {
     return {
       REQUESTED: 'Awaiting approval',
-      APPROVED: 'Approved',
+      APPROVED: 'To do',
+      IN_PROGRESS: 'In progress',
       REJECTED: 'Rejected',
       CONVERTED: 'Converted to task',
-      COMPLETED: 'Completed',
+      COMPLETED: 'Done',
       CANCELLED: 'Withdrawn',
     }[status];
+  }
+
+  // ── Point 3 (9 Dec 2026): approved tickets are worked here, not as tasks ──
+  readonly WORK_STATUSES = [
+    { value: 'APPROVED', label: 'To do' },
+    { value: 'IN_PROGRESS', label: 'In progress' },
+    { value: 'COMPLETED', label: 'Done' },
+  ];
+  private myEmployeeId = computed(() => (this.auth.currentUser() as any)?.employee?.id ?? null);
+  /** Being worked: approved and never turned into a task by the old flow. */
+  isWorkable(t: ProjectTicket) {
+    return !t.convertedIssue && ['APPROVED', 'IN_PROGRESS', 'COMPLETED'].includes(t.status);
+  }
+  /** The server decides for project managers; admins and the assignee are known here. */
+  canWork(t: ProjectTicket) {
+    return this.isAdmin() || (!!this.myEmployeeId() && (t as any).proposedAssigneeId === this.myEmployeeId()
+      || t.proposedAssignee?.id === this.myEmployeeId()) || this.isPmHere();
+  }
+  isPmHere = signal(false);
+  setWork(t: ProjectTicket, body: { status?: string; assigneeId?: number | null }) {
+    if (this.isBusy(t.id)) return;
+    this.setBusy(t.id, true);
+    this.api.work(t.id, body).subscribe({
+      next: () => { this.setBusy(t.id, false); this.toast.success(`${t.ticketNumber} updated.`); this.reload(); },
+      error: (e) => { this.setBusy(t.id, false); this.fail(e, 'Could not update that ticket.'); },
+    });
   }
 
   /** A ticket still open to editing, withdrawal or a decision. */

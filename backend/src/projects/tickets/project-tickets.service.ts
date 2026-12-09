@@ -179,7 +179,8 @@ export class ProjectTicketsService {
           include: { project: { select: { id: true, key: true } } },
         });
 
-        return this.convertTicketToTask(tx, ticket, actorEmployeeId, companyId);
+        // Point 3 (9 Dec 2026): tickets stay tickets — no task is made.
+        return this.approveTicket(tx, ticket.id, actorEmployeeId);
       });
     }
 
@@ -312,9 +313,67 @@ export class ProjectTicketsService {
     // Approved: create the task and link it, in one transaction. Half of this
     // is worse than none -- an approved ticket with no task, or a task no
     // ticket admits to.
-    return this.prisma.$transaction((tx) =>
-      this.convertTicketToTask(tx, ticket, reviewerEmployeeId, companyId),
-    );
+    // Point 3 (9 Dec 2026): approval no longer turns the ticket into a task.
+    // It stays a ticket and is worked from the project's Tickets tab.
+    return this.approveTicket(this.prisma, ticket.id, reviewerEmployeeId);
+  }
+
+  private approveTicket(tx: any, ticketId: number, reviewerEmployeeId: number | null) {
+    return tx.projectTicket.update({
+      where: { id: ticketId },
+      data: { status: 'APPROVED', reviewedById: reviewerEmployeeId, reviewedAt: new Date(), rejectionReason: null },
+      select: this.LIST_SELECT,
+    });
+  }
+
+  /**
+   * Point 3 (9 Dec 2026): work an approved ticket on its own.
+   * APPROVED (to do) → IN_PROGRESS → COMPLETED, and back. The assignee, the
+   * project's managers and administrators may move it, and managers or
+   * administrators may change who it is assigned to.
+   */
+  async setWorkStatus(
+    companyId: number,
+    actorEmployeeId: number | null,
+    role: string,
+    ticketId: number,
+    body: { status?: string; assigneeId?: number | null },
+  ) {
+    const ticket = await this.prisma.projectTicket.findFirst({
+      where: { id: ticketId, companyId },
+      select: { id: true, projectId: true, status: true, proposedAssigneeId: true, convertedIssueId: true },
+    });
+    if (!ticket) throw new NotFoundException('Ticket not found');
+    if (ticket.convertedIssueId) {
+      throw new BadRequestException('This ticket was turned into a task earlier; update the task instead');
+    }
+    if (!['APPROVED', 'IN_PROGRESS', 'COMPLETED'].includes(ticket.status)) {
+      throw new BadRequestException('Only an approved ticket can be worked on');
+    }
+    const manager = isCompanyAdmin(role) || (await this.managesProject(ticket.projectId, actorEmployeeId));
+    const isAssignee = !!actorEmployeeId && ticket.proposedAssigneeId === actorEmployeeId;
+    if (!manager && !isAssignee) {
+      throw new ForbiddenException('Only the assignee or a project manager updates this ticket');
+    }
+    const data: any = {};
+    if (body.status !== undefined) {
+      if (!['APPROVED', 'IN_PROGRESS', 'COMPLETED'].includes(String(body.status))) {
+        throw new BadRequestException('Status must be To do, In progress or Done');
+      }
+      data.status = body.status;
+    }
+    if (body.assigneeId !== undefined) {
+      if (!manager) throw new ForbiddenException('Only a project manager changes the assignee');
+      if (body.assigneeId) {
+        const member = await this.prisma.projectMember.findFirst({
+          where: { projectId: ticket.projectId, employeeId: Number(body.assigneeId) },
+          select: { id: true },
+        });
+        if (!member) throw new BadRequestException('That person is not a member of this project');
+      }
+      data.proposedAssigneeId = body.assigneeId ? Number(body.assigneeId) : null;
+    }
+    return this.prisma.projectTicket.update({ where: { id: ticketId }, data, select: this.LIST_SELECT });
   }
 
   /**

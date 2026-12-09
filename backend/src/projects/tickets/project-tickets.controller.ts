@@ -62,6 +62,13 @@ export class ProjectTicketsController {
     );
   }
 
+  @Post('project-tickets/:id/work')
+  work(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: { status?: string; assigneeId?: number | null }) {
+    return this.tickets.setWorkStatus(
+      req.user.companyId, req.user.employeeId ?? null, req.user.role, id, body || {},
+    );
+  }
+
   @Post('project-tickets/:id/cancel')
   cancel(@Req() req, @Param('id', ParseIntPipe) id: number) {
     return this.tickets.cancel(

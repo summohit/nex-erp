@@ -12,7 +12,7 @@ import { environment } from '../../environments/environment';
  */
 
 export type ProjectTicketStatus =
-  | 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'CONVERTED' | 'COMPLETED' | 'CANCELLED';
+  | 'REQUESTED' | 'APPROVED' | 'IN_PROGRESS' | 'REJECTED' | 'CONVERTED' | 'COMPLETED' | 'CANCELLED';
 
 export interface TicketPerson {
   id: number;
@@ -84,6 +84,11 @@ export class ProjectTicketsService {
     return this.http.post<ProjectTicket>(`${this.api}/project-tickets/${ticketId}/review`, {
       decision, reason,
     });
+  }
+
+  /** Point 3 (9 Dec 2026): move an approved ticket along, or change who has it. */
+  work(ticketId: number, body: { status?: string; assigneeId?: number | null }) {
+    return this.http.post<ProjectTicket>(`${this.api}/project-tickets/${ticketId}/work`, body);
   }
 
   cancel(ticketId: number) {
