@@ -1380,6 +1380,46 @@ export class EmployeesService {
     return { at: last.createdAt, by: by?.employee ? `${by.employee.firstName} ${by.employee.lastName}`.trim() : by?.email ?? 'someone', details: last.newValue };
   }
 
+  /** Point 6 (9 Dec 2026): latest welcome email result for every employee: Sent / Failed (absent = Not sent). */
+  async welcomeEmailStatuses(companyId: number, action: 'WELCOME_EMAIL_SENT' | 'INTRO_EMAIL_SENT' = 'WELCOME_EMAIL_SENT') {
+    const logs = await this.prisma.auditLog.findMany({
+      where: { companyId, action, entityType: 'Employee' },
+      orderBy: { createdAt: 'desc' },
+      select: { entityId: true, createdAt: true, newValue: true },
+    });
+    const out: Record<string, { status: 'SENT' | 'FAILED'; at: Date; count: number }> = {};
+    for (const l of logs) {
+      const k = String(l.entityId);
+      if (out[k]) { out[k].count++; continue; }
+      const v: any = l.newValue || {};
+      // Welcome logs emailed true/false; intro logs how many emails went out.
+      const failed = action === 'INTRO_EMAIL_SENT' ? (Number(v.emailed) || 0) === 0 : v.emailed === false;
+      out[k] = { status: failed ? 'FAILED' : 'SENT', at: l.createdAt, count: 1 };
+    }
+    return out;
+  }
+
+  /** Point 6: every welcome email attempt for one person, newest first. */
+  async welcomeEmailHistory(companyId: number, employeeId: number) {
+    const logs = await this.prisma.auditLog.findMany({
+      where: { companyId, action: 'WELCOME_EMAIL_SENT', entityType: 'Employee', entityId: String(employeeId) },
+      orderBy: { createdAt: 'desc' },
+    });
+    const actorIds = [...new Set(logs.map((l) => l.actorId).filter(Boolean))] as number[];
+    const users = actorIds.length ? await this.prisma.user.findMany({
+      where: { id: { in: actorIds } },
+      select: { id: true, email: true, employee: { select: { firstName: true, lastName: true } } },
+    }) : [];
+    const byName = (id: number | null) => {
+      const u = users.find((x) => x.id === id);
+      return u?.employee ? `${u.employee.firstName} ${u.employee.lastName}`.trim() : u?.email ?? '—';
+    };
+    return logs.map((l) => {
+      const v: any = l.newValue || {};
+      return { at: l.createdAt, to: v.to || '', status: v.emailed === false ? 'FAILED' : 'SENT', resent: !!v.resent, by: byName(l.actorId) };
+    });
+  }
+
   async introStatus(companyId: number, role: string, employeeId: number) {
     if (!EmployeesService.INTRO_ROLES.includes(role)) throw new ForbiddenException('Only the Super Admin or HR can do this.');
     const { card, name, companyName } = await this.introPerson(companyId, employeeId);
@@ -1398,7 +1438,8 @@ export class EmployeesService {
     if (!EmployeesService.INTRO_ROLES.includes(role)) throw new ForbiddenException('Only the Super Admin or HR can do this.');
     const { emp, name, companyName } = await this.introPerson(companyId, employeeId);
     const prev = await this.lastSend(companyId, 'WELCOME_EMAIL_SENT', employeeId);
-    if (prev && !force) throw new ConflictException(`Welcome email was already sent on ${new Date(prev.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} by ${prev.by}.`);
+    // Point 6 (9 Dec 2026): only a delivered email blocks a plain send; a failed one can just be retried.
+    if (prev && (prev.details as any)?.emailed !== false && !force) throw new ConflictException(`Welcome email was already sent on ${new Date(prev.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} by ${prev.by}.`);
     let emailed = true;
     try { await this.mailService.sendJoinerWelcomeEmail(emp.user!.email, name, emp.user!.email, companyName); } catch { emailed = false; }
     try { await this.notifications.createNotification(emp.user!.id, `Welcome to ${companyName || 'the team'}!`, 'Start by completing your profile and uploading your documents.', 'INFO', `/employees/${emp.id}/profile`, companyId); } catch { /* best-effort */ }

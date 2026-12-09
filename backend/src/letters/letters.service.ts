@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { CONFIG_DEFAULTS } from '../recruitment/offer-letters.service';
@@ -675,7 +675,7 @@ export class LettersService {
   // ── sending by email (5 Dec 2026) ───────────────────────────────────────
   /** Who a letter went to and when: from the audit log, plus exit letters sent from offboarding. */
   async sendHistory(companyId: number, ids: number[]) {
-    const out = new Map<number, { at: Date; to: string; cc?: string[]; by?: number | null }[]>();
+    const out = new Map<number, { at: Date; to: string; cc?: string[]; by?: number | null; status?: 'SENT' | 'FAILED'; error?: string }[]>();
     if (!ids.length) return out;
     const logs = await this.prisma.auditLog.findMany({
       where: { companyId, action: 'LETTER_EMAILED', entityType: 'GeneratedLetter', entityId: { in: ids.map(String) } },
@@ -684,7 +684,7 @@ export class LettersService {
     for (const l of logs) {
       const v: any = l.newValue || {};
       const k = Number(l.entityId);
-      out.set(k, [...(out.get(k) || []), { at: l.createdAt, to: v.to, cc: v.cc, by: l.actorId }]);
+      out.set(k, [...(out.get(k) || []), { at: l.createdAt, to: v.to, cc: v.cc, by: l.actorId, status: v.status === 'FAILED' ? 'FAILED' : 'SENT', error: v.error }]);
     }
     const exits = await this.prisma.resignation.findMany({
       where: { companyId, exitLetterId: { in: ids }, exitLetterSentAt: { not: null } },
@@ -692,7 +692,7 @@ export class LettersService {
     });
     for (const r of exits) {
       const k = r.exitLetterId!;
-      out.set(k, [...(out.get(k) || []), { at: r.exitLetterSentAt!, to: r.exitLetterTo || '' }]);
+      out.set(k, [...(out.get(k) || []), { at: r.exitLetterSentAt!, to: r.exitLetterTo || '', status: 'SENT' }]);
     }
     return out;
   }
@@ -796,7 +796,7 @@ export class LettersService {
   }
 
   /** Email a generated letter as a PDF on letterhead. Sending again = resend. */
-  async sendLetter(companyId: number, actorUserId: number, id: number, body: { to?: string; cc?: string[] }) {
+  async sendLetter(companyId: number, actorUserId: number, id: number, body: { to?: string; cc?: string[]; force?: boolean }) {
     const isEmail = (x: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
     const to = String(body?.to || '').trim();
     if (!isEmail(to)) throw new BadRequestException('Add a valid email address.');
@@ -811,13 +811,27 @@ export class LettersService {
     const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { name: true } });
     const empName = `${letter.employee?.firstName ?? ''} ${letter.employee?.lastName ?? ''}`.replace(/\s+\.?\s*$/, '').trim();
     const before = (await this.sendHistory(companyId, [id])).get(id) || [];
-    await this.mailService.sendHrLetterEmail({
-      to, cc, employeeName: empName || 'Sir/Madam', companyName: company?.name || 'CES Tech', title: letter.title,
-      pdf: buffer, fileName: `${letter.title.replace(/[^\w]+/g, '-')}-${empName.replace(/\s+/g, '-')}.${isPdf ? 'pdf' : 'html'}`, isPdf,
-    });
+    // Point 6 (9 Dec 2026): a letter already sent needs an explicit resend.
+    const lastOk = before.find((h) => h.status !== 'FAILED');
+    if (lastOk && !body?.force) {
+      throw new ConflictException(`This letter was already sent to ${lastOk.to} on ${new Date(lastOk.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.`);
+    }
+    try {
+      await this.mailService.sendHrLetterEmail({
+        to, cc, employeeName: empName || 'Sir/Madam', companyName: company?.name || 'CES Tech', title: letter.title,
+        pdf: buffer, fileName: `${letter.title.replace(/[^\w]+/g, '-')}-${empName.replace(/\s+/g, '-')}.${isPdf ? 'pdf' : 'html'}`, isPdf,
+      });
+    } catch (err: any) {
+      // Point 6: a failed attempt is history too, so it shows as Failed.
+      await this.prisma.auditLog.create({ data: {
+        companyId, actorId: actorUserId, action: 'LETTER_EMAILED', entityType: 'GeneratedLetter', entityId: String(id),
+        newValue: { to, cc, title: letter.title, status: 'FAILED', error: String(err?.message || 'Mail server error').slice(0, 300) } as any,
+      } }).catch(() => undefined);
+      throw new BadRequestException('The email could not be sent. It is marked Failed; try Resend.');
+    }
     await this.prisma.auditLog.create({ data: {
       companyId, actorId: actorUserId, action: 'LETTER_EMAILED', entityType: 'GeneratedLetter', entityId: String(id),
-      newValue: { to, cc, title: letter.title, resend: before.length > 0, asPdf: isPdf } as any,
+      newValue: { to, cc, title: letter.title, resend: !!lastOk, asPdf: isPdf, status: 'SENT' } as any,
     } });
     return { ok: true, history: (await this.sendHistory(companyId, [id])).get(id) || [] };
   }
@@ -830,7 +844,7 @@ export class LettersService {
     }
     await this.findLetter(companyId, id);
     // 5 Dec 2026: a letter that has been emailed is a record — nobody deletes it.
-    if (((await this.sendHistory(companyId, [id])).get(id) || []).length) {
+    if (((await this.sendHistory(companyId, [id])).get(id) || []).some((h) => h.status !== 'FAILED')) {
       throw new BadRequestException('This letter has been sent by email and can no longer be deleted.');
     }
     await this.prisma.generatedLetter.delete({ where: { id } });

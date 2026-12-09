@@ -639,19 +639,36 @@ export class LetterTemplatesComponent implements OnInit {
 
   closeSend() { this.sendFor.set(null); }
 
-  submitSend() {
+  /** Point 6 (9 Dec 2026): Sent / Failed / Not sent, from the latest attempt. */
+  emailStatus(sends?: { status?: string }[] | null): 'SENT' | 'FAILED' | 'NONE' {
+    if (!sends?.length) return 'NONE';
+    return sends[0].status === 'FAILED' ? 'FAILED' : 'SENT';
+  }
+  wasSent(sf: any) { return (sf?.history || []).some((h: any) => h.status !== 'FAILED'); }
+
+  submitSend(force = false) {
     const sf = this.sendFor();
     if (!sf) return;
     const cc = this.sendCc.split(',').map((x) => x.trim()).filter(Boolean);
+    // Already delivered once: make the resend a deliberate choice.
+    if (!force && this.wasSent(sf)) {
+      if (!confirm(`This letter was already sent. Send it again to ${this.sendTo.trim()}?`)) return;
+      force = true;
+    }
     this.sending.set(true);
-    this.lettersService.sendLetter(sf.id, this.sendTo.trim(), cc).subscribe({
+    this.lettersService.sendLetter(sf.id, this.sendTo.trim(), cc, force).subscribe({
       next: () => {
         this.sending.set(false);
-        this.toast.success(`${sf.history.length ? 'Resent' : 'Sent'} to ${this.sendTo.trim()}`);
+        this.toast.success(`${this.wasSent(sf) ? 'Resent' : 'Sent'} to ${this.sendTo.trim()}`);
         this.closeSend();
         this.loadLetters();
       },
-      error: (e) => { this.sending.set(false); this.toast.error(e.error?.message || 'Could not send the letter'); },
+      error: (e) => {
+        this.sending.set(false);
+        if (e?.status === 409 && confirm(`${e.error?.message}\n\nSend it again?`)) { this.submitSend(true); return; }
+        if (e?.status !== 409) this.toast.error(e.error?.message || 'Could not send the letter');
+        this.loadLetters();
+      },
     });
   }
 

@@ -337,6 +337,17 @@ export class EmployeeService {
   getIntroStatus(employeeId: number): Observable<any> {
     return this.http.get(`${this.apiUrl}/${employeeId}/intro-status`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
   }
+  // Point 6 (9 Dec 2026): welcome email status for the list, and one person's history.
+  getWelcomeEmailStatuses(): Observable<Record<string, { status: 'SENT' | 'FAILED'; at: string; count: number }>> {
+    return this.http.get<any>(`${this.apiUrl}/welcome-email-status`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+  }
+getIntroEmailStatuses(): Observable<Record<string, { status: 'SENT' | 'FAILED'; at: string; count: number }>> {
+    return this.http.get<any>(`${this.apiUrl}/intro-email-status`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+  }
+    getWelcomeEmailHistory(employeeId: number): Observable<{ at: string; to: string; status: 'SENT' | 'FAILED'; resent: boolean; by: string }[]> {
+    return this.http.get<any>(`${this.apiUrl}/${employeeId}/welcome-email/history`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+  }
+
   sendWelcomeEmail(employeeId: number, force = false): Observable<any> {
     return this.http.post(`${this.apiUrl}/${employeeId}/welcome-email`, { force }, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
   }

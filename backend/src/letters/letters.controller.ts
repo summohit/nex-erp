@@ -92,7 +92,7 @@ export class LettersController {
 
   @Post(':id/send')
   @Permissions('settings/letter-templates')
-  sendLetter(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { to?: string; cc?: string[] }) {
+  sendLetter(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: { to?: string; cc?: string[]; force?: boolean }) {
     return this.lettersService.sendLetter(req.user.companyId, req.user.sub, id, body);
   }
 

@@ -1554,3 +1554,31 @@
 .rm-btn { padding: 8px 16px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; font-weight: 600; cursor: pointer; }
 .rm-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .rm-btn:disabled { opacity: .6; cursor: default; }
+
+/* Point 6 (9 Dec 2026): welcome email history */
+.wh-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.wh-card { width: min(460px, 92vw); background: #fff; border-radius: 16px; box-shadow: 0 24px 48px rgba(15,23,42,.2); overflow: hidden; }
+.wh-head { display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 20px 12px; border-bottom: 1px solid #f1f5f9; }
+.wh-head h3 { margin: 0; font-size: 17px; font-weight: 700; color: #0f172a; }
+.wh-head p { margin: 4px 0 0; font-size: 13px; color: #64748b; }
+.wh-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #f1f5f9; color: #475569; cursor: pointer; }
+.wh-body { padding: 12px 20px; max-height: 320px; overflow-y: auto; }
+.wh-muted { color: #94a3b8; font-size: 13px; margin: 8px 0; }
+.wh-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed #e2e8f0; }
+.wh-row:last-child { border-bottom: 0; }
+.wh-badge { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.wh-badge.failed { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+.wh-meta { display: flex; flex-direction: column; }
+.wh-meta strong { font-size: 13px; color: #0f172a; font-weight: 600; }
+.wh-meta small { font-size: 12px; color: #64748b; }
+.wh-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid #f1f5f9; }
+.wh-btn { height: 36px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+.wh-btn.primary { background: #1373e5; color: #fff; }
+.wh-btn.ghost { background: #fff; color: #475569; border-color: #e2e8f0; }
+.wh-btn:disabled { opacity: .6; cursor: default; }
+
+.wh-btn { display: inline-flex; align-items: center; gap: 8px; }
+.wh-spin { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: wh-spin .7s linear infinite; }
+@keyframes wh-spin { to { transform: rotate(360deg); } }
+
+.em-confirm { display: inline-flex; align-items: center; gap: 8px; }

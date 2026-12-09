@@ -103,6 +103,25 @@ export class EmployeesController {
     return this.employeesService.findBasicList(req.user.companyId);
   }
 
+  // Point 6 (9 Dec 2026): welcome email status for the list, and one person's history.
+  @Get('welcome-email-status')
+  async welcomeEmailStatus(@Request() req) {
+    await this.must(req, 'SEND_EMAILS');
+    return this.employeesService.welcomeEmailStatuses(req.user.companyId);
+  }
+
+  @Get('intro-email-status')
+  async introEmailStatus(@Request() req) {
+    await this.must(req, 'SEND_EMAILS');
+    return this.employeesService.welcomeEmailStatuses(req.user.companyId, 'INTRO_EMAIL_SENT');
+  }
+
+  @Get(':id/welcome-email/history')
+  async welcomeEmailHistory(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    await this.must(req, 'SEND_EMAILS');
+    return this.employeesService.welcomeEmailHistory(req.user.companyId, id);
+  }
+
   @Post('send-welcome-emails')
   async sendWelcomeEmails(@Request() req, @Body('employeeIds') employeeIds: number[]) {
     await this.must(req, 'SEND_EMAILS');

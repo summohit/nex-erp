@@ -309,8 +309,14 @@
                     <svg lucideFileText size="11"></svg>
                     <span>Official</span>
                   </span>
-                  <span class="sent-badge" *ngIf="l.sends?.length" [title]="'Last sent to ' + l.sends![0].to">
-                    ✉ Sent{{ l.sends!.length > 1 ? ' ×' + l.sends!.length : '' }} · {{ l.sends![0].at | date:'d MMM' }}
+                  <!-- Point 6 (9 Dec 2026): email status of the latest attempt -->
+                  <span class="mail-badge" [ngClass]="emailStatus(l.sends).toLowerCase()"
+                        [title]="l.sends?.length ? ((emailStatus(l.sends) === 'FAILED' ? 'Failed to ' : 'Last sent to ') + l.sends![0].to) : 'Not emailed yet'">
+                    <ng-container [ngSwitch]="emailStatus(l.sends)">
+                      <ng-container *ngSwitchCase="'SENT'">✉ Sent{{ l.sends!.length > 1 ? ' ×' + l.sends!.length : '' }} · {{ l.sends![0].at | date:'d MMM, h:mm a' }}</ng-container>
+                      <ng-container *ngSwitchCase="'FAILED'">⚠ Failed · {{ l.sends![0].at | date:'d MMM, h:mm a' }}</ng-container>
+                      <ng-container *ngSwitchDefault>Not sent</ng-container>
+                    </ng-container>
                   </span>
                 </div>
               </div>
@@ -1093,7 +1099,7 @@
 <div class="modal-overlay" *ngIf="sendFor() as sf" (click)="closeSend()">
   <div class="modal-card slide-in send-card" (click)="$event.stopPropagation()">
     <div class="modal-header">
-      <div><h3 class="send-title">{{ sf.history.length ? 'Resend' : 'Send' }} · {{ sf.title }}</h3>
+      <div><h3 class="send-title">{{ wasSent(sf) ? 'Resend' : 'Send' }} · {{ sf.title }}</h3>
         <small class="send-sub">Goes as a PDF on letterhead. Once sent, the letter can't be deleted.</small></div>
       <button class="btn-close-modal" (click)="closeSend()" title="Close">✕</button>
     </div>
@@ -1107,15 +1113,18 @@
       <label class="section-label" style="margin-top:12px">CC <span class="muted-note">(optional, comma separated)</span></label>
       <input type="text" class="form-control" [(ngModel)]="sendCc" placeholder="hr@company.com">
       <div class="send-history" *ngIf="sf.history.length">
-        <div class="section-label">Sent before</div>
-        <div *ngFor="let h of sf.history" class="send-h-row">✉ {{ h.at | date:'d MMM y, h:mm a' }} → {{ h.to }}<span *ngIf="h.cc?.length"> (cc {{ h.cc.join(', ') }})</span></div>
+        <div class="section-label">Sending history</div>
+        <div *ngFor="let h of sf.history" class="send-h-row">
+          <span class="mail-badge" [ngClass]="h.status === 'FAILED' ? 'failed' : 'sent'">{{ h.status === 'FAILED' ? 'Failed' : 'Sent' }}</span>
+          {{ h.at | date:'d MMM y, h:mm a' }} → {{ h.to }}<span *ngIf="h.cc?.length"> (cc {{ h.cc.join(', ') }})</span>
+        </div>
       </div>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn-modal-cancel" (click)="closeSend()">Cancel</button>
       <button type="button" class="btn-modal-primary" (click)="submitSend()" [disabled]="sending() || !sendTo">
         <svg lucideSend size="14"></svg>
-        <span>{{ sending() ? 'Sending…' : (sf.history.length ? 'Resend' : 'Send') }}</span>
+        <span>{{ sending() ? 'Sending…' : (wasSent(sf) ? 'Resend' : 'Send') }}</span>
       </button>
     </div>
   </div>

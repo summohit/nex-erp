@@ -13,7 +13,7 @@ export interface ActionCellParams extends ICellRendererParams {
   onViewProfile?: (data: any) => void;
   onView?: (data: any) => void;
   /** Extra menu items (e.g. Share on WhatsApp), shown after View. */
-  extraActions?: { label: string; onClick: (data: any) => void; show?: (data: any) => boolean }[];
+  extraActions?: { label: string | ((data: any) => string); onClick: (data: any) => void; show?: (data: any) => boolean }[];
   viewLabel?: string;
   onViewLabel?: string;
   onMarkPaid?: (data: any) => void;
@@ -37,7 +37,7 @@ export interface ActionCellParams extends ICellRendererParams {
         </button>
         <ng-container *ngFor="let a of (params.extraActions || [])">
           <button mat-menu-item class="menu-item" *ngIf="!a.show || a.show(params.data)" (click)="a.onClick(params.data)">
-            <span class="menu-text">{{ a.label }}</span>
+            <span class="menu-text">{{ labelOf(a) }}</span>
           </button>
         </ng-container>
         <button mat-menu-item class="menu-item" (click)="viewProfile()" *ngIf="params.onViewProfile">
@@ -169,4 +169,6 @@ export class ActionCellRendererComponent implements ICellRendererAngularComp {
       this.params.onResendVerification(this.params.data);
     }
   }
+  /** A label may depend on the row (e.g. Send vs Resend). */
+  labelOf(a: any): string { return typeof a.label === 'function' ? a.label(this.params?.data) : a.label; }
 }

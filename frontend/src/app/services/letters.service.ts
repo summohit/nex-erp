@@ -27,7 +27,7 @@ export interface MergeTag {
 export interface GeneratedLetter {
   id: number;
   /** Emails sent for this letter, newest first (5 Dec 2026). */
-  sends?: { at: string; to: string; cc?: string[] }[];
+  sends?: { at: string; to: string; cc?: string[]; status?: 'SENT' | 'FAILED'; error?: string }[];
   title: string;
   body?: string | null;
   pdfUrl?: string | null;
@@ -126,8 +126,8 @@ export class LettersService {
     return this.http.get<{ title: string; personalEmail: string | null; workEmail: string | null; history: any[] }>(`${this.apiUrl}/${id}/send`);
   }
 
-  sendLetter(id: number, to: string, cc: string[]) {
-    return this.http.post<{ ok: boolean; history: any[] }>(`${this.apiUrl}/${id}/send`, { to, cc });
+  sendLetter(id: number, to: string, cc: string[], force = false) {
+    return this.http.post<{ ok: boolean; history: any[] }>(`${this.apiUrl}/${id}/send`, { to, cc, force });
   }
 
   deleteLetter(id: number, source?: string): Observable<void> {

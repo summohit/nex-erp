@@ -719,6 +719,38 @@ export class EmployeeListComponentV2 implements OnInit {
       }
     },
     {
+      // Point 6 (9 Dec 2026): welcome email Sent / Failed / Not sent; click for history.
+      colId: 'welcomeEmail',
+      headerName: 'Welcome email',
+      width: 150,
+      minWidth: 140,
+      valueGetter: (p: any) => this.welcomeStatus[String(p.data?.id)]?.status || 'NONE',
+      cellRenderer: (p: any) => {
+        const w = this.welcomeStatus[String(p.data?.id)];
+        if (!w) return `<span style="cursor:pointer">${this.statusDot('Not sent', 'off', 'Click to see history or send')}</span>`;
+        const when = new Date(w.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+        const label = (w.status === 'FAILED' ? 'Failed' : 'Sent') + (w.count > 1 ? ` ×${w.count}` : '');
+        return `<span style="cursor:pointer">${this.statusDot(label, w.status === 'FAILED' ? 'bad' : 'good', `Last attempt ${when}. Click for history.`)}</span>`;
+      },
+      onCellClicked: (p: any) => this.openWelcomeHistory(p.data),
+    },
+    {
+      // Same for the intro email to the team (9 Dec 2026); click opens the intro window.
+      colId: 'introEmail',
+      headerName: 'Intro email',
+      width: 140,
+      minWidth: 130,
+      valueGetter: (p: any) => this.introSent[String(p.data?.id)]?.status || 'NONE',
+      cellRenderer: (p: any) => {
+        const w = this.introSent[String(p.data?.id)];
+        if (!w) return `<span style="cursor:pointer">${this.statusDot('Not sent', 'off', 'Click to send the intro')}</span>`;
+        const when = new Date(w.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+        const label = (w.status === 'FAILED' ? 'Failed' : 'Sent') + (w.count > 1 ? ` ×${w.count}` : '');
+        return `<span style="cursor:pointer">${this.statusDot(label, w.status === 'FAILED' ? 'bad' : 'good', `Last sent ${when}. Click to resend.`)}</span>`;
+      },
+      onCellClicked: (p: any) => this.canIntro() && this.openIntro(p.data),
+    },
+    {
       colId: 'employment',
       headerName: 'Employment',
       width: 140,
@@ -771,11 +803,11 @@ export class EmployeeListComponentV2 implements OnInit {
         onResendVerification: (data: any) => this.resendVerification(data),
         // Super Admin only, and only on the shared HR login (16 Nov 2026).
         extraActions: [{
-          label: 'Send welcome email',
+          label: (data: any) => this.welcomeStatus[String(data?.id)]?.status === 'SENT' ? 'Resend welcome email' : 'Send welcome email',
           show: () => this.canIntro(),
           onClick: (data: any) => this.sendWelcome(data),
         }, {
-          label: 'Send intro email',
+          label: (data: any) => this.introSent[String(data?.id)]?.status === 'SENT' ? 'Resend intro email' : 'Send intro email',
           show: () => this.canIntro(),
           onClick: (data: any) => this.openIntro(data),
         }, {
@@ -833,12 +865,49 @@ export class EmployeeListComponentV2 implements OnInit {
 
   canIntro(): boolean { return this.can('SEND_EMAILS'); }
 
+  // ── Point 6 (9 Dec 2026): welcome email status and history ──
+  welcomeSending: number | null = null;
+  introSent: Record<string, { status: 'SENT' | 'FAILED'; at: string; count: number }> = {};
+  welcomeStatus: Record<string, { status: 'SENT' | 'FAILED'; at: string; count: number }> = {};
+  welcomeHistoryFor: any = null;
+  welcomeHistory: { at: string; to: string; status: 'SENT' | 'FAILED'; resent: boolean; by: string }[] | null = null;
+  loadWelcomeStatuses() {
+    if (!this.canIntro()) return;
+    this.employeeService.getWelcomeEmailStatuses().subscribe({
+      next: (m) => { this.welcomeStatus = m || {}; this.gridApi?.refreshCells?.({ columns: ['welcomeEmail'], force: true }); },
+      error: () => undefined,
+    });
+    this.employeeService.getIntroEmailStatuses().subscribe({
+      next: (m) => { this.introSent = m || {}; this.gridApi?.refreshCells?.({ columns: ['introEmail'], force: true }); },
+      error: () => undefined,
+    });
+  }
+  openWelcomeHistory(data: any) {
+    this.welcomeHistoryFor = data; this.welcomeHistory = null;
+    this.employeeService.getWelcomeEmailHistory(data.id).subscribe({
+      next: (h) => (this.welcomeHistory = h || []),
+      error: (e: any) => { this.welcomeHistory = []; this.toast.error(e?.error?.message || 'Could not load the history'); },
+    });
+  }
+  welcomeEverSent(): boolean { return !!this.welcomeHistory?.some((h) => h.status === 'SENT'); }
+
   sendWelcome(data: any, force = false) {
     const name = `${data?.firstName ?? ''} ${data?.lastName ?? ''}`.trim();
     if (!force && !confirm(`Send the welcome email to ${name} (${data?.user?.email})?`)) return;
+    // Loader while the mail server works (9 Dec 2026).
+    this.welcomeSending = data.id;
+    const loading = this.toast.loading(`Sending welcome email to ${name}…`);
+    const done = () => { loading.close(); this.welcomeSending = null; };
     this.employeeService.sendWelcomeEmail(data.id, force).subscribe({
-      next: (r: any) => this.toast.success(r?.emailed ? `Welcome email sent to ${r.to}.` : 'Notification sent; the email could not be delivered.'),
+      next: (r: any) => {
+        done();
+        if (r?.emailed) this.toast.success(`Welcome email sent to ${r.to}.`);
+        else this.toast.error('The welcome email could not be delivered. It is marked Failed; try again.');
+        this.loadWelcomeStatuses();
+        if (this.welcomeHistoryFor?.id === data.id) this.openWelcomeHistory(data);
+      },
       error: (e: any) => {
+        done();
         if (e?.status === 409 && confirm(`${e.error?.message}\n\nSend it again?`)) { this.sendWelcome(data, true); return; }
         if (e?.status !== 409) this.toast.error(e?.error?.message || 'Could not send the welcome email');
       },
@@ -880,15 +949,19 @@ export class EmployeeListComponentV2 implements OnInit {
   sendIntro(force = false) {
     if (!this.introFor) return;
     this.introBusy = true;
+    const loading = this.toast.loading('Sending the intro email…');
     this.employeeService.sendIntroEmail(this.introFor.id, {
       departmentIds: [...this.introDeptIds], employeeIds: this.introPeople.map(p => p.id), everyone: this.introEveryone,
       subject: this.introSubject, message: this.introMessage, force,
     }).subscribe({
       next: (r: any) => {
+        loading.close();
         this.introBusy = false; this.introFor = null;
+        this.loadWelcomeStatuses();
         this.toast.success(`Intro sent to ${r.recipients} ${r.recipients === 1 ? 'person' : 'people'} (email + notification)${r.failed ? ` · ${r.failed} email(s) failed` : ''}.`, { duration: 6000 });
       },
       error: (e: any) => {
+        loading.close();
         this.introBusy = false;
         if (e?.status === 409 && confirm(`${e.error?.message}\n\nSend it again?`)) { this.sendIntro(true); return; }
         if (e?.status !== 409) this.toast.error(e?.error?.message || 'Could not send the intro');
@@ -1256,6 +1329,7 @@ export class EmployeeListComponentV2 implements OnInit {
         });
         this.employees.set(sorted);
         this.isLoading.set(false);
+        this.loadWelcomeStatuses();
         this.openPendingEditFromQuery();
         this.openHandoverFromQuery();
       },

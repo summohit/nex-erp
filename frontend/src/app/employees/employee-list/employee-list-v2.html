@@ -591,7 +591,7 @@
     <footer class="ho-actions">
       <button type="button" class="ho-cancel" (click)="introStep === 'preview' ? introStep = 'compose' : introFor = null">{{ introStep === 'preview' ? 'Back' : 'Cancel' }}</button>
       <button *ngIf="introStep === 'compose'" type="button" class="ho-confirm em-confirm" [disabled]="!introStatus || !introSubject.trim() || !introMessage.trim()" (click)="introStep = 'preview'">Preview</button>
-      <button *ngIf="introStep === 'preview'" type="button" class="ho-confirm em-confirm" [disabled]="introBusy" (click)="sendIntro()">{{ introBusy ? 'Sending…' : 'Send intro' }}</button>
+      <button *ngIf="introStep === 'preview'" type="button" class="ho-confirm em-confirm" [disabled]="introBusy" (click)="sendIntro()"><span class="wh-spin" *ngIf="introBusy"></span>{{ introBusy ? 'Sending…' : (introStatus?.intro ? 'Resend intro' : 'Send intro') }}</button>
     </footer>
   </div>
 </div>
@@ -610,6 +610,37 @@
     <div class="rm-actions">
       <button type="button" class="rm-btn" (click)="pendingChange.set(null)" [disabled]="savingChange()">Cancel</button>
       <button type="button" class="rm-btn rm-primary" (click)="confirmChange()" [disabled]="savingChange()">{{ savingChange() ? 'Saving…' : 'Yes, change' }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Point 6 (9 Dec 2026): welcome email history, with resend -->
+<div class="wh-overlay" *ngIf="welcomeHistoryFor as w" (click)="welcomeHistoryFor = null">
+  <div class="wh-card" (click)="$event.stopPropagation()" role="dialog" aria-labelledby="wh-title">
+    <div class="wh-head">
+      <div>
+        <h3 id="wh-title">Welcome email</h3>
+        <p>{{ w.firstName }} {{ w.lastName }} · {{ w.user?.email }}</p>
+      </div>
+      <button type="button" class="wh-x" (click)="welcomeHistoryFor = null" title="Close">✕</button>
+    </div>
+    <div class="wh-body">
+      <p class="wh-muted" *ngIf="!welcomeHistory">Loading…</p>
+      <p class="wh-muted" *ngIf="welcomeHistory && !welcomeHistory.length">Not sent yet.</p>
+      <div class="wh-row" *ngFor="let h of welcomeHistory">
+        <span class="wh-badge" [class.failed]="h.status === 'FAILED'">{{ h.status === 'FAILED' ? 'Failed' : 'Sent' }}</span>
+        <div class="wh-meta">
+          <strong>{{ h.at | date:'d MMM y, h:mm a' }}</strong>
+          <small>to {{ h.to || '—' }} · by {{ h.by }}{{ h.resent ? ' · resend' : '' }}</small>
+        </div>
+      </div>
+    </div>
+    <div class="wh-foot">
+      <button type="button" class="wh-btn ghost" (click)="welcomeHistoryFor = null">Close</button>
+      <button type="button" class="wh-btn primary" [disabled]="!welcomeHistory || welcomeSending === w.id" (click)="sendWelcome(w)">
+        <span class="wh-spin" *ngIf="welcomeSending === w.id"></span>
+        {{ welcomeSending === w.id ? 'Sending…' : (welcomeEverSent() ? 'Resend' : 'Send') + ' welcome email' }}
+      </button>
     </div>
   </div>
 </div>
