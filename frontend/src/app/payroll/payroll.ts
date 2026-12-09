@@ -1,3 +1,4 @@
+import { environment } from '../../environments/environment';
 import { TravelAllowanceService, ClaimRoute } from '../services/travel-allowance';
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { PayProfilesComponent } from './pay-profiles/pay-profiles';
@@ -2651,6 +2652,43 @@ export class PayrollComponent implements OnInit {
   /** Save the PDF the server renders, rather than printing the browser's view. */
   exportingExcel = signal(false);
   /** Salary register for the selected month: a row per person, a column per earning and deduction. */
+  // 9 Dec 2026: after freezing, Super Admin downloads the bank upload Excel and all payslips.
+  frozenCount = computed(() => (this.payslips() as any[]).filter((p) => p.frozen).length);
+  downloadingBank = signal<'bank' | 'zip' | null>(null);
+  private saveResponse(res: any, fallback: string) {
+    const cd = res.headers.get('Content-Disposition') || '';
+    const name = /filename="([^"]+)"/.exec(cd)?.[1] || fallback;
+    const url = URL.createObjectURL(res.body);
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  private async blobError(err: any, fallback: string) {
+    try { const txt = await err?.error?.text?.(); return JSON.parse(txt)?.message || fallback; } catch { return fallback; }
+  }
+  downloadBankFile() {
+    const month = Number(this.selectedMonth()), year = Number(this.selectedYear());
+    this.downloadingBank.set('bank');
+    this.payrollService.downloadBankFile(month, year).subscribe({
+      next: (res) => {
+        this.downloadingBank.set(null);
+        this.saveResponse(res, `Salary_${this.getMonthName(month)}-${year}.xlsx`);
+        const missing = Number(res.headers.get('X-Missing-Count') || 0), paid = Number(res.headers.get('X-Paid-Count') || 0);
+        if (missing) this.toast.warning(`${paid} people in the bank file. ${missing} left out for missing bank details — see the second sheet.`, { duration: 8000 });
+        else this.toast.success(`Bank file ready: ${paid} people`);
+      },
+      error: async (err) => { this.downloadingBank.set(null); this.toast.error(await this.blobError(err, 'Could not create the bank file')); },
+    });
+  }
+  downloadPayslipBundle() {
+    const month = Number(this.selectedMonth()), year = Number(this.selectedYear());
+    this.downloadingBank.set('zip');
+    this.toast.info('Preparing payslips… this can take a minute.');
+    this.payrollService.downloadPayslipBundle(month, year).subscribe({
+      next: (res) => { this.downloadingBank.set(null); this.saveResponse(res, `Payslips_${this.getMonthName(month)}-${year}.zip`); },
+      error: async (err) => { this.downloadingBank.set(null); this.toast.error(await this.blobError(err, 'Could not prepare the payslips')); },
+    });
+  }
+
   exportPayslipsExcel() {
     const month = Number(this.selectedMonth()), year = Number(this.selectedYear());
     this.exportingExcel.set(true);

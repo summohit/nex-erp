@@ -331,6 +331,30 @@ export class PayrollController {
     return this.payrollService.updatePayslipItems(req.user.companyId, id, body);
   }
 
+  /** Bank bulk-payment Excel for a frozen month (Super Admin). */
+  @Get('bank-file')
+  async bankFile(@Request() req, @Query('month') month: string, @Query('year') year: string, @Res() res) {
+    this.assertPayrollOperator(req, 'download the salary bank file');
+    const { buffer, filename, paid, missing } = await this.payrollService.salaryBankFile(req.user.companyId, Number(month), Number(year));
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Access-Control-Expose-Headers': 'Content-Disposition, X-Paid-Count, X-Missing-Count',
+      'X-Paid-Count': String(paid), 'X-Missing-Count': String(missing),
+      'Content-Length': buffer.length,
+    });
+    res.end(buffer);
+  }
+
+  /** All frozen payslips of a month as one zip of PDFs (Super Admin). */
+  @Get('payslips-bundle')
+  async payslipsBundle(@Request() req, @Query('month') month: string, @Query('year') year: string, @Res() res) {
+    this.assertPayrollOperator(req, 'download all payslips');
+    const { buffer, filename } = await this.payrollService.payslipBundle(req.user.companyId, Number(month), Number(year));
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${filename}"`, 'Access-Control-Expose-Headers': 'Content-Disposition', 'Content-Length': buffer.length });
+    res.end(buffer);
+  }
+
   @Get('payslips/:id/pdf')
   async downloadPayslip(@Request() req, @Param('id', ParseIntPipe) id: number, @Res() res) {
     const { buffer, isPdf, filename } =

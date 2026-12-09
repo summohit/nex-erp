@@ -312,6 +312,16 @@ export class PayrollService {
     return this.http.get(`${this.apiUrl}/payslips/export`, { params: { month, year }, responseType: 'blob' });
   }
 
+  /** 9 Dec 2026: the bank's bulk-payment Excel for a frozen month (Super Admin). */
+  downloadBankFile(month: number, year: number) {
+    return this.http.get(`${this.apiUrl}/bank-file`, { params: { month, year }, responseType: 'blob', observe: 'response' });
+  }
+
+  /** 9 Dec 2026: every frozen payslip of the month as one zip of PDFs (Super Admin). */
+  downloadPayslipBundle(month: number, year: number) {
+    return this.http.get(`${this.apiUrl}/payslips-bundle`, { params: { month, year }, responseType: 'blob', observe: 'response' });
+  }
+
   /** 5 Dec 2026: bulk bar. */
   freezePayslips(ids: number[], frozen: boolean, note?: string): Observable<{ changed: number; skipped: number }> {
     return this.http.put<{ changed: number; skipped: number }>(`${this.apiUrl}/payslips/freeze`, { ids, frozen, note });

@@ -2443,4 +2443,88 @@ export class PayrollService {
       totalCount: payslips.length
     };
   }
+
+  // ── Salary bank file + payslip bundle (9 Dec 2026, Super Admin) ──────────
+  // After a month is frozen: the bank's bulk-payment Excel in the exact format
+  // HR already uploads (Salary_Unregistered_*.xlsx), and every frozen payslip
+  // of that month as one zip of renamed PDFs.
+
+  /** Frozen payslips of a month with net pay, oldest employee code first. */
+  private async frozenPayslipsOf(companyId: number, month: number, year: number) {
+    if (!(month >= 1 && month <= 12) || !(year >= 2000)) throw new BadRequestException('Pick a month and year.');
+    const rows = await this.prisma.payslip.findMany({
+      where: { companyId, month, year, frozen: true, netPay: { gt: 0 } } as any,
+      select: {
+        id: true, netPay: true,
+        employee: { select: { id: true, firstName: true, lastName: true, employeeCode: true, phone: true, personalEmail: true,
+          bankName: true, bankAccountNumber: true, ifscCode: true, user: { select: { email: true } } } },
+      },
+      orderBy: { employee: { firstName: 'asc' } },
+    });
+    if (!rows.length) throw new BadRequestException('No frozen payslips with net pay for this month. Freeze the payslips first.');
+    return rows;
+  }
+
+  /** The bank upload file. People without bank details are listed on a second sheet, not paid. */
+  async salaryBankFile(companyId: number, month: number, year: number) {
+    const rows = await this.frozenPayslipsOf(companyId, month, year);
+    const DEBIT_ACC = '629705016115';
+    const now = new Date(Date.now() + 330 * 60000); // IST
+    const dd = (n: number) => String(n).padStart(2, '0');
+    // Salary is paid on the 10th of the month the file is downloaded in.
+    const payDate = `10-${dd(now.getUTCMonth() + 1)}-${now.getUTCFullYear()}`;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Sheet1');
+    const head = ['PYMT_PROD_TYPE_CODE', 'PYMT_MODE', 'DEBIT_ACC_NO', 'BNF_NAME', 'BENE_ACC_NO', 'BENE_IFSC', 'AMOUNT', 'CREDIT_NARR', 'PYMT_DATE', 'MOBILE_NUM', 'EMAIL_ID', 'REMARK', 'REF_NO'];
+    ws.addRow(head);
+    const missing: any[] = [];
+    let total = 0;
+    for (const r of rows) {
+      const e: any = r.employee;
+      const acc = String(decryptValue(e.bankAccountNumber) || '').replace(/\s+/g, '');
+      const ifsc = String(e.ifscCode || '').trim().toUpperCase();
+      const name = `${e.firstName || ''} ${e.lastName || ''}`.trim();
+      if (!acc || !ifsc) { missing.push([e.employeeCode || '', name, Number(r.netPay).toFixed(2), !acc && !ifsc ? 'Account number and IFSC' : !acc ? 'Account number' : 'IFSC']); continue; }
+      const amount = Math.round(Number(r.netPay) * 100) / 100;
+      total += amount;
+      // As in the shared file: same bank as the debit account (ICICI) is FT, the rest NEFT.
+      ws.addRow(['PAB_VENDOR', ifsc.startsWith('ICIC') ? 'FT' : 'NEFT', DEBIT_ACC, name, acc, ifsc, amount.toFixed(2), '', payDate,
+        String(e.phone || '').replace(/\D/g, '').slice(-10), e.user?.email || e.personalEmail || '', 'Salary', '']);
+    }
+    // Every cell is text, as in the bank's file, so account numbers keep leading zeros.
+    ws.eachRow((row) => row.eachCell((c) => { c.numFmt = '@'; }));
+    // Header as in the bank's own file: Mulish SemiBold 11.
+    ws.getRow(1).eachCell((c) => { c.font = { name: 'Mulish SemiBold', size: 11 }; });
+    ws.columns.forEach((c, i) => { c.width = [20, 10, 16, 26, 20, 14, 12, 14, 12, 13, 30, 10, 10][i]; });
+    if (missing.length) {
+      const m = wb.addWorksheet('Missing bank details');
+      m.addRow(['Employee code', 'Name', 'Net pay', 'Missing']);
+      missing.forEach((x) => m.addRow(x));
+      m.columns.forEach((c, i) => { c.width = [14, 28, 12, 26][i]; });
+    }
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    const stamp = `${dd(now.getUTCDate())}${dd(now.getUTCMonth() + 1)}${now.getUTCFullYear()}${dd(now.getUTCHours())}${dd(now.getUTCMinutes())}${dd(now.getUTCSeconds())}`;
+    const mon = new Date(Date.UTC(year, month - 1, 1)).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+    return { buffer, filename: `Salary_${mon}-${year}_${stamp}.xlsx`, paid: rows.length - missing.length, missing: missing.length, total };
+  }
+
+  /** Every frozen payslip of the month as PDFs in one zip, named Code_Name_Payslip_Mon-YYYY.pdf. */
+  async payslipBundle(companyId: number, month: number, year: number) {
+    const rows = await this.frozenPayslipsOf(companyId, month, year);
+    const JSZip = require('jszip');
+    const zip = new JSZip();
+    const mon = new Date(Date.UTC(year, month - 1, 1)).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+    const used = new Set<string>();
+    for (const r of rows) {
+      const e: any = r.employee;
+      const { buffer, isPdf } = await this.pdfService.generatePayslipPdf(await this.getPayslipDetail(companyId, r.id));
+      const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      let base = [e.employeeCode && safe(e.employeeCode), safe(`${e.firstName || ''} ${e.lastName || ''}`), 'Payslip', `${mon}-${year}`].filter(Boolean).join('_');
+      if (used.has(base)) base += `_${r.id}`;
+      used.add(base);
+      zip.file(`${base}.${isPdf ? 'pdf' : 'html'}`, buffer);
+    }
+    const buffer: Buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    return { buffer, filename: `Payslips_${mon}-${year}.zip` };
+  }
 }

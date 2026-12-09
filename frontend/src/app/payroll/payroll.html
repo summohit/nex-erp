@@ -140,6 +140,16 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         {{ exportingExcel() ? 'Exporting…' : 'Export Excel' }}
       </button>
+      <ng-container *ngIf="isSuperAdminUser()">
+        <button type="button" class="pr-more-item" (click)="prMoreOpen = false; downloadBankFile()" [disabled]="!frozenCount() || !!downloadingBank()" [title]="frozenCount() ? 'Bank bulk-payment Excel of net pay for frozen payslips' : 'Freeze the payslips first'">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>
+          {{ downloadingBank() === 'bank' ? 'Preparing…' : 'Salary bank file (Excel)' }}
+        </button>
+        <button type="button" class="pr-more-item" (click)="prMoreOpen = false; downloadPayslipBundle()" [disabled]="!frozenCount() || !!downloadingBank()" [title]="frozenCount() ? 'All frozen payslips of this month as PDFs in one zip' : 'Freeze the payslips first'">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          {{ downloadingBank() === 'zip' ? 'Preparing…' : 'All payslips (zip)' }}
+        </button>
+      </ng-container>
       <button type="button" class="pr-more-item" *ngIf="anyPaid()" (click)="prMoreOpen = false; sendBulkPayslipEmails()" [title]="allPaid() ? 'Send email with PDF attached to employees' : 'Emails only the payslips already marked paid'">
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
         Send Email Payslips
