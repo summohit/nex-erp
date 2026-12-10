@@ -6810,9 +6810,19 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         this.issueForm.startDate = prevStartDate;
         this.issueForm.dueDate = prevDueDate;
         this.allIssues.update(issues => issues.map(i => i.id === issue.id ? { ...i, startDate: prevStartDate, dueDate: prevDueDate } : i));
-        this.toast.error(err?.error?.message || 'Failed to update start date');
+        this.toast.error(this.dateSaveError(err, 'start date'));
       }
     });
+  }
+
+  /** Say why a date did not save, so a blank failure is never just "Failed". */
+  private dateSaveError(err: any, what: string): string {
+    const msg = err?.error?.message;
+    if (msg) return Array.isArray(msg) ? msg.join(', ') : msg;
+    if (!err?.status) return `Could not save the ${what}: the server did not answer. Check your connection and try again.`;
+    if (err.status === 401 || err.status === 403) return `Could not save the ${what}: your session ended. Sign in again and retry.`;
+    if (err.status >= 500) return `Could not save the ${what}: the server had a problem (${err.status}). Try again in a minute.`;
+    return `Could not save the ${what} (error ${err.status}).`;
   }
 
   updateIssueDueDate(dateStr: string | null) {
@@ -6863,7 +6873,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         this.selectedIssue.update(i => i ? { ...i, dueDate: prevDueDate } : null);
         this.issueForm.dueDate = prevDueDate;
         this.allIssues.update(issues => issues.map(i => i.id === issue.id ? { ...i, dueDate: prevDueDate } : i));
-        this.toast.error(err?.error?.message || 'Failed to update due date');
+        this.toast.error(this.dateSaveError(err, 'due date'));
       }
     });
   }

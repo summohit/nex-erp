@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg, borderWidth: 1,
     borderColor: colors.border, borderRadius: 16, paddingHorizontal: 14,
   },
-  amountRupee: { fontSize: 22, fontWeight: '900', color: colors.textFaint, marginRight: 6 },
+  amountRupee: { fontSize: 20, fontWeight: '900', color: colors.textFaint, marginRight: 6 },
   amountInput: { flex: 1, fontSize: 24, fontWeight: '900', color: colors.text, paddingVertical: 10, fontVariant: ['tabular-nums'] },
   input: {
     backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, borderRadius: 14,

@@ -568,7 +568,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   cardTitle: {
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.2,
@@ -619,7 +619,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cellNum: {
-    fontSize: 21,
+    fontSize: 20,
     fontWeight: '800',
     marginTop: 4,
   },

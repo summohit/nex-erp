@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitleCol: { flex: 1, minWidth: 0 },
-  headerTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A', letterSpacing: -0.3 },
+  headerTitle: { fontSize: 16, fontWeight: '900', color: '#0F172A', letterSpacing: -0.3 },
   headerSubtitle: { fontSize: 11.5, fontWeight: '600', color: '#94A3B8', marginTop: 1 },
   headerTitleLight: {
     color: '#FFFFFF',

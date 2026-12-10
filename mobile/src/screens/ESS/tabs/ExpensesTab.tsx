@@ -9,6 +9,9 @@ import GradientHero from '../../../components/GradientHero';
 import { ds, colors, status } from '../../../theme/ds';
 import { payrollService, ExpenseClaim } from '../../../api/payrollService';
 import CreateExpenseModal from '../modals/CreateExpenseModal';
+import CompanyClaims from './CompanyClaims';
+import { apiClient } from '../../../api/apiClient';
+import { ChevronDown, Check } from 'lucide-react-native';
 
 type Filter = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -18,6 +21,7 @@ const STATUS: Record<string, { tone: typeof status.success; label: string; icon:
   PENDING: { tone: status.warning, label: 'Pending', icon: Clock },
   APPROVED: { tone: status.success, label: 'Approved', icon: CheckCircle },
   REJECTED: { tone: status.danger, label: 'Rejected', icon: XCircle },
+  PAID: { tone: status.info ?? status.success, label: 'Paid', icon: CheckCircle },
 };
 
 /** An icon for the category, so a list of claims scans at a glance. */
@@ -43,6 +47,35 @@ export default function ExpensesTab() {
   const [editingClaim, setEditingClaim] = useState<ExpenseClaim | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
+  // Same rule as the web: the server says who may see and decide everyone's claims.
+  const [canApprove, setCanApprove] = useState(false);
+  const [view, setView] = useState<'all' | 'mine'>('mine');
+  const [viewOpen, setViewOpen] = useState(false);
+  useFocusEffect(useCallback(() => {
+    apiClient.get('/payroll/expenses/can-approve')
+      .then(r => { const ok = !!r.data?.canApprove; setCanApprove(ok); if (ok) setView(v => v); })
+      .catch(() => setCanApprove(false));
+  }, []));
+  const [viewSet, setViewSet] = useState(false);
+  React.useEffect(() => { if (canApprove && !viewSet) { setView('all'); setViewSet(true); } }, [canApprove, viewSet]);
+  const VIEWS: ['all' | 'mine', string][] = [['all', 'All claims'], ['mine', 'My claims']];
+  const viewDd = canApprove ? (
+    <View style={{ zIndex: 20 }}>
+      <TouchableOpacity style={styles.vDd} onPress={() => setViewOpen(o => !o)} activeOpacity={0.8}>
+        <Text style={styles.vDdText} numberOfLines={1}>{VIEWS.find(v => v[0] === view)![1]}</Text><ChevronDown size={14} color="#64748B" />
+      </TouchableOpacity>
+      {viewOpen && (
+        <View style={styles.vList}>
+          {VIEWS.map(([k, l]) => (
+            <TouchableOpacity key={k} style={styles.vItem} onPress={() => { setView(k); setViewOpen(false); }}>
+              <Text style={[styles.vItemText, view === k && { color: '#1373E5', fontWeight: '700' }]}>{l}</Text>
+              {view === k && <Check size={14} color="#1373E5" />}
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+    </View>
+  ) : null;
 
   const fetchClaims = async () => {
     try {
@@ -193,6 +226,7 @@ export default function ExpensesTab() {
 
   const header = (
     <View>
+      {!!viewDd && <View style={{ alignItems: 'flex-end', marginBottom: 10, zIndex: 20 }}>{viewDd}</View>}
       <GradientHero
         id="expenseHeroGrad"
         overline={`CLAIMED IN ${year}`}
@@ -223,6 +257,10 @@ export default function ExpensesTab() {
       )}
     </View>
   );
+
+  if (view === 'all' && canApprove) {
+    return <View style={styles.container}><CompanyClaims viewDd={viewDd} /></View>;
+  }
 
   return (
     <View style={styles.container}>
@@ -311,6 +349,11 @@ const styles = StyleSheet.create({
   amountCol: { alignItems: 'flex-end', gap: 5 },
   amount: { fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  vDd: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: 140, height: 40, backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 10 },
+  vDdText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#0F172A' },
+  vList: { position: 'absolute', top: 44, right: 0, width: 160, backgroundColor: '#FFF', borderRadius: 12, borderWidth: 1, borderColor: '#E8EDF4', paddingVertical: 4, elevation: 8, zIndex: 30 },
+  vItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 9 },
+  vItemText: { fontSize: 13, color: '#334155' },
   description: { fontSize: 13, color: colors.textSecondary, fontStyle: 'italic', lineHeight: 18 },
   rejectBox: {
     flexDirection: 'row', gap: 6, alignItems: 'flex-start', backgroundColor: status.danger.bg,

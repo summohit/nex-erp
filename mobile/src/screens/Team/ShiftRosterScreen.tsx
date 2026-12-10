@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
   bottom: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '80%', paddingBottom: 30 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   section: { fontSize: 11, fontWeight: '800', color: '#64748B', letterSpacing: 0.6 },
   shiftOpt: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1.5, borderColor: '#E2E8F0' },
   swatch: { width: 14, height: 14, borderRadius: 7 },

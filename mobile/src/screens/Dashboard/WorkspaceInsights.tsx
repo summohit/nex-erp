@@ -749,7 +749,7 @@ const styles = StyleSheet.create({
   kpiRow: { gap: 10, paddingRight: 4 },
   kpi: { width: 150, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', borderTopWidth: 3, padding: 12, gap: 3 },
   kpiIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  kpiValue: { fontSize: 22, fontWeight: '800', color: '#0F172A' },
+  kpiValue: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
   kpiLabel: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
   kpiSub: { fontSize: 11, color: '#64748B' },
   kpiDanger: { color: '#DC2626', fontWeight: '700' },

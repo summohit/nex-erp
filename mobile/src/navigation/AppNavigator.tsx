@@ -41,10 +41,12 @@ import CandidatesScreen from '../screens/Recruitment/CandidatesScreen';
 import InterviewsScreen from '../screens/Recruitment/InterviewsScreen';
 import OffboardingScreen from '../screens/Team/OffboardingScreen';
 import ClientsScreen from '../screens/Team/ClientsScreen';
+import ClientProfileScreen from '../screens/Team/ClientProfileScreen';
 import ESSScreen from '../screens/ESS/ESSScreen';
 import CRMScreen from '../screens/CRM/CRMScreen';
 import NotificationsScreen from '../screens/Notifications/NotificationsScreen';
 import PayslipsScreen from '../screens/Payslips/PayslipsScreen';
+import SalaryProcessingScreen from '../screens/Payroll/SalaryProcessingScreen';
 import SplashScreen from '../components/SplashScreen';
 import FieldVisitsScreen from '../screens/FieldVisit/FieldVisitsScreen';
 import FieldVisitRequestForm from '../screens/FieldVisit/FieldVisitRequestForm';
@@ -59,6 +61,7 @@ import NoticesScreen from '../screens/Team/NoticesScreen';
 import MyTasksScreen from '../screens/Team/MyTasksScreen';
 import WeeklyTimesheetScreen from '../screens/Team/WeeklyTimesheetScreen';
 import DeliveryReportScreen from '../screens/Projects/DeliveryReportScreen';
+import PerformanceScreen from '../screens/Performance/PerformanceScreen';
 import ApprovalsScreen from '../screens/Team/ApprovalsScreen';
 import TeamAttendanceScreen from '../screens/Team/TeamAttendanceScreen';
 import PermissionOnboardingScreen, { PERMISSIONS_ONBOARDED_KEY } from '../screens/Onboarding/PermissionOnboardingScreen';
@@ -214,9 +217,11 @@ export default function AppNavigator() {
             <Stack.Screen name="Interviews" component={InterviewsScreen} />
             <Stack.Screen name="Offboarding" component={OffboardingScreen} />
             <Stack.Screen name="Clients" component={ClientsScreen} />
+            <Stack.Screen name="ClientProfile" component={ClientProfileScreen} />
             <Stack.Screen name="CRM" component={CRMScreen} />
             <Stack.Screen name="Notifications" component={NotificationsScreen} />
             <Stack.Screen name="Payslips" component={PayslipsScreen} />
+            <Stack.Screen name="SalaryProcessing" component={SalaryProcessingScreen} />
             <Stack.Screen name="FieldVisit" component={FieldVisitsScreen} />
             <Stack.Screen name="FieldVisitRequestForm" component={FieldVisitRequestForm} />
             <Stack.Screen name="FieldVisitDetail" component={FieldVisitDetailScreen} />
@@ -232,6 +237,7 @@ export default function AppNavigator() {
             <Stack.Screen name="MyTasks" component={MyTasksScreen} />
             <Stack.Screen name="WeeklyTimesheet" component={WeeklyTimesheetScreen} />
             <Stack.Screen name="DeliveryReport" component={DeliveryReportScreen} />
+            <Stack.Screen name="Performance" component={PerformanceScreen} />
             <Stack.Screen name="Approvals" component={ApprovalsScreen} />
             <Stack.Screen name="TeamAttendance" component={TeamAttendanceScreen} />
           </>

@@ -105,7 +105,7 @@ const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, height: '82%' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
-  title: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  title: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   sub: { fontSize: 12.5, color: '#64748B', marginTop: 3 },
   x: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 44, marginBottom: 8 },

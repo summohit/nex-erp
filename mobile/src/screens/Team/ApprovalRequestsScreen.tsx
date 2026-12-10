@@ -1486,7 +1486,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
   },

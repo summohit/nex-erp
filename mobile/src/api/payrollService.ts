@@ -73,6 +73,11 @@ async function downloadPayslipPdf(id: number, fileName: string): Promise<void> {
 
 /** Download any PDF from the API to Downloads and open it. */
 export async function downloadPdf(urlPath: string, fileName: string): Promise<void> {
+  await downloadFile(urlPath, fileName, 'application/pdf');
+}
+
+/** Download any file (PDF, Excel, zip) from the API to Downloads and open it; returns the response headers. */
+export async function downloadFile(urlPath: string, fileName: string, mimeType: string): Promise<Record<string, string>> {
   const { dirs } = ReactNativeBlobUtil.fs;
   const path = `${dirs.CacheDir}/${fileName}`;
 
@@ -99,22 +104,33 @@ export async function downloadPdf(urlPath: string, fileName: string): Promise<vo
   if (Platform.OS === 'android') {
     try {
       await ReactNativeBlobUtil.MediaCollection.copyToMediaStore(
-        { name: fileName, parentFolder: '', mimeType: 'application/pdf' },
+        { name: fileName, parentFolder: '', mimeType },
         'Download',
         path,
       );
     } catch {
       // Still opens below; a missing copy in Downloads is not worth failing over.
     }
-    await ReactNativeBlobUtil.android.actionViewIntent(path, 'application/pdf');
+    await ReactNativeBlobUtil.android.actionViewIntent(path, mimeType).catch(() => {});
   } else {
     await ReactNativeBlobUtil.ios.openDocument(path);
   }
+  const h = (res.info() as any).headers || {};
+  return Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), String(v)]));
 }
 
 export const payrollService = {
   downloadPayslipPdf,
 
+  /** Every employee's payslips for a month (Super Admin, as on the web). */
+  getPayslips: async (month: number, year: number): Promise<Payslip[]> => {
+    const response = await apiClient.get('/payroll/payslips', { params: { month, year } });
+    return response.data;
+  },
+  getPayslipDetail: async (id: number): Promise<Payslip> => {
+    const response = await apiClient.get(`/payroll/payslips/${id}/detail`);
+    return response.data;
+  },
   getMyPayslips: async (): Promise<Payslip[]> => {
     const response = await apiClient.get('/payroll/payslips/me');
     return response.data;

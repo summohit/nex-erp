@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   note: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: 14, backgroundColor: '#F0FDF4', width: '100%' },
   noteTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   noteText: { fontSize: 12, lineHeight: 17, color: '#166534', marginTop: 2 },
-  title: { fontSize: 22, fontWeight: '800', color: '#0F172A', textAlign: 'center', marginBottom: 8 },
+  title: { fontSize: 20, fontWeight: '800', color: '#0F172A', textAlign: 'center', marginBottom: 8 },
   subtitle: {
     fontSize: 13.5, color: '#64748B', textAlign: 'center', lineHeight: 20,
     marginBottom: 26, maxWidth: 300,
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', width: '100%', marginTop: 22,
   },
   primaryBtnDisabled: { opacity: 0.45 },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '700' },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
 
   secondaryBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,

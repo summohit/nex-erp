@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   topBarTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.4,

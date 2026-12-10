@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
   avatar: { width: 40, height: 40, borderRadius: 14 },
   initials: { backgroundColor: dsColors.primarySoft, borderWidth: 1, borderColor: dsColors.primaryBorder, alignItems: 'center', justifyContent: 'center' },
   initialsText: { color: dsColors.primary, fontWeight: '900', fontSize: 14 },
-  name: { fontSize: 14.5, fontWeight: '800', color: dsColors.text },
+  name: { fontSize: 14, fontWeight: '800', color: dsColors.text },
   meta: { fontSize: 12, fontWeight: '500', color: dsColors.textMuted, marginTop: 1 },
   detail: { backgroundColor: dsColors.bg, borderWidth: 1, borderColor: dsColors.borderSoft, borderRadius: 14, padding: 10, gap: 4 },
   detailTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 20 },
   sheet: { backgroundColor: '#fff', borderRadius: 22, padding: 18 },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: dsColors.text },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: dsColors.text },
   sheetSub: { fontSize: 13, color: dsColors.textMuted, marginTop: 4 },
   input: {
     marginTop: 12, marginBottom: 12, minHeight: 84, borderWidth: 1, borderColor: dsColors.border, borderRadius: 12,

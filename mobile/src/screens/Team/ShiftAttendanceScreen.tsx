@@ -177,7 +177,7 @@ const st = StyleSheet.create({
   hint: { fontSize: 12, color: '#64748B', marginTop: 8 },
   totals: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 12, marginTop: 12, marginBottom: 12, gap: 10 },
   rateBox: { width: 84, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderRightColor: '#EEF2F7' },
-  rateBig: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
+  rateBig: { fontSize: 20, fontWeight: '700', color: '#0F172A' },
   totGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
   tot: { width: '33.3%', alignItems: 'center' },
   totVal: { fontSize: 15, fontWeight: '700' },

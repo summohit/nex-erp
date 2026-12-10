@@ -2,12 +2,14 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, TextInput, Modal, ScrollView,
-  Alert, KeyboardAvoidingView, Platform,
+  Alert, KeyboardAvoidingView, Platform, Linking,
 } from 'react-native';
-import { X, Plus, Star, CheckCircle2, Circle, Search } from 'lucide-react-native';
+import { X, Plus, Star, ChevronDown, Check, Mail, UserRound, CalendarDays, MessageSquare, CheckCircle2, Circle, Search, LogOut } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
-import { apiClient } from '../../api/apiClient';
+import BlueHeader from '../../components/BlueHeader';
+import { API_URL, apiClient } from '../../api/apiClient';
 import { Avatar } from '../../components/PersonSheet';
+import FnfSheet from './FnfSheet';
 import { useAuthStore } from '../../store/authStore';
 import { theme } from '../../theme/theme';
 
@@ -17,7 +19,15 @@ import { theme } from '../../theme/theme';
  * the exit checklist (IT, finance, HR…) for HR, admins and finance. Exit
  * interviews: HR and admins. The server enforces the same split.
  */
-type Tab = 'RESIGNATIONS' | 'CLEARANCE' | 'EXIT';
+type Tab = 'RESIGNATIONS' | 'CLEARANCE' | 'EXIT' | 'FNF';
+
+const FNF_LABEL: Record<string, string> = { TODO: 'Not started', NEW: 'Not started', DRAFT: 'Draft', PENDING_APPROVAL: 'Waiting: Super Admin', APPROVED: 'Approved, to pay', PAID: 'Paid' };
+const FNF_TONE: Record<string, { bg: string; text: string }> = { TODO: { bg: '#F1F5F9', text: '#475569' }, NEW: { bg: '#F1F5F9', text: '#475569' }, DRAFT: { bg: '#FEF3C7', text: '#B45309' }, PENDING_APPROVAL: { bg: '#E0E7FF', text: '#4338CA' }, APPROVED: { bg: '#CFFAFE', text: '#0E7490' }, PAID: { bg: '#DCFCE7', text: '#15803D' } };
+const EXIT_TYPE = (t?: string) => (t === 'TERMINATION' ? 'Termination' : t === 'ABSCONDING' ? 'Absconding' : t === 'CONTRACT_END' ? 'Contract end' : 'Resignation');
+const fnfState = (r: any) => r.fnf?.status ?? 'TODO';
+const fnfDue = (r: any): string | null => r.fnf?.dueDate || r.fnfDueDate || (r.lastWorkingDay ? new Date(new Date(r.lastWorkingDay).getTime() + 45 * 86400000).toISOString() : null);
+const money = (n: number) => `₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const WEB_URL = API_URL.replace(/\/api\/?$/, '');
 const TONE: Record<string, { bg: string; text: string }> = {
   PENDING: { bg: '#FEF3C7', text: '#B45309' }, APPROVED: { bg: '#DCFCE7', text: '#15803D' },
   REJECTED: { bg: '#FEE2E2', text: '#B91C1C' }, WITHDRAWN: { bg: '#F1F5F9', text: '#64748B' },
@@ -49,6 +59,10 @@ export default function OffboardingScreen() {
   const [resign, setResign] = useState<{ reason: string; lastDay: string } | null>(null);
   const [decide, setDecide] = useState<{ r: any; status: 'APPROVED' | 'REJECTED'; lastDay: string; remarks: string } | null>(null);
   const [clear, setClear] = useState<{ t: any; remarks: string } | null>(null);
+  const [view, setView] = useState<any | null>(null);
+  const [fnf, setFnf] = useState<any[]>([]);
+  const [ddOpen, setDdOpen] = useState(false);
+  const [fnfView, setFnfView] = useState<any | null>(null);
   const [exit, setExit] = useState<{ employeeId?: number; rating: number; feedback: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -59,6 +73,7 @@ export default function OffboardingScreen() {
       isHr ? get('/offboarding/exit-interviews') : Promise.resolve([]),
       get('/employees/basic-list'),
     ]);
+    setFnf(isHr ? await get('/offboarding/fnf') : []);
     setResignations(r);
     setTasks(t);
     setInterviews(x);
@@ -139,22 +154,37 @@ export default function OffboardingScreen() {
     { key: 'RESIGNATIONS', label: 'Resignations', n: resignations.filter((r) => r.status === 'PENDING').length },
     ...(canClear ? [{ key: 'CLEARANCE' as Tab, label: 'Clearance', n: tasks.filter((t) => t.status !== 'CLEARED').length }] : []),
     ...(isHr ? [{ key: 'EXIT' as Tab, label: 'Exit interviews', n: interviews.length }] : []),
+    ...(isHr ? [{ key: 'FNF' as Tab, label: 'F&F', n: fnf.filter((r) => fnfState(r) !== 'PAID').length }] : []),
   ];
   const statusChips = tab === 'RESIGNATIONS'
     ? [['', 'All'], ['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected'], ['WITHDRAWN', 'Withdrawn']]
-    : tab === 'CLEARANCE' ? [['', 'All'], ['OPEN', 'Open'], ['DONE', 'All cleared']] : [];
+    : tab === 'CLEARANCE' ? [['', 'All'], ['OPEN', 'Open'], ['DONE', 'All cleared']]
+    : tab === 'FNF' ? [['', 'All'], ['TODO', 'To prepare'], ['PENDING_APPROVAL', 'Waiting approval'], ['APPROVED', 'To pay'], ['PAID', 'Paid']] : [];
+
+  const right = tab === 'RESIGNATIONS' && user?.employeeId && !mine ? (
+    <TouchableOpacity style={styles.dangerBtn} onPress={() => setResign({ reason: '', lastDay: '' })}><Text style={styles.dangerBtnText}>Resign</Text></TouchableOpacity>
+  ) : tab === 'EXIT' ? (
+    <TouchableOpacity style={styles.primaryBtn} onPress={() => setExit({ rating: 0, feedback: '' })}><Plus size={15} color="#fff" /><Text style={styles.primaryText}>Add</Text></TouchableOpacity>
+  ) : undefined;
 
   const header = (
     <View style={{ gap: 10, marginBottom: 6 }}>
-      {tabs.length > 1 && (
-        <View style={styles.tabs}>
-          {tabs.map((t) => (
-            <TouchableOpacity key={t.key} style={[styles.tab, tab === t.key && styles.tabOn]} onPress={() => { setTab(t.key); setStatus(''); }}>
-              <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>{t.label}{t.n ? ` ${t.n}` : ''}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
+      <BlueHeader back crumb="People" title="Offboarding" overlap={false}
+        subtitle={canDecide ? `${resignations.filter((r) => r.status === 'PENDING').length} pending · ${leavers.length} leaving` : 'Your resignation'}>
+        {tabs.length > 1 && (
+          <View style={styles.tTrack}>
+            {tabs.map((t) => {
+              const on = tab === t.key;
+              return (
+                <TouchableOpacity key={t.key} style={[styles.tTab, on && styles.tTabOn]} onPress={() => { setTab(t.key); setStatus(''); setDdOpen(false); }} activeOpacity={0.8}>
+                  <Text style={[styles.tText, on && styles.tTextOn]} numberOfLines={1}>{t.key === 'EXIT' ? 'Exit' : t.key === 'RESIGNATIONS' && tabs.length > 3 ? 'Resign.' : t.label}</Text>
+                  {!!t.n && <View style={[styles.tCount, on && { backgroundColor: '#EAF2FE' }]}><Text style={[styles.tCountText, on && { color: '#1373E5' }]}>{t.n}</Text></View>}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+      </BlueHeader>
       {mine && tab === 'RESIGNATIONS' && (
         <View style={styles.mine}>
           <Text style={styles.name}>Your resignation is {pretty(mine.status).toLowerCase()}</Text>
@@ -164,33 +194,38 @@ export default function OffboardingScreen() {
           </Text>
         </View>
       )}
-      {(canDecide || canClear) && (
-        <View style={styles.search}>
+      {(canDecide || canClear) ? (
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <View style={[styles.search, { flex: 1 }]}>
           <Search size={16} color="#94A3B8" />
           <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder="Search name or #code" placeholderTextColor="#94A3B8" autoCorrect={false} clearButtonMode="while-editing" />
         </View>
-      )}
-      {statusChips.length > 0 && (canDecide || canClear) && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {statusChips.length > 0 && (
+          <TouchableOpacity style={[styles.dd, ddOpen && { borderColor: '#1373E5' }]} onPress={() => setDdOpen(!ddOpen)} activeOpacity={0.8}>
+            <Text style={[styles.ddText, !!status && { color: '#1373E5' }]} numberOfLines={1}>{(statusChips.find(([k]) => k === status) || statusChips[0])[1]}</Text>
+            <ChevronDown size={15} color="#64748B" style={{ transform: [{ rotate: ddOpen ? '180deg' : '0deg' }] }} />
+          </TouchableOpacity>
+        )}
+        {right}
+        </View>
+      ) : (!!right && <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>{right}</View>)}
+      {ddOpen && statusChips.length > 0 && (canDecide || canClear) && (
+        <View style={styles.ddList}>
           {statusChips.map(([k, l]) => (
-            <TouchableOpacity key={k || 'all'} style={[styles.chip, status === k && styles.chipOn]} onPress={() => setStatus(k)}>
-              <Text style={[styles.chipText, status === k && styles.chipTextOn]}>{l}</Text>
+            <TouchableOpacity key={k || 'all'} style={[styles.ddItem, status === k && { backgroundColor: '#EAF2FE' }]} onPress={() => { setStatus(k); setDdOpen(false); }}>
+              <Text style={[styles.ddItemText, status === k && { color: '#1373E5', fontWeight: '600' }]}>{l}</Text>
+              {status === k && <Check size={15} color="#1373E5" />}
             </TouchableOpacity>
           ))}
-        </ScrollView>
+        </View>
       )}
     </View>
   );
 
-  const right = tab === 'RESIGNATIONS' && user?.employeeId && !mine ? (
-    <TouchableOpacity style={styles.dangerBtn} onPress={() => setResign({ reason: '', lastDay: '' })}><Text style={styles.dangerBtnText}>Resign</Text></TouchableOpacity>
-  ) : tab === 'EXIT' ? (
-    <TouchableOpacity style={styles.primaryBtn} onPress={() => setExit({ rating: 0, feedback: '' })}><Plus size={15} color="#fff" /><Text style={styles.primaryText}>Add</Text></TouchableOpacity>
-  ) : undefined;
 
   return (
-    <AppScreen showBack title="Offboarding" subtitle={canDecide ? `${resignations.filter((r) => r.status === 'PENDING').length} pending · ${leavers.length} leaving` : 'Your resignation'} right={right}>
-      {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : tab === 'RESIGNATIONS' ? (
+    <AppScreen hideHeader>
+      {loading ? <View style={{ paddingHorizontal: 16 }}>{header}<ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /></View> : tab === 'RESIGNATIONS' ? (
         <FlatList
           data={shownResignations}
           keyExtractor={(r) => String(r.id)}
@@ -198,14 +233,14 @@ export default function OffboardingScreen() {
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-          ListEmptyComponent={<Text style={styles.empty}>{canDecide ? 'No resignations.' : 'You have not resigned.'}</Text>}
+          ListEmptyComponent={<Empty title={canDecide ? 'No resignations' : 'You have not resigned'} text={canDecide ? 'Resignations from your team show here.' : 'If you resign, its progress shows here.'} />}
           renderItem={({ item: r }) => {
             const e = person(r);
             const tone = TONE[r.status] || TONE.PENDING;
             const left = daysTo(r.approvedLastWorkingDay || r.intendedLastWorkingDay);
             const isOwn = (r.employeeId ?? r.employee?.id) === user?.employeeId;
             return (
-              <View style={styles.card}>
+              <TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => setView(r)}>
                 <View style={styles.cardTop}>
                   <Avatar person={e} size={40} />
                   <View style={{ flex: 1 }}>
@@ -218,7 +253,7 @@ export default function OffboardingScreen() {
                 <Text style={styles.sub}>
                   Asked for {date(r.intendedLastWorkingDay)}
                   {r.approvedLastWorkingDay ? ` · approved ${date(r.approvedLastWorkingDay)}` : ''}
-                  {left !== null && r.status === 'APPROVED' ? ` · ${left < 0 ? 'left' : `${left} days left`}` : ''}
+                  {left !== null && r.status === 'APPROVED' ? ` · ${left < 0 ? 'has left' : `${left} days left`}` : ''}
                 </Text>
                 {!!r.remarks && <Text style={styles.tiny}>Note: {r.remarks}</Text>}
                 {canDecide && !isOwn && r.status === 'PENDING' && (
@@ -227,7 +262,7 @@ export default function OffboardingScreen() {
                     <TouchableOpacity style={[styles.btn, styles.approve]} onPress={() => setDecide({ r, status: 'APPROVED', lastDay: ymd(r.intendedLastWorkingDay), remarks: '' })}><Text style={styles.primaryText}>Approve</Text></TouchableOpacity>
                   </View>
                 )}
-              </View>
+              </TouchableOpacity>
             );
           }}
         />
@@ -239,7 +274,7 @@ export default function OffboardingScreen() {
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-          ListEmptyComponent={<Text style={styles.empty}>No clearance tasks.</Text>}
+          ListEmptyComponent={<Empty title="No clearance tasks" text="Handover checklists for people leaving show here." />}
           renderItem={({ item: g }) => (
             <View style={styles.card}>
               <View style={styles.cardTop}>
@@ -264,6 +299,48 @@ export default function OffboardingScreen() {
             </View>
           )}
         />
+      ) : tab === 'FNF' ? (
+        <FlatList
+          data={fnf
+            .filter((r) => !status || (status === 'TODO' ? ['TODO', 'DRAFT'].includes(fnfState(r)) : fnfState(r) === status))
+            .filter((r) => matchesQ(r.employee))
+            .sort((a, b) => new Date(fnfDue(a) || 0).getTime() - new Date(fnfDue(b) || 0).getTime())}
+          keyExtractor={(r) => String(r.resignationId)}
+          ListHeaderComponent={header}
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+          ListEmptyComponent={<Empty title="No exit settlements" text="Full & final settlements for approved exits show here." />}
+          renderItem={({ item: r }) => {
+            const st = fnfState(r);
+            const tone = FNF_TONE[st] || FNF_TONE.TODO;
+            const due = fnfDue(r);
+            const overdue = !!due && st !== 'PAID' && new Date(due).getTime() < Date.now();
+            return (
+              <TouchableOpacity style={[styles.card, styles.fCard]} activeOpacity={0.85} onPress={() => setFnfView(r)}>
+                <View style={[styles.fStripe, { backgroundColor: overdue ? '#DC2626' : st === 'PAID' ? '#16A34A' : '#CBD5E1' }]} />
+                <View style={styles.cardTop}>
+                  <Avatar person={r.employee} size={38} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name} numberOfLines={1}>{fullName(r.employee)}</Text>
+                    <Text style={styles.sub} numberOfLines={1}>{[r.employee?.employeeCode && `#${r.employee.employeeCode}`, r.employee?.department?.name].filter(Boolean).join(' · ')}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    {!!r.fnf && <Text style={[styles.fAmt, r.fnf.netPayable < 0 && { color: '#DC2626' }]}>{money(r.fnf.netPayable)}</Text>}
+                    <Text style={[styles.pill, { backgroundColor: tone.bg, color: tone.text }]}>{FNF_LABEL[st] ?? st}</Text>
+                  </View>
+                </View>
+                <View style={styles.fMeta}>
+                  <Text style={styles.fMetaText}>{EXIT_TYPE(r.exitType)}</Text>
+                  <Text style={styles.fDot}>•</Text>
+                  <Text style={styles.fMetaText}>Left {((d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))(r.lastWorkingDay)}</Text>
+                  <Text style={styles.fDot}>•</Text>
+                  <Text style={[styles.fMetaText, overdue && { color: '#DC2626', fontWeight: '700' }]}>{overdue ? 'Overdue since ' : 'Due '}{due ? ((d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))(due) : '—'}</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          }}
+        />
       ) : (
         <FlatList
           data={interviews.filter((x) => matchesQ(people.get(x.employeeId)))}
@@ -271,7 +348,7 @@ export default function OffboardingScreen() {
           ListHeaderComponent={header}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-          ListEmptyComponent={<Text style={styles.empty}>No exit interviews yet.</Text>}
+          ListEmptyComponent={<Empty title="No exit interviews yet" text="Notes from exit interviews show here." />}
           renderItem={({ item: x }) => (
             <View style={styles.card}>
               <View style={styles.cardTop}>
@@ -287,6 +364,71 @@ export default function OffboardingScreen() {
           )}
         />
       )}
+
+      <FnfSheet row={fnfView} onClose={() => setFnfView(null)} onChanged={load} isHr={isHr} isSuper={role === 'SUPERADMIN'} />
+
+      {/* Resignation details, as on the web */}
+      <Modal visible={!!view} transparent animationType="slide" onRequestClose={() => setView(null)}>
+        <View style={styles.bottom}>
+          {!!view && (() => {
+            const e = person(view);
+            const tone = TONE[view.status] || TONE.PENDING;
+            const isOwn = (view.employeeId ?? view.employee?.id) === user?.employeeId;
+            const Item = ({ I, label, value, sub }: any) => (
+              <View style={styles.dItem}>
+                <View style={styles.dIco}><I size={15} color="#1373E5" /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.dLabel}>{label}</Text>
+                  <Text style={styles.dValue} numberOfLines={1}>{value}</Text>
+                  {!!sub && <Text style={styles.dSub} numberOfLines={1}>{sub}</Text>}
+                </View>
+              </View>
+            );
+            return (
+              <View style={styles.sheet}>
+                <View style={styles.grab} />
+                <View style={[styles.cardTop, { paddingHorizontal: 16, paddingTop: 6 }]}>
+                  <Avatar person={e} size={48} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.name, { fontSize: 16 }]} numberOfLines={1}>{fullName(e)}</Text>
+                    <Text style={styles.sub} numberOfLines={1}>{[e?.employeeCode && `#${e.employeeCode}`, view.employee?.user?.email].filter(Boolean).join(' · ')}</Text>
+                  </View>
+                  <TouchableOpacity style={styles.dClose} onPress={() => setView(null)}><X size={18} color="#334155" /></TouchableOpacity>
+                </View>
+                <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+                  <View style={styles.dStatus}>
+                    <Text style={styles.dLabel}>Current status</Text>
+                    <Text style={[styles.pill, { backgroundColor: tone.bg, color: tone.text }]}>{pretty(view.status)}</Text>
+                  </View>
+                  <View style={styles.dGrid}>
+                    <Item I={Mail} label="Employee" value={fullName(e)} sub={view.employee?.user?.email} />
+                    <Item I={UserRound} label="Approver" value={view.approver?.email || 'Not assigned'} />
+                    <Item I={CalendarDays} label="Intended last working day" value={date(view.intendedLastWorkingDay)} />
+                    <Item I={CalendarDays} label="Approved last working day" value={view.approvedLastWorkingDay ? date(view.approvedLastWorkingDay) : 'Not set'} />
+                  </View>
+                  <View style={styles.dNote}>
+                    <View style={styles.dNoteHead}><MessageSquare size={14} color="#64748B" /><Text style={styles.dLabel}>Reason for leaving</Text></View>
+                    <Text style={styles.reason}>{view.reason || 'No reason provided.'}</Text>
+                  </View>
+                  {!!view.remarks && (
+                    <View style={styles.dNote}>
+                      <View style={styles.dNoteHead}><MessageSquare size={14} color="#64748B" /><Text style={styles.dLabel}>Review remarks</Text></View>
+                      <Text style={styles.reason}>{view.remarks}</Text>
+                    </View>
+                  )}
+                </ScrollView>
+                <View style={styles.dFoot}>
+                  <TouchableOpacity style={[styles.btn, styles.dOutline]} onPress={() => setView(null)}><Text style={styles.dOutlineText}>Close</Text></TouchableOpacity>
+                  {canDecide && !isOwn && view.status === 'PENDING' && (<>
+                    <TouchableOpacity style={[styles.btn, styles.reject]} onPress={() => { setView(null); setDecide({ r: view, status: 'REJECTED', lastDay: '', remarks: '' }); }}><Text style={styles.rejectText}>Reject</Text></TouchableOpacity>
+                    <TouchableOpacity style={[styles.btn, styles.approve]} onPress={() => { setView(null); setDecide({ r: view, status: 'APPROVED', lastDay: ymd(view.intendedLastWorkingDay), remarks: '' }); }}><Text style={styles.primaryText}>Approve</Text></TouchableOpacity>
+                  </>)}
+                </View>
+              </View>
+            );
+          })()}
+        </View>
+      </Modal>
 
       {/* Resign */}
       <Modal visible={!!resign} transparent animationType="slide" onRequestClose={() => setResign(null)}>
@@ -391,8 +533,29 @@ export default function OffboardingScreen() {
   );
 }
 
+function Empty({ title, text }: { title: string; text: string }) {
+  return (
+    <View style={styles.emptyCard}>
+      <View style={styles.emptyIco}><LogOut size={22} color="#1373E5" /></View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.emptyText}>{text}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  list: { padding: 16, paddingBottom: 120, gap: 10 },
+  tTrack: { flexDirection: 'row', borderRadius: 14, padding: 4, gap: 2, backgroundColor: 'rgba(255,255,255,0.16)' },
+  tTab: { flexGrow: 1, flexBasis: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 9, paddingHorizontal: 2, borderRadius: 10 },
+  tTabOn: { backgroundColor: '#FFFFFF', elevation: 1 },
+  tText: { fontSize: 12, fontWeight: '500', color: '#DBEAFE' },
+  tTextOn: { color: '#1373E5', fontWeight: '600' },
+  tCount: { minWidth: 16, paddingHorizontal: 4, height: 16, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  tCountText: { fontSize: 10.5, fontWeight: '700', color: '#fff' },
+  emptyCard: { alignItems: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#E8EDF4', paddingVertical: 32, paddingHorizontal: 20 },
+  emptyIco: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#EAF2FE', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
+  emptyText: { fontSize: 12.5, color: '#64748B', textAlign: 'center', lineHeight: 18, maxWidth: 260 },
+  list: { paddingHorizontal: 16, paddingBottom: 120, gap: 10 },
   tabs: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 3 },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 9 },
   tabOn: { backgroundColor: '#fff' },
@@ -401,23 +564,23 @@ const styles = StyleSheet.create({
   mine: { backgroundColor: '#FFF7ED', borderRadius: 14, borderWidth: 1, borderColor: '#FED7AA', padding: 12, gap: 2 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 42 },
   searchInput: { flex: 1, fontSize: 14, color: '#0F172A', paddingVertical: 0 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
   chipOn: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
-  chipText: { fontSize: 12, fontWeight: '700', color: '#475569' },
+  chipText: { fontSize: 12, fontWeight: '600', color: '#475569' },
   chipTextOn: { color: '#fff' },
-  card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 14, gap: 8 },
+  card: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 12, gap: 8 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  name: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
-  sub: { fontSize: 12, color: '#64748B' },
+  name: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  sub: { fontSize: 11.5, color: '#64748B' },
   tiny: { fontSize: 11, color: '#94A3B8' },
-  reason: { fontSize: 13, lineHeight: 19, color: '#334155' },
-  pill: { fontSize: 11, fontWeight: '800', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
+  reason: { fontSize: 12.5, lineHeight: 18, color: '#475569' },
+  pill: { fontSize: 10.5, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
   stars: { fontSize: 14, color: '#F59E0B' },
   task: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
   taskName: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   taskDone: { color: '#94A3B8', textDecorationLine: 'line-through' },
   actions: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  btn: { flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  btn: { flex: 1, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   reject: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
   rejectText: { color: '#B91C1C', fontWeight: '800' },
   rejectSolid: { backgroundColor: '#DC2626' },
@@ -426,13 +589,45 @@ const styles = StyleSheet.create({
   secondaryText: { color: '#334155', fontWeight: '700' },
   primaryText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 38, borderRadius: 12, backgroundColor: '#1373E5' },
-  dangerBtn: { paddingHorizontal: 14, height: 38, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', justifyContent: 'center' },
+  dangerBtn: { paddingHorizontal: 14, height: 42, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', justifyContent: 'center' },
   dangerBtnText: { color: '#B91C1C', fontWeight: '800', fontSize: 13 },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 30, paddingHorizontal: 24 },
   bottom: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)', justifyContent: 'flex-end' },
+  fCard: { paddingLeft: 16, overflow: 'hidden' },
+  fStripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
+  fAmt: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  fMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  fMetaText: { fontSize: 11.5, color: '#64748B' },
+  fDot: { fontSize: 10, color: '#CBD5E1' },
+  dd: { height: 42, maxWidth: 140, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#fff', paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  ddText: { fontSize: 12.5, color: '#334155', fontWeight: '500', flexShrink: 1 },
+  ddList: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' },
+  ddItem: { height: 40, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  ddItemText: { fontSize: 13, color: '#334155' },
+  fRow: { flexDirection: 'row', gap: 8, backgroundColor: '#F8FAFC', borderRadius: 10, padding: 10 },
+  fCell: { flex: 1 },
+  fLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  fLineL: { fontSize: 12.5, color: '#64748B' },
+  fLineV: { fontSize: 13, color: '#0F172A', fontWeight: '600' },
+  fNet: { alignItems: 'center', gap: 4, backgroundColor: '#EAF2FE', borderRadius: 12, padding: 14 },
+  fNetV: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
+  grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#E2E8F0', marginTop: 8, marginBottom: 8 },
+  dClose: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  dStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12 },
+  dGrid: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#E8EDF4', paddingHorizontal: 12 },
+  dItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  dIco: { width: 30, height: 30, borderRadius: 8, backgroundColor: '#EAF2FE', alignItems: 'center', justifyContent: 'center' },
+  dLabel: { fontSize: 11, color: '#64748B', fontWeight: '600' },
+  dValue: { fontSize: 13, color: '#0F172A', fontWeight: '600', marginTop: 1 },
+  dSub: { fontSize: 11, color: '#94A3B8' },
+  dNote: { backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, gap: 6 },
+  dNoteHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dFoot: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  dOutline: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
+  dOutlineText: { color: '#334155', fontWeight: '600', fontSize: 13 },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', paddingBottom: 30 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   center: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 20 },
   dialog: { backgroundColor: '#fff', borderRadius: 20, padding: 18, gap: 10 },
   label: { fontSize: 12, fontWeight: '700', color: '#64748B' },

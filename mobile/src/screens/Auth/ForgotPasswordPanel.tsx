@@ -155,7 +155,7 @@ const s = StyleSheet.create({
   },
   inputFocus: { borderColor: colors.primary, backgroundColor: '#FFFFFF' },
   inputText: { flex: 1, fontSize: 15, color: colors.text, paddingVertical: 0 },
-  bigText: { fontSize: 22, fontWeight: '700', letterSpacing: 8 },
+  bigText: { fontSize: 20, fontWeight: '700', letterSpacing: 8 },
   center: { alignItems: 'center', gap: 8 },
   centerText: { textAlign: 'center', marginBottom: 8 },
   halo: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },

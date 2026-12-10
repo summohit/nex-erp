@@ -259,7 +259,7 @@ const s = StyleSheet.create({
   langOn: { backgroundColor: '#FFFFFF' },
   langText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
   langTextOn: { color: colors.primary },
-  title: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.3 },
+  title: { color: '#FFFFFF', fontSize: 27, fontWeight: '800', letterSpacing: -0.3 },
   sub: { color: '#DBEAFE', fontSize: 15, marginTop: 6, lineHeight: 21 },
   body: { marginTop: -48, paddingHorizontal: 20, gap: 14 },
   card: {

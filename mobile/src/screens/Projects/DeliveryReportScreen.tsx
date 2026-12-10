@@ -170,7 +170,7 @@ const st = StyleSheet.create({
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   kpi: { width: '48.5%', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 12, gap: 4 },
   kpiIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  kpiVal: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
+  kpiVal: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   kpiLbl: { fontSize: 11.5, color: '#64748B' },
   warn: { fontSize: 12, color: '#B45309', backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, marginTop: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 11, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },

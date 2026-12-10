@@ -826,7 +826,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   ticketTitle: {
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
     lineHeight: 21,

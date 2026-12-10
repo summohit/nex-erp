@@ -222,8 +222,9 @@ export const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
   '/crm/lead-contacts': { screen: 'CRM' },
   '/crm': { screen: 'CRM' },
   '/notifications': { screen: 'Notifications' },
-  '/payroll/payslips': { screen: 'Payslips' },
-  '/payroll': { screen: 'Payslips' },
+  '/payroll/processing': { screen: 'SalaryProcessing' },
+  '/payroll/payslips': { screen: 'Payslips', params: { group: 'payroll' } },
+  '/payroll': { screen: 'Payslips', params: { group: 'payroll' } },
   '/crm/tickets': { screen: 'Tickets' },
   '/assets/requests': { screen: 'Assets', params: { initialTab: 'requests' } },
   '/assets/hardware-requests': { screen: 'HardwareRequests' },
@@ -256,13 +257,14 @@ export const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
   '/employees': { screen: 'EmployeeDirectory' },
   '/settings/security': { screen: 'Security' },
   '/attendance/holidays': { screen: 'Attendance', params: { initialTab: 'holidays' } },
-  '/payroll/expenses': { screen: 'Attendance', params: { initialTab: 'expenses' } },
+  '/payroll/expenses': { screen: 'Attendance', params: { initialTab: 'expenses', group: 'payroll' } },
   // Web routes whose mobile screen already exists. Without these the server's
   // menu rows were dropped as "web only", hiding Field Visits from everyone.
   '/field-visits/requests': { screen: 'FieldVisit' },
   '/tasks': { screen: 'MyTasks' },
   '/timesheets': { screen: 'WeeklyTimesheet' },
   '/delivery-report': { screen: 'DeliveryReport' },
+  '/performance': { screen: 'Performance' },
   '/notices': { screen: 'Notices' },
   '/attendance/approvals': { screen: 'Approvals' },
   '/m/my-tasks': { screen: 'MyTasks' },
@@ -342,10 +344,19 @@ function resolveNav(item: MenuItem): { screen: string; params?: any } | null {
  * screen open in the app; the rest open the same page on the web. Only rows
  * with nowhere to go (no route, no children) are dropped.
  */
+// Web-only pages (desk or setup work) are left out of the app menu (10 Dec 2026).
+// Salary Processing lives in the app since 10 Dec 2026 (Super Admin only; the server's menu and the screen both check).
+const WEB_ONLY_ROUTES = new Set(['/payroll/structure', '/payroll/pay-profiles']);
+
+// Salary Processing: Super Admin only, whatever the menu says.
+const hidden = (r?: string) => WEB_ONLY_ROUTES.has(r || '')
+  || (r === '/payroll/processing' && !['SUPERADMIN', 'SUPER_ADMIN'].includes(String(useAuthStore.getState().user?.role || '').toUpperCase()));
+
 function filterFunctionalItems(items: MenuItem[]): MenuItem[] {
   const result: MenuItem[] = [];
   for (const item of items) {
-    const subItems = (item.subItems ?? []).filter(sub => !!sub.route);
+    if (hidden(item.route)) continue;
+    const subItems = (item.subItems ?? []).filter(sub => !!sub.route && !hidden(sub.route));
     if (subItems.length) result.push({ ...item, subItems });
     else if (item.route) result.push({ ...item, subItems: undefined });
   }

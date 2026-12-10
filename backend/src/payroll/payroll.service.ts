@@ -2449,11 +2449,13 @@ export class PayrollService {
   // HR already uploads (Salary_Unregistered_*.xlsx), and every frozen payslip
   // of that month as one zip of renamed PDFs.
 
-  /** Frozen payslips of a month with net pay, oldest employee code first. */
-  private async frozenPayslipsOf(companyId: number, month: number, year: number) {
+  /** Payslips of a month with net pay, oldest employee code first. */
+  private async frozenPayslipsOf(companyId: number, month: number, year: number, onlyFrozen = true) {
     if (!(month >= 1 && month <= 12) || !(year >= 2000)) throw new BadRequestException('Pick a month and year.');
+    const where: any = { companyId, month, year, netPay: { gt: 0 } };
+    if (onlyFrozen) where.frozen = true;
     const rows = await this.prisma.payslip.findMany({
-      where: { companyId, month, year, frozen: true, netPay: { gt: 0 } } as any,
+      where,
       select: {
         id: true, netPay: true,
         employee: { select: { id: true, firstName: true, lastName: true, employeeCode: true, phone: true, personalEmail: true,
@@ -2461,13 +2463,17 @@ export class PayrollService {
       },
       orderBy: { employee: { firstName: 'asc' } },
     });
-    if (!rows.length) throw new BadRequestException('No frozen payslips with net pay for this month. Freeze the payslips first.');
+    if (!rows.length) {
+      throw new BadRequestException(onlyFrozen
+        ? 'No frozen payslips with net pay for this month. Freeze the payslips first.'
+        : 'No payslips with net pay for this month. Generate payslips first.');
+    }
     return rows;
   }
 
   /** The bank upload file. People without bank details are listed on a second sheet, not paid. */
   async salaryBankFile(companyId: number, month: number, year: number) {
-    const rows = await this.frozenPayslipsOf(companyId, month, year);
+    const rows = await this.frozenPayslipsOf(companyId, month, year, false);
     const DEBIT_ACC = '629705016115';
     const now = new Date(Date.now() + 330 * 60000); // IST
     const dd = (n: number) => String(n).padStart(2, '0');

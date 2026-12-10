@@ -328,7 +328,7 @@ const s = StyleSheet.create({
   },
   pillSolid: { backgroundColor: '#FFFFFF' },
   pillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  heroTitle: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.3 },
+  heroTitle: { color: '#FFFFFF', fontSize: 27, fontWeight: '800', letterSpacing: -0.3 },
   heroSub: { color: '#DBEAFE', fontSize: 15, fontWeight: '500', marginTop: 6, lineHeight: 21 },
 
   overlap: { marginTop: -OVERLAP, paddingHorizontal: 20, gap: 14 },
@@ -358,7 +358,7 @@ const s = StyleSheet.create({
   statRow: { flexDirection: 'row' },
   statCol: { flex: 1, alignItems: 'center' },
   statDivider: { borderLeftWidth: 1, borderLeftColor: colors.borderSoft },
-  statValue: { fontSize: 22, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
+  statValue: { fontSize: 20, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
 
   seg: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: colors.track },
@@ -393,7 +393,7 @@ const s = StyleSheet.create({
     shadowColor: colors.shadow, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 4,
   },
   confetti: { position: 'absolute', borderRadius: 99 },
-  emptyTitle: { fontSize: 22, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  emptyTitle: { fontSize: 20, fontWeight: '800', color: colors.text, textAlign: 'center' },
   emptyText: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 21, marginBottom: 6 },
 
   btn: {

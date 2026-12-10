@@ -4,7 +4,7 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, TextInput, Modal, ScrollView,
   Alert, KeyboardAvoidingView, Platform, Linking,
 } from 'react-native';
-import { Search, X, Star, Phone, Mail, FileText, Video, Trash2 } from 'lucide-react-native';
+import { Search, X, Star, Phone, Mail, FileText, Video, Trash2, Calendar, Clock, Timer, User as UserIcon } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
 import ScheduleInterviewSheet from './ScheduleInterviewSheet';
 import BlueHeader from '../../components/BlueHeader';
@@ -177,77 +177,125 @@ export default function InterviewsScreen() {
 
       <Modal visible={!!open} transparent animationType="slide" onRequestClose={() => setOpen(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.bottom}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHead}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetTitle}>{a?.fullName}</Text>
-                <Text style={styles.sub}>{open?.title} · {a?.job?.title}</Text>
-              </View>
-              <TouchableOpacity onPress={() => setOpen(null)}><X size={20} color="#334155" /></TouchableOpacity>
-            </View>
-            {open && (
-              <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-                <Text style={styles.sub}>{when(open.scheduledAt)} · {open.durationMins || 45} min{a?.experienceYears ? ` · ${a.experienceYears} yrs experience` : ''}</Text>
-                <View style={styles.contact}>
-                  {!!open.locationUrl && <TouchableOpacity style={styles.cBtn} onPress={() => Linking.openURL(open.locationUrl)}><Video size={15} color="#1373E5" /><Text style={styles.cText}>Join</Text></TouchableOpacity>}
-                  {!!a?.resumeUrl && <TouchableOpacity style={styles.cBtn} onPress={() => Linking.openURL(a.resumeUrl)}><FileText size={15} color="#4F46E5" /><Text style={styles.cText}>Resume</Text></TouchableOpacity>}
-                  {!!a?.phone && <TouchableOpacity style={styles.cBtn} onPress={() => Linking.openURL(`tel:${a.phone}`)}><Phone size={15} color="#059669" /><Text style={styles.cText}>Call</Text></TouchableOpacity>}
-                  {!!a?.email && <TouchableOpacity style={styles.cBtn} onPress={() => Linking.openURL(`mailto:${a.email}`)}><Mail size={15} color="#1373E5" /><Text style={styles.cText}>Email</Text></TouchableOpacity>}
+          {open && (() => {
+            const s0 = new Date(open.scheduledAt); const mins = open.durationMins || 30;
+            const e0 = new Date(s0.getTime() + mins * 60000);
+            const tm = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+            const iv = open.interviewer;
+            const b = bucketOf(open);
+            const st = ({ UPCOMING: ['Scheduled', '#DBEAFE', '#1D4ED8'], NEEDS_REVIEW: ['Needs feedback', '#FEF3C7', '#B45309'], COMPLETED: ['Completed', '#DCFCE7', '#15803D'], CANCELLED: ['Cancelled', '#E2E8F0', '#475569'] } as any)[b];
+            const initials = (a?.fullName || '?').split(' ').filter(Boolean).slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join('');
+            const tiles: [any, string, string][] = [
+              [Calendar, 'Date', s0.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })],
+              [Clock, 'Time', `${tm(s0)} – ${tm(e0)}`],
+              [UserIcon, 'Interviewer', iv ? `${iv.firstName} ${iv.lastName || ''}`.trim() : 'Not assigned'],
+              [Timer, 'Length', mins >= 60 && mins % 60 === 0 ? `${mins / 60} hr` : `${mins} min`],
+            ];
+            const acts: [any, string, string, string | null][] = [
+              [Video, 'Join', '#1373E5', open.locationUrl || null],
+              [FileText, 'Resume', '#4F46E5', a?.resumeUrl || null],
+              [Phone, 'Call', '#059669', a?.phone ? `tel:${a.phone}` : null],
+              [Mail, 'Email', '#0EA5E9', a?.email ? `mailto:${a.email}` : null],
+            ];
+            const canFeedback = open.status !== 'CANCELLED';
+            const canManage = isHr && open.status !== 'CANCELLED' && b !== 'COMPLETED';
+            return (
+              <View style={styles.sheet}>
+                <View style={styles.mHead}>
+                  <View style={styles.mAvatar}><Text style={styles.mAvatarText}>{initials}</Text></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.mName} numberOfLines={1}>{a?.fullName}</Text>
+                    <Text style={styles.mSub} numberOfLines={1}>{a?.job?.title}{a?.experienceYears ? ` · ${a.experienceYears} yrs` : ''}</Text>
+                    <View style={[styles.mPill, { backgroundColor: st[1] }]}><Text style={[styles.mPillText, { color: st[2] }]}>{st[0]}</Text></View>
+                  </View>
+                  <TouchableOpacity style={styles.mClose} onPress={() => setOpen(null)}><X size={18} color="#fff" /></TouchableOpacity>
                 </View>
-                {open.status !== 'CANCELLED' && (
-                  <>
-                    <Text style={styles.section}>RATING</Text>
-                    <View style={{ flexDirection: 'row', gap: 6 }}>
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <TouchableOpacity key={n} onPress={() => setRating(n)}>
-                          <Star size={32} color="#F59E0B" fill={n <= rating ? '#F59E0B' : 'transparent'} />
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <Text style={styles.section}>FEEDBACK</Text>
-                    <View style={styles.tags}>
-                      {TAGS.map((t) => (
-                        <TouchableOpacity key={t} style={styles.tag} onPress={() => addTag(t)}><Text style={styles.tagText}>+ {t}</Text></TouchableOpacity>
-                      ))}
-                    </View>
-                    <TextInput style={[styles.input, { minHeight: 110, textAlignVertical: 'top' }]} value={notes} onChangeText={setNotes} placeholder="How did it go?" placeholderTextColor="#94A3B8" multiline />
-                    <TouchableOpacity style={[styles.submit, (!rating || saving) && { opacity: 0.5 }]} disabled={!rating || saving} onPress={save}>
-                      {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Save feedback</Text>}
-                    </TouchableOpacity>
-                  </>
-                )}
-                {isHr && open.status !== 'CANCELLED' && bucketOf(open) !== 'COMPLETED' && (assigning ? (
-                  <View style={{ gap: 8 }}>
-                    <View style={styles.search}>
-                      <Search size={16} color="#94A3B8" />
-                      <TextInput autoFocus style={styles.searchInput} value={pq} onChangeText={setPq} placeholder="Search interviewer" placeholderTextColor="#94A3B8" />
-                      <TouchableOpacity onPress={() => setAssigning(false)}><Text style={{ color: '#1373E5', fontWeight: '600' }}>Close</Text></TouchableOpacity>
-                    </View>
-                    {people.filter((e) => `${e.firstName} ${e.lastName || ''} ${e.employeeCode || ''}`.toLowerCase().includes(pq.trim().toLowerCase())).slice(0, 30).map((e) => (
-                      <TouchableOpacity key={e.id} style={styles.personRow} onPress={() => assign(e)}>
-                        <Avatar person={e} size={30} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 14, color: '#0F172A', fontWeight: '500' }}>{`${e.firstName} ${e.lastName || ''}`.trim()}</Text>
-                          <Text style={{ fontSize: 11.5, color: '#64748B' }}>{e.designation?.name || e.department?.name || ''}</Text>
-                        </View>
-                        {e.id === open.interviewerId && <Text style={{ fontSize: 11.5, color: '#1373E5', fontWeight: '600' }}>Current</Text>}
+                <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+                  <Text style={styles.mRound} numberOfLines={2}>{open.title}</Text>
+                  <View style={styles.tiles}>
+                    {tiles.map(([I, k, v]) => (
+                      <View key={k} style={styles.tile}>
+                        <View style={styles.tileIcon}><I size={16} color="#1373E5" /></View>
+                        <Text style={styles.tileKey}>{k}</Text>
+                        <Text style={styles.tileVal} numberOfLines={1}>{v}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View style={styles.acts}>
+                    {acts.map(([I, l, c, url]) => (
+                      <TouchableOpacity key={l} style={[styles.act, !url && { opacity: 0.35 }]} disabled={!url} onPress={() => url && Linking.openURL(url)}>
+                        <View style={[styles.actIcon, { backgroundColor: c + '1A' }]}><I size={19} color={c} /></View>
+                        <Text style={styles.actText}>{l}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
-                ) : (
-                  <TouchableOpacity style={styles.secondary} onPress={startAssign}><Text style={styles.secondaryText}>Assign interviewer</Text></TouchableOpacity>
-                ))}
-                {isHr && (
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    {open.status !== 'CANCELLED' && bucketOf(open) !== 'COMPLETED' && (
-                      <TouchableOpacity style={[styles.secondary, { flex: 1 }]} onPress={cancel}><Text style={styles.secondaryText}>Cancel interview</Text></TouchableOpacity>
-                    )}
-                    <TouchableOpacity style={[styles.danger, { flex: 1 }]} onPress={remove}><Trash2 size={15} color="#B91C1C" /><Text style={styles.dangerText}>Delete</Text></TouchableOpacity>
+
+                  {canFeedback && (
+                    <View style={styles.block}>
+                      <Text style={styles.blockTitle}>Rating</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <TouchableOpacity key={n} onPress={() => setRating(n)} hitSlop={6}>
+                              <Star size={30} color={n <= rating ? '#F59E0B' : '#CBD5E1'} fill={n <= rating ? '#F59E0B' : 'transparent'} />
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        <Text style={styles.rateWord}>{['Tap to rate', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'][rating]}</Text>
+                      </View>
+                      <Text style={[styles.blockTitle, { marginTop: 6 }]}>Feedback</Text>
+                      <View style={styles.tags}>
+                        {TAGS.map((t) => {
+                          const on = notes.includes(t);
+                          return (
+                            <TouchableOpacity key={t} style={[styles.tag, on && styles.tagOn]} onPress={() => on ? setNotes((n) => n.split('\n').filter((l) => !l.includes(t)).join('\n')) : addTag(t)}>
+                              <Text style={[styles.tagText, on && { color: '#1373E5' }]}>{on ? '✓ ' : ''}{t}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                      <TextInput style={[styles.input, { minHeight: 96, textAlignVertical: 'top' }]} value={notes} onChangeText={setNotes} placeholder="How did it go?" placeholderTextColor="#94A3B8" multiline />
+                    </View>
+                  )}
+
+                  {canManage && assigning && (
+                    <View style={[styles.block, { gap: 6 }]}>
+                      <View style={styles.search}>
+                        <Search size={16} color="#94A3B8" />
+                        <TextInput autoFocus style={styles.searchInput} value={pq} onChangeText={setPq} placeholder="Search interviewer" placeholderTextColor="#94A3B8" />
+                        <TouchableOpacity onPress={() => setAssigning(false)}><X size={18} color="#64748B" /></TouchableOpacity>
+                      </View>
+                      {people.filter((e) => `${e.firstName} ${e.lastName || ''} ${e.employeeCode || ''}`.toLowerCase().includes(pq.trim().toLowerCase())).slice(0, 30).map((e) => (
+                        <TouchableOpacity key={e.id} style={styles.personRow} onPress={() => assign(e)}>
+                          <Avatar person={e} size={30} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 14, color: '#0F172A', fontWeight: '500' }}>{`${e.firstName} ${e.lastName || ''}`.trim()}</Text>
+                            <Text style={{ fontSize: 11.5, color: '#64748B' }}>{e.designation?.name || e.department?.name || ''}</Text>
+                          </View>
+                          {e.id === open.interviewerId && <Text style={{ fontSize: 11.5, color: '#1373E5', fontWeight: '600' }}>Current</Text>}
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+
+                  {isHr && (
+                    <View style={styles.links}>
+                      {canManage && <TouchableOpacity style={styles.link} onPress={startAssign}><UserIcon size={15} color="#334155" /><Text style={styles.linkText}>Reassign</Text></TouchableOpacity>}
+                      {canManage && <TouchableOpacity style={styles.link} onPress={cancel}><X size={15} color="#334155" /><Text style={styles.linkText}>Cancel</Text></TouchableOpacity>}
+                      <TouchableOpacity style={styles.link} onPress={remove}><Trash2 size={15} color="#DC2626" /><Text style={[styles.linkText, { color: '#DC2626' }]}>Delete</Text></TouchableOpacity>
+                    </View>
+                  )}
+                </ScrollView>
+                {canFeedback && (
+                  <View style={styles.mFoot}>
+                    <TouchableOpacity style={[styles.submit, (!rating || saving) && { opacity: 0.5 }]} disabled={!rating || saving} onPress={save}>
+                      {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{rating ? 'Save feedback' : 'Rate to save feedback'}</Text>}
+                    </TouchableOpacity>
                   </View>
                 )}
-              </ScrollView>
-            )}
-          </View>
+              </View>
+            );
+          })()}
         </KeyboardAvoidingView>
       </Modal>
       <ScheduleInterviewSheet visible={schedOpen} onClose={() => setSchedOpen(false)} onDone={() => { setSchedOpen(false); setBucket('UPCOMING'); load(); }} />
@@ -273,15 +321,41 @@ const styles = StyleSheet.create({
   stars: { fontSize: 13, color: '#F59E0B' },
   empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 30, paddingHorizontal: 24 },
   bottom: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', paddingBottom: 30 },
+  sheet: { backgroundColor: '#F8FAFC', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', overflow: 'hidden' },
+  mHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18, paddingTop: 20, backgroundColor: '#1373E5' },
+  mAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' },
+  mAvatarText: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  mName: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  mSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12.5, marginTop: 1 },
+  mPill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, marginTop: 6 },
+  mPillText: { fontSize: 11, fontWeight: '800' },
+  mClose: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
+  mRound: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { width: '48.4%', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 12, gap: 3 },
+  tileIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  tileKey: { fontSize: 11.5, color: '#64748B' },
+  tileVal: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  acts: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', paddingVertical: 12, paddingHorizontal: 8 },
+  act: { flex: 1, alignItems: 'center', gap: 5 },
+  actIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  actText: { fontSize: 12, fontWeight: '600', color: '#334155' },
+  block: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 14, gap: 10 },
+  blockTitle: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
+  rateWord: { fontSize: 12.5, fontWeight: '700', color: '#B45309' },
+  tagOn: { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
+  links: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 10, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
+  linkText: { fontSize: 13, fontWeight: '700', color: '#334155' },
+  mFoot: { padding: 16, paddingBottom: 26, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#E2E8F0' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   contact: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 36, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' },
   cText: { fontSize: 13, fontWeight: '700', color: '#334155' },
   section: { fontSize: 11, fontWeight: '800', color: '#64748B', letterSpacing: 0.6 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  tag: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#F1F5F9' },
+  tag: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#F1F5F9' },
   tagText: { fontSize: 12, fontWeight: '600', color: '#334155' },
   input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: '#0F172A', backgroundColor: '#F8FAFC' },
   submit: { height: 48, borderRadius: 12, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center' },

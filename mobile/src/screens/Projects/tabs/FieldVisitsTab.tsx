@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   avatar: { width: 42, height: 42, borderRadius: 21 },
   avatarPlaceholder: { backgroundColor: '#eff6ff', justifyContent: 'center', alignItems: 'center' },
   employeeInfo: { flex: 1 },
-  employeeName: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
+  employeeName: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   visitDate: { fontSize: 11.5, color: '#64748B', marginTop: 1, fontWeight: '500' },
   statusPill: {
     flexDirection: 'row',

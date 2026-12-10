@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   wordmark: {
-    fontSize: 26,
+    fontSize: 27,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: 6,

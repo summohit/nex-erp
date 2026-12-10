@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   btnText: { fontSize: 12, fontWeight: '800' },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 20 },
   sheet: { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 18 },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
   sheetSub: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
   input: {
     marginTop: 12, minHeight: 84, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12,

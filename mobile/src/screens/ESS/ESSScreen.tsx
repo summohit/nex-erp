@@ -21,6 +21,7 @@ const PulseSkeleton = ({ style }: { style: any }) => {
 import AppScreen from '../../components/AppScreen';
 import { useNavigation } from '@react-navigation/native';
 import BlueHeader from '../../components/BlueHeader';
+import PayrollTabs from '../../components/PayrollTabs';
 import AttendanceChips from '../../components/AttendanceChips';
 import ClPayoutCard from './ClPayoutCard';
 import { LeaveDetailSheet, BalanceSheet } from './LeaveSheets';
@@ -53,6 +54,7 @@ const niceDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en
 
 export default function ESSScreen({ route }: any) {
   const { balances, requests, isLoading, isSubmitting, fetchLeaveData, submitLeaveRequest, cancelLeaveRequest } = useLeaveStore();
+  const payrollGroup = route?.params?.group === 'payroll';
   const [mainTab, setMainTab] = useState<'timesheets' | 'leaves' | 'quota' | 'holidays' | 'expenses'>((route?.params?.initialTab as any) || 'timesheets');
   const [activeTab, setActiveTab] = useState<'requests' | 'balance' | 'apply' | 'team'>('requests');
   // Every leave type, so unpaid leave (Loss of Pay) can be applied for even
@@ -86,6 +88,9 @@ export default function ESSScreen({ route }: any) {
   const [attachedFile, setAttachedFile] = useState<{ name: string; size: string; url?: string } | null>(null);
   // Editing a pending request (as on the web): same form, saved with PUT /leaves/requests/:id.
   const navigation = useNavigation<any>();
+  // Params stick to a tab screen between visits, so forget which menu we came
+  // from when leaving: Payroll menu → Payroll tabs, anywhere else → Attendance tabs.
+  useFocusEffect(useCallback(() => () => navigation.setParams({ group: undefined, initialTab: undefined }), [navigation]));
   const [editingId, setEditingId] = useState<number | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [detailReq, setDetailReq] = useState<any>(null);
@@ -444,14 +449,16 @@ export default function ESSScreen({ route }: any) {
       {(mainTab === 'holidays' || mainTab === 'expenses' || mainTab === 'quota') && (
         <BlueHeader
           back
-          crumb="Attendance"
+          crumb={payrollGroup ? 'Payroll & Expenses' : 'Attendance'}
           title={({ holidays: 'Holidays', expenses: 'Expenses', quota: 'Leave Quota' } as Record<string, string>)[mainTab]}
           subtitle={({ quota: 'Leave quota by type', holidays: 'Company holidays', expenses: 'Claims and receipts' } as Record<string, string>)[mainTab]}
           onMenu={openDrawer}
           overlap={false}
           bleed={0}
         >
-          <AttendanceChips active={({ holidays: '/attendance/holidays', expenses: '/payroll/expenses', quota: '/attendance/leave-quota' } as Record<string, string>)[mainTab]} />
+          {payrollGroup
+            ? <PayrollTabs active="expenses" />
+            : <AttendanceChips active={({ holidays: '/attendance/holidays', expenses: '/payroll/expenses', quota: '/attendance/leave-quota' } as Record<string, string>)[mainTab]} />}
         </BlueHeader>
       )}
       {mainTab === 'leaves' && <BlueHeader

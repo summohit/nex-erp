@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '500', color: '#64748B' },
   chipTextOn: { color: '#1373E5', fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#E2E8F0', padding: 14 },
-  name: { fontSize: 14.5, fontWeight: '600', color: '#0F172A' },
+  name: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   sub: { fontSize: 12, color: '#64748B' },
   tiny: { fontSize: 11, color: '#94A3B8' },
   flags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
   bottom: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '85%', paddingBottom: 30 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   logDay: { width: 92, fontSize: 12, fontWeight: '700', color: '#334155' },
 });

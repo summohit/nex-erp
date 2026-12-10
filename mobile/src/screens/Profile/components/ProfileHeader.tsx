@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarInitials: {
-    fontSize: 26,
+    fontSize: 27,
     fontWeight: '800',
     color: '#1373e5',
     letterSpacing: 1,

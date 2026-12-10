@@ -1817,7 +1817,7 @@ const styles = StyleSheet.create({
     borderRadius: 25,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.2,

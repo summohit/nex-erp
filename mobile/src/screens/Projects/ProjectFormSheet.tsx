@@ -251,7 +251,7 @@ const s = StyleSheet.create({
   sheet: { backgroundColor: '#F4F7FB', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '94%' },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginTop: 8 },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#F4F7FB' },
-  title: { fontSize: 17, fontWeight: '600', color: '#0F172A' },
+  title: { fontSize: 16, fontWeight: '600', color: '#0F172A' },
   sub: { fontSize: 12, color: '#64748B', marginTop: 1 },
   close: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#E8EDF4', alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: 16 },

@@ -503,7 +503,7 @@ const styles = StyleSheet.create({
   },
   iconWrapOn: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
   cardTitleGroup: { flex: 1 },
-  cardTitle: { fontSize: 15.5, fontWeight: '700', color: '#0F172A', marginBottom: 3 },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A', marginBottom: 3 },
   cardSubtitle: { fontSize: 13, color: '#64748B', lineHeight: 19 },
 
   note: {
@@ -558,9 +558,9 @@ const styles = StyleSheet.create({
   label: { fontSize: 12.5, fontWeight: '600', color: '#334155', marginTop: 14, marginBottom: 6 },
   input: {
     height: 46, borderWidth: 1.5, borderColor: '#E2E8F0', borderRadius: 10,
-    backgroundColor: '#F8FAFC', paddingHorizontal: 14, fontSize: 14.5, color: '#0F172A',
+    backgroundColor: '#F8FAFC', paddingHorizontal: 14, fontSize: 14, color: '#0F172A',
   },
-  codeInput: { textAlign: 'center', fontSize: 19, fontWeight: '700', letterSpacing: 6 },
+  codeInput: { textAlign: 'center', fontSize: 18, fontWeight: '700', letterSpacing: 6 },
   error: { fontSize: 12.5, color: '#1373e5', marginTop: 10 },
 
   qrWrap: { alignItems: 'center', marginTop: 16 },

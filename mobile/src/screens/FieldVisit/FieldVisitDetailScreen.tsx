@@ -1199,7 +1199,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   siteMainTitle: {
-    fontSize: 16.5,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
     lineHeight: 23,

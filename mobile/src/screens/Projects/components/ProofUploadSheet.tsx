@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.45)' },
   sheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, maxHeight: '88%' },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 12 },
-  title: { fontSize: 17, fontWeight: '900', color: colors.text },
+  title: { fontSize: 16, fontWeight: '900', color: colors.text },
   sub: { fontSize: 12.5, color: colors.textMuted, marginTop: 4, lineHeight: 18 },
   pickRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   pick: {

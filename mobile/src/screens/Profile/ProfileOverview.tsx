@@ -302,7 +302,7 @@ const s = StyleSheet.create({
   badgeText: { fontSize: 11, color: '#64748B', fontWeight: '600' },
   avatarWrap: { width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: '#1373E5', backgroundColor: '#EAF2FD', alignItems: 'center', justifyContent: 'center' },
   avatarImg: { width: 64, height: 64, borderRadius: 32 },
-  avatarText: { fontSize: 22, fontWeight: '700', color: '#1373E5' },
+  avatarText: { fontSize: 20, fontWeight: '700', color: '#1373E5' },
   camera: { position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFF' },
   name: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
   role: { fontSize: 13, color: '#64748B', marginTop: 2 },

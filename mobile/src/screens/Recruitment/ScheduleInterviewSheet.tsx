@@ -291,5 +291,5 @@ const st = StyleSheet.create({
   optOn: { backgroundColor: '#F1F6FE' },
   optTitle: { fontSize: 14, fontWeight: '500', color: '#0F172A' },
   btn: { height: 46, borderRadius: 12, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center' },
-  btnText: { color: '#fff', fontSize: 14.5, fontWeight: '600' },
+  btnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
 });

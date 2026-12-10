@@ -128,7 +128,7 @@ const st = StyleSheet.create({
   kpis: { flexDirection: 'row', gap: 8, marginTop: 14 },
   kpi: { flex: 1, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 10, gap: 3 },
   kpiIcon: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  kpiVal: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
+  kpiVal: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   kpiLbl: { fontSize: 11, color: '#64748B' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#fff', paddingHorizontal: 12, marginTop: 12 },
   searchInput: { flex: 1, fontSize: 14, color: '#0F172A', padding: 0 },

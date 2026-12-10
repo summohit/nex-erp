@@ -1,4 +1,5 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
+import AppDrawer from './AppDrawer';
 import { View, Text, TouchableOpacity, StyleSheet, Platform, Animated, UIManager } from 'react-native';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -9,7 +10,7 @@ import { useNavigation, useNavigationState } from '@react-navigation/native';
 import { useAuthStore } from '../store/authStore';
 import { useDashboardStore } from '../store/dashboardStore';
 import { canSeeTeam } from '../screens/Dashboard/RoleTabs';
-import { Home, FolderKanban, Clock, Inbox, ClipboardCheck, UserCircle } from 'lucide-react-native';
+import { Home, FolderKanban, Inbox, ClipboardCheck, UserCircle, Menu } from 'lucide-react-native';
 
 type TabDef = {
   name: string;
@@ -32,10 +33,10 @@ const APPROVALS: TabDef = { name: 'Approvals', label: 'Approvals', Icon: Clipboa
 export function tabsFor(role?: string, isManager?: boolean): TabDef[] {
   return [
     { name: 'Home', label: 'Home', Icon: Home },
-    { name: 'Attendance', label: 'Attendance', Icon: Clock, also: ['Leaves'] },
     { name: 'Projects', label: 'Projects', Icon: FolderKanban },
     canSeeTeam(role, isManager) ? APPROVALS : INBOX,
     { name: 'Profile', label: 'Profile', Icon: UserCircle },
+    { name: 'Menu', label: 'Menu', Icon: Menu },
   ];
 }
 
@@ -121,7 +122,9 @@ export default function BottomNavBar({
   const active = activeRoute ?? current;
 
 
+  const [menuOpen, setMenuOpen] = useState(false);
   const handlePress = (routeName: string) => {
+    if (routeName === 'Menu') { setMenuOpen(true); return; }
     const def = tabs.find((t) => t.name === routeName);
     if (def?.stack) {
       navigation.navigate(def.stack);
@@ -141,13 +144,14 @@ export default function BottomNavBar({
           <TabBarItem
             key={tab.name}
             badge={tab.name === 'Inbox' ? unread : undefined}
-            isFocused={active === tab.name || !!(active && tab.also?.includes(active))}
+            isFocused={(tab.name === 'Menu' ? menuOpen : active === tab.name) || !!(active && tab.also?.includes(active))}
             onPress={() => handlePress(tab.name)}
             label={tab.label}
             Icon={tab.Icon}
           />
         ))}
       </View>
+      <AppDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} activeScreen={active ?? 'Home'} />
     </View>
   );
 }

@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E8EDF4', padding: 14, marginBottom: 16, gap: 10 },
   heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   heroLabel: { fontSize: 12, color: '#64748B', fontWeight: '500' },
-  heroValue: { fontSize: 22, fontWeight: '700', color: '#0F172A', marginTop: 2 },
+  heroValue: { fontSize: 20, fontWeight: '700', color: '#0F172A', marginTop: 2 },
   heroSub: { fontSize: 12.5, fontWeight: '500', color: '#64748B' },
   heroPill: { backgroundColor: '#EAF2FE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   heroPillText: { fontSize: 11.5, fontWeight: '600', color: '#1373E5' },
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   timeStat: { flex: 1, alignItems: 'center', gap: 4 },
   timeVsDivider: { width: 1, height: 40, backgroundColor: '#E2E8F0' },
-  timeValue: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
+  timeValue: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   timeSubLabel: { fontSize: 11, color: '#64748B', fontWeight: '500' },
 
   workloadRow: {

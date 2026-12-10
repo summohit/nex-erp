@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   tile: { width: '47%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: dsColors.border },
   tileOn: { backgroundColor: dsStatus.success.bg, borderColor: dsStatus.success.border },
   tileLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: dsColors.textMuted, textTransform: 'uppercase' },
-  tileValue: { fontSize: 22, fontWeight: '900', color: dsColors.text, marginTop: 4, fontVariant: ['tabular-nums'] },
+  tileValue: { fontSize: 20, fontWeight: '900', color: dsColors.text, marginTop: 4, fontVariant: ['tabular-nums'] },
   tileValueOn: { color: dsStatus.success.strong },
   tileSub: { fontSize: 12, color: theme.colors.textSecondary },
   listHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 20, marginBottom: 6 },

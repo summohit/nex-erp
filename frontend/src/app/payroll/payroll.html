@@ -141,7 +141,7 @@
         {{ exportingExcel() ? 'Exporting…' : 'Export Excel' }}
       </button>
       <ng-container *ngIf="isSuperAdminUser()">
-        <button type="button" class="pr-more-item" (click)="prMoreOpen = false; downloadBankFile()" [disabled]="!frozenCount() || !!downloadingBank()" [title]="frozenCount() ? 'Bank bulk-payment Excel of net pay for frozen payslips' : 'Freeze the payslips first'">
+        <button type="button" class="pr-more-item" (click)="prMoreOpen = false; downloadBankFile()" [disabled]="payslips().length === 0 || !!downloadingBank()" [title]="payslips().length ? 'Bank bulk-payment Excel of net pay for this month\'s payslips' : 'Generate payslips first'">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>
           {{ downloadingBank() === 'bank' ? 'Preparing…' : 'Salary bank file (Excel)' }}
         </button>

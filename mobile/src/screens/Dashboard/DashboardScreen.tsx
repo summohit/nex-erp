@@ -1456,7 +1456,7 @@ const styles = StyleSheet.create({
   clockChipText: { fontSize: 12, fontWeight: '700' },
   clockMeta: { fontSize: 12.5, color: '#64748B', fontWeight: '600' },
   clockMidRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  clockTime: { fontSize: 28, fontWeight: '800', color: '#0F172A', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  clockTime: { fontSize: 27, fontWeight: '800', color: '#0F172A', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   clockSub: { fontSize: 13, color: '#64748B', marginTop: 2 },
   workedChip: { alignItems: 'center', backgroundColor: '#F0FDF4', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   workedChipText: { fontSize: 14, fontWeight: '800', color: '#15803D' },

@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 1,
   },
-  kpiValue: { fontSize: 17, fontWeight: '700', color: '#1373e5', marginBottom: 2 },
+  kpiValue: { fontSize: 16, fontWeight: '700', color: '#1373e5', marginBottom: 2 },
   kpiLabel: { fontSize: 10, color: '#94A3B8', fontWeight: '600', textAlign: 'center' },
 
   sectionCard: {
@@ -414,6 +414,6 @@ const styles = StyleSheet.create({
   timeStatsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   timeStat: { flex: 1, alignItems: 'center', gap: 4 },
   timeDivider: { width: 1, height: 40, backgroundColor: '#E2E8F0' },
-  timeStatValue: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
+  timeStatValue: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   timeStatLabel: { fontSize: 11, color: '#94A3B8', fontWeight: '500' },
 });

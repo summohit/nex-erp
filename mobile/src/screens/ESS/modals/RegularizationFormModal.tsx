@@ -254,7 +254,7 @@ const s = StyleSheet.create({
   },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
   backText: { color: '#FFFFFF', fontSize: 14 },
-  title: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', marginTop: 10 },
+  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', marginTop: 10 },
   sub: { color: '#DBEAFE', fontSize: 14, marginTop: 6, lineHeight: 19 },
   card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, gap: 12 },
   dayHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },

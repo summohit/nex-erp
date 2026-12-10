@@ -53,6 +53,6 @@ const s = StyleSheet.create({
   stepText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, marginBottom: 10, alignSelf: 'flex-start' },
   backText: { color: '#BFDBFE', fontSize: 14, fontWeight: '600' },
-  title: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.3 },
+  title: { color: '#FFFFFF', fontSize: 27, fontWeight: '800', letterSpacing: -0.3 },
   sub: { color: '#DBEAFE', fontSize: 15, marginTop: 6, lineHeight: 21 },
 });

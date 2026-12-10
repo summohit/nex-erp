@@ -68,7 +68,7 @@ export default function BlueHeader({
         <View style={s.flex}>
           {!!crumb && <Text style={s.crumb} numberOfLines={1}>{crumb}{longTitle ? '' : <>  ›  <Text style={s.crumbHere}>{title}</Text></>}</Text>}
           {longTitle
-            ? <Text style={[s.title, { fontSize: 17, fontWeight: '700', lineHeight: 22 }]} numberOfLines={2}>{title}</Text>
+            ? <Text style={[s.title, { fontSize: 16, fontWeight: '700', lineHeight: 22 }]} numberOfLines={2}>{title}</Text>
             : <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>}
           {!!subtitle && <Text style={s.sub} numberOfLines={1}>{subtitle}</Text>}
         </View>

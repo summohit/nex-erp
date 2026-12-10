@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   backBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
+  headerTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   list: { padding: 16, paddingBottom: 100 },
 
@@ -525,7 +525,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
-  modalTitle: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
+  modalTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   modalBody: { padding: 20, paddingBottom: 40 },
 
   label: { fontSize: 13, fontWeight: '600', color: '#475569', marginBottom: 8, marginTop: 16 },
