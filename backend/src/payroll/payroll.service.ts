@@ -2493,8 +2493,10 @@ export class PayrollService {
       if (!acc || !ifsc) { missing.push([e.employeeCode || '', name, Number(r.netPay).toFixed(2), !acc && !ifsc ? 'Account number and IFSC' : !acc ? 'Account number' : 'IFSC']); continue; }
       const amount = Math.round(Number(r.netPay) * 100) / 100;
       total += amount;
+      // The bank takes letters, digits and spaces only ("Ansh ." was rejected): drop the rest.
+      const bnfName = name.replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
       // As in the shared file: same bank as the debit account (ICICI) is FT, the rest NEFT.
-      ws.addRow(['PAB_VENDOR', ifsc.startsWith('ICIC') ? 'FT' : 'NEFT', DEBIT_ACC, name, acc, ifsc, amount.toFixed(2), '', payDate,
+      ws.addRow(['PAB_VENDOR', ifsc.startsWith('ICIC') ? 'FT' : 'NEFT', DEBIT_ACC, bnfName, acc, ifsc, amount.toFixed(2), '', payDate,
         String(e.phone || '').replace(/\D/g, '').slice(-10), e.user?.email || e.personalEmail || '', 'Salary', '']);
     }
     // Every cell is text, as in the bank's file, so account numbers keep leading zeros.
