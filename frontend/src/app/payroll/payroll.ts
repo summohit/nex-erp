@@ -2058,12 +2058,39 @@ export class PayrollComponent implements OnInit {
       next: (res) => {
         toastRef.close();
         this.payslips.set(this.sortPayrollRows(res));
-        this.toast.success(`Payslips generated for ${res.length} employees`);
+        this.showGenerateSummary();
       },
       error: (err) => {
         toastRef.close();
         this.toast.error(err.error?.message || 'Failed to generate payslips');
       }
+    });
+  }
+
+  /**
+   * 10 Dec 2026: after a run, say what happened: drafts regenerated, payslips
+   * skipped (paid, finalized, frozen, kept individual) and failures with reasons.
+   */
+  private showGenerateSummary() {
+    this.payrollService.getProgress().subscribe({
+      next: (p) => {
+        if (!p || p.kind !== 'GENERATE') { this.toast.success('Draft payslips generated'); return; }
+        const sk = p.skipped || {};
+        const skipped = (sk.paid || 0) + (sk.finalized || 0) + (sk.frozen || 0) + (sk.individual || 0);
+        const parts = [
+          sk.paid ? `${sk.paid} paid` : '', sk.finalized ? `${sk.finalized} finalized` : '',
+          sk.frozen ? `${sk.frozen} frozen` : '', sk.individual ? `${sk.individual} kept individual` : '',
+        ].filter(Boolean).join(', ');
+        const head = `${p.ok} draft${p.ok === 1 ? '' : 's'} regenerated`
+          + (skipped ? ` · ${skipped} skipped (${parts})` : '')
+          + (p.failed ? ` · ${p.failed} failed` : '');
+        if (p.failed) {
+          alert(`${head}\n\nFailed:\n${(p.failures || []).map((f: any) => `• ${f.name}: ${f.reason}`).join('\n')}`);
+        } else {
+          this.toast.success(head);
+        }
+      },
+      error: () => this.toast.success('Draft payslips generated'),
     });
   }
 
@@ -2350,12 +2377,6 @@ export class PayrollComponent implements OnInit {
     });
   }
 
-  /**
-   * Mark as Paid asks for the day the money went out (19 Oct 2026), for the
-   * whole period or one payslip; it defaults to today and cannot be later.
-   */
-  paidDialog = signal<{ payslip: any | null } | null>(null);
-  paidOnDate = '';
   readonly monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   paidBusy = signal(false);
   todayIso(): string {
@@ -2363,30 +2384,26 @@ export class PayrollComponent implements OnInit {
     return d.toISOString().slice(0, 10);
   }
 
+  /** 10 Dec 2026: Mark as Paid no longer asks for a date; the server records today. */
   markPaid() {
-    this.paidOnDate = this.todayIso();
-    this.paidDialog.set({ payslip: null });
+    if (this.paidBusy()) return;
+    if (!confirm(`Mark all payslips of ${this.monthNames[Number(this.selectedMonth()) - 1]} ${this.selectedYear()} as paid today? Employees are emailed their payslip.`)) return;
+    this.confirmPaid(null);
   }
 
-  closePaidDialog() {
-    if (!this.paidBusy()) this.paidDialog.set(null);
-  }
-
-  confirmPaid() {
-    const d = this.paidDialog();
-    if (!d || !this.paidOnDate) { this.toast.error('Choose the payment date'); return; }
-    if (this.paidOnDate > this.todayIso()) { this.toast.error('Payment date cannot be in the future'); return; }
+  confirmPaid(payslip: any | null) {
+    const d = { payslip };
     this.paidBusy.set(true);
-    const done = (msg: string) => { this.paidBusy.set(false); this.paidDialog.set(null); this.toast.success(msg); this.loadPayslips(); };
+    const done = (msg: string) => { this.paidBusy.set(false); this.toast.success(msg); this.loadPayslips(); };
     const fail = (err: any) => { this.paidBusy.set(false); this.toast.error(err.error?.message || 'Failed to update payslips'); };
     if (d.payslip) {
       const p = d.payslip;
       const empName = p.employee ? `${p.employee.firstName} ${p.employee.lastName}` : 'employee';
-      this.payrollService.updatePayslip(p.id, { status: 'PAID', paidOn: this.paidOnDate }).subscribe({
+      this.payrollService.updatePayslip(p.id, { status: 'PAID' }).subscribe({
         next: () => done(`Payslip for ${empName} marked as PAID · emailed to them`), error: fail,
       });
     } else {
-      this.payrollService.markPayslipsPaid(Number(this.selectedMonth()), Number(this.selectedYear()), this.paidOnDate).subscribe({
+      this.payrollService.markPayslipsPaid(Number(this.selectedMonth()), Number(this.selectedYear())).subscribe({
         next: () => done('Payslips marked as PAID · emailing them to employees'), error: fail,
       });
     }
@@ -2408,8 +2425,10 @@ export class PayrollComponent implements OnInit {
   }
 
   markIndividualPaid(payslip: any) {
-    this.paidOnDate = this.todayIso();
-    this.paidDialog.set({ payslip });
+    if (this.paidBusy()) return;
+    const name = payslip.employee ? `${payslip.employee.firstName} ${payslip.employee.lastName || ''}`.trim() : 'this employee';
+    if (!confirm(`Mark the payslip of ${name} as paid today? It is emailed to them.`)) return;
+    this.confirmPaid(payslip);
   }
 
   finalizeIndividual(payslip: any) {

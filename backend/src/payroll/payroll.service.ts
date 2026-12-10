@@ -1072,9 +1072,9 @@ export class PayrollService {
     // Chosen people: their finalized/paid slips stay locked, the rest go ahead.
     // Company-wide: any finalized slip blocks the run, as before.
     const locked = new Set(existingPayslips.filter(p => p.status === 'FINALIZED' || p.status === 'PAID').map(p => p.employeeId));
-    if (!individual && locked.size > 0) {
-      throw new BadRequestException('Blocked or overrides existing DRAFT. Cannot override FINALIZED.');
-    }
+    // 10 Dec 2026: a company-wide run no longer stops when some slips are
+    // finalized or paid. Those (and frozen ones) are skipped and left exactly as
+    // they are; only drafts are regenerated, and the run reports what it skipped.
     const keepIndividual = new Set(
       [...(individual || opts.overwriteIndividual ? [] : existingPayslips.filter(p => p.generatedIndividually && p.status === 'DRAFT').map(p => p.employeeId)), ...frozenIds],
     );
@@ -1098,7 +1098,7 @@ export class PayrollService {
         ...(individual && opts.includeInactive ? {} : { user: { status: { not: 'SUSPENDED' } } }),
         allowPayrollGenerate: true,
         ...(onlyIds ? { id: { in: onlyIds } } : {}),
-        ...(keepIndividual.size ? { id: { notIn: [...keepIndividual] } } : {}),
+        ...(keepIndividual.size || locked.size ? { id: { notIn: [...keepIndividual, ...locked] } } : {}),
       },
       include: {
         salaryStructures: {
@@ -1110,6 +1110,23 @@ export class PayrollService {
       }
     });
 
+    // 10 Dec 2026: a company-wide run also clears the month's leftover drafts of
+    // people now off payroll (deactivated, or switched off on the salary screen).
+    // Their draft was made before that change and used to stay in the list on
+    // every regenerate. Only plain drafts go: finalized, paid, frozen and
+    // individually generated slips are kept.
+    if (!individual) {
+      const onPayroll = new Set(employees.map(e => e.id));
+      const stale = existingPayslips
+        .filter(p => p.status === 'DRAFT' && !p.frozen && !keepIndividual.has(p.employeeId) && !onPayroll.has(p.employeeId))
+        .map(p => p.employeeId);
+      if (stale.length) {
+        await this.prisma.payslip.deleteMany({
+          where: { companyId, month: Number(month), year: Number(year), status: 'DRAFT', frozen: false, employeeId: { in: stale } },
+        });
+      }
+    }
+
     const totalDaysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const startDate = this.payrollDate(year, month, 1);
     const endDate = this.payrollDate(year, month, totalDaysInMonth); // Last day of month
@@ -1119,6 +1136,15 @@ export class PayrollService {
     const basis = await this.lopBasis(companyId);
 
     const prog = this.progressStart(companyId, opts.actorUserId, 'GENERATE', Number(month), Number(year), employees.length);
+    // What this run left alone, for the summary shown when it ends.
+    const chosen = individual ? new Set(opts.employeeIds!.map(Number)) : null;
+    const keptBy = (f: (p: typeof existingPayslips[number]) => boolean) => existingPayslips.filter(p => (!chosen || chosen.has(p.employeeId)) && f(p)).length;
+    (prog as any).skipped = {
+      paid: keptBy(p => p.status === 'PAID'),
+      finalized: keptBy(p => p.status === 'FINALIZED'),
+      frozen: keptBy(p => p.frozen && p.status === 'DRAFT'),
+      individual: individual ? 0 : existingPayslips.filter(p => keepIndividual.has(p.employeeId) && !p.frozen && p.status === 'DRAFT').length,
+    };
     try {
     for (const emp of employees) {
       const progName = [emp.firstName, emp.lastName].filter(Boolean).join(' ');

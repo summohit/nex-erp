@@ -64,7 +64,6 @@ export default function SalaryProcessingScreen() {
   const [menuFor, setMenuFor] = useState<any | null>(null);
   const [detail, setDetail] = useState<any | null>(null);
   const [edit, setEdit] = useState<any | null>(null);
-  const [paid, setPaid] = useState<{ payslip: any | null } | null>(null);
   const [indiv, setIndiv] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selecting, setSelecting] = useState(false);
@@ -145,8 +144,17 @@ export default function SalaryProcessingScreen() {
     if (kept > 0) overwriteIndividual = await confirmAsync('Individually generated', `${kept} payslip${kept === 1 ? ' was' : 's were'} generated individually.\n\nRegenerate them too, or keep them as they are and generate everyone else?`, 'Regenerate too', 'Keep them');
     setBusy('generate');
     try {
-      const r = await apiClient.post('/payroll/payslips/generate', { month, year, skipLossOfPay, overwriteIndividual });
-      Alert.alert('Done', `${(r.data || []).length} payslips generated for ${MONTHS[month - 1]} ${year}.`);
+      await apiClient.post('/payroll/payslips/generate', { month, year, skipLossOfPay, overwriteIndividual });
+      // 10 Dec 2026: summary of the run: regenerated, skipped (paid etc.) and failed with reasons.
+      const p = (await apiClient.get('/payroll/progress').catch(() => ({ data: null }))).data;
+      if (p?.kind === 'GENERATE') {
+        const sk = p.skipped || {};
+        const lines = [`Regenerated: ${p.ok} draft${p.ok === 1 ? '' : 's'}`];
+        const skipped = [sk.paid && `${sk.paid} paid`, sk.finalized && `${sk.finalized} finalized`, sk.frozen && `${sk.frozen} frozen`, sk.individual && `${sk.individual} kept individual`].filter(Boolean);
+        if (skipped.length) lines.push(`Skipped: ${skipped.join(', ')}`);
+        if (p.failed) lines.push(`Failed: ${p.failed}\n${(p.failures || []).map((f: any) => `• ${f.name}: ${f.reason}`).join('\n')}`);
+        Alert.alert(`${MONTHS[month - 1]} ${year}`, lines.join('\n'));
+      } else Alert.alert('Done', `Draft payslips generated for ${MONTHS[month - 1]} ${year}.`);
       load();
     } catch (e) { Alert.alert('Could not generate', err(e, 'Please try again.')); }
     finally { setBusy(''); }
@@ -206,6 +214,17 @@ export default function SalaryProcessingScreen() {
     if (!await confirmAsync('Finalize selected?', `Finalize ${sel.length} selected payslip(s)? Only drafts change.`, 'Finalize')) return;
     setBusy('bulk');
     try { const r = (await apiClient.put('/payroll/payslips/bulk-status', { ids: sel, status: 'FINALIZED' })).data; afterBulk(`Finalized ${r.changed}${r.skipped ? ` · ${r.skipped} skipped (not draft)` : ''}`); } catch (e) { bulkFail(e); }
+  };
+  /** 10 Dec 2026: Mark as Paid asks no date; the server records today. */
+  const markPaidNow = async (p: any | null) => {
+    const who = p ? `${p.employee?.firstName || ''} ${p.employee?.lastName || ''}`.trim() || 'this employee' : '';
+    if (!await confirmAsync('Mark as paid?', p ? `Mark the payslip of ${who} as paid today? It is emailed to them.` : `Mark all finalized payslips of ${MONTHS[month - 1]} ${year} as paid today? Employees are emailed their payslip.`, 'Mark paid')) return;
+    setBusy('paid');
+    try {
+      if (p) await apiClient.put(`/payroll/payslips/${p.id}`, { status: 'PAID' });
+      else await apiClient.put('/payroll/payslips/mark-paid', { month, year });
+      load();
+    } catch (e: any) { Alert.alert('Could not mark as paid', e?.response?.data?.message || 'Please try again.'); } finally { setBusy(''); }
   };
   const bulkPaid = async () => {
     setBulkOpen(false);
@@ -342,7 +361,7 @@ export default function SalaryProcessingScreen() {
                 </TouchableOpacity>
               )}
               {counts.draft === 0 && counts.finalized > 0 && (
-                <TouchableOpacity style={[s.tileBtn, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]} onPress={() => setPaid({ payslip: null })} activeOpacity={0.8}>
+                <TouchableOpacity style={[s.tileBtn, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]} onPress={() => markPaidNow(null)} disabled={busy === 'paid'} activeOpacity={0.8}>
                   <View style={[s.tileIco, { backgroundColor: '#DCFCE7' }]}><Wallet size={15} color="#15803D" /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.tileText} numberOfLines={1} adjustsFontSizeToFit>Mark all paid</Text>
@@ -520,7 +539,7 @@ export default function SalaryProcessingScreen() {
               [FileText, 'View payslip', () => openDetail(menuFor), true],
               [Pencil, 'Edit payslip items', () => openEdit(menuFor), true],
               [Check, 'Finalize payslip', () => finalizeOne(menuFor), menuFor.status === 'DRAFT'],
-              [Wallet, 'Mark as paid', () => { const p = menuFor; setMenuFor(null); setPaid({ payslip: p }); }, menuFor.status === 'FINALIZED'],
+              [Wallet, 'Mark as paid', () => { const p = menuFor; setMenuFor(null); markPaidNow(p); }, menuFor.status === 'FINALIZED'],
               [Send, 'Send email to employee', () => emailOne(menuFor), menuFor.status !== 'DRAFT'],
               [Download, 'Download PDF', () => pdfOne(menuFor), true],
             ] as const).filter(x => x[3]).map(([Icon, label, fn]) => (
@@ -534,7 +553,6 @@ export default function SalaryProcessingScreen() {
 
       {detail && <PayslipDetail payslip={detail} onClose={() => setDetail(null)} />}
       {edit && <EditSheet payslip={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
-      {paid && <PaidSheet target={paid.payslip} month={month} year={year} onClose={() => setPaid(null)} onDone={() => { setPaid(null); load(); }} />}
       {reviewOpen && <ReviewSheet month={month} year={year} status={review.status} hasDrafts={counts.draft > 0} isSuper={isSuper}
         onClose={() => setReviewOpen(false)} onChanged={() => { review.reload(); }} onQueries={() => { setReviewOpen(false); setQueriesOpen(true); }} />}
       {queriesOpen && <QueriesSheet month={month} year={year} isSuper={isSuper} onClose={() => setQueriesOpen(false)} onChanged={review.reload} />}
@@ -673,51 +691,6 @@ function EditSheet({ payslip, onClose, onSaved }: { payslip: any; onClose: () =>
             <TouchableOpacity style={[s.ghost]} onPress={onClose} disabled={busy}><Text style={s.ghostText}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={[s.primary, { flex: 1 }, busy && { opacity: 0.6 }]} onPress={save} disabled={busy}>
               {busy ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Save</Text>}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-/** Mark as Paid: asks for the day the money went out; today by default, never later. */
-function PaidSheet({ target, month, year, onClose, onDone }: { target: any | null; month: number; year: number; onClose: () => void; onDone: () => void }) {
-  const [date, setDate] = useState(istToday());
-  const [busy, setBusy] = useState(false);
-  const go = async () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { Alert.alert('Use the date format YYYY-MM-DD'); return; }
-    if (date > istToday()) { Alert.alert('Payment date cannot be in the future'); return; }
-    const who = target ? fullName(target.employee) : `everyone finalized for ${MONTHS[month - 1]} ${year}`;
-    if (!await confirmAsync('Mark as paid?', `Mark ${who} as paid on ${date}? Payslips are emailed to them.`, 'Mark paid')) return;
-    setBusy(true);
-    try {
-      if (target) await apiClient.put(`/payroll/payslips/${target.id}`, { status: 'PAID', paidOn: date });
-      else await apiClient.put('/payroll/payslips/mark-paid', { month, year, paidOn: date });
-      onDone();
-    } catch (e) { Alert.alert('Could not update', err(e, 'Please try again.')); }
-    finally { setBusy(false); }
-  };
-  return (
-    <Modal visible transparent animationType="slide" onRequestClose={() => { if (!busy) onClose(); }}>
-      <View style={s.overlay}>
-        <View style={s.sheet}>
-          <View style={s.grab} />
-          <View style={s.sheetHead}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.sheetTitle}>Mark as paid</Text>
-              <Text style={s.muted}>{target ? fullName(target.employee) : `${MONTHS[month - 1]} ${year}, all finalized payslips`}</Text>
-            </View>
-            <TouchableOpacity style={s.close} onPress={onClose} disabled={busy}><X size={18} color="#334155" /></TouchableOpacity>
-          </View>
-          <View style={{ paddingHorizontal: 16, gap: 6 }}>
-            <Text style={s.kLabel}>Paid on (YYYY-MM-DD)</Text>
-            <TextInput style={s.input} value={date} onChangeText={setDate} placeholder="2026-12-10" placeholderTextColor="#94A3B8" />
-          </View>
-          <View style={s.foot}>
-            <TouchableOpacity style={s.ghost} onPress={onClose} disabled={busy}><Text style={s.ghostText}>Cancel</Text></TouchableOpacity>
-            <TouchableOpacity style={[s.primary, { flex: 1 }, busy && { opacity: 0.6 }]} onPress={go} disabled={busy}>
-              {busy ? <ActivityIndicator color="#FFF" /> : <Text style={s.primaryText}>Mark as paid</Text>}
             </TouchableOpacity>
           </View>
         </View>
