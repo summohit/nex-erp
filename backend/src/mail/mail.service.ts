@@ -270,6 +270,39 @@ export class MailService {
     }
   }
 
+  /** 10 Dec 2026: automatic birthday wish, from the company, sent at 9 AM IST. Returns true when sent. */
+  async sendBirthdayEmail(params: { to: string; firstName: string; companyName: string; logoUrl?: string | null }): Promise<boolean> {
+    const { to, firstName, companyName, logoUrl } = params;
+    const esc = (v: string) => String(v || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;">
+        <div style="background: linear-gradient(135deg,#1373E5,#0B4FA8); padding: 34px 24px; text-align: center;">
+          ${logoUrl ? `<img src="${esc(logoUrl)}" alt="" style="max-height:44px; margin-bottom:14px; background:#fff; border-radius:8px; padding:6px 10px;">` : ''}
+          <div style="font-size: 44px; line-height: 1;">🎂</div>
+          <h1 style="color: #ffffff; font-size: 26px; margin: 12px 0 0;">Happy Birthday, ${esc(firstName)}!</h1>
+        </div>
+        <div style="padding: 26px 28px; color: #334155; font-size: 15.5px; line-height: 1.65;">
+          <p style="margin-top:0;">Dear ${esc(firstName)},</p>
+          <p>Wishing you a very happy birthday! Thank you for everything you bring to the team. We hope the year ahead brings you good health, happiness and lots of success.</p>
+          <p>Have a wonderful day! 🎉</p>
+          <p style="margin-bottom:0;">Warm wishes,<br><strong>Everyone at ${esc(companyName)}</strong></p>
+        </div>
+      </div>`;
+    const subject = `Happy Birthday, ${firstName}! 🎂`;
+    try {
+      if (this.brevoApiKey) {
+        await this.sendBrevoEmail({ to, subject, html });
+      } else {
+        await this.sendWithRetry({ from: `"${companyName}" <${this.fromEmail}>`, to, envelope: { from: this.fromEmail, to }, subject, html });
+      }
+      this.logger.log(`Birthday email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send birthday email to ${to}: ${this.errorDetail(error)}`);
+      return false;
+    }
+  }
+
   async sendWelcomeEmail(email: string) {
     const baseUrl = process.env.APP_URL || 'http://localhost:4200';
     const loginLink = `${baseUrl}/auth/login`;

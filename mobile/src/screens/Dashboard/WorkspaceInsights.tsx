@@ -212,6 +212,16 @@ export default function WorkspaceInsights({ onNavigate, reloadKey, showApprovals
 
   return (
     <View style={styles.wrap}>
+      {/* 10 Dec 2026: Happy Birthday banner on the person's own dashboard */}
+      {!!common?.myBirthday && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1373E5', borderRadius: 14, padding: 16 }}>
+          <Text style={{ fontSize: 30 }}>🎂</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: '#fff' }}>Happy Birthday, {common.myBirthday.firstName}!</Text>
+            <Text style={{ fontSize: 12, color: '#DBEAFE', marginTop: 2 }}>Wishing you a wonderful year ahead. Warm wishes from everyone at CES 🎉</Text>
+          </View>
+        </View>
+      )}
       {notices.length > 0 && (
         <View style={styles.card}>
           <View style={styles.head}>

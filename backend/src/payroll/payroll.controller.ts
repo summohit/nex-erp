@@ -206,6 +206,12 @@ export class PayrollController {
     return this.payrollService.previewPayroll(req.user.companyId, Number(month), Number(year));
   }
 
+  /** 10 Dec 2026: who is not in this month's payroll, and why. */
+  @Get('payslips/left-out')
+  leftOutOfPayroll(@Request() req, @Query('month') month: string, @Query('year') year: string) {
+    return this.payrollService.leftOutOfPayroll(req.user.companyId, Number(month), Number(year));
+  }
+
   @Post('payslips/generate')
   generatePayslips(
     @Request() req,

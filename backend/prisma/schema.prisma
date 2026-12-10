@@ -5793,3 +5793,59 @@ model DataBreachReport {
 
   @@index([companyId, createdAt])
 }
+
+/// 10 Dec 2026 (approved): Super Admin freezes a person's login between two
+/// dates. The account stays Active; login is refused while a freeze is in
+/// force and works again after the end date (or when ended early). Every
+/// freeze stays as history.
+model AccountFreeze {
+  id             Int       @id @default(autoincrement())
+  companyId      Int
+  employeeId     Int
+  userId         Int
+  startDate      DateTime
+  endDate        DateTime
+  reason         String    @db.Text
+  frozenById     Int
+  frozenByName   String?
+  endedEarlyAt   DateTime?
+  endedEarlyById Int?
+  endedEarlyByName String?
+  createdAt      DateTime  @default(now())
+
+  @@index([companyId, employeeId])
+  @@index([userId, startDate, endDate])
+}
+
+/// 10 Dec 2026 (approved): bank details and name are changed only through a
+/// request the Super Admin verifies. Account numbers are stored encrypted.
+model BankChangeRequest {
+  id                Int       @id @default(autoincrement())
+  companyId         Int
+  employeeId        Int
+  requestedById     Int
+  requestedByName   String?
+  /// What was on the profile when asked, and what is asked for.
+  oldFirstName      String?
+  oldLastName       String?
+  oldBankName       String?
+  oldAccountNumber  String?
+  oldIfsc           String?
+  newFirstName      String?
+  newLastName       String?
+  newBankName       String?
+  newAccountNumber  String?
+  newIfsc           String?
+  proofUrl          String?
+  note              String?   @db.Text
+  /// PENDING | APPROVED | REJECTED | CANCELLED
+  status            String    @default("PENDING")
+  reviewedById      Int?
+  reviewedByName    String?
+  reviewedAt        DateTime?
+  rejectReason      String?   @db.Text
+  createdAt         DateTime  @default(now())
+
+  @@index([companyId, status])
+  @@index([employeeId])
+}

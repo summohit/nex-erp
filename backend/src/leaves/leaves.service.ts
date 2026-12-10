@@ -152,7 +152,11 @@ export class LeavesService {
       where: { employeeId: employee.id, year },
       include: { leaveType: true }
     });
-    return this.withCompOffUsed(employee.companyId, year, balances);
+    const out = await this.withCompOffUsed(employee.companyId, year, balances);
+    // 10 Dec 2026: resignation accepted: paid leave shows 0 left (allocated = used).
+    const accepted = await this.prisma.resignation.findFirst({ where: { employeeId: employee.id, status: 'APPROVED' }, select: { id: true } });
+    if (!accepted) return out;
+    return out.map((b: any) => (b.leaveType?.isPaid && !b.leaveType?.isCompOff ? { ...b, allocated: Math.min(b.allocated, b.used), resignationAccepted: true } : b));
   }
 
   /** Active people only (#37): not suspended, not separated, not the company account. */
@@ -378,6 +382,12 @@ export class LeavesService {
     // #27 (2 Dec 2026): trainees and interns take Loss of Pay only (comp-off still allowed).
     if (chosenType?.isPaid && !chosenType.isCompOff && isNoPaidLeaveWorker(employee)) {
       throw new BadRequestException(NO_PAID_LEAVE_MESSAGE);
+    }
+    // 10 Dec 2026: once a resignation is accepted the leave balance is 0, so
+    // leave is Loss of Pay only (comp-off still allowed, as for trainees).
+    if (chosenType?.isPaid && !chosenType.isCompOff) {
+      const accepted = await this.prisma.resignation.findFirst({ where: { employeeId: employee.id, status: 'APPROVED' }, select: { id: true } });
+      if (accepted) throw new BadRequestException('Your resignation is accepted, so your leave balance is 0. Apply for Loss of Pay instead.');
     }
     // No paid leave on probation (policy, 4 Nov 2026): absences are loss of pay.
     if (chosenType?.isPaid && employee.probationEndDate && !employee.probationConfirmedAt

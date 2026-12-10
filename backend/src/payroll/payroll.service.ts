@@ -54,6 +54,21 @@ export class PayrollService {
   // ── 1 Dec 2026 (#17): live progress for generate / email runs (one per company) ──
   private progress = new Map<number, any>();
   getProgress(companyId: number) { return this.progress.get(companyId) || null; }
+
+  /**
+   * 10 Dec 2026: people whose resignation is accepted are off regular payroll
+   * from the month they resigned in (that month and every later one). Their
+   * pay for those months is settled in F&F, which pays every month after the
+   * last Paid payslip. Months before the resignation month are paid as usual.
+   */
+  async resignedOffPayroll(companyId: number, month: number, year: number) {
+    const nextMonthStartIst = new Date(Date.UTC(year, month, 1) - 330 * 60000); // 00:00 IST on the 1st of next month
+    const rows = await this.prisma.resignation.findMany({
+      where: { companyId, status: 'APPROVED', createdAt: { lt: nextMonthStartIst } },
+      select: { employeeId: true, createdAt: true, approvedLastWorkingDay: true, intendedLastWorkingDay: true },
+    });
+    return new Map(rows.map(r => [r.employeeId, { resignedOn: r.createdAt, lastWorkingDay: r.approvedLastWorkingDay ?? r.intendedLastWorkingDay }]));
+  }
   private progressStart(companyId: number, userId: number | undefined, kind: 'GENERATE' | 'EMAIL', month: number, year: number, total: number) {
     const cur = this.progress.get(companyId);
     if (cur?.running) throw new BadRequestException(`Payroll is already ${cur.kind === 'EMAIL' ? 'sending emails' : 'generating payslips'} (${cur.done} of ${cur.total}). Wait for it to finish.`);
@@ -887,11 +902,52 @@ export class PayrollService {
     return out;
   }
 
-  async previewPayroll(companyId: number, month: number, year: number) {
+  /**
+   * 10 Dec 2026: people not in the month's payroll, with the reason: resignation
+   * accepted (paid in F&F), inactive, or payroll switched off. Inactive and
+   * switched-off people are listed only if they had a payslip in the three
+   * months before, so long-gone staff don't fill the card.
+   */
+  async leftOutOfPayroll(companyId: number, month: number, year: number) {
+    const resigned = await this.resignedOffPayroll(companyId, month, year);
+    const periodIdx = year * 12 + month;
+    const recent = await this.prisma.payslip.findMany({
+      where: { companyId, OR: [1, 2, 3].map(k => { const i = periodIdx - k; return { year: Math.floor((i - 1) / 12), month: ((i - 1) % 12) + 1 }; }) },
+      select: { employeeId: true },
+    });
+    const recentIds = new Set(recent.map(r => r.employeeId));
     const employees = await this.prisma.employee.findMany({
+      where: {
+        companyId,
+        OR: [
+          { id: { in: [...resigned.keys()] } },
+          { id: { in: [...recentIds] }, OR: [{ user: { status: 'SUSPENDED' } }, { allowPayrollGenerate: false }] },
+        ],
+      },
+      select: { id: true, firstName: true, lastName: true, employeeCode: true, avatarUrl: true, allowPayrollGenerate: true, offboardingStatus: true, user: { select: { status: true } }, designation: { select: { name: true } } },
+      orderBy: [{ firstName: 'asc' }],
+    });
+    const day = (d: Date) => new Date(new Date(d).getTime() + 330 * 60000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    return employees.map(e => {
+      const r = resigned.get(e.id);
+      const reason = r ? 'RESIGNED' : e.user?.status === 'SUSPENDED' ? 'INACTIVE' : 'PAYROLL_OFF';
+      const detail = r
+        ? `Resignation accepted (resigned ${day(r.resignedOn)}, last day ${day(r.lastWorkingDay)}): paid in F&F`
+        : reason === 'INACTIVE' ? (e.offboardingStatus === 'SEPARATED' ? 'Separated: login off' : 'Inactive (account deactivated)')
+        : 'Payroll switched off for this person';
+      return {
+        employeeId: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' '), employeeCode: e.employeeCode,
+        avatarUrl: e.avatarUrl, designation: e.designation?.name || null, reason, detail,
+      };
+    });
+  }
+
+  async previewPayroll(companyId: number, month: number, year: number) {
+    const resigned = await this.resignedOffPayroll(companyId, month, year);
+    const employees = (await this.prisma.employee.findMany({
       where: { companyId, user: { status: { not: 'SUSPENDED' } }, allowPayrollGenerate: true },
       include: { salaryStructures: { include: { component: true } }, branch: true, shift: { select: { workingDays: true } }, user: { select: { role: true } } },
-    });
+    })).filter(e => !resigned.has(e.id));
 
     const totalDaysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const startDate = this.payrollDate(year, month, 1);
@@ -1088,7 +1144,8 @@ export class PayrollService {
       generationNote: opts.note?.trim() || null,
     };
 
-    const employees = await this.prisma.employee.findMany({
+    const resigned = await this.resignedOffPayroll(companyId, Number(month), Number(year));
+    const employees = (await this.prisma.employee.findMany({
       // Deactivated staff are off payroll — no draft is created for them.
       // So is anyone switched off on the salary screen, which until now was a
       // dropdown that changed nothing: it read Yes/No, saved neither, and
@@ -1108,7 +1165,7 @@ export class PayrollService {
         shift: { select: { workingDays: true } },
         user: { select: { role: true } },
       }
-    });
+    })).filter(e => !resigned.has(e.id)); // resignation accepted: paid in F&F
 
     // 10 Dec 2026: a company-wide run also clears the month's leftover drafts of
     // people now off payroll (deactivated, or switched off on the salary screen).

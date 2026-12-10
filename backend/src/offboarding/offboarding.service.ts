@@ -716,6 +716,11 @@ export class OffboardingService {
       const rosterBy = new Map(roster.map((x) => [this.dKey(x.date), x]));
       const rule = personalDaysOff(emp as any);
       const today = this.dKey(new Date());
+      // 10 Dec 2026: once a resignation is accepted the leave balance is 0, and
+      // paid leave from the 1st of the month they resigned in (notice period
+      // included) counts as loss of pay. Earlier months' leave stays paid.
+      const resIst = new Date(new Date(r.createdAt ?? Date.now()).getTime() + 330 * 60000);
+      const paidLeaveLopFrom = this.dKey(new Date(Date.UTC(resIst.getUTCFullYear(), resIst.getUTCMonth(), 1)));
 
       for (let m = new Date(start); m.getTime() <= lwd.getTime(); m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1))) {
         const y = m.getUTCFullYear(), mo = m.getUTCMonth();
@@ -723,7 +728,7 @@ export class OffboardingService {
         const from = m.getTime() > start.getTime() ? m : start;
         const monthEnd = new Date(Date.UTC(y, mo, dim));
         const to = monthEnd.getTime() < lwd.getTime() ? monthEnd : lwd;
-        let days = 0, lop = 0, projected = 0;
+        let days = 0, lop = 0, projected = 0, paidLeaveLop = 0;
         const lopDates: string[] = [];
         for (let d = new Date(from); d.getTime() <= to.getTime(); d = new Date(d.getTime() + 86400000)) {
           days++;
@@ -735,8 +740,10 @@ export class OffboardingService {
           let miss = 0;
           if (lv) {
             const lvHalf = isLeaveHalfOn({ ...lv, startDate: this.dKey(lv.startDate), endDate: this.dKey(lv.endDate) }, k);
-            if (lv.leaveType?.isPaid === false) miss = lvHalf ? (st === 'PRESENT' || st === 'HALF_DAY' ? 0.5 : 1) : 1;
+            const unpaid = lv.leaveType?.isPaid === false || k >= paidLeaveLopFrom;
+            if (unpaid) miss = lvHalf ? (st === 'PRESENT' || st === 'HALF_DAY' ? 0.5 : 1) : 1;
             else miss = lvHalf && !st ? 0.5 : 0;
+            if (unpaid && miss && lv.leaveType?.isPaid !== false) paidLeaveLop += miss;
           } else if (st === 'PRESENT') miss = 0;
           else if (st === 'HALF_DAY') miss = 0.5;
           else if (k > today) { projected++; miss = 0; }
@@ -748,7 +755,7 @@ export class OffboardingService {
         months.push({ month: label, daysInMonth: dim, days, lopDays: lop, projectedDays: projected, perDay: this.r2(perDay), lopDates });
         lopTotalDays += lop;
         lines.push({ key: `salary-${y}-${mo + 1}`, label: `Salary ${label} (${days} of ${dim} days)`, type: 'EARNING', amount: this.r2(perDay * days), auto: true });
-        if (lop) lines.push({ key: `lop-${y}-${mo + 1}`, label: `Loss of pay ${label} (${lop} day${lop === 1 ? '' : 's'})`, type: 'DEDUCTION', amount: this.r2(perDay * lop), auto: true });
+        if (lop) lines.push({ key: `lop-${y}-${mo + 1}`, label: `Loss of pay ${label} (${lop} day${lop === 1 ? '' : 's'}${paidLeaveLop ? `, incl. ${paidLeaveLop} day${paidLeaveLop === 1 ? '' : 's'} of leave after resigning` : ''})`, type: 'DEDUCTION', amount: this.r2(perDay * lop), auto: true });
         for (const dd of deductions) {
           lines.push({ key: `ded-${dd.componentId}-${y}-${mo + 1}`, label: `${dd.component.name} ${label}`, type: 'DEDUCTION', amount: this.r2((dd.amount / dim) * Math.max(0, days - lop)), auto: true });
         }

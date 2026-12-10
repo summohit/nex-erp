@@ -156,7 +156,7 @@ export class EmployeesController {
   @Put(':id')
   async update(@Request() req, @Param('id') id: string, @Body() data: any) {
     await this.must(req, 'EDIT', data?.role);
-    return this.employeesService.update(+id, req.user.companyId, data);
+    return this.employeesService.update(+id, req.user.companyId, data, req.user.role);
   }
 
   /**

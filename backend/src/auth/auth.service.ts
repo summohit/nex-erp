@@ -210,6 +210,19 @@ export class AuthService {
       throw new UnauthorizedException('Your account has been deactivated. Please contact your administrator.');
     }
 
+    // Account freeze (10 Dec 2026): the Super Admin can block login between two
+    // dates while the account stays Active.
+    const now = new Date();
+    // A missing table (before the schema is pushed) must never block login.
+    const frozen = await this.prisma.accountFreeze.findFirst({
+      where: { userId: user.id, endedEarlyAt: null, startDate: { lte: now }, endDate: { gte: now } },
+      orderBy: { endDate: 'desc' }, select: { endDate: true },
+    }).catch(() => null);
+    if (frozen) {
+      const until = new Date(frozen.endDate.getTime() + 330 * 60000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+      throw new UnauthorizedException(`Your account is frozen until ${until}. Please contact your administrator.`);
+    }
+
     // Two-factor gate. Note this tests `confirmedAt`, not the existence of a
     // UserTwoFactor row — a row is created the moment enrolment starts, and a
     // half-finished enrolment must not count as protection.

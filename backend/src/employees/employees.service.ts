@@ -1,3 +1,4 @@
+import { decryptValue } from '../common/field-crypto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { generateEmployeeCode } from './employee-code';
 import { normalisePolicy, probationEndFrom, probationMonthsFor } from '../lifecycle/probation-policy';
@@ -565,11 +566,16 @@ export class EmployeesService {
     });
   }
 
-  async update(id: number, companyId: number, data: any) {
+  async update(id: number, companyId: number, data: any, role?: string) {
     const employee = await this.prisma.employee.findFirst({ where: { id, companyId } });
     if (!employee) throw new NotFoundException('Employee not found');
 
     const updateData: any = {};
+    // 10 Dec 2026: a name change goes through a bank / name change request
+    // (Super Admin verifies), so this path only accepts the current name.
+    const nameChanged = (data.firstName && String(data.firstName).trim() !== String(employee.firstName ?? '').trim())
+      || (data.lastName && String(data.lastName).trim() !== String(employee.lastName ?? '').trim());
+    if (nameChanged && role !== 'SUPERADMIN') throw new BadRequestException('A name change needs the Super Admin to verify it. Use "Request change" in Bank details.');
     if (data.firstName) updateData.firstName = data.firstName;
     if (data.lastName) updateData.lastName = data.lastName;
     if (data.nextAppraisalDate !== undefined) updateData.nextAppraisalDate = data.nextAppraisalDate ? new Date(data.nextAppraisalDate) : null;
@@ -821,6 +827,21 @@ export class EmployeesService {
    */
   async updateProfile(id: number, companyId: number, currentUserId: number, role: string, data: any) {
     await this.checkProfileEditPermission(id, companyId, currentUserId, role);
+
+    // 10 Dec 2026: name and bank details change only through a request the
+    // Super Admin verifies (account-controls/bank-changes). Forms resend the
+    // current values, so only a real change is refused.
+    if (role !== 'SUPERADMIN') {
+      const cur = await this.prisma.employee.findFirst({ where: { id, companyId }, select: { firstName: true, lastName: true, bankName: true, bankAccountNumber: true, ifscCode: true } });
+      const norm = (v: any) => (v === null || v === undefined ? '' : String(v).trim());
+      const curAcc = norm(decryptValue(cur?.bankAccountNumber)).replace(/\s+/g, '');
+      const diff = (k: string, now: string) => data[k] !== undefined && norm(data[k]) !== now;
+      if (cur && (diff('firstName', norm(cur.firstName)) || diff('lastName', norm(cur.lastName)) || diff('bankName', norm(cur.bankName))
+        || (data.bankAccountNumber !== undefined && norm(data.bankAccountNumber).replace(/\s+/g, '') !== curAcc)
+        || (data.ifscCode !== undefined && norm(data.ifscCode).toUpperCase() !== norm(cur.ifscCode).toUpperCase()))) {
+        throw new BadRequestException('Name and bank details are used for salary payments, so they change only through a request the Super Admin verifies. Use "Request change" in Bank details.');
+      }
+    }
 
     const updateData: any = {};
 

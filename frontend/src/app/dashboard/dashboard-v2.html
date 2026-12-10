@@ -5,6 +5,15 @@
          TOP BAR: Segmented Control [My Workspace] [My Team] [Organization]
          + Compact Status Pill + Theme Toggle
          ==================================================================== -->
+    <!-- 10 Dec 2026: Happy Birthday banner on the person's own dashboard -->
+    <div class="bday-banner" *ngIf="dashboard()?.common?.myBirthday as b">
+      <span class="bday-emoji">🎂</span>
+      <div>
+        <div class="bday-title">Happy Birthday, {{ b.firstName }}!</div>
+        <div class="bday-sub">Wishing you a wonderful year ahead. Warm wishes from everyone at CES 🎉</div>
+      </div>
+    </div>
+
     <div class="cmd-topbar">
       <div class="cmd-segmented" role="tablist" aria-label="Dashboard perspective">
         <button

@@ -52,6 +52,8 @@ export default function SalaryProcessingScreen() {
   const [year, setYear] = useState(prevMonth.year);
   const [rows, setRows] = useState<any[]>([]);
   const [preview, setPreview] = useState<any | null>(null);
+  const [leftOut, setLeftOut] = useState<any[]>([]);
+  const [leftOpen, setLeftOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState('');
@@ -76,12 +78,14 @@ export default function SalaryProcessingScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [p, pv] = await Promise.all([
+      const [p, pv, lo] = await Promise.all([
         apiClient.get('/payroll/payslips', { params: { month, year } }),
         apiClient.get('/payroll/payslips/preview', { params: { month, year } }).catch(() => ({ data: null })),
+        apiClient.get('/payroll/payslips/left-out', { params: { month, year } }).catch(() => ({ data: [] })),
       ]);
       setRows(p.data || []);
       setPreview(pv.data);
+      setLeftOut(lo.data || []);
     } catch (e) {
       Alert.alert('Could not load', err(e, 'Please try again.'));
     } finally { setLoading(false); setRefreshing(false); }
@@ -409,6 +413,32 @@ export default function SalaryProcessingScreen() {
                 <View key={k} style={s.line}><Text style={s.lineName}>{k}</Text><Text style={s.lineAmt}>{inr(v)}</Text></View>
               ))}
               {deductions.list.length > 0 && <View style={[s.line, s.lineTotal]}><Text style={[s.lineName, { fontWeight: '700' }]}>Total</Text><Text style={s.lineAmt}>{inr(deductions.total)}</Text></View>}
+            </View>
+          )}
+
+          {/* 10 Dec 2026: who is not in this month's payroll, and why */}
+          {leftOut.length > 0 && (
+            <View style={[s.card, { borderColor: '#FDE68A', backgroundColor: '#FFFBEB' }]}>
+              <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} onPress={() => setLeftOpen(o => !o)} activeOpacity={0.8}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.cardTitle, { color: '#92400E' }]}>Not in this month's payroll · {leftOut.length}</Text>
+                  <Text style={[s.muted, { color: '#A16207' }]}>Resigned (paid in F&F), inactive or payroll off</Text>
+                </View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#1373E5' }}>{leftOpen ? 'Hide' : 'Show'}</Text>
+              </TouchableOpacity>
+              {leftOpen && leftOut.map(p => (
+                <View key={p.employeeId} style={{ paddingTop: 10, marginTop: 10, borderTopWidth: 1, borderTopColor: '#FDE68A', gap: 3 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: '#0F172A' }} numberOfLines={1}>{p.name}{p.employeeCode ? ` · ${p.employeeCode}` : ''}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden',
+                      backgroundColor: p.reason === 'RESIGNED' ? '#FEF3C7' : p.reason === 'INACTIVE' ? '#FEE2E2' : '#F1F5F9',
+                      color: p.reason === 'RESIGNED' ? '#B45309' : p.reason === 'INACTIVE' ? '#B91C1C' : '#475569' }}>
+                      {p.reason === 'RESIGNED' ? 'Resigned' : p.reason === 'INACTIVE' ? 'Inactive' : 'Payroll off'}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 12, color: '#475569' }}>{p.detail}</Text>
+                </View>
+              ))}
             </View>
           )}
 

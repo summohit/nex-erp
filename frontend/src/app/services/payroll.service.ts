@@ -240,6 +240,8 @@ export class PayrollService {
   }
 
   /** #17: the running (or last) generate / email run. */
+  /** 10 Dec 2026: who is not in the month's payroll, and why. */
+  leftOut(month: number, year: number): Observable<any[]> { return this.http.get<any[]>(`${this.apiUrl}/payslips/left-out`, { params: { month: String(month), year: String(year) } }); }
   getProgress(): Observable<any> { return this.http.get<any>(`${this.apiUrl}/progress`); }
 
   sendPayslipEmails(month: number, year: number): Observable<{ message: string; sentCount: number; failedCount: number; totalCount: number }> {

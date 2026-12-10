@@ -31,6 +31,19 @@ export class DashboardService {
     private salesService: SalesService
   ) {}
 
+  /** Today (IST) is this person's birthday: { firstName, age } — else null. 29 Feb counts on 28 Feb in other years. */
+  private async getMyBirthday(employeeId?: number | null) {
+    if (!employeeId) return null;
+    const e = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { firstName: true, dateOfBirth: true } });
+    if (!e?.dateOfBirth) return null;
+    const ist = new Date(Date.now() + 330 * 60000);
+    const y = ist.getUTCFullYear(), m = ist.getUTCMonth(), d = ist.getUTCDate();
+    const b = new Date(e.dateOfBirth);
+    const leap = new Date(Date.UTC(y, 1, 29)).getUTCMonth() === 1;
+    const hit = b.getUTCMonth() === 1 && b.getUTCDate() === 29 && !leap ? m === 1 && d === 28 : b.getUTCMonth() === m && b.getUTCDate() === d;
+    return hit ? { firstName: e.firstName } : null;
+  }
+
   async getDashboard(user: DashboardUser) {
     const common = await this.buildCommon(user);
 
@@ -119,6 +132,8 @@ export class DashboardService {
       myHoursLogged,
       myShiftSchedule,
       birthdays: people.birthdays,
+      // 10 Dec 2026: "Happy Birthday" banner on the person's own dashboard.
+      myBirthday: await this.getMyBirthday(user.employeeId),
       anniversaries: people.anniversaries,
       todayJoinings: people.todayJoinings,
       todayAnniversaries: people.todayAnniversaries,

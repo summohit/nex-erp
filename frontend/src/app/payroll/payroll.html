@@ -378,6 +378,27 @@
   <div class="tab-content" *ngIf="activeTab() === 'processing' && isAdmin()">
     <div class="processing-section">
 
+      <!-- 10 Dec 2026: bank / name approvals and account freeze -->
+      <div class="ac-shortcut" *ngIf="isSuperAdminUser()">
+        <button type="button" (click)="router.navigate(['/account-controls'])">Bank / name change approvals &amp; account freeze →</button>
+      </div>
+
+      <!-- 10 Dec 2026: who is not in this month's payroll, and why -->
+      <div class="left-out-card" *ngIf="leftOut().length">
+        <button type="button" class="left-out-head" (click)="leftOutOpen.set(!leftOutOpen())">
+          <span class="left-out-title">Not in this month's payroll · {{ leftOut().length }}</span>
+          <span class="left-out-sub">Resigned (paid in F&amp;F), inactive or payroll switched off</span>
+          <span class="left-out-toggle">{{ leftOutOpen() ? 'Hide' : 'Show' }}</span>
+        </button>
+        <div class="left-out-list" *ngIf="leftOutOpen()">
+          <div class="left-out-row" *ngFor="let p of leftOut()">
+            <span class="left-out-name">{{ p.name }}<small *ngIf="p.employeeCode"> · {{ p.employeeCode }}</small></span>
+            <span class="left-out-tag" [attr.data-reason]="p.reason">{{ p.reason === 'RESIGNED' ? 'Resigned' : p.reason === 'INACTIVE' ? 'Inactive' : 'Payroll off' }}</span>
+            <span class="left-out-detail">{{ p.detail }}</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Enhanced Pre-flight Attendance Alert Banner -->
       <div class="preflight-banner" *ngIf="payrollPreview() as pre"
            [class.is-alarming]="previewIsAlarming()">

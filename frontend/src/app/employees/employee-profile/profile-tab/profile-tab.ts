@@ -150,6 +150,7 @@ export class ProfileTabComponent implements OnInit {
     this._employeeData = value;
     if (value) {
       this.initForm();
+      this.loadBankRequests();
       this.loadHourlyCost();
     }
   }
@@ -223,6 +224,44 @@ export class ProfileTabComponent implements OnInit {
       } catch (e) {}
     }
     return role === 'ADMIN' || role === 'HR' || role === 'SUPERADMIN';
+  }
+
+  // ── 10 Dec 2026: bank / name change requests ──
+  /** Name and bank fields are read-only except for the Super Admin and during onboarding. */
+  get lockBankName(): boolean { return !this.onboarding && this.authService.currentUser()?.role !== 'SUPERADMIN'; }
+  bankPending: any = null;
+  bankLast: any = null;
+  bankReq: any = null;
+  bankSending = false;
+  private bankApi = `${environment.apiUrl}/account-controls/bank-changes`;
+  loadBankRequests() {
+    const id = this._employeeData?.id;
+    if (!id || !this.lockBankName) return;
+    this.http.get<any[]>(`${this.bankApi}/mine`, { params: { employeeId: String(id) } }).subscribe({
+      next: (rows) => { this.bankLast = rows?.[0] || null; this.bankPending = rows?.find((r) => r.status === 'PENDING') || null; },
+      error: () => { this.bankPending = null; },
+    });
+  }
+  openBankRequest() {
+    const e = this._employeeData || {};
+    this.bankReq = { firstName: e.firstName || '', lastName: e.lastName || '', bankName: e.bankName || '', accountNumber: '', ifsc: e.ifscCode || '', note: '', confirmed: false };
+  }
+  sendBankRequest() {
+    if (!this.bankReq) return;
+    const b = { ...this.bankReq, employeeId: this._employeeData?.id };
+    if (!String(b.accountNumber || '').trim()) delete b.accountNumber; // blank = keep current number
+    this.bankSending = true;
+    this.http.post(this.bankApi, b).subscribe({
+      next: () => { this.bankSending = false; this.bankReq = null; this.toast.success('Sent to the Super Admin for verification'); this.loadBankRequests(); },
+      error: (e) => { this.bankSending = false; this.toast.error(e?.error?.message || 'Could not send the request'); },
+    });
+  }
+  cancelBankRequest(id: number) {
+    if (!confirm('Cancel this change request?')) return;
+    this.http.patch(`${this.bankApi}/${id}/cancel`, {}).subscribe({
+      next: () => { this.toast.success('Request cancelled'); this.loadBankRequests(); },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not cancel'),
+    });
   }
 
   get canEditPersonalDetails(): boolean {

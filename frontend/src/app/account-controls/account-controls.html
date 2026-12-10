@@ -1,0 +1,86 @@
+<div class="ac-page">
+  <div class="ac-head">
+    <div>
+      <h1>Account controls</h1>
+      <p>Verify bank / name changes and freeze logins. Super Admin only.</p>
+    </div>
+  </div>
+
+  <div class="ac-empty" *ngIf="!isSuper()">Only the Super Admin can open this page.</div>
+
+  <ng-container *ngIf="isSuper()">
+    <div class="ac-tabs">
+      <button [class.active]="tab() === 'bank'" (click)="tab.set('bank')">Bank / name changes <span class="ac-count" *ngIf="pendingCount()">{{ pendingCount() }}</span></button>
+      <button [class.active]="tab() === 'freeze'" (click)="tab.set('freeze')">Account freeze</button>
+    </div>
+
+    <!-- ───── Bank / name changes ───── -->
+    <div *ngIf="tab() === 'bank'">
+      <div class="ac-filter">
+        <button [class.active]="bankFilter() === 'PENDING'" (click)="bankFilter.set('PENDING')">Pending</button>
+        <button [class.active]="bankFilter() === 'ALL'" (click)="bankFilter.set('ALL')">All</button>
+      </div>
+      <div class="ac-empty" *ngIf="!bankShown().length">No {{ bankFilter() === 'PENDING' ? 'pending ' : '' }}requests.</div>
+      <div class="ac-card" *ngFor="let r of bankShown()">
+        <div class="ac-card-head">
+          <div>
+            <b>{{ r.employeeName }}</b><span class="muted" *ngIf="r.employeeCode"> · {{ r.employeeCode }}</span>
+            <div class="muted">Asked by {{ r.requestedByName || '—' }} · {{ r.createdAt | date:'d MMM y, h:mm a' }}</div>
+          </div>
+          <span class="ac-status" [attr.data-s]="r.status">{{ r.status | titlecase }}</span>
+        </div>
+        <table class="ac-diff">
+          <tr><th></th><th>Now</th><th>Asked for</th></tr>
+          <tr *ngIf="changed(r,'FirstName') || changed(r,'LastName')"><td>Name</td><td>{{ r.oldFirstName }} {{ r.oldLastName }}</td><td class="new">{{ changed(r,'FirstName') ? r.newFirstName : r.oldFirstName }} {{ changed(r,'LastName') ? r.newLastName : r.oldLastName }}</td></tr>
+          <tr *ngIf="changed(r,'BankName')"><td>Bank</td><td>{{ r.oldBankName || '—' }}</td><td class="new">{{ r.newBankName || '—' }}</td></tr>
+          <tr *ngIf="changed(r,'AccountNumber')"><td>Account no.</td><td>{{ mask(r.oldAccountNumber) }}</td><td class="new mono">{{ r.newAccountNumber || '—' }}</td></tr>
+          <tr *ngIf="changed(r,'Ifsc')"><td>IFSC</td><td>{{ r.oldIfsc || '—' }}</td><td class="new mono">{{ r.newIfsc || '—' }}</td></tr>
+        </table>
+        <div class="ac-note" *ngIf="r.note">Note: {{ r.note }}</div>
+        <div class="ac-warn" *ngFor="let w of r.warnings">⚠ {{ w }}</div>
+        <div class="ac-note" *ngIf="r.status === 'REJECTED'">Rejected by {{ r.reviewedByName }}: {{ r.rejectReason }}</div>
+        <div class="ac-note" *ngIf="r.status === 'APPROVED'">Approved by {{ r.reviewedByName }} · {{ r.reviewedAt | date:'d MMM y' }}</div>
+        <div class="ac-actions" *ngIf="r.status === 'PENDING'">
+          <button class="btn btn-outline" [disabled]="busy() === r.id" (click)="reject(r)">Reject</button>
+          <button class="btn btn-primary" [disabled]="busy() === r.id" (click)="approve(r)">Verify &amp; approve</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───── Account freeze ───── -->
+    <div *ngIf="tab() === 'freeze'">
+      <div class="ac-card">
+        <b>Freeze a login</b>
+        <div class="muted">The account stays Active. Login is refused between the dates with "Your account is frozen until …". Anyone already logged in is not logged out.</div>
+        <div class="ac-form">
+          <label>Person
+            <input class="form-control" placeholder="Search name or code" [(ngModel)]="empSearch">
+            <select class="form-control" [(ngModel)]="form.employeeId">
+              <option [ngValue]="null">Select…</option>
+              <option *ngFor="let e of filteredEmployees()" [ngValue]="e.id">{{ e.name }}{{ e.code ? ' · ' + e.code : '' }}</option>
+            </select>
+          </label>
+          <label>From<input type="date" class="form-control" [(ngModel)]="form.startDate"></label>
+          <label>Until (inclusive)<input type="date" class="form-control" [(ngModel)]="form.endDate" [min]="form.startDate"></label>
+          <label class="wide">Reason<input class="form-control" [(ngModel)]="form.reason" placeholder="Why the login is frozen"></label>
+        </div>
+        <div class="ac-actions"><button class="btn btn-primary" [disabled]="saving" (click)="freeze()">{{ saving ? 'Saving…' : 'Freeze login' }}</button></div>
+      </div>
+
+      <div class="ac-empty" *ngIf="!freezes().length">No freezes yet.</div>
+      <table class="ac-table" *ngIf="freezes().length">
+        <tr><th>Person</th><th>From</th><th>Until</th><th>Reason</th><th>Status</th><th>By</th><th></th></tr>
+        <tr *ngFor="let f of freezes()">
+          <td><b>{{ f.employeeName }}</b><span class="muted" *ngIf="f.employeeCode"> · {{ f.employeeCode }}</span></td>
+          <td>{{ f.startDate | date:'d MMM y':'+0530' }}</td>
+          <td>{{ f.endDate | date:'d MMM y':'+0530' }}</td>
+          <td>{{ f.reason }}</td>
+          <td><span class="ac-status" [attr.data-s]="f.state">{{ f.state === 'ENDED_EARLY' ? 'Ended early' : (f.state | titlecase) }}</span>
+            <div class="muted" *ngIf="f.endedEarlyAt">by {{ f.endedEarlyByName }}, {{ f.endedEarlyAt | date:'d MMM, h:mm a' }}</div></td>
+          <td>{{ f.frozenByName }}</td>
+          <td><button class="btn btn-outline btn-sm" *ngIf="f.state === 'ACTIVE' || f.state === 'SCHEDULED'" [disabled]="busy() === f.id" (click)="endEarly(f)">Unfreeze now</button></td>
+        </tr>
+      </table>
+    </div>
+  </ng-container>
+</div>

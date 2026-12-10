@@ -1898,7 +1898,7 @@ export class PayrollComponent implements OnInit {
     public authService: AuthService,
     private toast: HotToastService,
     private route: ActivatedRoute,
-    private router: Router
+    public router: Router
   ) {}
 
   ngOnInit() {
@@ -2006,9 +2006,17 @@ export class PayrollComponent implements OnInit {
   payrollPreview = signal<PayrollPreview | null>(null);
   isPreviewing = signal(false);
 
+  /** 10 Dec 2026: people not in this month's payroll, with the reason. */
+  leftOut = signal<any[]>([]);
+  leftOutOpen = signal(false);
+
   loadPayrollPreview() {
     this.isPreviewing.set(true);
     const m = Number(this.selectedMonth()), y = Number(this.selectedYear());
+    this.payrollService.leftOut(m, y).subscribe({
+      next: (rows) => { if (m === Number(this.selectedMonth()) && y === Number(this.selectedYear())) this.leftOut.set(rows || []); },
+      error: () => this.leftOut.set([]),
+    });
     this.payrollService.previewPayroll(m, y)
       .subscribe({
         // 1 Dec 2026: ignore a late answer for a month no longer on screen.

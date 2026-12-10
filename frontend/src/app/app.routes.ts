@@ -316,6 +316,11 @@ export const routes: Routes = [
         loadComponent: () => import('./payroll/pay-profiles/pay-profile-detail').then(m => m.PayProfileDetailComponent)
       },
       {
+        // 10 Dec 2026: bank / name change approvals and account freeze (Super Admin).
+        path: 'account-controls',
+        loadComponent: () => import('./account-controls/account-controls').then(m => m.AccountControlsComponent)
+      },
+      {
         path: 'payroll/:tab',
         canActivate: [permissionGuard],
         data: { module: 'payroll' },

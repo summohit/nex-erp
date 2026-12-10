@@ -10,6 +10,9 @@ import {
   Platform,
   UIManager,
   Modal,
+  Alert,
+  Switch,
+  ActivityIndicator,
 } from 'react-native';
 import {
   User,
@@ -27,6 +30,8 @@ import {
   CheckCircle2,
   Search,
 } from 'lucide-react-native';
+import { apiClient } from '../../../api/apiClient';
+import { useAuthStore } from '../../../store/authStore';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -370,6 +375,38 @@ export default function PersonalTab({ profileData, onFormChange, isOwner, refres
   const [formData, setFormData] = useState(profileData || {});
   const lastSyncedVersion = useRef<number | undefined>(undefined);
   const [isDatePickerVisible, setDatePickerVisibility] = useState(false);
+  // 10 Dec 2026: name and bank details change only through a request the Super Admin verifies.
+  const isSuper = String(useAuthStore(st => st.user)?.role || '').toUpperCase() === 'SUPERADMIN';
+  const lockBank = !isSuper;
+  const [bankReqs, setBankReqs] = useState<any[]>([]);
+  const [bankReq, setBankReq] = useState<any | null>(null);
+  const [bankSending, setBankSending] = useState(false);
+  const bankPending = bankReqs.find(r => r.status === 'PENDING');
+  const bankLast = bankReqs[0];
+  const loadBankReqs = () => {
+    if (!profileData?.id || !lockBank) return;
+    apiClient.get('/account-controls/bank-changes/mine', { params: { employeeId: profileData.id } })
+      .then(r => setBankReqs(r.data || [])).catch(() => setBankReqs([]));
+  };
+  useEffect(loadBankReqs, [profileData?.id, refreshVersion]);
+  const sendBankReq = async () => {
+    if (!bankReq?.confirmed) return;
+    const body: any = { ...bankReq, employeeId: profileData?.id };
+    if (!String(body.accountNumber || '').trim()) delete body.accountNumber;
+    setBankSending(true);
+    try {
+      await apiClient.post('/account-controls/bank-changes', body);
+      setBankReq(null);
+      Alert.alert('Sent', 'The Super Admin will verify the change. Your current details stay in use until then.');
+      loadBankReqs();
+    } catch (e: any) {
+      Alert.alert('Could not send', e?.response?.data?.message || 'Please try again.');
+    } finally { setBankSending(false); }
+  };
+  const cancelBankReq = (id: number) => Alert.alert('Cancel request?', 'Your change request will be withdrawn.', [
+    { text: 'No', style: 'cancel' },
+    { text: 'Cancel request', style: 'destructive', onPress: () => apiClient.patch(`/account-controls/bank-changes/${id}/cancel`).then(loadBankReqs).catch((e: any) => Alert.alert('Could not cancel', e?.response?.data?.message || 'Please try again.')) },
+  ]);
   const [currentDateField, setCurrentDateField] = useState('');
 
   useEffect(() => {
@@ -435,9 +472,30 @@ export default function PersonalTab({ profileData, onFormChange, isOwner, refres
       >
         <Field label="Official Email" field="email" value={officialEmail} isOwner={isOwner} onChangeValue={updateField} readOnly />
         <Field label="Mobile Phone" field="phone" value={getVal('phone')} isOwner={isOwner} onChangeValue={updateField} placeholder="+1 234 567 890" keyboardType="phone-pad" />
-        <Field label="Bank Name" field="bankName" value={getVal('bankName')} isOwner={isOwner} onChangeValue={updateField} placeholder="e.g. Chase, HDFC Bank" />
-        <Field label="Account Number" field="bankAccountNumber" value={getVal('bankAccountNumber')} isOwner={isOwner} onChangeValue={updateField} placeholder="XXXX-XXXX-XXXX" keyboardType="numeric" />
-        <Field label="IFSC / Routing Code" field="ifscCode" value={getVal('ifscCode')} isOwner={isOwner} onChangeValue={updateField} placeholder="e.g. HDFC0001234" />
+        <Field label="Bank Name" field="bankName" value={getVal('bankName')} isOwner={isOwner} readOnly={lockBank} onChangeValue={updateField} placeholder="e.g. Chase, HDFC Bank" />
+        <Field label="Account Number" field="bankAccountNumber" value={getVal('bankAccountNumber')} isOwner={isOwner} readOnly={lockBank} onChangeValue={updateField} placeholder="XXXX-XXXX-XXXX" keyboardType="numeric" />
+        <Field label="IFSC / Routing Code" field="ifscCode" value={getVal('ifscCode')} isOwner={isOwner} readOnly={lockBank} onChangeValue={updateField} placeholder="e.g. HDFC0001234" />
+        {lockBank && (
+          <View style={styles.bankNote}>
+            <Text style={styles.bankNoteTitle}>Used for your salary transfer</Text>
+            <Text style={styles.bankNoteText}>Name, bank, account number and IFSC must match your bank passbook / cheque exactly (no dots or extra symbols in the name). Changes are verified by the Super Admin before they are saved.</Text>
+            {bankPending ? (
+              <View style={{ marginTop: 8, gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#1373E5' }}>Change requested · waiting for the Super Admin</Text>
+                <TouchableOpacity onPress={() => cancelBankReq(bankPending.id)}><Text style={{ fontSize: 12, fontWeight: '600', color: '#B91C1C' }}>Cancel request</Text></TouchableOpacity>
+              </View>
+            ) : (
+              <>
+                {bankLast?.status === 'REJECTED' && <Text style={{ marginTop: 6, fontSize: 12, color: '#B91C1C' }}>Last request rejected: {bankLast.rejectReason}</Text>}
+                {isOwner && (
+                  <TouchableOpacity style={styles.bankBtn} onPress={() => setBankReq({ firstName: getVal('firstName') || '', lastName: getVal('lastName') || '', bankName: getVal('bankName') || '', accountNumber: '', ifsc: getVal('ifscCode') || '', note: '', confirmed: false })}>
+                    <Text style={styles.bankBtnText}>Request change</Text>
+                  </TouchableOpacity>
+                )}
+              </>
+            )}
+          </View>
+        )}
       </CollapsibleSection>
 
       {/* 2. Personal Details */}
@@ -458,8 +516,8 @@ export default function PersonalTab({ profileData, onFormChange, isOwner, refres
           disabled={!isOwner}
         />
 
-        <Field label="First Name" field="firstName" value={getVal('firstName')} isOwner={isOwner} onChangeValue={updateField} />
-        <Field label="Last Name" field="lastName" value={getVal('lastName')} isOwner={isOwner} onChangeValue={updateField} />
+        <Field label="First Name" field="firstName" value={getVal('firstName')} isOwner={isOwner} readOnly={lockBank} onChangeValue={updateField} />
+        <Field label="Last Name" field="lastName" value={getVal('lastName')} isOwner={isOwner} readOnly={lockBank} onChangeValue={updateField} />
 
         {/* Gender → dropdown */}
         <DropdownPicker
@@ -621,6 +679,33 @@ export default function PersonalTab({ profileData, onFormChange, isOwner, refres
         <Field label="About Me / Bio" field="about" value={getVal('about')} isOwner={isOwner} onChangeValue={updateField} multiline placeholder="A short bio..." />
       </CollapsibleSection>
 
+      <Modal visible={!!bankReq} transparent animationType="slide" onRequestClose={() => setBankReq(null)}>
+        <View style={styles.bankSheetWrap}>
+          <ScrollView style={styles.bankSheet} keyboardShouldPersistTaps="handled">
+            <Text style={styles.bankSheetTitle}>Request a bank / name change</Text>
+            <View style={styles.bankWarn}><Text style={styles.bankWarnText}>These details are used to pay your salary. Enter them exactly as printed on your bank passbook or cancelled cheque. A wrong name or number can make the bank reject your salary.</Text></View>
+            {([['firstName', 'First name'], ['lastName', 'Last name'], ['bankName', 'Bank name'], ['accountNumber', 'Account number (leave blank to keep)'], ['ifsc', 'IFSC'], ['note', 'Reason / note']] as const).map(([k, l]) => (
+              <View key={k} style={{ marginBottom: 10 }}>
+                <Text style={styles.label}>{l}</Text>
+                <TextInput style={styles.input} value={bankReq?.[k] ?? ''} placeholderTextColor="#94A3B8"
+                  keyboardType={k === 'accountNumber' ? 'number-pad' : 'default'} autoCapitalize={k === 'ifsc' ? 'characters' : 'words'}
+                  onChangeText={v => setBankReq((b: any) => ({ ...b, [k]: k === 'ifsc' ? v.toUpperCase() : v }))} />
+              </View>
+            ))}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8 }}>
+              <Switch value={!!bankReq?.confirmed} onValueChange={v => setBankReq((b: any) => ({ ...b, confirmed: v }))} />
+              <Text style={{ flex: 1, fontSize: 13, color: '#0F172A' }}>I confirm these details match my bank records exactly.</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, marginBottom: 24 }}>
+              <TouchableOpacity style={[styles.bankBtn, { flex: 1, backgroundColor: '#F1F5F9' }]} onPress={() => setBankReq(null)}><Text style={[styles.bankBtnText, { color: '#475569' }]}>Cancel</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.bankBtn, { flex: 1, backgroundColor: '#1373E5', opacity: bankReq?.confirmed && !bankSending ? 1 : 0.5 }]} disabled={!bankReq?.confirmed || bankSending} onPress={sendBankReq}>
+                {bankSending ? <ActivityIndicator color="#fff" /> : <Text style={[styles.bankBtnText, { color: '#fff' }]}>Send for approval</Text>}
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+
       <DateTimePickerModal
         isVisible={isDatePickerVisible}
         mode="date"
@@ -634,6 +719,16 @@ export default function PersonalTab({ profileData, onFormChange, isOwner, refres
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  bankNote: { backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 10, padding: 12, marginTop: 4 },
+  bankNoteTitle: { fontSize: 13, fontWeight: '700', color: '#92400E' },
+  bankNoteText: { fontSize: 12, color: '#92400E', marginTop: 3, lineHeight: 17 },
+  bankBtn: { marginTop: 10, borderRadius: 10, paddingVertical: 10, alignItems: 'center', backgroundColor: '#EAF2FE' },
+  bankBtnText: { fontSize: 14, fontWeight: '600', color: '#1373E5' },
+  bankSheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.45)' },
+  bankSheet: { maxHeight: '90%', backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20 },
+  bankSheetTitle: { fontSize: 17, fontWeight: '700', color: '#0F172A', marginBottom: 10 },
+  bankWarn: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 10, padding: 10, marginBottom: 14 },
+  bankWarnText: { fontSize: 12, color: '#991B1B', lineHeight: 17 },
   container: { flex: 1, backgroundColor: '#F8FAFC' },
   contentContainer: { paddingBottom: 40, gap: 14 },
 
