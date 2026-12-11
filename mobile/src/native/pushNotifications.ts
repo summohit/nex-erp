@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, PermissionsAndroid } from 'react-native';
 import { getApp } from '@react-native-firebase/app';
 import {
@@ -112,6 +113,7 @@ export async function registerDeviceToken(): Promise<string | null> {
  */
 export async function unregisterDeviceToken(): Promise<void> {
   try {
+    if (!(await AsyncStorage.getItem('userToken'))) return; // nobody signed in
     const token = await getFcmToken(getMessaging(getApp()));
     if (!token) return;
     await apiClient.delete('/notifications/devices', { data: { token } });

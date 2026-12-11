@@ -45,7 +45,7 @@ const ago = (v?: string) => {
 const clock = (v: string) => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const dayOf = (v: string) => new Date(v).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const visitor = (c: any) => c?.visitorName || c?.visitorEmail || c?.visitorPhone || `Visitor #${c?.id}`;
-const initials = (n: string) => (n.split(/\s+/).map((w) => w.replace(/[^A-Za-z0-9]/g, '')[0] || '').join('').slice(0, 2) || '?').toUpperCase();
+const initials = (n: string) => (n.split(/\s+/).map((w) => w.replace(/[^A-Za-z]/g, '')[0] || '').join('').slice(0, 2) || '?').toUpperCase();
 const dur = (s?: number | null) => (s == null ? '—' : s < 60 ? `${s} sec` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const device = (ua?: string | null) => {
   if (!ua) return '—';

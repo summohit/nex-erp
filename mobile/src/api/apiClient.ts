@@ -155,8 +155,12 @@ apiClient.interceptors.response.use(
       }
 
       // No refresh token, or the server refused it: the session is genuinely
-      // over, so fall back to the old behaviour.
-      await useAuthStore.getState().logout();
+      // over, so fall back to the old behaviour. Not when nobody is signed in,
+      // and never for the sign-out's own "unregister this phone" call: that
+      // made sign-out call itself in a loop, which then threw away the next
+      // sign-in (11 Dec 2026).
+      const isUnregister = String(original.method).toLowerCase() === 'delete' && String(original.url || '').includes('/notifications/devices');
+      if (useAuthStore.getState().token && !isUnregister) await useAuthStore.getState().logout();
     }
 
     return Promise.reject(error);
