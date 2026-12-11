@@ -1,4 +1,4 @@
-import { routeForLink } from '../../native/notificationRoutes';
+import { routeForLink, openAppRoute, WEB_SCREEN } from '../../native/notificationRoutes';
 import React, { useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -183,6 +183,7 @@ export default function NotificationsScreen() {
     const dest = item.linkUrl ? routeForLink(item.linkUrl) : null;
     if (dest && dest.screen !== 'Notifications') {
       if (TAB_SCREENS.has(dest.screen)) setReturnTo('Notifications', dest.screen);
+      if (dest.screen === WEB_SCREEN) { openAppRoute(navigation, dest, navigateTo); return; }
       navigateTo(navigation, dest.screen, dest.params);
     }
   }, [markNotificationRead, navigation]);

@@ -298,34 +298,63 @@ const Field: React.FC<FieldProps> = ({
   multiline = false,
   placeholder = '',
   keyboardType = 'default',
-}) => (
-  <View style={styles.inputContainer}>
-    <View style={styles.labelRow}>
-      <Text style={styles.label}>{label}</Text>
-      {readOnly && (
-        <View style={styles.lockedBadge}>
-          <Lock size={10} color="#94A3B8" />
-          <Text style={styles.lockedText}>Read only</Text>
-        </View>
-      )}
+}) => {
+  const { employeeId, canReveal } = React.useContext(RevealCtx);
+  const [full, setFull] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setFull(null); }, [value, employeeId]);
+  const masked = looksMasked(value);
+  const reveal = async () => {
+    if (!employeeId || busy) return;
+    setBusy(true);
+    try {
+      const { data } = await apiClient.get('/privacy/unmask', { params: { employeeId, field } });
+      setFull(data?.value || '');
+    } catch (e: any) {
+      Alert.alert('Could not show the number', e?.response?.data?.message || 'Please try again.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <View style={styles.inputContainer}>
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>{label}</Text>
+        {masked && canReveal && (
+          <TouchableOpacity onPress={() => (full != null ? setFull(null) : reveal())} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            {busy ? <ActivityIndicator size="small" color="#1373E5" /> : <Text style={styles.revealText}>{full != null ? 'Hide' : 'Show'}</Text>}
+          </TouchableOpacity>
+        )}
+        {readOnly && !masked && (
+          <View style={styles.lockedBadge}>
+            <Lock size={10} color="#94A3B8" />
+            <Text style={styles.lockedText}>Read only</Text>
+          </View>
+        )}
+      </View>
+      <TextInput
+        style={[
+          styles.input,
+          (!isOwner || readOnly || masked) && styles.readOnlyInput,
+          multiline && styles.textArea,
+        ]}
+        value={full ?? value}
+        onChangeText={(v) => onChangeValue(field, v)}
+        editable={isOwner && !readOnly && !masked}
+        multiline={multiline}
+        placeholder={placeholder || `Enter ${label.toLowerCase()}`}
+        placeholderTextColor="#94A3B8"
+        textAlignVertical={multiline ? 'top' : 'center'}
+        keyboardType={keyboardType}
+      />
     </View>
-    <TextInput
-      style={[
-        styles.input,
-        (!isOwner || readOnly) && styles.readOnlyInput,
-        multiline && styles.textArea,
-      ]}
-      value={value}
-      onChangeText={(v) => onChangeValue(field, v)}
-      editable={isOwner && !readOnly}
-      multiline={multiline}
-      placeholder={placeholder || `Enter ${label.toLowerCase()}`}
-      placeholderTextColor="#94A3B8"
-      textAlignVertical={multiline ? 'top' : 'center'}
-      keyboardType={keyboardType}
-    />
-  </View>
-);
+  );
+};
+
+// ─── Reveal masked numbers (11 Dec 2026) ─────────────────────────────────────
+// PAN, bank account, UAN and similar arrive masked (XXXXXX1234) for anyone but
+// the person. The Super Admin (and the person, if ever masked) can tap "Show":
+// the server returns the full number and records who looked (Privacy → Access log).
+const RevealCtx = React.createContext<{ employeeId?: number; canReveal: boolean }>({ canReveal: false });
+const looksMasked = (v?: string) => typeof v === 'string' && /^X{3,}/.test(v);
 
 // ─── DateField ───────────────────────────────────────────────────────────────
 
@@ -454,7 +483,10 @@ export default function PersonalTab({ profileData, onFormChange, isOwner, refres
   const getVal = (field: string) =>
     formData[field] !== undefined && formData[field] !== null ? String(formData[field]) : '';
 
+  const meId = useAuthStore(st => st.user)?.id;
+  const canReveal = isSuper || (!!profileData?.userId && profileData.userId === meId);
   return (
+    <RevealCtx.Provider value={{ employeeId: profileData?.id, canReveal }}>
     <ScrollView
       style={styles.container}
       showsVerticalScrollIndicator={false}
@@ -713,6 +745,7 @@ export default function PersonalTab({ profileData, onFormChange, isOwner, refres
         onCancel={() => setDatePickerVisibility(false)}
       />
     </ScrollView>
+    </RevealCtx.Provider>
   );
 }
 
@@ -786,6 +819,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 4,
   },
+  revealText: { fontSize: 12, fontWeight: '600', color: '#1373E5' },
   lockedText: { fontSize: 10, color: '#94A3B8', fontWeight: '600' },
 
   // Text input

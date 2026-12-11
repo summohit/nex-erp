@@ -103,10 +103,12 @@ function AccessDeniedView({ onBack }: { onBack: () => void }) {
 export default function ProjectDetailScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
-  const { projectId, projectName, taskId, taskKey } = route.params || {};
+  const { projectId, projectName, taskId, taskKey, initialTab } = route.params || {};
   const { fetchProjectDetails, isLoading, currentProject, currentIssues, accessDenied } = useProjectStore();
 
-  const [activeTab, setActiveTab] = useState('board');
+  const [activeTab, setActiveTab] = useState<string>(initialTab || 'board');
+  // Opened from a notification for a tab (e.g. Discussions): switch to it.
+  useEffect(() => { if (initialTab) setActiveTab(initialTab); }, [initialTab]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
   const isSuperAdmin = useAuthStore((st) => st.user?.role) === 'SUPERADMIN';

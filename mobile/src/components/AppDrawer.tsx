@@ -58,6 +58,8 @@ import { useMenuStore, MenuItem } from '../store/menuStore';
 import { useDashboardStore } from '../store/dashboardStore';
 import { navigateTo } from '../navigation/navigationUtils';
 import FeedbackModal from './FeedbackModal';
+import { openWhatsNew } from './WhatsNew';
+import { APP_VERSION } from '../appVersion';
 
 import { FONT_HEAD, FONT_TEXT, FONT_TEXT_MEDIUM, FONT_TEXT_SEMIBOLD } from '../theme/fonts';
 const PANEL_WIDTH = Math.min(300, Dimensions.get('window').width * 0.78);
@@ -676,6 +678,11 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
                 )}
               </ScrollView>
 
+              <TouchableOpacity style={styles.whatsNewRow} onPress={() => { onClose(); setTimeout(openWhatsNew, 300); }} activeOpacity={0.7}>
+                <Text style={styles.whatsNewText}>What's new in MIRA</Text>
+                <Text style={styles.whatsNewVer}>v{APP_VERSION}</Text>
+              </TouchableOpacity>
+
               {/* Elevated Footer User Profile Dock */}
               <View style={[styles.footerWrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}>
                 <View style={styles.footerCard}>
@@ -1049,6 +1056,9 @@ const styles = StyleSheet.create({
   },
   subItemText: { fontSize: 13, color: '#64748B', fontFamily: FONT_TEXT },
   subItemTextActive: { color: '#1373e5', fontFamily: FONT_TEXT_SEMIBOLD },
+  whatsNewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 14, height: 40, borderRadius: 12, backgroundColor: '#EFF6FF' },
+  whatsNewText: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
+  whatsNewVer: { fontSize: 12, color: '#64748B' },
   footerWrapper: {
     paddingHorizontal: 12,
     paddingTop: 8,

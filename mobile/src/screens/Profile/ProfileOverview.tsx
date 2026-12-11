@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, RefreshControl, Linking } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, RefreshControl, Linking, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Camera, Lock, ChevronRight, LogIn, MapPin } from 'lucide-react-native';
 import ProfileTabs from './components/ProfileTabs';
@@ -53,6 +53,20 @@ export default function ProfileOverview({ profile: p, refreshing, onRefresh, onE
   const navigation = useNavigation<any>();
   const authUser = useAuthStore((st) => st.user);
   const actingAs = useAuthStore((st) => st.loginAs);
+  // Bank & ID: tap a tile to show the full number, tap again to hide (11 Dec 2026).
+  // Own numbers arrive in full; for others the Super Admin fetches it (logged).
+  const [shown, setShown] = React.useState<Record<string, string>>({});
+  const isSuperViewer = String(authUser?.role || '').toUpperCase() === 'SUPERADMIN';
+  const toggleId = async (field: string, raw?: string | null) => {
+    if (!raw) return;
+    if (shown[field] != null) { setShown(({ [field]: _, ...rest }) => rest); return; }
+    if (!/^X{3,}/.test(raw)) { setShown((m) => ({ ...m, [field]: raw })); return; }
+    if (!isSuperViewer) { Alert.alert('Hidden', 'Only the person and the Super Admin can see the full number.'); return; }
+    try {
+      const { data } = await apiClient.get('/privacy/unmask', { params: { employeeId: p.id, field } });
+      setShown((m) => ({ ...m, [field]: data?.value || raw }));
+    } catch (e: any) { Alert.alert('Could not show the number', e?.response?.data?.message || 'Please try again.'); }
+  };
   const canLoginAs = authUser?.role === 'SUPERADMIN' && !actingAs;
   const [loginAsOpen, setLoginAsOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
@@ -223,19 +237,23 @@ export default function ProfileOverview({ profile: p, refreshing, onRefresh, onE
 
         {/* Bank & ID */}
         <View style={s.card}>
-          <CardHead title="Bank & ID" badge="Stored encrypted" />
+          <CardHead title="Bank & ID" badge="Tap to show" />
           <View style={s.grid}>
             {[
-              [p.bankName ? `${p.bankName} A/C` : 'Bank A/C', last4(p.bankAccountNumber)],
-              ['PAN number', last4(p.panNumber)],
-              ['ID number', last4(p.identificationNo)],
-              ['EPF UAN', last4(p.uanNumber)],
-            ].map(([l, v]) => (
-              <View key={l} style={s.idBox}>
-                <Text style={s.fLabel}>{l}</Text>
-                <Text style={[s.fValue, !v && s.fEmpty]}>{v || 'Not added'}</Text>
-              </View>
-            ))}
+              [p.bankName ? `${p.bankName} A/C` : 'Bank A/C', 'bankAccountNumber'],
+              ['PAN number', 'panNumber'],
+              ['ID number', 'identificationNo'],
+              ['EPF UAN', 'uanNumber'],
+            ].map(([l, f]) => {
+              const raw = (p as any)[f] as string | undefined;
+              const v = shown[f] ?? last4(raw);
+              return (
+                <TouchableOpacity key={f} style={s.idBox} activeOpacity={0.7} onPress={() => toggleId(f, raw)} disabled={!raw}>
+                  <Text style={s.fLabel}>{l}</Text>
+                  <Text style={[s.fValue, !v && s.fEmpty]} selectable={shown[f] != null}>{v || 'Not added'}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 

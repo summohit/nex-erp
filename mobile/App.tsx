@@ -3,9 +3,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from './src/navigation/AppNavigator';
 import { initPushListeners } from './src/native/pushNotifications';
 import { navigateTo, navigationRef } from './src/navigation/navigationUtils';
-import { routeForLink } from './src/native/notificationRoutes';
+import { routeForLink, openAppRoute } from './src/native/notificationRoutes';
 import UpdateGate from './src/components/UpdateGate';
 import FrozenGate from './src/components/FrozenGate';
+import WhatsNew from './src/components/WhatsNew';
 
 function App(): React.JSX.Element {
   useEffect(() => {
@@ -31,7 +32,7 @@ function App(): React.JSX.Element {
         const go = () => {
           if (navigationRef.isReady()) {
             // Signed out (Login on screen): there is nowhere to go yet.
-            try { navigateTo(navigationRef, target.screen, target.params); } catch {}
+            try { openAppRoute(navigationRef, target, navigateTo); } catch {}
           } else if (tries++ < 40) {
             setTimeout(go, 250);
           }
@@ -48,6 +49,7 @@ function App(): React.JSX.Element {
       <AppNavigator />
       <UpdateGate />
       <FrozenGate />
+      <WhatsNew />
     </SafeAreaProvider>
   );
 }
