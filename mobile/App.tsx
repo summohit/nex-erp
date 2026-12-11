@@ -5,6 +5,7 @@ import { initPushListeners } from './src/native/pushNotifications';
 import { navigateTo, navigationRef } from './src/navigation/navigationUtils';
 import { routeForLink } from './src/native/notificationRoutes';
 import UpdateGate from './src/components/UpdateGate';
+import FrozenGate from './src/components/FrozenGate';
 
 function App(): React.JSX.Element {
   useEffect(() => {
@@ -46,6 +47,7 @@ function App(): React.JSX.Element {
     <SafeAreaProvider>
       <AppNavigator />
       <UpdateGate />
+      <FrozenGate />
     </SafeAreaProvider>
   );
 }

@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image,
-  ActivityIndicator, Alert, Modal, TextInput, KeyboardAvoidingView, Platform,
+  ActivityIndicator, Alert, Modal, TextInput, KeyboardAvoidingView, Platform, Share,
 } from 'react-native';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import AppScreen from '../../components/AppScreen';
 import { teamService, TeamLeaveRequest } from '../../api/teamService';
 import { theme } from '../../theme/theme';
 import { ds, colors as dsColors, status as dsStatus } from '../../theme/ds';
-import { CheckCircle, XCircle, Clock, Users } from 'lucide-react-native';
+import { CheckCircle, XCircle, Clock, Users, Search, X, Square, CheckSquare, Download } from 'lucide-react-native';
 
 type Tab = 'PENDING' | 'ALL';
 
@@ -37,12 +38,16 @@ const STATUS_STYLE: Record<string, { bg: string; fg: string; border: string; lab
 export default function TeamLeaveScreen() {
   const [refreshKey, setRefreshKey] = useState(0);
   return (
-    <AppScreen title="Team Leave" subtitle="Approve your team's leave">
+    <AppScreen hideHeader>
       <ScrollView
-        contentContainerStyle={styles.screenBody}
+        contentContainerStyle={[styles.screenBody, { paddingTop: 0 }]}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => setRefreshKey((k) => k + 1)} />}
       >
-        <TeamLeavePanel refreshKey={refreshKey} />
+        <BlueHeader back title="Team Leave" subtitle="Approve your team's leave" bleed={0} />
+        <View style={{ marginTop: -HEADER_OVERLAP }}>
+          <TeamLeavePanel refreshKey={refreshKey} />
+        </View>
       </ScrollView>
     </AppScreen>
   );
@@ -58,7 +63,10 @@ export function TeamLeavePanel({ refreshKey = 0, onLoaded }: { refreshKey?: numb
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('PENDING');
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [rejecting, setRejecting] = useState<TeamLeaveRequest | null>(null);
+  const [rejecting, setRejecting] = useState<TeamLeaveRequest | 'BULK' | null>(null);
+  const [q, setQ] = useState('');
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [reason, setReason] = useState('');
 
   const load = useCallback(async () => {
@@ -77,7 +85,37 @@ export function TeamLeavePanel({ refreshKey = 0, onLoaded }: { refreshKey?: numb
   useEffect(() => { load(); }, [load, refreshKey]);
 
   const pending = useMemo(() => rows.filter((r) => r.status === 'PENDING'), [rows]);
-  const shown = tab === 'PENDING' ? pending : rows;
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return (tab === 'PENDING' ? pending : rows).filter((r) => !t || `${r.employee.firstName} ${r.employee.lastName || ''} ${r.employee.employeeCode || ''} ${r.leaveType?.name || ''} ${r.reason || ''} ${r.employee.department?.name || ''}`.toLowerCase().includes(t));
+  }, [tab, pending, rows, q]);
+  const pickable = shown.filter((r) => r.status === 'PENDING');
+  const toggle = (id: number) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allPicked = pickable.length > 0 && pickable.every((r) => picked.has(r.id));
+
+  /** Approve or reject every ticked request, one by one; reports what failed. */
+  const decideMany = async (status: 'APPROVED' | 'REJECTED', why?: string) => {
+    const list = rows.filter((r) => picked.has(r.id) && r.status === 'PENDING');
+    setBulkBusy(true);
+    const failed: string[] = [];
+    for (const r of list) {
+      try { await teamService.decideLeave(r.id, status, why); }
+      catch (e: any) { failed.push(`${r.employee.firstName}: ${e?.response?.data?.message || 'failed'}`); }
+    }
+    setBulkBusy(false); setPicked(new Set());
+    await load();
+    const ok = list.length - failed.length;
+    Alert.alert(status === 'APPROVED' ? 'Approved' : 'Rejected', `${ok} of ${list.length} done.${failed.length ? `\n\nNot done:\n${failed.join('\n')}` : ''}`);
+  };
+  const approveMany = () => Alert.alert(`Approve ${picked.size} request${picked.size === 1 ? '' : 's'}?`, 'Each person is told.', [
+    { text: 'Cancel', style: 'cancel' }, { text: 'Approve all', onPress: () => decideMany('APPROVED') },
+  ]);
+  const exportList = () => {
+    const head = 'Employee,Code,Department,Leave type,From,To,Days,Status,Reason';
+    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = shown.map((r) => [`${r.employee.firstName} ${r.employee.lastName || ''}`.trim(), r.employee.employeeCode, r.employee.department?.name, r.leaveType?.name, fmt(r.startDate), fmt(r.endDate), days(r), r.status, r.reason].map(esc).join(','));
+    Share.share({ title: 'Team leave', message: [head, ...lines].join('\n') });
+  };
 
   /** Summary card: what needs a decision, who is off today, approved this month. */
   const summary = useMemo(() => {
@@ -118,7 +156,7 @@ export function TeamLeavePanel({ refreshKey = 0, onLoaded }: { refreshKey?: numb
     if (!rejecting || !reason.trim()) return;
     const r = rejecting;
     setRejecting(null);
-    decide(r, 'REJECTED', reason.trim());
+    if (r === 'BULK') decideMany('REJECTED', reason.trim()); else decide(r, 'REJECTED', reason.trim());
     setReason('');
   };
 
@@ -131,6 +169,11 @@ export function TeamLeavePanel({ refreshKey = 0, onLoaded }: { refreshKey?: numb
     return (
       <View style={[ds.listCard, styles.card]}>
         <View style={styles.row}>
+          {r.status === 'PENDING' && (
+            <TouchableOpacity onPress={() => toggle(r.id)} hitSlop={8}>
+              {picked.has(r.id) ? <CheckSquare size={20} color={dsColors.primary} /> : <Square size={20} color="#94A3B8" />}
+            </TouchableOpacity>
+          )}
           {r.employee.avatarUrl
             ? <Image source={{ uri: r.employee.avatarUrl }} style={styles.avatar} />
             : <View style={[styles.avatar, styles.initials]}><Text style={styles.initialsText}>
@@ -223,6 +266,36 @@ export function TeamLeavePanel({ refreshKey = 0, onLoaded }: { refreshKey?: numb
         ))}
       </View>
 
+      <View style={styles.searchRow}>
+        <View style={styles.search}>
+          <Search size={16} color="#94A3B8" />
+          <TextInput style={styles.searchInput} value={q} onChangeText={setQ} placeholder="Search name, leave type, reason" placeholderTextColor="#94A3B8" />
+          {!!q && <TouchableOpacity onPress={() => setQ('')}><X size={16} color="#94A3B8" /></TouchableOpacity>}
+        </View>
+        <TouchableOpacity style={styles.exportBtn} onPress={exportList} disabled={!shown.length}><Download size={16} color={dsColors.primary} /></TouchableOpacity>
+      </View>
+      {pickable.length > 1 && (
+        <TouchableOpacity style={styles.selectAll} onPress={() => setPicked(allPicked ? new Set() : new Set(pickable.map((r) => r.id)))}>
+          {allPicked ? <CheckSquare size={18} color={dsColors.primary} /> : <Square size={18} color="#94A3B8" />}
+          <Text style={styles.selectAllText}>{allPicked ? 'Clear selection' : `Select all ${pickable.length} pending`}</Text>
+        </TouchableOpacity>
+      )}
+      {picked.size > 0 && (
+        <View style={styles.bulkBar}>
+          <Text style={styles.bulkText}>{picked.size} selected</Text>
+          {bulkBusy ? <ActivityIndicator color={dsColors.primary} /> : (
+            <>
+              <TouchableOpacity style={[styles.btn, styles.reject, { flex: 0, paddingHorizontal: 14 }]} onPress={() => { setReason(''); setRejecting('BULK'); }}>
+                <Text style={styles.rejectText}>Reject</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.btn, styles.approve, { flex: 0, paddingHorizontal: 14 }]} onPress={approveMany}>
+                <Text style={styles.approveText}>Approve</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      )}
+
       {loading ? <ActivityIndicator style={styles.loader} color={theme.colors.primary} /> : (
         <View style={styles.list}>
           {shown.length ? shown.map((item) => <React.Fragment key={item.id}>{renderItem({ item })}</React.Fragment>) : (
@@ -243,7 +316,7 @@ export function TeamLeavePanel({ refreshKey = 0, onLoaded }: { refreshKey?: numb
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Reject leave</Text>
-            <Text style={styles.sheetSub}>{rejecting?.employee.firstName} will see this reason.</Text>
+            <Text style={styles.sheetSub}>{rejecting === 'BULK' ? `All ${picked.size} people will see this reason.` : `${rejecting?.employee.firstName} will see this reason.`}</Text>
             <TextInput
               style={styles.input} placeholder="e.g. Project deadline that week" value={reason}
               onChangeText={setReason} multiline autoFocus
@@ -265,6 +338,14 @@ export function TeamLeavePanel({ refreshKey = 0, onLoaded }: { refreshKey?: numb
 }
 
 const styles = StyleSheet.create({
+  searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 44 },
+  searchInput: { flex: 1, fontSize: 14, color: '#0F172A', paddingVertical: 0 },
+  exportBtn: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
+  selectAll: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  selectAllText: { fontSize: 13, fontWeight: '600', color: '#334155' },
+  bulkBar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
+  bulkText: { flex: 1, fontSize: 13, fontWeight: '700', color: '#1D4ED8' },
   flex: { flex: 1 },
   screenBody: { paddingBottom: 120, paddingTop: 12 },
   panel: { paddingHorizontal: 16 },

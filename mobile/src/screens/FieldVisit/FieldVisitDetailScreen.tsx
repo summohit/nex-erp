@@ -33,10 +33,15 @@ import {
   Ban,
 } from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import {
   fieldVisitRequestService as fv, FieldVisitDetail, FvActivity, FvAttendance, FvApprovalEdits, ROSTER_DAY_OFF_CLASH,
 } from '../../api/fieldVisitRequestService';
 import ReasonSheet from './ReasonSheet';
+import { Image } from 'react-native';
+import IssueDetailModal from '../Projects/modals/IssueDetailModal';
+import { useProjectStore } from '../../store/projectStore';
+import { projectService } from '../../api/projectService';
 import { theme } from '../../theme/theme';
 import { safeGoBack } from '../../navigation/navigationUtils';
 import {
@@ -48,6 +53,14 @@ import {
  * detail: who asked, who is going, the tasks, the site, each person's days with
  * how far from the site they clocked, and the history.
  */
+/** Photo when the person has one, otherwise their initials. */
+function Face({ p, size, bg, fg }: { p?: any; size: number; bg?: string; fg?: string }) {
+  if (p?.avatarUrl) return <Image source={{ uri: p.avatarUrl }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#F1F5F9' }} />;
+  const t = ((p?.firstName?.[0] || '') + (p?.lastName?.[0] || '')).toUpperCase() || '?';
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg || '#EEF2FF', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: size > 34 ? 13 : 11, fontWeight: '700', color: fg || '#4338CA' }}>{t}</Text></View>;
+}
+const idLine = (p?: any, fallback?: string) => [p?.employeeCode, p?.designation?.name || fallback].filter(Boolean).join(' · ');
+
 export default function FieldVisitDetailScreen() {
   const navigation = useNavigation<any>();
   const { id } = useRoute<any>().params as { id: number };
@@ -59,7 +72,9 @@ export default function FieldVisitDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [isApprover, setIsApprover] = useState(false);
   // Which reason sheet is open, and for what.
-  const [sheet, setSheet] = useState<null | 'reject' | 'cancel' | 'rejectChange' | 'requestCancel' | { status: string }>(null);
+  const [taskOpen, setTaskOpen] = useState<{ issue: any; projectId: number } | null>(null);
+  const [opening, setOpening] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<null | 'reject' | 'cancel' | 'rejectChange' | 'requestCancel' | 'cancelPending' | 'deletePending' | { status: string }>(null);
   /** Postpone request being filled in: new dates and why. */
   const [postpone, setPostpone] = useState<{ startDate: string; endDate: string; reason: string } | null>(null);
   const [postponePicker, setPostponePicker] = useState<null | 'startDate' | 'endDate'>(null);
@@ -177,6 +192,8 @@ export default function FieldVisitDetailScreen() {
 
   const onReason = (reason: string) => {
     if (sheet === 'reject') act('reject', async () => { await fv.reject(id, reason); setSheet(null); });
+    else if (sheet === 'cancelPending') act('cancel', async () => { await fv.cancel(id, reason); setSheet(null); });
+    else if (sheet === 'deletePending') act('delete', async () => { await fv.remove(id, reason || undefined); setSheet(null); safeGoBack(navigation); });
     else if (sheet === 'cancel') act('cancel', async () => { await fv.cancel(id, reason); setSheet(null); });
     else if (sheet === 'rejectChange') act('reject the change', async () => { await fv.rejectChange(id, reason); setSheet(null); });
     else if (sheet === 'requestCancel') act('send the cancellation', async () => {
@@ -250,10 +267,29 @@ export default function FieldVisitDetailScreen() {
     </TouchableOpacity>
   );
 
+  /** Open a linked board task in the same task window the project page uses. */
+  const openTask = async (issueId?: number | null, key?: string) => {
+    if (!issueId || opening) return;
+    setOpening(issueId);
+    try {
+      let pid: number | undefined = visit?.project && !visit.project.isSystem ? visit.project.id : undefined;
+      if (!pid) {
+        const projects: any[] = await projectService.getProjects();
+        const prefix = (key || '').replace(/-\d+$/, '');
+        pid = projects.find((p) => p.key === prefix)?.id;
+      }
+      if (!pid) { Alert.alert('Task not found', 'You may not have access to this project.'); return; }
+      await useProjectStore.getState().fetchProjectDetails(pid);
+      const issue = useProjectStore.getState().currentIssues.find((x: any) => x.id === issueId);
+      if (!issue) { Alert.alert('Task not found', 'It may have been deleted or moved.'); return; }
+      setTaskOpen({ issue, projectId: pid });
+    } catch { Alert.alert('Could not open task', 'Please try again.'); } finally { setOpening(null); }
+  };
+
   if (loading) {
     return (
-      <AppScreen title="Field Visit">
-        {back}
+      <AppScreen hideHeader>
+        <BlueHeader back title="Field Visit" bleed={0} overlap={false} />
         <View style={styles.centerLoader}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Text style={styles.centerLoaderText}>Loading visit details…</Text>
@@ -263,8 +299,8 @@ export default function FieldVisitDetailScreen() {
   }
   if (!visit) {
     return (
-      <AppScreen title="Field Visit">
-        {back}
+      <AppScreen hideHeader>
+        <BlueHeader back title="Field Visit" bleed={0} overlap={false} />
         <View style={styles.errorBox}>
           <AlertTriangle size={32} color="#DC2626" />
           <Text style={styles.emptyTitle}>Could Not Load Visit</Text>
@@ -279,24 +315,21 @@ export default function FieldVisitDetailScreen() {
   const radiusStr = metres(visit.geofenceRadiusM / 1000);
 
   return (
-    <AppScreen title={visit.requestNumber} subtitle={visit.project?.isSystem ? 'General visit' : visit.project?.name}>
+    <AppScreen hideHeader>
       <ScrollView
         contentContainerStyle={styles.scrollBody}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
       >
-        {/* Back Link */}
-        {back}
+        <BlueHeader back title={visit.requestNumber} subtitle={visit.project?.isSystem ? 'General visit' : visit.project?.name} bleed={16} />
+        <View style={{ height: 0, marginTop: -HEADER_OVERLAP - 14 }} />
 
         {/* Hero Card: Request Number, Project, Status */}
         <View style={styles.heroCard}>
           <View style={styles.heroHeaderRow}>
             <View style={styles.badgeRow}>
-              <View style={styles.codeBadge}>
-                <Text style={styles.codeBadgeText}>{visit.requestNumber}</Text>
-              </View>
               <View style={styles.projectTag}>
                 <FolderKanban size={12} color="#64748B" strokeWidth={2} />
-                <Text style={styles.projectTagText} numberOfLines={1}>
+                <Text style={styles.projectTagText} numberOfLines={2}>
                   {visit.project?.isSystem ? 'General visit' : visit.project?.name || 'General'}
                 </Text>
               </View>
@@ -380,20 +413,17 @@ export default function FieldVisitDetailScreen() {
         {/* Audit & Ownership Card */}
         <View style={styles.sectionCard}>
           <View style={styles.auditRow}>
-            <View style={styles.auditAvatar}>
-              <Text style={styles.auditAvatarText}>{initials(visit.raisedBy)}</Text>
-            </View>
+            <Face p={visit.raisedBy} size={36} />
             <View style={styles.auditInfoCol}>
               <Text style={styles.auditRoleLabel}>RAISED BY</Text>
               <Text style={styles.auditPersonName}>{who(visit.raisedBy) || 'Requester'}</Text>
+              {!!idLine(visit.raisedBy) && <Text style={styles.memberRole}>{idLine(visit.raisedBy)}</Text>}
             </View>
           </View>
 
           {!!visit.reviewedBy && visit.reviewedAt && (
             <View style={[styles.auditRow, styles.auditRowSecondary]}>
-              <View style={[styles.auditAvatar, { backgroundColor: '#ECFDF5' }]}>
-                <Text style={[styles.auditAvatarText, { color: '#15803D' }]}>{initials(visit.reviewedBy)}</Text>
-              </View>
+              <Face p={visit.reviewedBy} size={36} bg="#ECFDF5" fg="#15803D" />
               <View style={styles.auditInfoCol}>
                 <View style={styles.verifiedRow}>
                   <Text style={styles.auditRoleLabel}>REVIEWED BY</Text>
@@ -421,12 +451,10 @@ export default function FieldVisitDetailScreen() {
           <View style={styles.memberListWrap}>
             {visit.members.map((m) => (
               <View key={m.id} style={styles.memberItemCard}>
-                <View style={styles.memberAvatar}>
-                  <Text style={styles.memberAvatarText}>{initials(m.employee)}</Text>
-                </View>
+                <Face p={m.employee} size={38} />
                 <View style={styles.memberInfo}>
                   <Text style={styles.memberName}>{who(m.employee)}</Text>
-                  <Text style={styles.memberRole}>Assigned Team Member</Text>
+                  <Text style={styles.memberRole} numberOfLines={1}>{idLine(m.employee, 'Team member')}</Text>
                 </View>
                 <View style={styles.assignedBadge}>
                   <Text style={styles.assignedBadgeText}>Assigned</Text>
@@ -449,7 +477,7 @@ export default function FieldVisitDetailScreen() {
           </View>
           <View style={styles.taskListWrap}>
             {visit.tasks.map((t) => (
-              <View key={t.id} style={styles.taskItemCard}>
+              <TouchableOpacity key={t.id} style={styles.taskItemCard} activeOpacity={t.issueId ? 0.7 : 1} disabled={!t.issueId} onPress={() => openTask(t.issueId, t.issue?.key)}>
                 <View style={styles.taskKeyRow}>
                   <View style={styles.taskKeyPill}>
                     <Text style={styles.taskKeyPillText}>#{t.issue ? t.issue.key : 'TASK'}</Text>
@@ -461,7 +489,21 @@ export default function FieldVisitDetailScreen() {
                   )}
                 </View>
                 <Text style={styles.taskTitle}>{t.issue ? t.issue.title : t.name}</Text>
-              </View>
+                {!!t.issueId && (
+                  <View style={styles.taskFoot}>
+                    {t.issue?.assignee ? (
+                      <View style={styles.taskWho}>
+                        <Face p={t.issue.assignee} size={26} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.taskWhoName} numberOfLines={1}>{`${t.issue.assignee.firstName} ${t.issue.assignee.lastName || ''}`.trim()}</Text>
+                          {!!t.issue.assignee.employeeCode && <Text style={styles.taskAssignee}>{t.issue.assignee.employeeCode}</Text>}
+                        </View>
+                      </View>
+                    ) : <Text style={styles.taskAssignee} numberOfLines={1}>Not assigned on the board</Text>}
+                    {opening === t.issueId ? <ActivityIndicator size="small" color="#7C3AED" /> : <Text style={styles.taskOpen}>Open ›</Text>}
+                  </View>
+                )}
+              </TouchableOpacity>
             ))}
           </View>
         </View>
@@ -541,9 +583,7 @@ export default function FieldVisitDetailScreen() {
                   const hasOut = !!a.clockOutTime;
                   return (
                     <View key={a.id} style={styles.attendanceMemberRow}>
-                      <View style={styles.attendanceAvatar}>
-                        <Text style={styles.attendanceAvatarText}>{initials(a.employee)}</Text>
-                      </View>
+                      <Face p={a.employee} size={32} />
                       <View style={styles.attendanceDetailsCol}>
                         <View style={styles.attendanceTopLine}>
                           <Text style={styles.attendanceMemberName}>{who(a.employee)}</Text>
@@ -885,6 +925,20 @@ export default function FieldVisitDetailScreen() {
             </TouchableOpacity>
           )}
 
+          {!visit.canCancel && visit.canCancelPending && (
+            <TouchableOpacity style={[styles.outlineActionBtn, styles.dangerOutlineBtn]} activeOpacity={0.8} disabled={busy} onPress={() => setSheet('cancelPending')}>
+              <Ban size={16} color="#DC2626" strokeWidth={2} />
+              <Text style={styles.dangerOutlineBtnText}>Cancel request</Text>
+            </TouchableOpacity>
+          )}
+
+          {visit.canDeletePending && (
+            <TouchableOpacity style={[styles.outlineActionBtn, styles.dangerOutlineBtn]} activeOpacity={0.8} disabled={busy} onPress={() => setSheet('deletePending')}>
+              <Trash2 size={16} color="#DC2626" strokeWidth={2} />
+              <Text style={styles.dangerOutlineBtnText}>Delete request</Text>
+            </TouchableOpacity>
+          )}
+
           {!visit.canCancel && visit.canRequestCancel && (
             <TouchableOpacity
               style={[styles.outlineActionBtn, styles.dangerOutlineBtn]}
@@ -934,12 +988,13 @@ export default function FieldVisitDetailScreen() {
         </View>
       </ScrollView>
 
+      {taskOpen && <IssueDetailModal visible issue={taskOpen.issue} projectId={taskOpen.projectId} onClose={() => setTaskOpen(null)} />}
       <ReasonSheet
         visible={!!sheet}
-        title={sheet === 'requestCancel' ? 'Request cancellation' : sheet === 'reject' ? 'Reject this request' : sheet === 'cancel' ? 'Cancel this visit'
+        title={sheet === 'cancelPending' ? 'Cancel this request' : sheet === 'deletePending' ? 'Delete this request' : sheet === 'requestCancel' ? 'Request cancellation' : sheet === 'reject' ? 'Reject this request' : sheet === 'cancel' ? 'Cancel this visit'
           : sheet === 'rejectChange' ? 'Reject the change' : `Move to ${STATUS_TARGETS.find((t) => typeof sheet === 'object' && sheet && t.value === sheet.status)?.label ?? ''}`}
-        message={sheet === 'requestCancel' ? 'An administrator approves this. The visit runs as planned until then.' : sheet === 'cancel' ? 'Everyone on it is told.' : sheet === 'reject' || sheet === 'rejectChange' ? 'The person who raised it sees this reason.' : undefined}
-        confirmLabel={sheet === 'requestCancel' ? 'Send for approval' : sheet === 'reject' ? 'Reject' : sheet === 'cancel' ? 'Cancel visit' : sheet === 'rejectChange' ? 'Reject change' : 'Change status'}
+        message={sheet === 'deletePending' ? 'It is removed from every list; the team and the approver are told.' : sheet === 'cancelPending' ? 'The team and the approver are told.' : sheet === 'requestCancel' ? 'An administrator approves this. The visit runs as planned until then.' : sheet === 'cancel' ? 'Everyone on it is told.' : sheet === 'reject' || sheet === 'rejectChange' ? 'The person who raised it sees this reason.' : undefined}
+        confirmLabel={sheet === 'cancelPending' ? 'Cancel request' : sheet === 'deletePending' ? 'Delete' : sheet === 'requestCancel' ? 'Send for approval' : sheet === 'reject' ? 'Reject' : sheet === 'cancel' ? 'Cancel visit' : sheet === 'rejectChange' ? 'Reject change' : 'Change status'}
         danger
         required={sheet === 'reject' || sheet === 'rejectChange' || sheet === 'requestCancel'}
         busy={busy}
@@ -1018,6 +1073,7 @@ function changeRows(v: FieldVisitDetail): [string, string, string][] {
 const styles = StyleSheet.create({
   scrollBody: {
     padding: 16,
+    paddingTop: 0,
     paddingBottom: 140,
     gap: 14,
   },
@@ -1040,11 +1096,11 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   emptyText: {
-    fontSize: 13.5,
+    fontSize: 13,
     color: '#64748B',
     textAlign: 'center',
   },
@@ -1061,6 +1117,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   heroCard: {
+    marginTop: 4,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 16,
@@ -1084,6 +1141,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flex: 1,
+    minWidth: 0,
   },
   codeBadge: {
     backgroundColor: '#EEF2FF',
@@ -1094,8 +1152,8 @@ const styles = StyleSheet.create({
     borderColor: '#E0E7FF',
   },
   codeBadgeText: {
-    fontSize: 12.5,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#4338CA',
     letterSpacing: 0.2,
   },
@@ -1109,7 +1167,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    maxWidth: '55%',
+    flexShrink: 1,
   },
   projectTagText: {
     fontSize: 12,
@@ -1145,7 +1203,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   noticeText: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#92400E',
     fontWeight: '600',
     flex: 1,
@@ -1193,13 +1251,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sectionLabel: {
-    fontSize: 11.5,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.5,
   },
   siteMainTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
     lineHeight: 23,
@@ -1224,6 +1282,7 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
   mapsOutlineBtn: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1231,7 +1290,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#BFDBFE',
-    paddingVertical: 9,
+    paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: 10,
     marginTop: 4,
@@ -1263,17 +1322,17 @@ const styles = StyleSheet.create({
   },
   scheduleColLabel: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.4,
   },
   scheduleColValue: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#0F172A',
   },
   scheduleColSub: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#64748B',
   },
   auditRow: {
@@ -1296,7 +1355,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   auditAvatarText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#4338CA',
   },
@@ -1305,7 +1364,7 @@ const styles = StyleSheet.create({
   },
   auditRoleLabel: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#94A3B8',
     letterSpacing: 0.4,
   },
@@ -1323,7 +1382,7 @@ const styles = StyleSheet.create({
   auditTimestamp: {
     fontWeight: '400',
     color: '#64748B',
-    fontSize: 12.5,
+    fontSize: 12,
   },
   sectionContainer: {
     gap: 8,
@@ -1341,7 +1400,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E293B',
     letterSpacing: -0.1,
   },
@@ -1352,7 +1411,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   countBadgePillText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
     color: '#1373e5',
   },
@@ -1381,7 +1440,7 @@ const styles = StyleSheet.create({
   },
   memberAvatarText: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1373e5',
   },
   memberInfo: {
@@ -1435,7 +1494,7 @@ const styles = StyleSheet.create({
     borderColor: '#E9D5FF',
   },
   taskKeyPillText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
     color: '#7E22CE',
   },
@@ -1450,6 +1509,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#64748B',
   },
+  taskFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  taskWho: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  taskWhoName: { fontSize: 12, fontWeight: '600', color: '#0F172A' },
+  taskAssignee: { flex: 1, fontSize: 12, color: '#64748B' },
+  taskOpen: { fontSize: 12, fontWeight: '600', color: '#7C3AED' },
   taskTitle: {
     fontSize: 14,
     fontWeight: '600',
@@ -1470,7 +1534,7 @@ const styles = StyleSheet.create({
   },
   remarksText: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 13,
     color: '#78350F',
     lineHeight: 20,
     padding: 12,
@@ -1495,7 +1559,7 @@ const styles = StyleSheet.create({
   },
   attachmentName: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
     color: '#1373e5',
   },
@@ -1518,7 +1582,7 @@ const styles = StyleSheet.create({
   },
   dayGroupDateText: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   holidayBadge: {
@@ -1547,7 +1611,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   attendanceAvatarText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
     color: '#475569',
   },
@@ -1560,7 +1624,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   attendanceMemberName: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1575,7 +1639,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   attendanceClockLine: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#64748B',
     marginTop: 2,
   },
@@ -1587,7 +1651,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   attendanceTaskText: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#7C3AED',
     fontWeight: '600',
   },
@@ -1624,7 +1688,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   timelineWhatText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1648,7 +1712,7 @@ const styles = StyleSheet.create({
   },
   changeTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#92400E',
   },
   changeRowsWrap: {
@@ -1663,7 +1727,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   changeFieldLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#64748B',
   },
@@ -1673,7 +1737,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   changeFromValue: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#94A3B8',
     textDecorationLine: 'line-through',
   },
@@ -1682,7 +1746,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   changeToValue: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1708,7 +1772,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     justifyContent: 'center',
-    fontSize: 13.5,
+    fontSize: 13,
     color: '#0F172A',
   },
   pickerText: {
@@ -1743,7 +1807,7 @@ const styles = StyleSheet.create({
   },
   halfBtn: {
     flex: 1,
-    height: 42,
+    height: 38,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1769,15 +1833,15 @@ const styles = StyleSheet.create({
   solidBtnText: {
     color: '#FFFFFF',
     fontWeight: '600',
-    fontSize: 14,
+    fontSize: 13,
   },
   rejectBtnText: {
     color: '#DC2626',
     fontWeight: '600',
-    fontSize: 14,
+    fontSize: 13,
   },
   primaryActionBtn: {
-    height: 42,
+    height: 38,
     borderRadius: 12,
     backgroundColor: '#1373e5',
     alignItems: 'center',
@@ -1791,7 +1855,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   outlineActionBtn: {
-    height: 42,
+    height: 38,
     borderRadius: 12,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
@@ -1804,7 +1868,7 @@ const styles = StyleSheet.create({
   outlineActionBtnText: {
     color: '#334155',
     fontWeight: '600',
-    fontSize: 14,
+    fontSize: 13,
   },
   dangerOutlineBtn: {
     backgroundColor: '#FEF2F2',
@@ -1813,7 +1877,7 @@ const styles = StyleSheet.create({
   dangerOutlineBtnText: {
     color: '#DC2626',
     fontWeight: '600',
-    fontSize: 14,
+    fontSize: 13,
   },
   statusToggleBtn: {
     flexDirection: 'row',
@@ -1826,7 +1890,7 @@ const styles = StyleSheet.create({
   statusToggleText: {
     color: '#1373e5',
     fontWeight: '700',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   statusMenuCard: {
     backgroundColor: '#FFFFFF',
@@ -1842,7 +1906,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   statusMenuItemText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
     color: '#0F172A',
   },

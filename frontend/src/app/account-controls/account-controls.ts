@@ -5,6 +5,8 @@ import { HttpClient } from '@angular/common/http';
 import { HotToastService } from '@ngneat/hot-toast';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../services/auth.service';
+import { PageHeaderComponent } from '../shared/components/page-header/page-header';
+import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 
 /**
  * 10 Dec 2026: Super Admin page with two tabs —
@@ -14,7 +16,7 @@ import { AuthService } from '../services/auth.service';
 @Component({
   selector: 'app-account-controls',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, SearchableSelectComponent],
   templateUrl: './account-controls.html',
   styleUrl: './account-controls.css',
 })
@@ -34,6 +36,47 @@ export class AccountControlsComponent implements OnInit {
   pendingCount = computed(() => this.bank().filter((r) => r.status === 'PENDING').length);
   busy = signal<number | null>(null);
 
+  // 11 Dec 2026 redesign: search, status filter, stat cards, freeze modal.
+  q = signal('');
+  freezeOpen = false;
+  freezeState = signal<string | null>(null);
+  bankStatus = computed(() => this.bankFilter());
+  stats = computed(() => {
+    const b = this.bank(), f = this.freezes();
+    return {
+      pending: b.filter((r) => r.status === 'PENDING').length,
+      approved: b.filter((r) => r.status === 'APPROVED').length,
+      frozen: f.filter((x) => x.state === 'ACTIVE').length,
+      scheduled: f.filter((x) => x.state === 'SCHEDULED').length,
+    };
+  });
+  private match(name: string, code: string) {
+    const q = this.q().trim().toLowerCase();
+    return !q || (name || '').toLowerCase().includes(q) || (code || '').toLowerCase().includes(q);
+  }
+  bankRows = computed(() => this.bankShown().filter((r) => this.match(r.employeeName, r.employeeCode)));
+  freezeRows = computed(() => this.freezes().filter((f) => this.match(f.employeeName, f.employeeCode) && (!this.freezeState() || f.state === this.freezeState())));
+  empOptions = computed(() => this.employees().map((e) => ({ id: e.id, name: e.name, subtitle: e.code || undefined, avatarUrl: e.avatarUrl || undefined, avatarText: this.initials(e.name), avatarColor: '#2563eb' })));
+  bankLoading = signal(true);
+  freezeLoading = signal(true);
+  empLoading = signal(true);
+  freezeStates = [{ id: 'ACTIVE', name: 'Frozen now' }, { id: 'SCHEDULED', name: 'Scheduled' }, { id: 'ENDED', name: 'Ended' }, { id: 'ENDED_EARLY', name: 'Ended early' }];
+  initials(n: string) { return (n || '?').split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase(); }
+  stateLabel(s: string) { return ({ ACTIVE: 'Frozen now', SCHEDULED: 'Scheduled', ENDED: 'Ended', ENDED_EARLY: 'Ended early' } as any)[s] || s; }
+  quickDays = [{ label: '1 day', days: 1 }, { label: '3 days', days: 3 }, { label: '1 week', days: 7 }, { label: '2 weeks', days: 14 }, { label: '1 month', days: 30 }];
+  durationDays() {
+    if (!this.form.startDate || !this.form.endDate) return 0;
+    return Math.round((Date.parse(this.form.endDate) - Date.parse(this.form.startDate)) / 86400000) + 1;
+  }
+  setDuration(days: number) {
+    const start = this.form.startDate || this.today();
+    const d = new Date(Date.parse(start) + (days - 1) * 86400000);
+    this.form.endDate = d.toISOString().slice(0, 10);
+  }
+  pickedEmp() { return this.employees().find((e) => e.id === Number(this.form.employeeId)) || null; }
+  backOn() { return this.form.endDate ? new Date(Date.parse(this.form.endDate) + 86400000) : null; }
+  openFreeze() { this.form = { employeeId: null, startDate: this.today(), endDate: '', reason: '' }; this.freezeOpen = true; }
+
   // Freezes
   freezes = signal<any[]>([]);
   employees = signal<any[]>([]);
@@ -42,12 +85,15 @@ export class AccountControlsComponent implements OnInit {
   saving = false;
   empMatches = computed(() => this.employees());
 
+  // Load straight away: on a page refresh the signed-in user arrives a moment
+  // after this runs, and the server already refuses anyone but the Super Admin.
   ngOnInit() {
-    if (!this.isSuper()) return;
     this.loadBank();
     this.loadFreezes();
-    this.http.get<any>(`${environment.apiUrl}/employees`, { params: { limit: '1000' } }).subscribe({
-      next: (r) => this.employees.set((Array.isArray(r) ? r : r?.data || []).map((e: any) => ({ id: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' '), code: e.employeeCode }))),
+    // Active people only (same light list the other pickers use).
+    this.http.get<any>(`${environment.apiUrl}/employees/basic-list`).subscribe({
+      next: (r) => { this.employees.set((Array.isArray(r) ? r : r?.data || []).map((e: any) => ({ id: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' '), code: e.employeeCode, avatarUrl: e.avatarUrl || null }))); this.empLoading.set(false); },
+      error: () => this.empLoading.set(false),
     });
   }
 
@@ -60,10 +106,12 @@ export class AccountControlsComponent implements OnInit {
   }
 
   loadBank() {
-    this.http.get<any[]>(`${this.api}/bank-changes`).subscribe({ next: (r) => this.bank.set(r || []), error: () => this.bank.set([]) });
+    this.bankLoading.set(true);
+    this.http.get<any[]>(`${this.api}/bank-changes`).subscribe({ next: (r) => { this.bank.set(r || []); this.bankLoading.set(false); }, error: () => { this.bank.set([]); this.bankLoading.set(false); } });
   }
   loadFreezes() {
-    this.http.get<any[]>(`${this.api}/freezes`).subscribe({ next: (r) => this.freezes.set(r || []), error: () => this.freezes.set([]) });
+    this.freezeLoading.set(true);
+    this.http.get<any[]>(`${this.api}/freezes`).subscribe({ next: (r) => { this.freezes.set(r || []); this.freezeLoading.set(false); }, error: () => { this.freezes.set([]); this.freezeLoading.set(false); } });
   }
 
   changed(r: any, k: 'FirstName' | 'LastName' | 'BankName' | 'AccountNumber' | 'Ifsc') { return r['new' + k] !== null && r['new' + k] !== undefined; }
@@ -94,7 +142,7 @@ export class AccountControlsComponent implements OnInit {
     if (!confirm(`Freeze ${who}'s login from ${f.startDate} to ${f.endDate}?\nThey will not be able to log in during these dates.`)) return;
     this.saving = true;
     this.http.post(`${this.api}/freezes`, { ...f, employeeId: Number(f.employeeId) }).subscribe({
-      next: () => { this.saving = false; this.toast.success('Account frozen'); this.form = { employeeId: null, startDate: this.today(), endDate: '', reason: '' }; this.empSearch = ''; this.loadFreezes(); },
+      next: () => { this.saving = false; this.freezeOpen = false; this.toast.success('Account frozen'); this.form = { employeeId: null, startDate: this.today(), endDate: '', reason: '' }; this.empSearch = ''; this.loadFreezes(); },
       error: (e) => { this.saving = false; this.toast.error(e?.error?.message || 'Could not freeze'); },
     });
   }

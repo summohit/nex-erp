@@ -12,7 +12,9 @@ const accountCache = new Map<number, { status: string | null; at: number }>();
 /** Forget a cached status at once (call after deactivating or deleting a user). */
 export function forgetAccountStatus(userId: number) {
   accountCache.delete(userId);
+  freezeCache.delete(userId);
 }
+const freezeCache = new Map<number, { until: Date | null; at: number }>();
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -64,8 +66,32 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException({ code: 'ACCOUNT_INACTIVE', message: 'This account has been deactivated.' });
     }
 
+    // Account freeze (11 Dec 2026): a frozen person is stopped on every request,
+    // even if they were already signed in. A Super Admin "log in as" session
+    // still works so the account can be looked at.
+    if (!payload.impersonatedBy) {
+      const until = await this.frozenUntil(Number(payload.sub));
+      if (until) {
+        const label = new Date(until.getTime() + 330 * 60000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        throw new UnauthorizedException({ code: 'ACCOUNT_FROZEN', until: until.toISOString(), message: `Your account is frozen until ${label}. Please contact your administrator.` });
+      }
+    }
+
     request['user'] = payload;
     return true;
+  }
+
+  private async frozenUntil(userId: number): Promise<Date | null> {
+    const hit = freezeCache.get(userId);
+    if (hit && Date.now() - hit.at < ACCOUNT_CACHE_MS) return hit.until && hit.until.getTime() > Date.now() ? hit.until : null;
+    const now = new Date();
+    const f = await this.prisma.accountFreeze.findFirst({
+      where: { userId, endedEarlyAt: null, startDate: { lte: now }, endDate: { gte: now } },
+      orderBy: { endDate: 'desc' }, select: { endDate: true },
+    }).catch(() => null);
+    const until = f?.endDate ?? null;
+    freezeCache.set(userId, { until, at: Date.now() });
+    return until;
   }
 
   private async accountStatus(userId: number): Promise<string | null> {

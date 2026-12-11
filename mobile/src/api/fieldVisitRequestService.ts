@@ -10,7 +10,7 @@ import { apiClient, UPLOAD_TIMEOUT_MS } from './apiClient';
 
 export type FvStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'COMPLETED';
 
-export interface FvPerson { id: number; firstName: string; lastName?: string | null; avatarUrl?: string | null }
+export interface FvPerson { id: number; firstName: string; lastName?: string | null; avatarUrl?: string | null; employeeCode?: string | null; designation?: { name: string } | null; department?: { name: string } | null }
 
 export interface FieldVisitRequest {
   id: number;
@@ -33,7 +33,7 @@ export interface FieldVisitRequest {
   project?: { id: number; name: string; key: string; isSystem?: boolean } | null;
   raisedBy?: FvPerson | null;
   members: { id: number; employee: FvPerson }[];
-  tasks: { id: number; name: string; issueId?: number | null; issue?: { id: number; key: string; title: string; status: string } | null }[];
+  tasks: { id: number; name: string; issueId?: number | null; issue?: { id: number; key: string; title: string; status: string; assignee?: FvPerson | null } | null }[];
 }
 
 /** One approved day the signed-in person can clock against. */
@@ -99,6 +99,8 @@ export interface FieldVisitDetail extends FieldVisitRequest {
   pendingChangeKind?: 'CHANGE' | 'POSTPONE' | 'CANCEL' | null;
   canReviewChange: boolean;
   canCancel: boolean;
+  canCancelPending?: boolean;
+  canDeletePending?: boolean;
   canComplete: boolean;
 }
 
@@ -281,6 +283,9 @@ export const fieldVisitRequestService = {
   async reviewLocation(id: number, decision: 'APPROVED' | 'REJECTED', reason?: string) {
     const { data } = await apiClient.post(`/visit-location-requests/${id}/review`, { decision, reason });
     return data;
+  },
+  async remove(id: number, reason?: string) {
+    await apiClient.delete(`/field-visit-requests/${id}`, { data: { reason } });
   },
   async withdraw(id: number) {
     await apiClient.post(`/field-visit-requests/${id}/withdraw`);

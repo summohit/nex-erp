@@ -56,7 +56,7 @@ export class PageHeaderComponent {
   /** Not `title`: that would also become the browser's hover tooltip. */
   @Input() heading = '';
   /** Round icon on the left: users, onboarding, documents, completion, org, award, trophy, megaphone, offboarding, wallet. */
-  @Input() icon: '' | 'users' | 'onboarding' | 'documents' | 'completion' | 'org' | 'profile' | 'jobs' | 'chart' | 'calendar' | 'target' | 'award' | 'trophy' | 'megaphone' | 'offboarding' | 'wallet' | 'box' | 'route' | 'ticket' | 'bell' | 'building' | 'navigation' | 'list' | 'compare' = '';
+  @Input() icon: '' | 'users' | 'onboarding' | 'documents' | 'completion' | 'org' | 'profile' | 'jobs' | 'chart' | 'calendar' | 'target' | 'award' | 'trophy' | 'megaphone' | 'offboarding' | 'wallet' | 'box' | 'route' | 'ticket' | 'bell' | 'building' | 'navigation' | 'list' | 'compare' | 'shield' = '';
 
   iconPaths(): string[] {
     switch (this.icon) {
@@ -74,6 +74,7 @@ export class PageHeaderComponent {
       case 'trophy': return ['M6 9H4.5a2.5 2.5 0 0 1 0-5H6', 'M18 9h1.5a2.5 2.5 0 0 0 0-5H18', 'M4 22h16', 'M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22', 'M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22', 'M18 2H6v7a6 6 0 0 0 12 0V2Z'];
       case 'megaphone': return ['m3 11 18-5v12L3 14v-3z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'];
       case 'offboarding': return ['M13 4h3a2 2 0 0 1 2 2v14', 'M2 20h3', 'M13 20h9', 'M10 12v.01', 'M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z'];
+      case 'shield': return ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'M9 12l2 2 4-4'];
       case 'wallet': return ['M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1', 'M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4'];
       case 'box': return ['M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z', 'm3.3 7 8.7 5 8.7-5', 'M12 22V12'];
       case 'route': return ['M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15', 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'];

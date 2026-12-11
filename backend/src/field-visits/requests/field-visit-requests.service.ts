@@ -117,6 +117,7 @@ export class FieldVisitRequestsService {
       firstName: true,
       lastName: true,
       avatarUrl: true,
+      employeeCode: true,
       department: { select: { id: true, name: true } },
       designation: { select: { id: true, name: true } },
       user: { select: { email: true } },
@@ -147,7 +148,7 @@ export class FieldVisitRequestsService {
         issue: {
           select: {
             id: true, key: true, title: true, status: true, priority: true, approvalState: true,
-            assignee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
+            assignee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, employeeCode: true } },
           },
         },
       },

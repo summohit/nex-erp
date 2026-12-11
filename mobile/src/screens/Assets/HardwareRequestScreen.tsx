@@ -1,232 +1,150 @@
-import React, { useState, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  RefreshControl,
-  ActivityIndicator,
-  Alert,
-  Modal,
-  ScrollView,
-  TextInput,
-  Image,
-} from 'react-native';
-// Must come from safe-area-context, not react-native: RN's own SafeAreaView is
-// a no-op on Android, which lets the header slide under the status bar.
-import AppScreen from '../../components/AppScreen';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { Plus, Package, Calendar, ZoomIn, X, Image as ImageIcon } from 'lucide-react-native';
-import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
-import { hardwareRequestService, HardwareRequest } from '../../api/hardwareRequestService';
-import { employeeService } from '../../api/employeeService';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, ScrollView, Alert, Image } from 'react-native';
+import { Plus, Pencil, Trash2, Send, Laptop } from 'lucide-react-native';
+import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
+import { apiClient } from '../../api/apiClient';
+import { useAuthStore } from '../../store/authStore';
+import { Sheet, Label, Input, Chips, Primary, OptionPicker, Photos, ImageViewer, k } from './AssetSheets';
+import { pretty, day, today, errMsg, isDate, DEFAULT_CATEGORIES } from './assetKit';
 
-const REQUEST_TYPES = ['New Purchase', 'Replacement', 'Repair', 'Software License', 'Other'];
-const CATEGORIES = ['Laptop', 'Desktop', 'Monitor', 'Keyboard/Mouse', 'Phone', 'Headset', 'Printer', 'Network Equipment', 'Other'];
-const URGENCY_LEVELS = ['Low', 'Medium', 'High', 'Critical'];
-
-const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  PENDING:   { bg: '#f3efff', text: '#49494a' },
-  APPROVED:  { bg: '#DCFCE7', text: '#166534' },
-  FULFILLED: { bg: '#DBEAFE', text: '#1E40AF' },
-  REJECTED:  { bg: '#dbeafe', text: '#595a5b' },
-  CANCELLED: { bg: '#F1F5F9', text: '#64748B' },
+/**
+ * 11 Dec 2026: My hardware requests, matching the web form:
+ * type, category, sub category, urgency, subject, justification, needed by,
+ * work location, preferred specs, budget, up to 5 photos. Edit / cancel while
+ * pending. Approving and fulfilling happen in Assets → Requests.
+ */
+const TYPES = ['NEW_DEVICE', 'REPLACEMENT', 'REPAIR', 'PERIPHERAL'] as const;
+const URGENCY = ['LOW', 'MEDIUM', 'HIGH'] as const;
+const TONE: Record<string, { bg: string; fg: string }> = {
+  PENDING: { bg: '#FEF3C7', fg: '#B45309' }, APPROVED: { bg: '#DCFCE7', fg: '#15803D' }, FULFILLED: { bg: '#DBEAFE', fg: '#1D4ED8' }, REJECTED: { bg: '#FEE2E2', fg: '#B91C1C' },
 };
+const imgs = (v: any): string[] => { if (Array.isArray(v)) return v; try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return v ? [v] : []; } };
+const blank = () => ({ requestType: 'NEW_DEVICE', category: '', subcategory: '', urgency: 'MEDIUM', subject: '', reason: '', neededBy: '', workLocation: '', preferredSpecs: '', budget: '', images: [] as string[] });
 
-interface FormState {
-  requestType: string;
-  category: string;
-  urgency: string;
-  reason: string;
-  images: string[];
+function RequestForm({ req, cats, subs, onClose, onSaved }: { req: any | null; cats: string[]; subs: (c: string) => string[]; onClose: () => void; onSaved: () => void }) {
+  const d = req?.requestDetails || {};
+  const [f, setF] = useState(req ? {
+    requestType: req.requestType, category: req.category, subcategory: d.subcategory || '', urgency: req.urgency, subject: req.subject || '', reason: req.reason || '',
+    neededBy: d.neededBy || '', workLocation: d.workLocation || '', preferredSpecs: d.preferredSpecs || '', budget: d.budget || '', images: imgs(req.images),
+  } : blank());
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
+  const save = async () => {
+    const e: Record<string, string> = {};
+    if (!f.category.trim()) e.category = 'Please select a category.';
+    const s = f.subject.trim(); if (!s) e.subject = 'Please enter a short subject.'; else if (s.length < 3) e.subject = 'Subject must be at least 3 characters.';
+    const r = f.reason.trim(); if (!r) e.reason = 'Please give a reason.'; else if (r.length < 5) e.reason = 'Reason must be at least 5 characters.';
+    if (f.neededBy && !isDate(f.neededBy)) e.neededBy = 'Use YYYY-MM-DD.'; else if (f.neededBy && f.neededBy < today()) e.neededBy = 'Needed-by date cannot be in the past.';
+    setErrs(e); if (Object.keys(e).length) return;
+    setBusy(true);
+    try { if (req) await apiClient.put(`/assets/requests/${req.id}`, f); else await apiClient.post('/assets/requests', f); onSaved(); }
+    catch (er) { Alert.alert(req ? 'Could not update' : 'Could not submit', errMsg(er)); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet full title={req ? 'Edit request' : 'New hardware request'} sub="IT / admin will review it and reply here." onClose={onClose}
+      footer={<Primary label={req ? 'Save changes' : 'Submit request'} onPress={save} busy={busy} icon={<Send size={16} color="#fff" />} />}>
+      <Label req>Request type</Label>
+      <Chips value={f.requestType as any} options={TYPES} onChange={(v) => set({ requestType: v })} />
+      <OptionPicker label="Category" req value={f.category} values={cats} onChange={(v) => set({ category: v, subcategory: '' })} err={errs.category} />
+      {!!f.category && <OptionPicker label="Sub category" value={f.subcategory} values={subs(f.category)} onChange={(v) => set({ subcategory: v })} placeholder="Optional" />}
+      <Label req>Urgency</Label>
+      <Chips value={f.urgency as any} options={URGENCY} onChange={(v) => set({ urgency: v })} />
+      <Label req>Subject</Label>
+      <Input value={f.subject} onChangeText={(v) => set({ subject: v })} placeholder="e.g. Laptop for site survey work" err={errs.subject} />
+      <Label req>Reason / justification</Label>
+      <Input value={f.reason} onChangeText={(v) => set({ reason: v })} multiline placeholder="Why you need it" err={errs.reason} />
+      <View style={k.two}>
+        <View style={{ flex: 1 }}><Label>Needed by</Label><Input value={f.neededBy} onChangeText={(v) => set({ neededBy: v })} placeholder="YYYY-MM-DD" err={errs.neededBy} /></View>
+        <View style={{ flex: 1 }}><Label>Budget</Label><Input value={f.budget} onChangeText={(v) => set({ budget: v })} placeholder="e.g. ₹60,000" /></View>
+      </View>
+      <Label>Work location</Label>
+      <Input value={f.workLocation} onChangeText={(v) => set({ workLocation: v })} placeholder="e.g. Noida office, Honda site" />
+      <Label>Preferred specs</Label>
+      <Input value={f.preferredSpecs} onChangeText={(v) => set({ preferredSpecs: v })} multiline placeholder="e.g. 16 GB RAM, i5, 512 GB SSD" />
+      <Label>Photos (up to 5)</Label>
+      <Photos urls={f.images} onChange={(u) => set({ images: u })} max={5} />
+    </Sheet>
+  );
 }
 
-const emptyForm = (): FormState => ({
-  requestType: REQUEST_TYPES[0],
-  category: CATEGORIES[0],
-  urgency: 'Medium',
-  reason: '',
-  images: [],
-});
-
 export default function HardwareRequestScreen() {
-  const [requests, setRequests] = useState<HardwareRequest[]>([]);
+  const me = useAuthStore((st) => st.user);
+  const [list, setList] = useState<any[]>([]);
+  const [cats, setCats] = useState<string[]>(DEFAULT_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [status, setStatus] = useState('');
+  const [form, setForm] = useState<{ req: any | null } | null>(null);
+  const [viewer, setViewer] = useState<{ urls: string[]; i: number } | null>(null);
 
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState<FormState>(emptyForm());
-  const [submitting, setSubmitting] = useState(false);
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  const [uploadingImage, setUploadingImage] = useState(false);
-
-  const fetchRequests = async () => {
+  const load = useCallback(async () => {
+    apiClient.get('/assets/categories').then(({ data }) => Array.isArray(data) && data.length && setCats(data)).catch(() => {});
     try {
-      const data = await hardwareRequestService.getAll();
-      setRequests(data);
-    } catch (err) {
-      console.error('Failed to fetch hardware requests', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+      const { data } = await apiClient.get('/assets/requests');
+      // Admins get everyone's from the server; this page is only your own (everyone's are in Assets → Requests).
+      setList((data || []).filter((r: any) => (me?.employeeId && r.employeeId === me.employeeId) || (r.employee?.userId && r.employee.userId === me?.id)));
     }
-  };
+    catch (e) { Alert.alert('Could not load requests', errMsg(e)); } finally { setLoading(false); setRefreshing(false); }
+  }, [me?.id, me?.employeeId]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchRequests();
-    }, [])
+  const allCats = useMemo(() => [...new Set([...cats, ...list.map((r) => r.category)])].filter(Boolean), [cats, list]);
+  const subs = (c: string) => [...new Set(list.filter((r) => r.category === c).map((r) => r.requestDetails?.subcategory).filter(Boolean))] as string[];
+  const counts = (s: string) => list.filter((r) => r.status === s).length;
+  const shown = list.filter((r) => !status || r.status === status);
+  const cancel = (r: any) => Alert.alert('Cancel request?', r.subject || pretty(r.category), [
+    { text: 'Keep', style: 'cancel' },
+    { text: 'Cancel request', style: 'destructive', onPress: () => apiClient.delete(`/assets/requests/${r.id}`).then(load).catch((e) => Alert.alert('Could not cancel', errMsg(e))) },
+  ]);
+
+  const header = (
+    <>
+      <BlueHeader back title="Hardware Requests" subtitle={`${list.length} request${list.length === 1 ? '' : 's'} · ${counts('PENDING')} pending`} bleed={16} />
+      <View style={[s.card, { marginTop: -HEADER_OVERLAP }]}>
+        <TouchableOpacity style={s.newBtn} onPress={() => setForm({ req: null })}><Plus size={16} color="#fff" /><Text style={s.newText}>New request</Text></TouchableOpacity>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {([['', 'All', list.length], ['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['FULFILLED', 'Fulfilled'], ['REJECTED', 'Rejected']] as any[]).map(([v, l, n]) => (
+            <TouchableOpacity key={l} style={[k.chip, status === v && k.chipOn]} onPress={() => setStatus(v)}>
+              <Text style={[k.chipText, status === v && k.chipTextOn]}>{l} {n ?? counts(v)}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+      {loading && <ActivityIndicator style={{ marginTop: 30 }} color="#1373E5" />}
+    </>
   );
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    fetchRequests();
-  };
-
-  const openCreate = () => {
-    setEditingId(null);
-    setForm(emptyForm());
-    setModalVisible(true);
-  };
-
-  const openEdit = (req: HardwareRequest) => {
-    setEditingId(req.id);
-    setForm({
-      requestType: req.requestType,
-      category: req.category,
-      urgency: req.urgency,
-      reason: req.reason,
-      images: req.images || [],
-    });
-    setModalVisible(true);
-  };
-
-  const handleCancel = (id: number) => {
-    Alert.alert('Cancel Request', 'Are you sure you want to cancel this request?', [
-      { text: 'No', style: 'cancel' },
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await hardwareRequestService.cancel(id);
-            fetchRequests();
-          } catch {
-            Alert.alert('Error', 'Failed to cancel request');
-          }
-        },
-      },
-    ]);
-  };
-
-  const pickImage = async (source: 'camera' | 'gallery') => {
-    const opts = { mediaType: 'photo' as const, quality: 0.8 as const, maxWidth: 1200, maxHeight: 1200 };
-    const result = source === 'camera'
-      ? await launchCamera(opts)
-      : await launchImageLibrary(opts);
-
-    if (result.didCancel || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    if (!asset.uri || !asset.fileName) return;
-
-    setUploadingImage(true);
-    try {
-      const fd = new FormData();
-      fd.append('file', { uri: asset.uri, name: asset.fileName, type: asset.type || 'image/jpeg' } as any);
-      const uploaded = await employeeService.uploadImage(fd);
-      setForm(f => ({ ...f, images: [...f.images, uploaded.url] }));
-    } catch {
-      Alert.alert('Upload failed', 'Could not upload image. Please try again.');
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-
-  const showImagePicker = () => {
-    Alert.alert('Add Image', 'Choose source', [
-      { text: 'Camera', onPress: () => pickImage('camera') },
-      { text: 'Gallery', onPress: () => pickImage('gallery') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  };
-
-  const removeImage = (idx: number) => {
-    setForm(f => ({ ...f, images: f.images.filter((_, i) => i !== idx) }));
-  };
-
-  const handleSubmit = async () => {
-    if (!form.reason.trim()) {
-      Alert.alert('Validation', 'Please describe the reason for this request.');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      if (editingId) {
-        await hardwareRequestService.update(editingId, form);
-      } else {
-        await hardwareRequestService.create(form);
-      }
-      setModalVisible(false);
-      fetchRequests();
-    } catch {
-      Alert.alert('Error', 'Failed to submit request. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const renderItem = ({ item }: { item: HardwareRequest }) => {
-    const s = STATUS_COLORS[item.status] || STATUS_COLORS.PENDING;
-    const isPending = item.status === 'PENDING';
+  const render = ({ item: r }: { item: any }) => {
+    const t = TONE[r.status] || TONE.PENDING;
+    const d = r.requestDetails || {};
+    const pics = imgs(r.images);
     return (
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <View style={{ flex: 1, marginRight: 10 }}>
-            <Text style={styles.cardTitle}>{item.requestType}</Text>
-            <Text style={styles.cardSubtitle}>{item.category}</Text>
+      <View style={s.item}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+          <View style={s.ico}><Laptop size={18} color="#1373E5" /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name} numberOfLines={2}>{r.subject || pretty(r.category)}</Text>
+            <Text style={s.sub}>{[pretty(r.requestType), pretty(r.category), d.subcategory].filter(Boolean).join(' · ')} · {day(r.createdAt)}</Text>
           </View>
-          <View style={[styles.statusPill, { backgroundColor: s.bg }]}>
-            <Text style={[styles.statusText, { color: s.text }]}>{item.status}</Text>
-          </View>
+          <View style={[s.pill, { backgroundColor: t.bg }]}><Text style={[s.pillText, { color: t.fg }]}>{pretty(r.status)}</Text></View>
         </View>
-
-        <View style={styles.cardMeta}>
-          <View style={styles.urgencyBadge}>
-            <Text style={styles.urgencyText}>{item.urgency}</Text>
-          </View>
-          <View style={styles.row}>
-            <Calendar size={13} color="#94A3B8" />
-            <Text style={styles.dateText}>{item.createdAt.split('T')[0]}</Text>
-          </View>
-        </View>
-
-        <Text style={styles.reason} numberOfLines={2}>{item.reason}</Text>
-
-        {item.status === 'REJECTED' && item.rejectionReason ? (
-          <Text style={styles.rejection}>Rejected: {item.rejectionReason}</Text>
-        ) : null}
-
-        {item.images && item.images.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imageRow}>
-            {item.images.map((url, i) => (
-              <TouchableOpacity key={i} onPress={() => setLightboxUrl(url)} activeOpacity={0.8} style={styles.thumbWrap}>
-                <Image source={{ uri: url }} style={styles.thumb} resizeMode="cover" />
-                <View style={styles.thumbOverlay}><ZoomIn size={14} color="#FFF" /></View>
-              </TouchableOpacity>
-            ))}
+        {!!r.reason && <Text style={s.body} numberOfLines={4}>{r.reason}</Text>}
+        {(d.neededBy || d.workLocation || d.preferredSpecs || d.budget || r.urgency === 'HIGH') && (
+          <Text style={s.sub}>{[r.urgency === 'HIGH' && 'High urgency', d.neededBy && `Needed by ${day(d.neededBy)}`, d.workLocation, d.preferredSpecs, d.budget && `Budget ${d.budget}`].filter(Boolean).join(' · ')}</Text>
+        )}
+        {!!pics.length && (
+          <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
+            {pics.map((u, i) => <TouchableOpacity key={u} onPress={() => setViewer({ urls: pics, i })}><Image source={{ uri: u }} style={s.img} /></TouchableOpacity>)}
           </ScrollView>
         )}
-
-        {isPending && (
-          <View style={styles.actions}>
-            <TouchableOpacity style={styles.editBtn} onPress={() => openEdit(item)}>
-              <Text style={styles.editBtnText}>Edit</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => handleCancel(item.id)}>
-              <Text style={styles.cancelBtnText}>Cancel</Text>
-            </TouchableOpacity>
+        {r.status === 'REJECTED' && !!r.rejectionReason && <Text style={[s.sub, { color: '#B91C1C' }]}>Reason: {r.rejectionReason}</Text>}
+        {r.status === 'PENDING' && (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity style={[s.act, { backgroundColor: '#F1F5F9' }]} onPress={() => setForm({ req: r })}><Pencil size={14} color="#334155" /><Text style={s.actText}>Edit</Text></TouchableOpacity>
+            <TouchableOpacity style={[s.act, { backgroundColor: '#FEF2F2' }]} onPress={() => cancel(r)}><Trash2 size={14} color="#DC2626" /><Text style={[s.actText, { color: '#DC2626' }]}>Cancel</Text></TouchableOpacity>
           </View>
         )}
       </View>
@@ -234,363 +152,30 @@ export default function HardwareRequestScreen() {
   };
 
   return (
-    <AppScreen
-      title="Hardware"
-      subtitle="IT requests & assets"
-    >
-
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#1373e5" />
-        </View>
-      ) : (
-        <FlatList
-          data={requests}
-          keyExtractor={item => item.id.toString()}
-          renderItem={renderItem}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#1373e5']} tintColor="#1373e5" />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyBox}>
-              <Package size={52} color="#CBD5E1" />
-              <Text style={styles.emptyTitle}>No Requests</Text>
-              <Text style={styles.emptySub}>Tap + to raise a hardware request.</Text>
-            </View>
-          }
-        />
-      )}
-
-      <TouchableOpacity style={styles.fab} onPress={openCreate} activeOpacity={0.85}>
-        <Plus size={24} color="#FFF" />
-      </TouchableOpacity>
-
-      {/* Create / Edit Modal */}
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{editingId ? 'Edit Request' : 'New Hardware Request'}</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <X size={22} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
-              <Text style={styles.label}>Request Type</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                {REQUEST_TYPES.map(t => (
-                  <TouchableOpacity
-                    key={t}
-                    style={[styles.chip, form.requestType === t && styles.chipActive]}
-                    onPress={() => setForm(f => ({ ...f, requestType: t }))}
-                  >
-                    <Text style={[styles.chipText, form.requestType === t && styles.chipTextActive]}>{t}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              <Text style={styles.label}>Category</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                {CATEGORIES.map(c => (
-                  <TouchableOpacity
-                    key={c}
-                    style={[styles.chip, form.category === c && styles.chipActive]}
-                    onPress={() => setForm(f => ({ ...f, category: c }))}
-                  >
-                    <Text style={[styles.chipText, form.category === c && styles.chipTextActive]}>{c}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              <Text style={styles.label}>Urgency</Text>
-              <View style={styles.urgencyRow}>
-                {URGENCY_LEVELS.map(u => (
-                  <TouchableOpacity
-                    key={u}
-                    style={[styles.urgencyOpt, form.urgency === u && styles.urgencyOptActive]}
-                    onPress={() => setForm(f => ({ ...f, urgency: u }))}
-                  >
-                    <Text style={[styles.urgencyOptText, form.urgency === u && styles.urgencyOptTextActive]}>{u}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={styles.label}>Reason / Description</Text>
-              <TextInput
-                style={styles.textarea}
-                placeholder="Describe why you need this..."
-                placeholderTextColor="#94A3B8"
-                multiline
-                numberOfLines={4}
-                value={form.reason}
-                onChangeText={t => setForm(f => ({ ...f, reason: t }))}
-              />
-
-              <View style={styles.imageHeader}>
-                <Text style={styles.label}>Images (optional)</Text>
-                <TouchableOpacity
-                  style={styles.addImageBtn}
-                  onPress={showImagePicker}
-                  disabled={uploadingImage}
-                >
-                  {uploadingImage
-                    ? <ActivityIndicator size="small" color="#1373e5" />
-                    : <><ImageIcon size={16} color="#1373e5" /><Text style={styles.addImageText}>Add</Text></>
-                  }
-                </TouchableOpacity>
-              </View>
-
-              {form.images.length > 0 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imageRow}>
-                  {form.images.map((url, i) => (
-                    <View key={i} style={styles.thumbWrap}>
-                      <TouchableOpacity onPress={() => setLightboxUrl(url)}>
-                        <Image source={{ uri: url }} style={styles.thumb} resizeMode="cover" />
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.removeImg} onPress={() => removeImage(i)}>
-                        <X size={12} color="#FFF" />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </ScrollView>
-              )}
-
-              <TouchableOpacity
-                style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
-                onPress={handleSubmit}
-                disabled={submitting}
-              >
-                {submitting
-                  ? <ActivityIndicator color="#FFF" />
-                  : <Text style={styles.submitText}>{editingId ? 'Save Changes' : 'Submit Request'}</Text>
-                }
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Lightbox */}
-      <Modal
-        visible={!!lightboxUrl}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setLightboxUrl(null)}
-        statusBarTranslucent
-      >
-        <View style={styles.lightboxOverlay}>
-          <TouchableOpacity style={styles.lightboxClose} onPress={() => setLightboxUrl(null)}>
-            <X size={24} color="#FFF" />
-          </TouchableOpacity>
-          {lightboxUrl && (
-            <Image source={{ uri: lightboxUrl }} style={styles.lightboxImage} resizeMode="contain" />
-          )}
-        </View>
-      </Modal>
+    <AppScreen hideHeader>
+      <FlatList data={loading ? [] : shown} keyExtractor={(r) => String(r.id)} ListHeaderComponent={header} renderItem={render}
+        contentContainerStyle={s.list} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+        ListEmptyComponent={loading ? undefined : <Text style={s.empty}>{status ? 'No requests here.' : 'No requests yet. Tap New request to ask for a laptop, repair or accessory.'}</Text>} />
+      {!!form && <RequestForm req={form.req} cats={allCats} subs={subs} onClose={() => setForm(null)} onSaved={() => { setForm(null); load(); }} />}
+      {!!viewer && <ImageViewer urls={viewer.urls} start={viewer.i} onClose={() => setViewer(null)} />}
     </AppScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#FFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  backBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: 16, paddingBottom: 100 },
-
-  card: {
-    backgroundColor: '#FFF',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  cardSubtitle: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  statusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    alignSelf: 'flex-start',
-  },
-  statusText: { fontSize: 10, fontWeight: '800' },
-  cardMeta: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  urgencyBadge: {
-    backgroundColor: '#eff6ff',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-  },
-  urgencyText: { fontSize: 11, fontWeight: '700', color: '#0f4f9c' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  dateText: { fontSize: 12, color: '#94A3B8' },
-  reason: { fontSize: 13, color: '#475569', lineHeight: 20 },
-  rejection: { fontSize: 12, color: '#1373e5', marginTop: 6, fontStyle: 'italic' },
-  imageRow: { marginTop: 10 },
-  thumbWrap: { marginRight: 8, borderRadius: 10, overflow: 'hidden', width: 80, height: 60 },
-  thumb: { width: 80, height: 60 },
-  thumbOverlay: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    borderRadius: 10,
-    padding: 3,
-  },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    gap: 10,
-  },
-  editBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  editBtnText: { color: '#2563EB', fontSize: 13, fontWeight: '600' },
-  cancelBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: '#f8f8f8',
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-  },
-  cancelBtnText: { color: '#1373e5', fontSize: 13, fontWeight: '600' },
-
-  fab: {
-    position: 'absolute',
-    bottom: 24,
-    right: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#1373e5',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#1373e5',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-
-  emptyBox: { alignItems: 'center', paddingVertical: 60 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#475569', marginTop: 16 },
-  emptySub: { fontSize: 13, color: '#94A3B8', marginTop: 4 },
-
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  modalSheet: {
-    backgroundColor: '#FFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  modalTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
-  modalBody: { padding: 20, paddingBottom: 40 },
-
-  label: { fontSize: 13, fontWeight: '600', color: '#475569', marginBottom: 8, marginTop: 16 },
-  chipRow: { marginBottom: 4 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginRight: 8,
-  },
-  chipActive: { backgroundColor: '#eff6ff', borderColor: '#1373e5' },
-  chipText: { fontSize: 13, color: '#64748B', fontWeight: '500' },
-  chipTextActive: { color: '#1373e5', fontWeight: '700' },
-
-  urgencyRow: { flexDirection: 'row', gap: 8 },
-  urgencyOpt: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-  },
-  urgencyOptActive: { backgroundColor: '#eff6ff', borderColor: '#1373e5' },
-  urgencyOptText: { fontSize: 12, color: '#64748B', fontWeight: '600' },
-  urgencyOptTextActive: { color: '#1373e5', fontWeight: '700' },
-
-  textarea: {
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    padding: 12,
-    minHeight: 100,
-    fontSize: 14,
-    color: '#0F172A',
-    textAlignVertical: 'top',
-    backgroundColor: '#F8FAFC',
-  },
-
-  imageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 8 },
-  addImageBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: '#1373e5', backgroundColor: '#eff6ff' },
-  addImageText: { fontSize: 13, color: '#1373e5', fontWeight: '600' },
-  removeImg: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderRadius: 10,
-    padding: 3,
-  },
-
-  submitBtn: {
-    marginTop: 24,
-    backgroundColor: '#1373e5',
-    borderRadius: 14,
-    paddingVertical: 15,
-    alignItems: 'center',
-  },
-  submitText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-
-  lightboxOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
-  lightboxClose: { position: 'absolute', top: 52, right: 20, zIndex: 10, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 20, padding: 8 },
-  lightboxImage: { width: '100%', height: '80%' },
+const s = StyleSheet.create({
+  list: { paddingHorizontal: 16, paddingBottom: 120, gap: 10 },
+  card: { backgroundColor: '#FFF', borderRadius: 18, padding: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 10 },
+  newBtn: { height: 44, borderRadius: 12, backgroundColor: '#1373E5', flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  newText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  item: { backgroundColor: '#FFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 12, gap: 8 },
+  ico: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
+  name: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  sub: { fontSize: 12, color: '#64748B' },
+  body: { fontSize: 13, color: '#334155', lineHeight: 18 },
+  pill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  pillText: { fontSize: 10.5, fontWeight: '700' },
+  img: { width: 64, height: 64, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  act: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 36, borderRadius: 10 },
+  actText: { fontSize: 13, fontWeight: '600', color: '#334155' },
+  empty: { textAlign: 'center', color: '#64748B', fontSize: 14, paddingVertical: 30, paddingHorizontal: 20 },
 });

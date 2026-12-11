@@ -1,628 +1,437 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
-import { useAuthStore } from '../../store/authStore';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, TextInput, ScrollView, Alert, Image } from 'react-native';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, TextInput, Modal, ScrollView,
-  Alert, KeyboardAvoidingView, Platform,
-} from 'react-native';
-import { Search, X, Check, Plus, Package, AlertTriangle, Undo2, Trash2, Laptop } from 'lucide-react-native';
+  Search, Plus, UserPlus, Users, ShieldCheck, Package, IndianRupee, AlertTriangle, CalendarClock, X, Check, PackageCheck, Pencil,
+  Trash2, ChevronRight, RotateCcw, Hash, Send,
+} from 'lucide-react-native';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import { apiClient } from '../../api/apiClient';
-import { Avatar } from '../../components/PersonSheet';
-import { theme } from '../../theme/theme';
+import { useAuthStore } from '../../store/authStore';
+import { Item, Txn, money, day, pretty, errMsg, outstanding, holder, fullName, useAssetAccess, splitNotes, amcDaysLeft, txnPrice, shortLocation, unitOf } from '../Assets/assetKit';
+import { ItemFormSheet, ItemDetailSheet, RestockSheet, StockSheet, AssignSheet, ReturnSheet, useOptions, ImageViewer } from '../Assets/AssetSheets';
+import { PersonReportSheet, HeldValueSheet, AccessSheet, RequestEditSheet, RejectSheet } from '../Assets/AssetExtras';
 
 /**
- * Assets & IT for admins, as on the web: the Inventory (stock, value, low
- * stock, add/edit, assign, consume, expire, adjust, status, delete, history)
- * and Assignments (who holds what, and returns). The server decides who gets
- * in, with the same assets/inventory and assets/assignments permissions.
+ * 11 Dec 2026: Assets & Inventory, rebuilt to match the web.
+ *  Inventory (Stock / Additions / AMC), Assignments, Requests; add / edit with
+ *  photos, sub category, storage, AMC, numbered units; restock; use / expire /
+ *  adjust; assign several items at once; take back; person report; value
+ *  breakdown; Super Admin access screen; request approve / reject / fulfil /
+ *  edit / delete. Buttons follow /assets/access/me (the server checks too).
  */
-type Item = {
-  id: number; name: string; brand?: string; category: string; itemType: 'ASSET' | 'CONSUMABLE'; unit: string; quantity: number; unitCost: number;
-  purchaseDate?: string; supplier?: string; location?: string; model?: string; serialNumber?: string; warrantyExpiry?: string; expiryDate?: string;
-  notes?: string; status: 'ACTIVE' | 'IN_REPAIR' | 'RETIRED'; netAssigned: number; returned: number; consumed: number; expired: number;
-  available: number; totalValue: number; statusLabel: string; lowStock: boolean;
+type Tab = 'inventory' | 'assignments' | 'requests';
+type Page = 'STOCK' | 'ADDITIONS' | 'AMC';
+const REQ_TONE: Record<string, { bg: string; fg: string }> = {
+  PENDING: { bg: '#FEF3C7', fg: '#B45309' }, APPROVED: { bg: '#DCFCE7', fg: '#15803D' }, FULFILLED: { bg: '#DBEAFE', fg: '#1D4ED8' }, REJECTED: { bg: '#FEE2E2', fg: '#B91C1C' },
 };
-type Txn = {
-  id: number; type: string; quantity: number; date: string; purpose?: string; reason?: string; assigneeText?: string; expectedReturnDate?: string;
-  conditionOnReturn?: string; item?: { id: number; name: string; category: string; unit: string; itemType: string };
-  employee?: { id: number; firstName: string; lastName: string; department?: { name: string } }; linkedReturns?: { id: number; quantity: number }[];
-};
-type Action = 'assign' | 'consume' | 'expire' | 'adjust';
-const CATEGORIES = ['LAPTOP', 'DESKTOP', 'MONITOR', 'PRINTER', 'PERIPHERAL', 'MOBILE', 'SOFTWARE', 'PANTRY', 'STATIONERY', 'HOUSEKEEPING'];
-const UNITS = ['units', 'pcs', 'packets', 'boxes', 'bottles', 'pairs', 'sets', 'kg', 'litres'];
-const STATUSES: Item['status'][] = ['ACTIVE', 'IN_REPAIR', 'RETIRED'];
-const pretty = (v?: string) => (v || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-const money = (n: number) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
-const day = (d?: string) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
-const today = () => new Date().toISOString().slice(0, 10);
-const errMsg = (e: any) => { const m = e?.response?.data?.message; return Array.isArray(m) ? m.join('\n') : m || 'Please try again.'; };
-const outstanding = (t: Txn) => t.quantity - (t.linkedReturns || []).reduce((s, r) => s + r.quantity, 0);
-const REQ_TONE: Record<string, { bg: string; text: string }> = {
-  PENDING: { bg: '#FEF3C7', text: '#B45309' }, APPROVED: { bg: '#DCFCE7', text: '#166534' },
-  FULFILLED: { bg: '#DBEAFE', text: '#1D4ED8' }, REJECTED: { bg: '#FEE2E2', text: '#B91C1C' },
-};
-const fullName = (e: any) => (e ? `${e.firstName} ${e.lastName || ''}`.trim() : '');
-
-const BLANK = { name: '', category: 'LAPTOP', itemType: 'ASSET' as Item['itemType'], unit: 'units', quantity: '1', unitCost: '', brand: '', model: '', serialNumber: '', location: '', supplier: '', purchaseDate: '', warrantyExpiry: '', expiryDate: '', notes: '' };
+const STATUS_TONE: Record<string, { bg: string; fg: string }> = { ACTIVE: { bg: '#DCFCE7', fg: '#15803D' }, IN_REPAIR: { bg: '#FEF3C7', fg: '#B45309' }, RETIRED: { bg: '#F1F5F9', fg: '#475569' } };
+const parseImages = (v: any): string[] => { if (Array.isArray(v)) return v; try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return v ? [v] : []; } };
 
 export default function AssetsScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
-  const role = useAuthStore((st) => st.user?.role) || '';
+  const me = useAuthStore((st) => st.user);
+  const role = String(me?.role || '').toUpperCase();
+  const isSuper = role === 'SUPERADMIN';
   const canDecide = ['SUPERADMIN', 'ADMIN', 'HR'].includes(role);
-  const [tab, setTab] = useState<'inventory' | 'assignments' | 'requests'>(
-    route.params?.initialTab === 'assignments' ? 'assignments' : route.params?.initialTab === 'requests' ? 'requests' : 'inventory');
-  const [requests, setRequests] = useState<any[]>([]);
-  const [reqStatus, setReqStatus] = useState<'PENDING' | 'APPROVED' | 'FULFILLED' | 'REJECTED' | ''>('PENDING');
+  const { can, actions } = useAssetAccess();
+  const opts = useOptions();
+
+  const pickTab = (t?: string): Tab => (t === 'assignments' || t === 'requests' ? t : 'inventory');
+  const [tab, setTab] = useState<Tab>(pickTab(route.params?.initialTab));
+  const [page, setPage] = useState<Page>('STOCK');
   const [items, setItems] = useState<Item[]>([]);
   const [assigns, setAssigns] = useState<Txn[]>([]);
+  const [purchases, setPurchases] = useState<Txn[]>([]);
+  const [requests, setRequests] = useState<any[]>([]);
   const [people, setPeople] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [denied, setDenied] = useState(false);
   const [query, setQuery] = useState('');
-  const [kind, setKind] = useState<'' | 'ASSET' | 'CONSUMABLE' | 'LOW'>('');
+  const [kind, setKind] = useState<'' | 'ASSET' | 'CONSUMABLE' | 'LOW' | 'OUT' | 'REPAIR'>('');
+  const [cat, setCat] = useState('');
   const [onlyOut, setOnlyOut] = useState(true);
+  const [reqStatus, setReqStatus] = useState<'PENDING' | 'APPROVED' | 'FULFILLED' | 'REJECTED' | ''>('PENDING');
 
   const [detail, setDetail] = useState<Item | null>(null);
-  const [history, setHistory] = useState<Txn[] | null>(null);
-  const [form, setForm] = useState<(typeof BLANK & { id?: number }) | null>(null);
-  const [act, setAct] = useState<{ type: Action; item: Item; qty: string; text: string; employeeId?: number; date: string; returnBy: string } | null>(null);
-  const [ret, setRet] = useState<{ txn: Txn; qty: string; condition: string; notes: string } | null>(null);
-  const [personPick, setPersonPick] = useState(false);
-  const [pq, setPq] = useState('');
+  const [form, setForm] = useState<{ item: Item | null } | null>(null);
+  const [restock, setRestock] = useState<Item | null>(null);
+  const [stock, setStock] = useState<{ item: Item; kind: 'consume' | 'expire' | 'adjust' } | null>(null);
+  const [assign, setAssign] = useState<{ start?: Item | null; toEmployee?: any; note?: string } | null>(null);
+  const [ret, setRet] = useState<Txn | null>(null);
+  const [report, setReport] = useState<{ start?: string | null } | null>(null);
+  const [held, setHeld] = useState(false);
+  const [access, setAccess] = useState(false);
+  const [editReq, setEditReq] = useState<any | null>(null);
+  const [rejectReq, setRejectReq] = useState<any | null>(null);
+  const [viewer, setViewer] = useState<{ urls: string[]; i: number } | null>(null);
 
   const load = useCallback(async () => {
-    // Requests are for everyone; inventory and assignments only for asset managers.
     apiClient.get('/assets/requests').then((r) => setRequests(r.data || [])).catch(() => setRequests([]));
     try {
-      const [inv, asg] = await Promise.all([apiClient.get('/assets/inventory'), apiClient.get('/assets/inventory/assignments').catch(() => ({ data: [] }))]);
-      setItems(inv.data || []);
-      setAssigns(asg.data || []);
-      setDenied(false);
+      const [inv, asg, pur] = await Promise.all([
+        apiClient.get('/assets/inventory'),
+        apiClient.get('/assets/inventory/assignments').catch(() => ({ data: [] })),
+        apiClient.get('/assets/inventory/purchases').catch(() => ({ data: [] })),
+      ]);
+      setItems(inv.data || []); setAssigns(asg.data || []); setPurchases(pur.data || []); setDenied(false);
+      if (!people.length) apiClient.get('/employees/basic-list').then(({ data }) => setPeople(Array.isArray(data) ? data : data?.data || [])).catch(() => {});
     } catch (e: any) {
       if (e?.response?.status === 403) { setDenied(true); setTab('requests'); }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
+    } finally { setLoading(false); setRefreshing(false); }
+  }, [people.length]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  const ensurePeople = async () => {
-    if (people.length) return;
-    const { data } = await apiClient.get('/employees/basic-list').catch(() => ({ data: [] }));
-    setPeople(data || []);
-  };
+  const after = (close: () => void) => () => { close(); load(); };
 
   const kpis = useMemo(() => ({
     items: items.length,
     value: items.reduce((s, i) => s + (i.totalValue || 0), 0),
+    out: assigns.reduce((s, t) => s + Math.max(0, outstanding(t)), 0),
     low: items.filter((i) => i.lowStock).length,
-    out: assigns.filter((t) => outstanding(t) > 0).reduce((s, t) => s + outstanding(t), 0),
+    amc: items.filter((i) => { const d = amcDaysLeft(i); return d != null && d <= 30; }).length,
   }), [items, assigns]);
+  const cats = useMemo(() => [...new Set(items.map((i) => i.category))].sort(), [items]);
+  const q = query.trim().toLowerCase();
 
-  const shownItems = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return items.filter((i) =>
-      (!kind || (kind === 'LOW' ? i.lowStock : i.itemType === kind)) &&
-      (!q || `${i.name} ${i.brand || ''} ${i.model || ''} ${i.serialNumber || ''} ${i.category} ${i.location || ''}`.toLowerCase().includes(q)));
-  }, [items, query, kind]);
+  const shownItems = useMemo(() => items.filter((i) =>
+    (!cat || i.category === cat) &&
+    (!kind || (kind === 'LOW' ? i.lowStock : kind === 'OUT' ? i.available <= 0 : kind === 'REPAIR' ? i.status === 'IN_REPAIR' : i.itemType === kind)) &&
+    (!q || `${i.name} ${i.brand || ''} ${i.model || ''} ${i.serialNumber || ''} ${i.category} ${i.location || ''} ${i.inventorySerial || ''} ${splitNotes(i.notes).data.subcategory || ''}`.toLowerCase().includes(q))),
+  [items, q, kind, cat]);
+  const amcItems = useMemo(() => items.filter((i) => amcDaysLeft(i) != null).sort((a, b) => (amcDaysLeft(a) ?? 0) - (amcDaysLeft(b) ?? 0))
+    .filter((i) => !q || i.name.toLowerCase().includes(q)), [items, q]);
+  const shownPurchases = useMemo(() => purchases.filter((t) => !q || `${t.item?.name || ''} ${t.assigneeText || ''} ${t.purpose || ''}`.toLowerCase().includes(q)), [purchases, q]);
+  const shownAssigns = useMemo(() => assigns.filter((t) => (!onlyOut || outstanding(t) > 0) &&
+    (!q || `${t.item?.name || ''} ${holder(t)} ${t.employee?.employeeCode || ''} ${t.employee?.department?.name || ''} ${unitOf(t.purpose) || ''}`.toLowerCase().includes(q))), [assigns, q, onlyOut]);
+  const shownRequests = useMemo(() => requests.filter((r) => (!reqStatus || r.status === reqStatus) &&
+    (!q || `${fullName(r.employee)} ${r.subject || ''} ${r.requestType} ${r.category} ${r.reason}`.toLowerCase().includes(q))), [requests, q, reqStatus]);
+  const pending = requests.filter((r) => r.status === 'PENDING').length;
+  const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
-  const pendingCount = requests.filter((r) => r.status === 'PENDING').length;
-  const shownRequests = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return requests.filter((r) => (!reqStatus || r.status === reqStatus) &&
-      (!q || `${fullName(r.employee)} ${r.requestType} ${r.category} ${r.reason} ${r.employee?.department?.name || ''}`.toLowerCase().includes(q)));
-  }, [requests, query, reqStatus]);
-
-  const decideRequest = async (r: any, status: 'APPROVED' | 'REJECTED' | 'FULFILLED', rejectionReason?: string) => {
-    try {
-      await apiClient.put(`/assets/requests/${r.id}/status`, { status, rejectionReason });
-      load();
-    } catch (e) { Alert.alert('Could not update request', errMsg(e)); }
-  };
-  const askReject = (r: any) => Alert.prompt
-    ? Alert.prompt('Reject request', 'Reason (up to 100 characters)', (txt) => txt?.trim() && decideRequest(r, 'REJECTED', txt.trim().slice(0, 100)))
-    : decideRequest(r, 'REJECTED', 'Rejected');
-
-  const shownAssigns = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return assigns.filter((t) => (!onlyOut || outstanding(t) > 0) &&
-      (!q || `${t.item?.name || ''} ${fullName(t.employee)} ${t.assigneeText || ''} ${t.employee?.department?.name || ''}`.toLowerCase().includes(q)));
-  }, [assigns, query, onlyOut]);
-
-  const openDetail = async (i: Item) => {
-    setDetail(i);
-    setHistory(null);
-    apiClient.get(`/assets/inventory/${i.id}/transactions`).then((r) => setHistory(r.data || [])).catch(() => setHistory([]));
-  };
-
-  const saveItem = async () => {
-    if (!form || !form.name.trim()) return;
-    const body: any = { ...form, name: form.name.trim(), quantity: Number(form.quantity) || 0, unitCost: Number(form.unitCost) || 0 };
-    for (const k of ['purchaseDate', 'warrantyExpiry', 'expiryDate']) if (!body[k]) delete body[k];
-    delete body.id;
-    try {
-      if (form.id) await apiClient.put(`/assets/inventory/${form.id}`, body);
-      else await apiClient.post('/assets/inventory', body);
-      setForm(null);
-      setDetail(null);
-      load();
-    } catch (e) { Alert.alert('Could not save', errMsg(e)); }
-  };
-
-  const runAction = async () => {
-    if (!act) return;
-    const qty = Number(act.qty);
-    const base = `/assets/inventory/${act.item.id}`;
-    try {
-      if (act.type === 'assign') {
-        await apiClient.post(`${base}/assign`, { quantity: qty, employeeId: act.employeeId, assigneeText: act.employeeId ? undefined : act.text.trim() || undefined, date: act.date, expectedReturnDate: act.returnBy || undefined });
-      } else if (act.type === 'consume') {
-        await apiClient.post(`${base}/consume`, { quantity: qty, date: act.date, purpose: act.text.trim() || undefined });
-      } else if (act.type === 'expire') {
-        await apiClient.post(`${base}/expire`, { quantity: qty, date: act.date, reason: act.text.trim() || undefined });
-      } else {
-        await apiClient.post(`${base}/adjust`, { delta: qty, date: act.date, reason: act.text.trim() || undefined });
-      }
-      setAct(null);
-      setDetail(null);
-      load();
-    } catch (e) { Alert.alert('Could not save', errMsg(e)); }
-  };
-
-  const setStatus = async (i: Item, status: Item['status']) => {
-    try { await apiClient.put(`/assets/inventory/${i.id}/status`, { status }); setDetail(null); load(); } catch (e) { Alert.alert('Could not change status', errMsg(e)); }
-  };
-
-  const remove = (i: Item) => Alert.alert('Delete item?', `${i.name} and its history will be removed.`, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Delete', style: 'destructive', onPress: async () => {
-      try { await apiClient.delete(`/assets/inventory/${i.id}`); setDetail(null); load(); } catch (e) { Alert.alert('Could not delete', errMsg(e)); }
-    } },
+  // ── requests ──
+  const mine = (r: any) => r.employee?.userId === me?.id || r.employeeId === me?.employeeId;
+  const decide = (r: any, status: 'APPROVED' | 'FULFILLED') => Alert.alert(status === 'APPROVED' ? 'Approve request?' : 'Mark fulfilled?',
+    `${fullName(r.employee)} · ${r.subject || pretty(r.category)}`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: status === 'APPROVED' ? 'Approve' : 'Fulfilled', onPress: async () => {
+        try {
+          await apiClient.put(`/assets/requests/${r.id}/status`, { status });
+          load();
+          if (status === 'FULFILLED' && can('ASSIGN') && r.employee) {
+            Alert.alert('Hand over from inventory?', `Assign the item to ${fullName(r.employee)} now so it shows in their assets.`, [
+              { text: 'Later', style: 'cancel' },
+              { text: 'Assign now', onPress: () => setAssign({ toEmployee: r.employee, note: `Hardware request: ${r.subject || pretty(r.category)}` }) },
+            ]);
+          }
+        } catch (e) { Alert.alert('Could not update', errMsg(e)); }
+      } },
+    ]);
+  const delReq = (r: any) => Alert.alert(r.status === 'PENDING' && mine(r) ? 'Cancel request?' : 'Delete request?', 'This removes the request.', [
+    { text: 'Keep', style: 'cancel' },
+    { text: 'Delete', style: 'destructive', onPress: () => apiClient.delete(`/assets/requests/${r.id}`).then(load).catch((e) => Alert.alert('Could not delete', errMsg(e))) },
   ]);
 
-  const doReturn = async () => {
-    if (!ret) return;
-    try {
-      await apiClient.put(`/assets/inventory/transactions/${ret.txn.id}/return`, { quantity: Number(ret.qty), returnDate: today(), conditionOnReturn: ret.condition || undefined, notes: ret.notes.trim() || undefined });
-      setRet(null);
-      load();
-    } catch (e) { Alert.alert('Could not record return', errMsg(e)); }
-  };
-
-
-  const header = (
-    <View style={{ gap: 10, marginBottom: 6 }}>
-      <View style={styles.tabs}>
-        {((denied ? ['requests'] : ['inventory', 'assignments', 'requests']) as ('inventory' | 'assignments' | 'requests')[]).map((t) => (
-          <TouchableOpacity key={t} style={[styles.tab, tab === t && styles.tabOn]} onPress={() => setTab(t)}>
-            <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>
-              {t === 'inventory' ? 'Inventory' : t === 'assignments' ? 'Assignments' : `Requests${pendingCount ? ` ${pendingCount}` : ''}`}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      {tab !== 'requests' && (
-      <View style={styles.kpis}>
-        <View style={[styles.kpi, { backgroundColor: '#EEF2FF' }]}><Text style={[styles.kpiNum, { color: '#4338CA' }]}>{kpis.items}</Text><Text style={[styles.kpiLabel, { color: '#4338CA' }]}>Items</Text></View>
-        <View style={[styles.kpi, { backgroundColor: '#ECFDF5' }]}><Text style={[styles.kpiNum, { color: '#047857', fontSize: 15 }]} numberOfLines={1}>{money(kpis.value)}</Text><Text style={[styles.kpiLabel, { color: '#047857' }]}>Value</Text></View>
-        <View style={[styles.kpi, { backgroundColor: '#EFF6FF' }]}><Text style={[styles.kpiNum, { color: '#1D4ED8' }]}>{kpis.out}</Text><Text style={[styles.kpiLabel, { color: '#1D4ED8' }]}>Issued</Text></View>
-        <View style={[styles.kpi, { backgroundColor: '#FFF7ED' }]}><Text style={[styles.kpiNum, { color: '#C2410C' }]}>{kpis.low}</Text><Text style={[styles.kpiLabel, { color: '#C2410C' }]}>Low stock</Text></View>
-      </View>
-      )}
-      <View style={styles.search}>
-        <Search size={16} color="#94A3B8" />
-        <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder={tab === 'inventory' ? 'Search item, serial, location' : tab === 'requests' ? 'Search person, type, reason' : 'Search item or person'} placeholderTextColor="#94A3B8" autoCorrect={false} clearButtonMode="while-editing" />
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-        {tab === 'requests' ? ([['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['FULFILLED', 'Fulfilled'], ['REJECTED', 'Rejected'], ['', 'All']] as const).map(([k, l]) => (
-          <TouchableOpacity key={k || 'all'} style={[styles.chip, reqStatus === k && styles.chipOn]} onPress={() => setReqStatus(k)}>
-            <Text style={[styles.chipText, reqStatus === k && styles.chipTextOn]}>{l} {k ? requests.filter((r) => r.status === k).length : requests.length}</Text>
-          </TouchableOpacity>
-        )) : tab === 'inventory' ? ([['', 'All'], ['ASSET', 'Assets'], ['CONSUMABLE', 'Consumables'], ['LOW', 'Low stock']] as const).map(([k, l]) => (
-          <TouchableOpacity key={k || 'all'} style={[styles.chip, kind === k && styles.chipOn]} onPress={() => setKind(k)}>
-            <Text style={[styles.chipText, kind === k && styles.chipTextOn]}>{l}</Text>
-          </TouchableOpacity>
-        )) : ([[true, 'Still out'], [false, 'All, incl. returned']] as const).map(([v, l]) => (
-          <TouchableOpacity key={l} style={[styles.chip, onlyOut === v && styles.chipOn]} onPress={() => setOnlyOut(v)}>
-            <Text style={[styles.chipText, onlyOut === v && styles.chipTextOn]}>{l}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-    </View>
+  const Kpi = ({ icon, n, label, tone, onPress, on }: any) => (
+    <TouchableOpacity style={[s.kpi, on && s.kpiOn]} onPress={onPress} activeOpacity={0.85}>
+      <View style={[s.kpiIco, { backgroundColor: tone[0] }]}>{icon(tone[1])}</View>
+      <Text style={s.kpiNum} numberOfLines={1}>{loading ? '–' : n}</Text>
+      <Text style={s.kpiLabel} numberOfLines={1}>{label}</Text>
+    </TouchableOpacity>
+  );
+  const Chip = ({ on, label, onPress }: any) => (
+    <TouchableOpacity style={[s.chip, on && s.chipOn]} onPress={onPress}><Text style={[s.chipText, on && s.chipTextOn]}>{label}</Text></TouchableOpacity>
   );
 
-  return (
-    <AppScreen
-      showBack
-      title="Assets & IT"
-      subtitle={tab === 'inventory' ? `${items.length} items · ${money(kpis.value)}` : tab === 'requests' ? `${pendingCount} pending request${pendingCount === 1 ? '' : 's'}` : `${kpis.out} units issued`}
-      right={tab === 'inventory' ? (
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => setForm({ ...BLANK, purchaseDate: today() })}>
-          <Plus size={15} color="#fff" /><Text style={styles.primaryText}>Add</Text>
-        </TouchableOpacity>
-      ) : tab === 'requests' ? (
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => navigation.navigate('HardwareRequests')}>
-          <Plus size={15} color="#fff" /><Text style={styles.primaryText}>Request</Text>
-        </TouchableOpacity>
-      ) : undefined}
-    >
-      {loading ? <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} /> : tab === 'requests' ? (
-        <FlatList
-          data={shownRequests}
-          keyExtractor={(r) => String(r.id)}
-          ListHeaderComponent={header}
-          contentContainerStyle={styles.list}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-          ListEmptyComponent={<Text style={styles.empty}>No requests.</Text>}
-          renderItem={({ item: r }) => {
-            const tone = REQ_TONE[r.status] || REQ_TONE.PENDING;
-            const urgent = r.urgency === 'HIGH';
-            return (
-              <View style={[styles.card, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  {r.employee ? <Avatar person={r.employee} size={36} /> : <View style={[styles.icon, { backgroundColor: '#F1F5F9' }]}><Laptop size={18} color="#64748B" /></View>}
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.name} numberOfLines={1}>{fullName(r.employee) || 'You'}</Text>
-                    <Text style={styles.sub} numberOfLines={1}>{pretty(r.requestType)} · {pretty(r.category)}{r.employee?.department?.name ? ` · ${r.employee.department.name}` : ''}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end', gap: 3 }}>
-                    <Text style={[styles.reqPill, { backgroundColor: tone.bg, color: tone.text }]}>{pretty(r.status)}</Text>
-                    <Text style={[styles.tiny, urgent && { color: '#B91C1C', fontWeight: '800' }]}>{pretty(r.urgency)} urgency</Text>
-                  </View>
-                </View>
-                {!!r.reason && <Text style={styles.reqReason} numberOfLines={3}>{r.reason}</Text>}
-                {r.status === 'REJECTED' && !!r.rejectionReason && <Text style={[styles.sub, { color: '#B91C1C' }]}>Rejected: {r.rejectionReason}</Text>}
-                <Text style={styles.tiny}>Raised {day(r.createdAt)}</Text>
-                {canDecide && (r.status === 'PENDING' || r.status === 'APPROVED') && (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    {r.status === 'PENDING' && (
-                      <>
-                        <TouchableOpacity style={[styles.reqBtn, styles.reqReject]} onPress={() => askReject(r)}><Text style={styles.reqRejectText}>Reject</Text></TouchableOpacity>
-                        <TouchableOpacity style={[styles.reqBtn, styles.reqApprove]} onPress={() => decideRequest(r, 'APPROVED')}><Text style={styles.primaryText}>Approve</Text></TouchableOpacity>
-                      </>
-                    )}
-                    {r.status === 'APPROVED' && (
-                      <TouchableOpacity style={[styles.reqBtn, styles.reqApprove]} onPress={() => decideRequest(r, 'FULFILLED')}><Text style={styles.primaryText}>Mark fulfilled</Text></TouchableOpacity>
-                    )}
-                  </View>
-                )}
-              </View>
-            );
-          }}
-        />
-      ) : tab === 'inventory' ? (
-        <FlatList
-          data={shownItems}
-          keyExtractor={(i) => String(i.id)}
-          ListHeaderComponent={header}
-          contentContainerStyle={styles.list}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-          ListEmptyComponent={<Text style={styles.empty}>No items.</Text>}
-          renderItem={({ item: i }) => (
-            <TouchableOpacity style={[styles.card, i.status === 'RETIRED' && { opacity: 0.6 }]} onPress={() => openDetail(i)} activeOpacity={0.85}>
-              <View style={[styles.icon, { backgroundColor: i.itemType === 'ASSET' ? '#EEF2FF' : '#F0FDFA' }]}>
-                <Package size={18} color={i.itemType === 'ASSET' ? '#4338CA' : '#0D9488'} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.name} numberOfLines={1}>{i.name}</Text>
-                <Text style={styles.sub} numberOfLines={1}>{[pretty(i.category), i.brand, i.model, i.serialNumber && `SN ${i.serialNumber}`].filter(Boolean).join(' · ')}</Text>
-                <Text style={styles.sub}>{i.available} of {i.quantity} {i.unit} available · {i.netAssigned} issued</Text>
-              </View>
-              <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                {i.lowStock && <View style={styles.low}><AlertTriangle size={11} color="#C2410C" /><Text style={styles.lowText}>Low</Text></View>}
-                {i.status !== 'ACTIVE' && <Text style={styles.status}>{pretty(i.status)}</Text>}
-                <Text style={styles.value}>{money(i.totalValue)}</Text>
-              </View>
+  const tabs: Tab[] = denied ? ['requests'] : ['inventory', 'assignments', 'requests'];
+  const header = (
+    <>
+      <BlueHeader back title="Assets & Inventory" subtitle={denied ? 'Hardware requests' : `${kpis.items} items · ${money(kpis.value)} · ${kpis.out} with people`} bleed={16}>
+        <View style={s.tabs}>
+          {tabs.map((t) => (
+            <TouchableOpacity key={t} style={[s.tab, tab === t && s.tabOn]} onPress={() => { setTab(t); setQuery(''); }}>
+              <Text style={[s.tabText, tab === t && s.tabTextOn]} numberOfLines={1}>{t === 'inventory' ? 'Inventory' : t === 'assignments' ? 'Assignments' : `Requests${pending ? ` · ${pending}` : ''}`}</Text>
             </TouchableOpacity>
-          )}
-        />
-      ) : (
-        <FlatList
-          data={shownAssigns}
-          keyExtractor={(t) => String(t.id)}
-          ListHeaderComponent={header}
-          contentContainerStyle={styles.list}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-          ListEmptyComponent={<Text style={styles.empty}>Nothing issued.</Text>}
-          renderItem={({ item: t }) => {
-            const left = outstanding(t);
-            const overdue = left > 0 && t.expectedReturnDate && t.expectedReturnDate.slice(0, 10) < today();
-            return (
-              <View style={styles.card}>
-                {t.employee ? <Avatar person={t.employee} size={38} /> : <View style={[styles.icon, { backgroundColor: '#F1F5F9' }]}><Package size={18} color="#64748B" /></View>}
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.name} numberOfLines={1}>{t.item?.name}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>{fullName(t.employee) || t.assigneeText || '—'}{t.employee?.department?.name ? ` · ${t.employee.department.name}` : ''}</Text>
-                  <Text style={[styles.sub, overdue && { color: '#B91C1C', fontWeight: '700' }]}>
-                    {t.quantity} {t.item?.unit} on {day(t.date)}{t.expectedReturnDate ? ` · due ${day(t.expectedReturnDate)}` : ''}
-                  </Text>
-                </View>
-                {left > 0 ? (
-                  <TouchableOpacity style={styles.returnBtn} onPress={() => setRet({ txn: t, qty: String(left), condition: 'GOOD', notes: '' })}>
-                    <Undo2 size={14} color="#1373E5" /><Text style={styles.returnText}>Return{left < t.quantity ? ` ${left}` : ''}</Text>
-                  </TouchableOpacity>
-                ) : <Text style={styles.done}>Returned</Text>}
-              </View>
-            );
-          }}
-        />
+          ))}
+        </View>
+      </BlueHeader>
+      {!denied && tab !== 'requests' && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.kpis} style={{ marginTop: -HEADER_OVERLAP }}>
+          <Kpi icon={(c: string) => <Package size={17} color={c} />} n={kpis.items} label="Items" tone={['#EEF2FF', '#4338CA']} on={tab === 'inventory' && !kind && page === 'STOCK'} onPress={() => { setTab('inventory'); setPage('STOCK'); setKind(''); }} />
+          <Kpi icon={(c: string) => <IndianRupee size={17} color={c} />} n={money(kpis.value)} label="Value · breakdown" tone={['#ECFDF5', '#047857']} onPress={() => setHeld(true)} />
+          <Kpi icon={(c: string) => <Users size={17} color={c} />} n={kpis.out} label="With people" tone={['#EFF6FF', '#1D4ED8']} on={tab === 'assignments'} onPress={() => { setTab('assignments'); setOnlyOut(true); }} />
+          <Kpi icon={(c: string) => <AlertTriangle size={17} color={c} />} n={kpis.low} label="Low stock" tone={['#FFF7ED', '#C2410C']} on={tab === 'inventory' && kind === 'LOW'} onPress={() => { setTab('inventory'); setPage('STOCK'); setKind('LOW'); }} />
+          <Kpi icon={(c: string) => <CalendarClock size={17} color={c} />} n={kpis.amc} label="AMC due ≤30d" tone={['#FEF2F2', '#B91C1C']} on={tab === 'inventory' && page === 'AMC'} onPress={() => { setTab('inventory'); setPage('AMC'); }} />
+        </ScrollView>
       )}
-
-      {/* Item detail */}
-      <Modal visible={!!detail && !act && !form} transparent animationType="slide" onRequestClose={() => setDetail(null)}>
-        <View style={styles.bottom}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHead}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetTitle}>{detail?.name}</Text>
-                <Text style={styles.sub}>{pretty(detail?.category)} · {detail?.itemType === 'ASSET' ? 'Asset' : 'Consumable'} · {pretty(detail?.status)}</Text>
-              </View>
-              <TouchableOpacity onPress={() => setDetail(null)}><X size={20} color="#334155" /></TouchableOpacity>
-            </View>
-            {detail && (
-              <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-                <View style={styles.stock}>
-                  {([['Total', detail.quantity], ['Available', detail.available], ['Issued', detail.netAssigned], ['Returned', detail.returned], ['Used', detail.consumed], ['Expired', detail.expired]] as const).map(([l, v]) => (
-                    <View key={l} style={styles.stockCell}><Text style={styles.stockNum}>{v}</Text><Text style={styles.tiny}>{l}</Text></View>
-                  ))}
-                </View>
-                <Text style={styles.sub}>
-                  {[detail.brand, detail.model, detail.serialNumber && `SN ${detail.serialNumber}`, detail.location, detail.supplier && `from ${detail.supplier}`].filter(Boolean).join(' · ')}
-                </Text>
-                <Text style={styles.sub}>{money(detail.unitCost)} per {detail.unit} · {money(detail.totalValue)} total{detail.purchaseDate ? ` · bought ${day(detail.purchaseDate)}` : ''}{detail.warrantyExpiry ? ` · warranty to ${day(detail.warrantyExpiry)}` : ''}</Text>
-                <View style={styles.actions}>
-                  <TouchableOpacity style={styles.action} disabled={detail.available <= 0} onPress={() => { ensurePeople(); setAct({ type: 'assign', item: detail, qty: '1', text: '', date: today(), returnBy: '' }); }}>
-                    <Text style={[styles.actionText, detail.available <= 0 && { color: '#94A3B8' }]}>Assign</Text>
-                  </TouchableOpacity>
-                  {detail.itemType === 'CONSUMABLE' && (
-                    <TouchableOpacity style={styles.action} onPress={() => setAct({ type: 'consume', item: detail, qty: '1', text: '', date: today(), returnBy: '' })}><Text style={styles.actionText}>Use up</Text></TouchableOpacity>
-                  )}
-                  <TouchableOpacity style={styles.action} onPress={() => setAct({ type: 'expire', item: detail, qty: '1', text: '', date: today(), returnBy: '' })}><Text style={styles.actionText}>Write off</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.action} onPress={() => setAct({ type: 'adjust', item: detail, qty: '1', text: '', date: today(), returnBy: '' })}><Text style={styles.actionText}>Adjust stock</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.action} onPress={() => setForm({ ...BLANK, ...Object.fromEntries(Object.entries(detail).map(([k, v]) => [k, v == null ? '' : typeof v === 'number' ? String(v) : String(v).slice(0, k.toLowerCase().includes('date') || k.includes('Expiry') ? 10 : undefined)])), id: detail.id } as any)}>
-                    <Text style={styles.actionText}>Edit</Text>
-                  </TouchableOpacity>
-                </View>
-                <Text style={styles.section}>STATUS</Text>
-                <View style={styles.actions}>
-                  {STATUSES.map((st) => (
-                    <TouchableOpacity key={st} style={[styles.chip, detail.status === st && styles.chipOn]} onPress={() => detail.status !== st && setStatus(detail, st)}>
-                      <Text style={[styles.chipText, detail.status === st && styles.chipTextOn]}>{pretty(st)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <Text style={styles.section}>HISTORY</Text>
-                {history === null ? <ActivityIndicator color={theme.colors.primary} /> : history.length ? history.map((t) => (
-                  <View key={t.id} style={styles.txn}>
-                    <Text style={styles.txnType}>{pretty(t.type)}</Text>
-                    <Text style={[styles.sub, { flex: 1 }]} numberOfLines={2}>
-                      {t.quantity} · {day(t.date)}{t.employee ? ` · ${fullName(t.employee)}` : t.assigneeText ? ` · ${t.assigneeText}` : ''}{t.purpose ? ` · ${t.purpose}` : t.reason ? ` · ${t.reason}` : ''}
-                    </Text>
-                  </View>
-                )) : <Text style={styles.sub}>No history.</Text>}
-                <TouchableOpacity style={styles.danger} onPress={() => remove(detail)}>
-                  <Trash2 size={16} color="#B91C1C" /><Text style={styles.dangerText}>Delete item</Text>
+      <View style={[s.card, (denied || tab === 'requests') && { marginTop: -HEADER_OVERLAP }]}>
+        {!denied && tab !== 'requests' && (
+          <View style={s.toolbar}>
+            {tab === 'inventory' && can('ADD') && <TouchableOpacity style={[s.tool, s.toolPrimary]} onPress={() => setForm({ item: null })}><Plus size={15} color="#fff" /><Text style={[s.toolText, { color: '#fff' }]}>Add item</Text></TouchableOpacity>}
+            {can('ASSIGN') && <TouchableOpacity style={s.tool} onPress={() => setAssign({})}><UserPlus size={15} color="#1373E5" /><Text style={s.toolText}>Assign</Text></TouchableOpacity>}
+            <TouchableOpacity style={s.tool} onPress={() => setReport({})}><Users size={15} color="#1373E5" /><Text style={s.toolText}>Person report</Text></TouchableOpacity>
+            {isSuper && <TouchableOpacity style={s.tool} onPress={() => setAccess(true)}><ShieldCheck size={15} color="#1373E5" /><Text style={s.toolText}>Access</Text></TouchableOpacity>}
+          </View>
+        )}
+        {tab === 'requests' && (
+          <TouchableOpacity style={[s.tool, s.toolPrimary, { alignSelf: 'stretch', justifyContent: 'center' }]} onPress={() => navigation.navigate('HardwareRequests')}>
+            <Send size={15} color="#fff" /><Text style={[s.toolText, { color: '#fff' }]}>Raise / my hardware requests</Text>
+          </TouchableOpacity>
+        )}
+        <View style={s.search}>
+          <Search size={16} color="#94A3B8" />
+          <TextInput style={s.searchInput} value={query} onChangeText={setQuery} placeholder={tab === 'inventory' ? 'Search item, number, serial, place' : tab === 'requests' ? 'Search person, subject, type' : 'Search item, person, number'} placeholderTextColor="#94A3B8" autoCorrect={false} />
+          {!!query && <TouchableOpacity onPress={() => setQuery('')}><X size={16} color="#94A3B8" /></TouchableOpacity>}
+        </View>
+        {tab === 'inventory' && (
+          <>
+            <View style={s.seg}>
+              {(['STOCK', 'ADDITIONS', 'AMC'] as Page[]).map((p) => (
+                <TouchableOpacity key={p} style={[s.segBtn, page === p && s.segOn]} onPress={() => setPage(p)}>
+                  <Text style={[s.segText, page === p && s.segTextOn]}>{p === 'STOCK' ? 'Stock' : p === 'ADDITIONS' ? 'Additions' : 'AMC'}</Text>
                 </TouchableOpacity>
-              </ScrollView>
+              ))}
+            </View>
+            {page === 'STOCK' && (
+              <>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                  {([['', 'All'], ['ASSET', 'Assets'], ['CONSUMABLE', 'Consumables'], ['LOW', 'Low stock'], ['OUT', 'Out of stock'], ['REPAIR', 'In repair']] as const).map(([v, l]) => <Chip key={l} on={kind === v} label={l} onPress={() => setKind(v)} />)}
+                </ScrollView>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                  {['', ...cats].map((c) => <Chip key={c || 'all'} on={cat === c} label={c ? pretty(c) : 'All categories'} onPress={() => setCat(c)} />)}
+                </ScrollView>
+              </>
             )}
+          </>
+        )}
+        {tab === 'assignments' && (
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <Chip on={onlyOut} label="Still out" onPress={() => setOnlyOut(true)} />
+            <Chip on={!onlyOut} label="All, incl. returned" onPress={() => setOnlyOut(false)} />
+          </View>
+        )}
+        {tab === 'requests' && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {([['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['FULFILLED', 'Fulfilled'], ['REJECTED', 'Rejected'], ['', 'All']] as const).map(([v, l]) => (
+              <Chip key={l} on={reqStatus === v} label={`${l} ${v ? requests.filter((r) => r.status === v).length : requests.length}`} onPress={() => setReqStatus(v)} />
+            ))}
+          </ScrollView>
+        )}
+        {actions !== null && !denied && !actions.length && tab !== 'requests' && <Text style={s.note}>You can view Assets. Ask the Super Admin for access to add, assign or change stock.</Text>}
+      </View>
+      {loading && <ActivityIndicator style={{ marginTop: 30 }} color="#1373E5" />}
+    </>
+  );
+
+  const data: any[] = loading ? [] : tab === 'requests' ? shownRequests : tab === 'assignments' ? shownAssigns : page === 'ADDITIONS' ? shownPurchases : page === 'AMC' ? amcItems : shownItems;
+  const empty = tab === 'requests' ? 'No requests here.' : tab === 'assignments' ? 'Nothing is out right now.' : page === 'ADDITIONS' ? 'No purchases yet.' : page === 'AMC' ? 'No items under AMC.' : q || kind || cat ? 'No items match.' : 'No items yet.';
+
+  const renderItem = (i: Item) => {
+    const st = STATUS_TONE[i.status] || STATUS_TONE.ACTIVE;
+    const sub = splitNotes(i.notes).data.subcategory;
+    const amc = amcDaysLeft(i);
+    return (
+      <TouchableOpacity style={s.item} activeOpacity={0.85} onPress={() => setDetail(i)}>
+        {i.imageUrls?.[0] ? <Image source={{ uri: i.imageUrls[0] }} style={s.thumb} /> : <View style={[s.thumb, s.thumbEmpty]}><Package size={20} color="#94A3B8" /></View>}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.name} numberOfLines={1}>{i.name}</Text>
+          <Text style={s.sub} numberOfLines={1}>{[pretty(i.category), sub, i.brand].filter(Boolean).join(' · ')}</Text>
+          {!!i.location && <Text style={s.sub} numberOfLines={1}>{shortLocation(i.location)}</Text>}
+          <View style={s.pills}>
+            {i.status !== 'ACTIVE' && <View style={[s.pill, { backgroundColor: st.bg }]}><Text style={[s.pillText, { color: st.fg }]}>{pretty(i.status)}</Text></View>}
+            {i.lowStock && <View style={[s.pill, { backgroundColor: '#FFF7ED' }]}><Text style={[s.pillText, { color: '#C2410C' }]}>Low stock</Text></View>}
+            {i.available <= 0 && <View style={[s.pill, { backgroundColor: '#FEE2E2' }]}><Text style={[s.pillText, { color: '#B91C1C' }]}>Out of stock</Text></View>}
+            {amc != null && amc <= 30 && <View style={[s.pill, { backgroundColor: '#FEF2F2' }]}><Text style={[s.pillText, { color: '#B91C1C' }]}>AMC {amc < 0 ? 'ended' : `${amc}d`}</Text></View>}
+            {(splitNotes(i.notes).data.units?.length || 0) > 0 && <View style={[s.pill, { backgroundColor: '#F1F5F9' }]}><Hash size={10} color="#475569" /><Text style={[s.pillText, { color: '#475569' }]}>Numbered</Text></View>}
           </View>
         </View>
-      </Modal>
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <Text style={[s.big, i.lowStock && { color: '#C2410C' }]}>{i.available}</Text>
+          <Text style={s.sub}>of {i.quantity} {i.unit}</Text>
+          <Text style={s.value}>{money(i.totalValue)}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
-      {/* Assign / use up / write off / adjust */}
-      <Modal visible={!!act} transparent animationType="slide" onRequestClose={() => setAct(null)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.bottom}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHead}>
-              <Text style={[styles.sheetTitle, { flex: 1 }]}>{act ? { assign: 'Assign', consume: 'Use up', expire: 'Write off', adjust: 'Adjust stock' }[act.type] : ''} · {act?.item.name}</Text>
-              <TouchableOpacity onPress={() => setAct(null)}><X size={20} color="#334155" /></TouchableOpacity>
-            </View>
-            {act && (
-              <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
-                <Text style={styles.label}>{act.type === 'adjust' ? 'Change (e.g. 5 or -2)' : `Quantity (${act.item.available} available)`}</Text>
-                <TextInput style={styles.input} value={act.qty} onChangeText={(v) => setAct((a) => (a ? { ...a, qty: v.replace(act.type === 'adjust' ? /[^0-9-]/g : /[^0-9]/g, '') } : a))} keyboardType="numbers-and-punctuation" />
-                {act.type === 'assign' && (
-                  <>
-                    <Text style={styles.label}>To</Text>
-                    <TouchableOpacity style={styles.input} onPress={() => setPersonPick(true)}>
-                      <Text style={styles.inputText}>{fullName(people.find((p) => p.id === act.employeeId)) || 'Choose employee…'}</Text>
-                    </TouchableOpacity>
-                    {!act.employeeId && <TextInput style={styles.input} value={act.text} onChangeText={(v) => setAct((a) => (a ? { ...a, text: v } : a))} placeholder="…or a place / team (e.g. Meeting room 2)" placeholderTextColor="#94A3B8" />}
-                    <Text style={styles.label}>Return by (YYYY-MM-DD, optional)</Text>
-                    <TextInput style={styles.input} value={act.returnBy} onChangeText={(v) => setAct((a) => (a ? { ...a, returnBy: v } : a))} autoCapitalize="none" />
-                  </>
-                )}
-                {act.type !== 'assign' && (
-                  <TextInput style={styles.input} value={act.text} onChangeText={(v) => setAct((a) => (a ? { ...a, text: v } : a))} placeholder={act.type === 'consume' ? 'Purpose (optional)' : 'Reason'} placeholderTextColor="#94A3B8" />
-                )}
-                <Text style={styles.label}>Date (YYYY-MM-DD)</Text>
-                <TextInput style={styles.input} value={act.date} onChangeText={(v) => setAct((a) => (a ? { ...a, date: v } : a))} autoCapitalize="none" />
-                <TouchableOpacity
-                  style={[styles.submit, (!Number(act.qty) || (act.type === 'assign' && !act.employeeId && !act.text.trim())) && { opacity: 0.5 }]}
-                  disabled={!Number(act.qty) || (act.type === 'assign' && !act.employeeId && !act.text.trim())}
-                  onPress={runAction}
-                >
-                  <Text style={styles.primaryText}>Save</Text>
-                </TouchableOpacity>
-              </ScrollView>
-            )}
-          </View>
-        </KeyboardAvoidingView>
-        <Modal visible={personPick} transparent animationType="slide" onRequestClose={() => setPersonPick(false)}>
-          <TouchableOpacity style={styles.bottom} activeOpacity={1} onPress={() => setPersonPick(false)}>
-            <TouchableOpacity activeOpacity={1} style={[styles.sheet, { maxHeight: '75%' }]}>
-              <View style={[styles.search, { margin: 12 }]}>
-                <Search size={16} color="#94A3B8" />
-                <TextInput style={styles.searchInput} value={pq} onChangeText={setPq} placeholder="Find employee" placeholderTextColor="#94A3B8" autoCorrect={false} />
-              </View>
-              <ScrollView keyboardShouldPersistTaps="handled">
-                {people.filter((p) => !pq.trim() || `${fullName(p)} ${p.employeeCode || ''}`.toLowerCase().includes(pq.trim().toLowerCase()))
-                  .sort((a, b) => fullName(a).localeCompare(fullName(b))).map((p) => (
-                    <TouchableOpacity key={p.id} style={styles.option} onPress={() => { setAct((a) => (a ? { ...a, employeeId: p.id, text: '' } : a)); setPersonPick(false); setPq(''); }}>
-                      <Avatar person={p} size={30} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.optionText}>{fullName(p)}</Text>
-                        <Text style={styles.sub}>{[p.designation?.name, p.employeeCode && `#${p.employeeCode}`].filter(Boolean).join(' · ')}</Text>
-                      </View>
-                      {act?.employeeId === p.id && <Check size={16} color="#1373E5" />}
-                    </TouchableOpacity>
-                  ))}
-              </ScrollView>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </Modal>
-      </Modal>
+  const renderAmc = (i: Item) => {
+    const a = splitNotes(i.notes).data.amc!;
+    const d = amcDaysLeft(i) ?? 0;
+    const tone = d < 0 ? ['#FEE2E2', '#B91C1C'] : d <= 30 ? ['#FFF7ED', '#C2410C'] : ['#DCFCE7', '#15803D'];
+    return (
+      <TouchableOpacity style={s.item} onPress={() => setDetail(i)}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.name} numberOfLines={1}>{i.name}</Text>
+          <Text style={s.sub}>{a.vendor || 'No vendor'} · {money(a.cost)}</Text>
+          <Text style={s.sub}>{day(a.start)} → {day(a.end)}</Text>
+        </View>
+        <View style={[s.pill, { backgroundColor: tone[0] }]}><Text style={[s.pillText, { color: tone[1] }]}>{d < 0 ? `Ended ${-d}d ago` : `${d} days left`}</Text></View>
+      </TouchableOpacity>
+    );
+  };
 
-      {/* Return */}
-      <Modal visible={!!ret} transparent animationType="slide" onRequestClose={() => setRet(null)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.bottom}>
-          <View style={styles.sheet}>
-            <View style={styles.sheetHead}>
-              <Text style={[styles.sheetTitle, { flex: 1 }]}>Return · {ret?.txn.item?.name}</Text>
-              <TouchableOpacity onPress={() => setRet(null)}><X size={20} color="#334155" /></TouchableOpacity>
-            </View>
-            {ret && (
-              <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
-                <Text style={styles.label}>Quantity ({outstanding(ret.txn)} still out)</Text>
-                <TextInput style={styles.input} value={ret.qty} onChangeText={(v) => setRet((r) => (r ? { ...r, qty: v.replace(/[^0-9]/g, '') } : r))} keyboardType="number-pad" />
-                <Text style={styles.label}>Condition</Text>
-                <View style={styles.actions}>
-                  {['GOOD', 'FAIR', 'DAMAGED'].map((c) => (
-                    <TouchableOpacity key={c} style={[styles.chip, ret.condition === c && styles.chipOn]} onPress={() => setRet((r) => (r ? { ...r, condition: c } : r))}>
-                      <Text style={[styles.chipText, ret.condition === c && styles.chipTextOn]}>{pretty(c)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <TextInput style={styles.input} value={ret.notes} onChangeText={(v) => setRet((r) => (r ? { ...r, notes: v } : r))} placeholder="Notes (optional)" placeholderTextColor="#94A3B8" />
-                <TouchableOpacity style={[styles.submit, !Number(ret.qty) && { opacity: 0.5 }]} disabled={!Number(ret.qty)} onPress={doReturn}>
-                  <Text style={styles.primaryText}>Record return</Text>
-                </TouchableOpacity>
-              </ScrollView>
-            )}
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+  const renderPurchase = (t: Txn) => {
+    const it = itemById.get(t.item?.id || 0);
+    const p = txnPrice(t, it);
+    return (
+      <TouchableOpacity style={s.item} onPress={() => it && setDetail(it)}>
+        {(t.item as any)?.imageUrls?.[0] ? <Image source={{ uri: (t.item as any).imageUrls[0] }} style={s.thumb} /> : <View style={[s.thumb, s.thumbEmpty]}><PackageCheck size={20} color="#15803D" /></View>}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.name} numberOfLines={1}>{t.item?.name}</Text>
+          <Text style={s.sub} numberOfLines={1}>{day(t.date)}{t.assigneeText ? ` · ${t.assigneeText.replace(/^Vendor:\s*/, '')}` : ''}</Text>
+          {!!t.purpose && <Text style={s.sub} numberOfLines={1}>{t.purpose}</Text>}
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={s.big}>+{t.quantity}</Text>
+          <Text style={s.sub}>@ {money(p)}</Text>
+          <Text style={s.value}>{money(p * t.quantity)}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
-      {/* Add / edit item */}
-      <Modal visible={!!form} transparent animationType="slide" onRequestClose={() => setForm(null)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.bottom}>
-          <View style={[styles.sheet, { maxHeight: '92%' }]}>
-            <View style={styles.sheetHead}>
-              <Text style={[styles.sheetTitle, { flex: 1 }]}>{form?.id ? 'Edit item' : 'Add item'}</Text>
-              <TouchableOpacity onPress={() => setForm(null)}><X size={20} color="#334155" /></TouchableOpacity>
-            </View>
-            {form && (
-              <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
-                <TextInput style={styles.input} value={form.name} onChangeText={(v) => setForm((f) => (f ? { ...f, name: v } : f))} placeholder="Item name *" placeholderTextColor="#94A3B8" />
-                <Text style={styles.label}>Type</Text>
-                <View style={styles.actions}>
-                  {(['ASSET', 'CONSUMABLE'] as const).map((k) => (
-                    <TouchableOpacity key={k} style={[styles.chip, form.itemType === k && styles.chipOn]} onPress={() => setForm((f) => (f ? { ...f, itemType: k } : f))}>
-                      <Text style={[styles.chipText, form.itemType === k && styles.chipTextOn]}>{k === 'ASSET' ? 'Asset (returnable)' : 'Consumable'}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <Text style={styles.label}>Category</Text>
-                <View style={[styles.actions, { flexWrap: 'wrap' }]}>
-                  {CATEGORIES.map((c) => (
-                    <TouchableOpacity key={c} style={[styles.chip, form.category === c && styles.chipOn]} onPress={() => setForm((f) => (f ? { ...f, category: c } : f))}>
-                      <Text style={[styles.chipText, form.category === c && styles.chipTextOn]}>{pretty(c)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput style={[styles.input, { flex: 1 }]} value={form.quantity} onChangeText={(v) => setForm((f) => (f ? { ...f, quantity: v.replace(/[^0-9]/g, '') } : f))} placeholder="Quantity" keyboardType="number-pad" placeholderTextColor="#94A3B8" editable={!form.id} />
-                  <TextInput style={[styles.input, { flex: 1 }]} value={form.unitCost} onChangeText={(v) => setForm((f) => (f ? { ...f, unitCost: v.replace(/[^0-9.]/g, '') } : f))} placeholder="Unit cost ₹" keyboardType="decimal-pad" placeholderTextColor="#94A3B8" />
-                </View>
-                {!!form.id && <Text style={styles.tiny}>Change quantity with “Adjust stock”, so the history stays right.</Text>}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                  {UNITS.map((u) => (
-                    <TouchableOpacity key={u} style={[styles.chip, form.unit === u && styles.chipOn]} onPress={() => setForm((f) => (f ? { ...f, unit: u } : f))}>
-                      <Text style={[styles.chipText, form.unit === u && styles.chipTextOn]}>{u}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-                {([['brand', 'Brand'], ['model', 'Model'], ['serialNumber', 'Serial number'], ['location', 'Location'], ['supplier', 'Supplier'],
-                  ['purchaseDate', 'Purchase date (YYYY-MM-DD)'], ['warrantyExpiry', 'Warranty until (YYYY-MM-DD)'], ['expiryDate', 'Expiry (consumables, YYYY-MM-DD)'], ['notes', 'Notes']] as const).map(([k, l]) => (
-                  <TextInput key={k} style={styles.input} value={(form as any)[k]} onChangeText={(v) => setForm((f) => (f ? { ...f, [k]: v } : f))} placeholder={l} placeholderTextColor="#94A3B8" autoCapitalize={k.includes('Date') || k.includes('xpiry') ? 'none' : 'sentences'} />
-                ))}
-                <TouchableOpacity style={[styles.submit, !form.name.trim() && { opacity: 0.5 }]} disabled={!form.name.trim()} onPress={saveItem}>
-                  <Text style={styles.primaryText}>{form.id ? 'Save changes' : 'Add item'}</Text>
-                </TouchableOpacity>
-              </ScrollView>
-            )}
+  const renderAssign = (t: Txn) => {
+    const o = outstanding(t);
+    const overdue = o > 0 && t.expectedReturnDate && new Date(t.expectedReturnDate) < new Date();
+    const no = unitOf(t.purpose);
+    return (
+      <View style={s.item}>
+        {t.employee?.avatarUrl ? <Image source={{ uri: t.employee.avatarUrl }} style={s.avatar} /> : <View style={[s.avatar, s.thumbEmpty]}><Text style={{ color: '#1D4ED8', fontWeight: '700' }}>{holder(t)[0]}</Text></View>}
+        <View style={{ flex: 1, gap: 2 }}>
+          <TouchableOpacity onPress={() => setReport({ start: holder(t) })}><Text style={s.name} numberOfLines={1}>{holder(t)}</Text></TouchableOpacity>
+          <Text style={s.sub} numberOfLines={1}>{t.item?.name}{no ? ` · No. ${no}` : ''}</Text>
+          <Text style={[s.sub, overdue && { color: '#B91C1C', fontWeight: '600' }]} numberOfLines={1}>
+            Given {day(t.date)}{t.expectedReturnDate ? ` · return by ${day(t.expectedReturnDate)}` : ''}{overdue ? ' · overdue' : ''}
+          </Text>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+          <Text style={s.big}>{Math.max(0, o)}<Text style={s.sub}>/{t.quantity}</Text></Text>
+          {o > 0 ? (can('RETURN') ? <TouchableOpacity style={s.back} onPress={() => setRet(t)}><RotateCcw size={13} color="#0E7490" /><Text style={s.backText}>Take back</Text></TouchableOpacity> : null)
+            : <View style={[s.pill, { backgroundColor: '#F1F5F9' }]}><Text style={[s.pillText, { color: '#475569' }]}>Returned</Text></View>}
+        </View>
+      </View>
+    );
+  };
+
+  const renderRequest = (r: any) => {
+    const tone = REQ_TONE[r.status] || REQ_TONE.PENDING;
+    const imgs = parseImages(r.images);
+    const own = mine(r);
+    const decideOk = canDecide && (!own || isSuper);
+    return (
+      <View style={[s.item, { flexDirection: 'column', alignItems: 'stretch', gap: 6 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name} numberOfLines={2}>{r.subject || pretty(r.category)}</Text>
+            <Text style={s.sub}>{fullName(r.employee)}{r.employee?.department?.name ? ` · ${r.employee.department.name}` : ''} · {day(r.createdAt)}</Text>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          <View style={[s.pill, { backgroundColor: tone.bg }]}><Text style={[s.pillText, { color: tone.fg }]}>{pretty(r.status)}</Text></View>
+        </View>
+        <View style={s.pills}>
+          <View style={[s.pill, { backgroundColor: '#F1F5F9' }]}><Text style={[s.pillText, { color: '#475569' }]}>{pretty(r.requestType)}</Text></View>
+          <View style={[s.pill, { backgroundColor: '#F1F5F9' }]}><Text style={[s.pillText, { color: '#475569' }]}>{pretty(r.category)}</Text></View>
+          <View style={[s.pill, { backgroundColor: r.urgency === 'HIGH' ? '#FEE2E2' : '#F1F5F9' }]}><Text style={[s.pillText, { color: r.urgency === 'HIGH' ? '#B91C1C' : '#475569' }]}>{pretty(r.urgency)} urgency</Text></View>
+        </View>
+        {!!r.reason && <Text style={s.body} numberOfLines={4}>{r.reason}</Text>}
+        {!!r.requestDetails && <Text style={s.sub}>{[r.requestDetails.neededBy && `Needed by ${day(r.requestDetails.neededBy)}`, r.requestDetails.workLocation, r.requestDetails.preferredSpecs, r.requestDetails.budget && `Budget ${r.requestDetails.budget}`].filter(Boolean).join(' · ')}</Text>}
+        {!!imgs.length && (
+          <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
+            {imgs.map((u, i) => <TouchableOpacity key={u} onPress={() => setViewer({ urls: imgs, i })}><Image source={{ uri: u }} style={s.reqImg} /></TouchableOpacity>)}
+          </ScrollView>
+        )}
+        {r.status === 'REJECTED' && !!r.rejectionReason && <Text style={[s.sub, { color: '#B91C1C' }]}>Reason: {r.rejectionReason}</Text>}
+        <View style={s.reqActs}>
+          {decideOk && r.status === 'PENDING' && <TouchableOpacity style={[s.ra, { backgroundColor: '#FEF2F2' }]} onPress={() => setRejectReq(r)}><X size={14} color="#B91C1C" /><Text style={[s.raText, { color: '#B91C1C' }]}>Reject</Text></TouchableOpacity>}
+          {decideOk && r.status === 'PENDING' && <TouchableOpacity style={[s.ra, { backgroundColor: '#16A34A' }]} onPress={() => decide(r, 'APPROVED')}><Check size={14} color="#fff" /><Text style={[s.raText, { color: '#fff' }]}>Approve</Text></TouchableOpacity>}
+          {decideOk && r.status === 'APPROVED' && <TouchableOpacity style={[s.ra, { backgroundColor: '#1373E5' }]} onPress={() => decide(r, 'FULFILLED')}><PackageCheck size={14} color="#fff" /><Text style={[s.raText, { color: '#fff' }]}>Mark fulfilled</Text></TouchableOpacity>}
+          {((own && r.status === 'PENDING') || isSuper) && <TouchableOpacity style={[s.ra, { backgroundColor: '#F1F5F9' }]} onPress={() => setEditReq(r)}><Pencil size={14} color="#334155" /><Text style={s.raText}>Edit</Text></TouchableOpacity>}
+          {((own && r.status === 'PENDING') || isSuper || can('DELETE')) && <TouchableOpacity style={[s.ra, { backgroundColor: '#FEF2F2' }]} onPress={() => delReq(r)}><Trash2 size={14} color="#DC2626" /></TouchableOpacity>}
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <AppScreen hideHeader>
+      <FlatList
+        data={data}
+        keyExtractor={(x: any) => `${tab}-${page}-${x.id}`}
+        ListHeaderComponent={header}
+        contentContainerStyle={s.list}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+        ListEmptyComponent={loading ? undefined : <Text style={s.empty}>{empty}</Text>}
+        renderItem={({ item: x }) => tab === 'requests' ? renderRequest(x) : tab === 'assignments' ? renderAssign(x) : page === 'ADDITIONS' ? renderPurchase(x) : page === 'AMC' ? renderAmc(x) : renderItem(x)}
+      />
+      {!!detail && (
+        <ItemDetailSheet item={detail} can={can} onClose={() => setDetail(null)} onEdit={() => { setForm({ item: detail }); setDetail(null); }}
+          onAction={(a) => { const i = detail; setDetail(null); if (a === 'assign') setAssign({ start: i }); else if (a === 'restock') setRestock(i); else setStock({ item: i, kind: a }); }}
+          onChanged={after(() => setDetail(null))} />
+      )}
+      {!!form && <ItemFormSheet item={form.item} items={items} opts={opts} canAddOption={can('ADD')} onClose={() => setForm(null)} onSaved={after(() => setForm(null))} />}
+      {!!restock && <RestockSheet item={restock} opts={opts} canAddOption={can('ADD')} onClose={() => setRestock(null)} onSaved={after(() => setRestock(null))} />}
+      {!!stock && <StockSheet item={stock.item} kind={stock.kind} onClose={() => setStock(null)} onSaved={after(() => setStock(null))} />}
+      {!!assign && <AssignSheet start={assign.start} toEmployee={assign.toEmployee} note={assign.note} items={items} people={people} onClose={() => setAssign(null)} onSaved={after(() => setAssign(null))} />}
+      {!!ret && <ReturnSheet txn={ret} onClose={() => setRet(null)} onSaved={after(() => setRet(null))} />}
+      {!!report && <PersonReportSheet assigns={assigns} items={items} start={report.start} onClose={() => setReport(null)} onReturn={can('RETURN') ? (t) => { setReport(null); setRet(t); } : undefined} />}
+      {held && <HeldValueSheet items={items} assigns={assigns} onClose={() => setHeld(false)} />}
+      {access && <AccessSheet people={people} onClose={() => setAccess(false)} />}
+      {!!editReq && <RequestEditSheet req={editReq} onClose={() => setEditReq(null)} onSaved={after(() => setEditReq(null))} />}
+      {!!rejectReq && <RejectSheet req={rejectReq} onClose={() => setRejectReq(null)} onDone={after(() => setRejectReq(null))} />}
+      {!!viewer && <ImageViewer urls={viewer.urls} start={viewer.i} onClose={() => setViewer(null)} />}
     </AppScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  list: { padding: 16, paddingBottom: 120, gap: 8 },
-  tabs: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 3 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 9 },
-  tabOn: { backgroundColor: '#fff' },
-  tabText: { fontSize: 13, fontWeight: '700', color: '#64748B' },
-  tabTextOn: { color: '#0F172A' },
-  kpis: { flexDirection: 'row', gap: 6 },
-  kpi: { flex: 1, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 4, alignItems: 'center' },
-  kpiNum: { fontSize: 18, fontWeight: '800' },
-  kpiLabel: { fontSize: 10, fontWeight: '700' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 42 },
+const s = StyleSheet.create({
+  list: { paddingHorizontal: 16, paddingBottom: 120, gap: 10 },
+  tabs: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 12, padding: 3, gap: 3 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9 },
+  tabOn: { backgroundColor: '#FFF' },
+  tabText: { fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.85)' },
+  tabTextOn: { color: '#1373E5' },
+  kpis: { gap: 10, paddingBottom: 4, paddingRight: 4 },
+  kpi: { width: 122, backgroundColor: '#FFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 12, gap: 3, elevation: 3 },
+  kpiOn: { borderColor: '#2563EB', borderWidth: 1.5 },
+  kpiIco: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  kpiNum: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  kpiLabel: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  card: { backgroundColor: '#FFF', borderRadius: 18, padding: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 10, marginTop: 6 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tool: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' },
+  toolPrimary: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
+  toolText: { fontSize: 13, fontWeight: '600', color: '#1373E5' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, height: 44 },
   searchInput: { flex: 1, fontSize: 14, color: '#0F172A', paddingVertical: 0 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#fff', borderWidth: 1, borderColor: '#E2E8F0' },
-  chipOn: { backgroundColor: '#1373E5', borderColor: '#1373E5' },
-  chipText: { fontSize: 12, fontWeight: '700', color: '#475569' },
-  chipTextOn: { color: '#fff' },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 12 },
-  icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  name: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  seg: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 3 },
+  segBtn: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 9 },
+  segOn: { backgroundColor: '#FFF', elevation: 1 },
+  segText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
+  segTextOn: { color: '#1373E5' },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFF' },
+  chipOn: { backgroundColor: '#EFF6FF', borderColor: '#2563EB' },
+  chipText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  chipTextOn: { color: '#1D4ED8' },
+  note: { fontSize: 12, color: '#64748B', backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 12 },
+  thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: '#F1F5F9' },
+  thumbEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#EFF6FF' },
+  name: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   sub: { fontSize: 12, color: '#64748B' },
-  tiny: { fontSize: 11, color: '#94A3B8' },
-  low: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FFF7ED', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999 },
-  lowText: { fontSize: 10, fontWeight: '800', color: '#C2410C' },
-  status: { fontSize: 10, fontWeight: '800', color: '#64748B' },
-  value: { fontSize: 12, fontWeight: '700', color: '#0F172A' },
-  returnBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 34, borderRadius: 10, backgroundColor: '#EFF6FF' },
-  returnText: { fontSize: 12, fontWeight: '800', color: '#1373E5' },
-  reqPill: { fontSize: 10, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
-  reqReason: { fontSize: 13, color: '#334155', lineHeight: 19 },
-  reqBtn: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  reqReject: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
-  reqRejectText: { color: '#B91C1C', fontWeight: '800' },
-  reqApprove: { backgroundColor: '#16A34A' },
-  done: { fontSize: 11, fontWeight: '800', color: '#047857' },
-  empty: { textAlign: 'center', color: theme.colors.textSecondary, marginTop: 30, paddingHorizontal: 24 },
-  primaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 38, borderRadius: 12, backgroundColor: '#1373E5' },
-  primaryText: { color: '#fff', fontWeight: '800', fontSize: 14 },
-  bottom: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '85%', paddingBottom: 30 },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  sheetTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
-  stock: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  stockCell: { width: '31.5%', backgroundColor: '#F8FAFC', borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
-  stockNum: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  action: { paddingHorizontal: 12, height: 36, borderRadius: 10, backgroundColor: '#EFF6FF', justifyContent: 'center' },
-  actionText: { fontSize: 13, fontWeight: '700', color: '#1373E5' },
-  section: { fontSize: 11, fontWeight: '800', color: '#64748B', letterSpacing: 0.6, marginTop: 4 },
-  txn: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
-  txnType: { width: 90, fontSize: 12, fontWeight: '700', color: '#334155' },
-  danger: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', marginTop: 8 },
-  dangerText: { color: '#B91C1C', fontWeight: '800' },
-  label: { fontSize: 12, fontWeight: '700', color: '#64748B' },
-  input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: '#0F172A', backgroundColor: '#F8FAFC' },
-  inputText: { fontSize: 14, color: '#0F172A' },
-  submit: { height: 48, borderRadius: 12, backgroundColor: '#1373E5', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F8FAFC' },
-  optionText: { fontSize: 15, color: '#0F172A' },
+  body: { fontSize: 13, color: '#334155', lineHeight: 18 },
+  big: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  value: { fontSize: 12, fontWeight: '600', color: '#047857' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  pillText: { fontSize: 10.5, fontWeight: '700' },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#ECFEFF', borderWidth: 1, borderColor: '#A5F3FC' },
+  backText: { fontSize: 12, fontWeight: '600', color: '#0E7490' },
+  reqImg: { width: 64, height: 64, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  reqActs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  ra: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, height: 36, borderRadius: 10 },
+  raText: { fontSize: 13, fontWeight: '600', color: '#334155' },
+  empty: { textAlign: 'center', color: '#64748B', fontSize: 14, paddingVertical: 30 },
 });

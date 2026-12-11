@@ -327,6 +327,13 @@ export class MenusService implements OnModuleInit {
           });
           this.logger.log('Profile Completion menu auto-seeded successfully.');
         }
+        // 11 Dec 2026: Account controls (bank / name approvals, account freeze) — Super Admin only.
+        if (!(await this.prisma.menu.findFirst({ where: { route: '/account-controls' } }))) {
+          await this.prisma.menu.create({
+            data: { title: 'Account Controls', route: '/account-controls', displayOrder: 6, parentId: employeesMenu.id, isActive: true },
+          });
+          this.logger.log('Account Controls menu auto-seeded successfully.');
+        }
       }
 
       // Also ensure Lead Forms is under CRM
@@ -475,6 +482,7 @@ export class MenusService implements OnModuleInit {
         if (item.subItems && item.subItems.length > 0) {
           item.subItems = item.subItems.filter(sub =>
             allowedModules.has(sub.id)
+            && sub.route !== '/account-controls' // Super Admin only (11 Dec 2026)
             && ![
               '/assets/inventory?setup=category',
               '/assets/inventory?setup=brand',

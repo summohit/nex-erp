@@ -1,3 +1,4 @@
+import { routeForLink } from '../../native/notificationRoutes';
 import React, { useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -165,27 +166,6 @@ function NotificationItem({
   );
 }
 
-function resolveLink(linkUrl: string | undefined, projects: any[]): { screen: string; params?: any } | null {
-  if (!linkUrl) return null;
-  const path = linkUrl.split('?')[0];
-
-  // /projects/:id  or  /projects/:id/...
-  if (path.startsWith('/projects/')) {
-    const parts = path.split('/');
-    const projectId = parseInt(parts[2], 10);
-    if (!isNaN(projectId)) {
-      const project = projects.find((p: any) => p.id === projectId);
-      if (project) return { screen: 'ProjectDetail', params: { projectId: project.id, projectName: project.name } };
-      return { screen: 'Projects' };
-    }
-  }
-  if (path === '/projects') return { screen: 'Projects' };
-  if (path.startsWith('/attendance/leaves') || path === '/attendance/leave') return { screen: 'Leaves', params: { initialTab: 'leaves' } };
-  if (path.startsWith('/attendance')) return { screen: 'Attendance', params: { initialTab: 'timesheets' } };
-  if (path.startsWith('/payroll/payslips') || path.startsWith('/payroll')) return { screen: 'Payslips' };
-  if (path === '/notifications') return null; // already here
-  return null;
-}
 
 export default function NotificationsScreen() {
   const navigation = useNavigation<any>();
@@ -200,12 +180,12 @@ export default function NotificationsScreen() {
     if (!item.isRead) {
       await markNotificationRead(item.id);
     }
-    const dest = resolveLink(item.linkUrl, projects);
-    if (dest) {
+    const dest = item.linkUrl ? routeForLink(item.linkUrl) : null;
+    if (dest && dest.screen !== 'Notifications') {
       if (TAB_SCREENS.has(dest.screen)) setReturnTo('Notifications', dest.screen);
       navigateTo(navigation, dest.screen, dest.params);
     }
-  }, [markNotificationRead, projects, navigation]);
+  }, [markNotificationRead, navigation]);
 
   const handleMarkAllRead = useCallback(async () => {
     if (unreadCount > 0) await markAllNotificationsRead();

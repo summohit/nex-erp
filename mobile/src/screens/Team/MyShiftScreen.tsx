@@ -2,6 +2,8 @@ import React, { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, Alert } from 'react-native';
 import AppScreen from '../../components/AppScreen';
+import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
+import { apiClient } from '../../api/apiClient';
 import { teamService, ShiftDay } from '../../api/teamService';
 import { theme } from '../../theme/theme';
 
@@ -25,8 +27,10 @@ export default function MyShiftScreen() {
   const [days, setDays] = useState<ShiftDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [mine, setMine] = useState<{ shift: any | null; rotations: any[] } | null>(null);
 
   const load = useCallback(async () => {
+    apiClient.get('/shifts/me').then(({ data }) => setMine(data || null)).catch(() => setMine(null));
     try {
       setDays(await teamService.getMySchedule());
     } catch (e: any) {
@@ -45,14 +49,31 @@ export default function MyShiftScreen() {
   const overnight = (d?: ShiftDay) => !!d?.startTime && !!d?.endTime && d.endTime <= d.startTime;
 
   return (
-    <AppScreen title="My Shift" subtitle="Your schedule for the next two weeks">
-      {loading ? <ActivityIndicator style={styles.loader} color={theme.colors.primary} /> : (
+    <AppScreen hideHeader>
         <FlatList
-          data={days.slice(1)}
+          data={loading ? [] : days.slice(1)}
           keyExtractor={(d) => d.date}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-          ListHeaderComponent={today ? (
+          ListHeaderComponent={<>
+            <BlueHeader back title="My Shift" subtitle="Your schedule for the next two weeks" bleed={16} />
+            <View style={[styles.card, { marginTop: -HEADER_OVERLAP }]}>
+              <Text style={styles.cardLabel}>ASSIGNED SHIFT</Text>
+              {mine?.shift ? (
+                <>
+                  <Text style={styles.shift}>{mine.shift.name}</Text>
+                  <Text style={styles.time}>{clock(mine.shift.startTime)} – {clock(mine.shift.endTime)}</Text>
+                </>
+              ) : <Text style={styles.note}>{mine ? 'No shift has been assigned to you yet.' : '—'}</Text>}
+              {!!mine?.rotations?.length && (
+                <View style={styles.rot}>
+                  <Text style={styles.cardLabel}>ROTATIONS</Text>
+                  {mine.rotations.map((r: any, i: number) => <Text key={r.id ?? i} style={styles.note}>{r.name} <Text style={{ color: theme.colors.textMuted }}>({String(r.rotationType || '').replace(/_/g, ' ').toLowerCase()})</Text></Text>)}
+                </View>
+              )}
+            </View>
+            {loading && <ActivityIndicator style={styles.loader} color={theme.colors.primary} />}
+            {!loading && !!today && (
             <View style={[styles.today, today.isDayOff && styles.todayOff]}>
               <Text style={styles.todayLabel}>TODAY · {today.weekday}, {dayLabel(today.date)}</Text>
               <Text style={styles.todayShift}>{today.isDayOff ? 'Day off' : today.shiftName}</Text>
@@ -64,8 +85,9 @@ export default function MyShiftScreen() {
               {!!today.projectName && <Text style={styles.todayNote}>On site: {today.projectName}</Text>}
               {!!today.note && today.note !== 'Default shift' && <Text style={styles.todayNote}>{today.note}</Text>}
             </View>
-          ) : undefined}
-          ListEmptyComponent={!today ? <Text style={styles.empty}>No schedule found. Ask HR to assign your shift.</Text> : undefined}
+            )}
+          </>}
+          ListEmptyComponent={!loading && !today ? <Text style={styles.empty}>No schedule found. Ask HR to assign your shift.</Text> : undefined}
           renderItem={({ item: d }) => (
             <View style={[styles.row, d.isDayOff && styles.rowOff]}>
               <View style={styles.dateCol}>
@@ -82,7 +104,6 @@ export default function MyShiftScreen() {
             </View>
           )}
         />
-      )}
     </AppScreen>
   );
 }
@@ -90,7 +111,10 @@ export default function MyShiftScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   loader: { marginTop: 40 },
-  list: { padding: 16, paddingBottom: 120, gap: 8 },
+  list: { paddingHorizontal: 16, paddingBottom: 120, gap: 8 },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: theme.colors.border, marginBottom: 8, gap: 2 },
+  cardLabel: { fontSize: 11, fontWeight: '700', color: theme.colors.textMuted, letterSpacing: 0.4, marginBottom: 4 },
+  rot: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9', gap: 4 },
   today: { backgroundColor: theme.colors.primary, borderRadius: 16, padding: 18, marginBottom: 8 },
   todayOff: { backgroundColor: '#64748B' },
   todayLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },

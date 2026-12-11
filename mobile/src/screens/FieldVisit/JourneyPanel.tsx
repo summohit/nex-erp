@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   },
   zone: {
     marginLeft: 'auto',
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
     color: '#1D4ED8',
     backgroundColor: '#DBEAFE',
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   primaryText: {
     color: '#fff',
     fontWeight: '600',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   row: {
     flexDirection: 'row',

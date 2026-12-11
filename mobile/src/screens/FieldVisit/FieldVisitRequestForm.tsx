@@ -1183,7 +1183,7 @@ const styles = StyleSheet.create({
   },
   cardHeaderTitle: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.5,
     flex: 1,
@@ -1244,7 +1244,7 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   helperNoticeText: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#64748B',
     lineHeight: 18,
   },
@@ -1253,7 +1253,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   fieldLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#334155',
   },
@@ -1306,7 +1306,7 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#94A3B8',
     letterSpacing: 0.5,
   },
@@ -1357,7 +1357,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   locationActionTitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#1373e5',
   },
@@ -1365,7 +1365,7 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
   locationActionSub: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#64748B',
     marginTop: 1,
   },
@@ -1389,7 +1389,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   pickerTileText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1454,7 +1454,7 @@ const styles = StyleSheet.create({
     color: '#4338CA',
   },
   personPillName: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
     color: '#0F172A',
     maxWidth: 130,
@@ -1474,17 +1474,17 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   clashTitle: {
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#9A3412',
     fontSize: 13,
   },
   clashLine: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#9A3412',
     marginTop: 2,
   },
   clashHint: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#C2410C',
     marginTop: 4,
   },
@@ -1518,7 +1518,7 @@ const styles = StyleSheet.create({
     color: '#7E22CE',
   },
   taskCardTitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
     color: '#0F172A',
   },
@@ -1547,7 +1547,7 @@ const styles = StyleSheet.create({
   taskAddBtnText: {
     color: '#FFFFFF',
     fontWeight: '600',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   attachmentCardRow: {
     flexDirection: 'row',
@@ -1581,7 +1581,7 @@ const styles = StyleSheet.create({
   attachmentBtnText: {
     color: '#1373e5',
     fontWeight: '600',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   actionControls: {
     gap: 10,
@@ -1639,7 +1639,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalCloseBtn: {
@@ -1659,7 +1659,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalNoticeText: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#64748B',
   },
   modalGpsBtn: {
@@ -1695,11 +1695,11 @@ const styles = StyleSheet.create({
   },
   pickerModalTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   pickerModalSub: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#64748B',
     marginTop: 2,
   },
@@ -1758,7 +1758,7 @@ const styles = StyleSheet.create({
   },
   pickerLoaderText: {
     color: '#64748B',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   pickerListContent: {
     paddingHorizontal: 16,
@@ -1771,7 +1771,7 @@ const styles = StyleSheet.create({
   },
   emptyListText: {
     color: '#64748B',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   pickerItemRow: {
     flexDirection: 'row',

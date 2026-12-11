@@ -132,6 +132,15 @@ apiClient.interceptors.response.use(
       console.warn(`API Network Error on ${error.config?.url}:`, error.message);
     }
 
+    // Account frozen (11 Dec 2026): show the blocking screen; renewing won't help.
+    if (error.response?.status === 401 && error.response?.data?.code === 'ACCOUNT_FROZEN') {
+      if (useAuthStore.getState().user) {
+        const { useFrozenStore } = require('../components/FrozenGate');
+        useFrozenStore.getState().set(error.response.data.message || 'Your account is frozen.', error.response.data.until || null, false);
+      }
+      return Promise.reject(error);
+    }
+
     const original = error.config as (AxiosRequestConfig & { _retry?: boolean }) | undefined;
 
     if (error.response?.status === 401 && original && !original._retry && !isAuthRoute(original.url)) {

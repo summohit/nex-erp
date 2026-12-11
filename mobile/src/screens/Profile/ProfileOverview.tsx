@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, RefreshControl, Linking } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Camera, Lock, ChevronRight, LogIn } from 'lucide-react-native';
+import { Camera, Lock, ChevronRight, LogIn, MapPin } from 'lucide-react-native';
 import ProfileTabs from './components/ProfileTabs';
 import EmergencyContactSheet from './components/EmergencyContactSheet';
 import { LoginAsSheet } from '../../components/LoginAs';
@@ -132,7 +132,12 @@ export default function ProfileOverview({ profile: p, refreshing, onRefresh, onE
           </View>
           <View style={s.idFoot}>
             <Text style={s.muted}>{[p.joiningDate ? `Joined ${fmtDate(p.joiningDate)}` : '', probation].filter(Boolean).join(' · ')}</Text>
-            <Text style={s.muted}>{p.branch?.name || p.workLocation || ''}</Text>
+            {!!(p.branch?.name || p.workLocation) && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                <MapPin size={12} color="#94A3B8" />
+                <Text style={[s.muted, { flex: 1 }]} numberOfLines={2}>{p.branch?.name || p.workLocation}</Text>
+              </View>
+            )}
           </View>
         </View>
 
@@ -308,7 +313,7 @@ const s = StyleSheet.create({
   role: { fontSize: 13, color: '#64748B', marginTop: 2 },
   pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   pillText: { fontSize: 11, fontWeight: '700' },
-  idFoot: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#EEF2F7', marginTop: 14, paddingTop: 12, gap: 8 },
+  idFoot: { borderTopWidth: 1, borderTopColor: '#F1F5F9', marginTop: 12, paddingTop: 10 },
   muted: { fontSize: 12, color: '#64748B' },
   bar: { height: 6, borderRadius: 3, backgroundColor: '#E2E8F0', overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: '#1373E5' },

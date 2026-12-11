@@ -1,43 +1,51 @@
 /**
- * Where a tapped notification opens in the app.
+ * Where a tapped notification opens in the app (push taps and the in-app
+ * Notifications list both use this; 11 Dec 2026).
  *
  * The server sends the web route it would open (`linkUrl`, e.g.
- * "/projects/12?task=40"). This maps those to the app's screens. Anything
- * without a match opens the Notifications list, so a tap never lands nowhere.
+ * "/projects/12?task=40"). Projects and leads open the exact item; every other
+ * link uses the same web-route table as the menu, so a page that is in the menu
+ * is reachable from a notification too. Anything else opens Notifications.
  */
+import { ROUTE_TO_NAV } from '../components/AppDrawer';
+
 export interface AppRoute { screen: string; params?: Record<string, unknown> }
 
 export function routeForLink(linkUrl?: string | null): AppRoute {
   const link = String(linkUrl ?? '').trim();
-  const [path, query = ''] = link.split('?');
+  const [rawPath, query = ''] = link.split('?');
+  const path = '/' + rawPath.split('/').filter(Boolean).join('/');
   const q = new URLSearchParams(query);
   const seg = path.split('/').filter(Boolean);
 
-  // /projects/:id(?task=…) → that project; /projects?tab=my-tasks → My Tasks
+  // /projects/:id(?task=…) → that project, with the task open
   if (seg[0] === 'projects') {
     const id = Number(seg[1]);
     if (Number.isInteger(id) && id > 0) {
-      return { screen: 'ProjectDetail', params: { projectId: id, ...(q.get('task') ? { taskId: Number(q.get('task')) } : {}) } };
+      // ?task=<id> or ?issue=<key, e.g. CES/0926/06-242>
+      const task = Number(q.get('task'));
+      const key = q.get('issue') || undefined;
+      return { screen: 'ProjectDetail', params: { projectId: id, ...(task > 0 ? { taskId: task } : {}), ...(key ? { taskKey: key } : {}) } };
     }
     return q.get('tab') === 'my-tasks' ? { screen: 'MyTasks' } : { screen: 'Projects' };
   }
-  if (seg[0] === 'tasks') return { screen: 'MyTasks' };
-
-  if (seg[0] === 'field-visits') return { screen: 'FieldVisit' };
-  if (seg[0] === 'task-requests') return { screen: 'Approvals' };
-
-  if (seg[0] === 'attendance') {
-    if (seg[1] === 'approvals') return { screen: 'Approvals' };
-    if (seg[1] === 'shift-roster') return { screen: 'MyShift' };
-    return { screen: 'Attendance' };
+  // /crm/leads/:id → CRM with that lead open
+  if (seg[0] === 'crm' && seg[1] === 'leads' && Number(seg[2]) > 0) {
+    return { screen: 'CRM', params: { leadId: Number(seg[2]) } };
   }
-  if (seg[0] === 'leaves' || link.includes('leave')) return { screen: 'Leaves' };
-  if (seg[0] === 'payroll' && seg[1] === 'payslips') return { screen: 'Payslips' };
-  if (seg[0] === 'assets') return { screen: 'HardwareRequests' };
-  if (seg[0] === 'crm' && seg[1] === 'tickets') return { screen: 'Tickets' };
-  if (seg[0] === 'crm') return { screen: 'CRM' };
-  if (seg[0] === 'notices' || seg[0] === 'notice-board') return { screen: 'Notices' };
-  if (seg[0] === 'employees' && seg[2] === 'profile') return { screen: 'Profile' };
+  if (seg[0] === 'field-visits' && Number(seg[2]) > 0) {
+    return { screen: 'FieldVisitDetail', params: { id: Number(seg[2]) } };
+  }
+  if (path === '/attendance/my') return { screen: 'Attendance' };
+  if (path === '/employees/my-profile') return { screen: 'Profile' };
+
+  // The menu's table: exact route, else the longest route this link starts with.
+  if (ROUTE_TO_NAV[path]) return ROUTE_TO_NAV[path];
+  const prefix = Object.keys(ROUTE_TO_NAV)
+    .filter((r) => r !== '/' && path.startsWith(r.endsWith('/') ? r : r + '/'))
+    .sort((a, b) => b.length - a.length)[0];
+  if (prefix) return ROUTE_TO_NAV[prefix];
+  if (link.includes('leave')) return { screen: 'Leaves', params: { initialTab: 'leaves' } };
 
   return { screen: 'Notifications' };
 }

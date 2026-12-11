@@ -737,16 +737,16 @@ const styles = StyleSheet.create({
   dayBand: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderBottomWidth: 1,
   },
-  dayBandText: { fontSize: 12.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  dayBandText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
   dayBandCode: { flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', color: dsColors.textFaint, marginRight: 4 },
   siteRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   siteIcon: {
-    width: 46, height: 46, borderRadius: 15, backgroundColor: dsColors.primarySoft,
+    width: 46, height: 42, borderRadius: 15, backgroundColor: dsColors.primarySoft,
     borderWidth: 1, borderColor: dsColors.primaryBorder, alignItems: 'center', justifyContent: 'center',
   },
-  siteSub: { fontSize: 12.5, fontWeight: '500', color: dsColors.textSecondary, marginTop: 1 },
+  siteSub: { fontSize: 12, fontWeight: '500', color: dsColors.textSecondary, marginTop: 1 },
   inlineMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  inlineMetaText: { fontSize: 11.5, fontWeight: '600', color: dsColors.textMuted, flexShrink: 1 },
+  inlineMetaText: { fontSize: 11, fontWeight: '600', color: dsColors.textMuted, flexShrink: 1 },
   radiusPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 5,
     paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
@@ -757,7 +757,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', gap: 2, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12,
     backgroundColor: dsColors.primarySoft, borderWidth: 1, borderColor: dsColors.primaryBorder,
   },
-  directionsText: { fontSize: 11, fontWeight: '800', color: dsColors.primary },
+  directionsText: { fontSize: 11, fontWeight: '700', color: dsColors.primary },
   timeline: {
     flexDirection: 'row', alignItems: 'center', marginTop: 14, padding: 12, borderRadius: 16,
     backgroundColor: dsColors.bg, borderWidth: 1, borderColor: dsColors.borderSoft,
@@ -769,18 +769,18 @@ const styles = StyleSheet.create({
   tlDotTodo: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: dsColors.border },
   tlLine: { flex: 1, height: 2, borderRadius: 1, backgroundColor: dsColors.border, marginHorizontal: 10 },
   tlLineDone: { backgroundColor: dsStatus.success.border },
-  tlLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5, color: dsColors.textFaint, textTransform: 'uppercase' },
-  tlValue: { fontSize: 14, fontWeight: '900', color: dsColors.text, fontVariant: ['tabular-nums'] },
+  tlLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, color: dsColors.textFaint, textTransform: 'uppercase' },
+  tlValue: { fontSize: 14, fontWeight: '700', color: dsColors.text, fontVariant: ['tabular-nums'] },
   tlValueTodo: { color: dsColors.textFaint },
   tlSub: { fontSize: 11, fontWeight: '600', color: dsColors.textMuted },
   taskBlock: { marginTop: 12, gap: 6 },
-  blockLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7, color: dsColors.textFaint, marginBottom: 2 },
+  blockLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.7, color: dsColors.textFaint, marginBottom: 2 },
   taskRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 9,
     borderRadius: 12, borderWidth: 1, borderColor: dsColors.border, backgroundColor: '#FFFFFF',
   },
   taskRowOn: { borderColor: dsColors.primaryRing, backgroundColor: dsColors.primarySoft },
-  taskKey: { fontSize: 11, fontWeight: '800', color: dsColors.textMuted },
+  taskKey: { fontSize: 11, fontWeight: '700', color: dsColors.textMuted },
   taskTitle: { flex: 1, fontSize: 13, fontWeight: '700', color: dsColors.textBody },
   clockBtn: {
     marginTop: 14, height: 42, borderRadius: 14, backgroundColor: dsStatus.success.fg,
@@ -793,26 +793,26 @@ const styles = StyleSheet.create({
     marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11,
     borderRadius: 14, backgroundColor: dsStatus.success.bg, borderWidth: 1, borderColor: dsStatus.success.border,
   },
-  doneStripText: { fontSize: 13, fontWeight: '800', color: dsStatus.success.strong },
+  doneStripText: { fontSize: 13, fontWeight: '700', color: dsStatus.success.strong },
   /* List cards */
   visitTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   visitTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  visitWhen: { fontSize: 12.5, fontWeight: '700', color: dsColors.textBody, marginTop: 4 },
+  visitWhen: { fontSize: 12, fontWeight: '700', color: dsColors.textBody, marginTop: 4 },
   visitFooter: {
     flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, paddingTop: 10,
     borderTopWidth: 1, borderTopColor: dsColors.borderSoft,
   },
   codeChip: { backgroundColor: '#EEF2FF', borderColor: '#E0E7FF' },
-  codeChipText: { color: '#4338CA', fontWeight: '800' },
+  codeChipText: { color: '#4338CA', fontWeight: '700' },
   stack: { flexDirection: 'row', alignItems: 'center', marginRight: 2 },
   stackItem: {
     width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#FFFFFF', backgroundColor: dsColors.primarySoft,
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   stackImg: { width: '100%', height: '100%' },
-  stackInitials: { fontSize: 11, fontWeight: '900', color: dsColors.primary },
+  stackInitials: { fontSize: 11, fontWeight: '700', color: dsColors.primary },
   stackMore: { backgroundColor: dsColors.borderSoft },
-  stackMoreText: { fontSize: 11, fontWeight: '900', color: dsColors.textMuted },
+  stackMoreText: { fontSize: 11, fontWeight: '700', color: dsColors.textMuted },
   segmentRow: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   countBadge: {
     backgroundColor: '#E2E8F0',
@@ -909,8 +909,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   codeBadgeText: {
-    fontSize: 11.5,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '700',
     color: '#4338CA',
     letterSpacing: 0.2,
   },
@@ -928,7 +928,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   projectTagText: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: '#64748B',
     fontWeight: '600',
     flexShrink: 1,
@@ -950,7 +950,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   locationSection: {
     flexDirection: 'row',
@@ -975,16 +975,16 @@ const styles = StyleSheet.create({
   },
   siteTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: dsColors.text,
   },
   siteSubAddress: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#475569',
     marginTop: 2,
   },
   geofenceText: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#64748B',
     marginTop: 3,
   },
@@ -1006,7 +1006,7 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   metaChipText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
     color: dsColors.textBody,
   },
@@ -1022,7 +1022,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   rejectionNoticeText: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: dsStatus.danger.strong,
     fontWeight: '600',
     flex: 1,
@@ -1056,7 +1056,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   mapsPillBtnText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
     color: '#1373e5',
   },
@@ -1115,7 +1115,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   taskKeyBadge: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
     color: '#64748B',
   },
@@ -1150,7 +1150,7 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   logText: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#475569',
   },
   logBold: {
@@ -1239,7 +1239,7 @@ const styles = StyleSheet.create({
   },
   sectionHead: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#475569',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
@@ -1271,12 +1271,12 @@ const styles = StyleSheet.create({
   solidBtnText: {
     color: '#FFFFFF',
     fontWeight: '600',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   rejectBtnText: {
     color: '#DC2626',
     fontWeight: '600',
-    fontSize: 13.5,
+    fontSize: 13,
   },
   bulkBar: {
     flexDirection: 'row',
@@ -1320,7 +1320,7 @@ const styles = StyleSheet.create({
   },
   loaderText: {
     color: '#64748B',
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '500',
   },
   emptyContainer: {
@@ -1340,13 +1340,13 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
     letterSpacing: -0.2,
   },
   emptySubtitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     color: '#64748B',
     textAlign: 'center',
     lineHeight: 20,

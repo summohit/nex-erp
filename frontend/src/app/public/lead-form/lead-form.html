@@ -83,6 +83,7 @@
 
             <div 
               class="plf-input-box" 
+              [attr.data-field]="field.fieldKey"
               [class.has-error]="errors[field.fieldKey]"
               [class.is-select]="field.type === 'select'"
               [class.is-textarea]="field.type === 'textarea'">

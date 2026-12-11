@@ -6,6 +6,7 @@ import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/nativ
 import { Globe, Kanban, List, GanttChart, Calendar, Paperclip, BarChart, Archive, Users, Lock, MessageSquare, Ticket, FileSpreadsheet, FileCheck, Pencil, Flag, Wallet, ShieldCheck, LayoutGrid, X, ChevronDown, Timer, FolderTree, Copy } from 'lucide-react-native';
 import ProjectFormSheet from './ProjectFormSheet';
 import TaskImportSheet from './components/TaskImportSheet';
+import IssueDetailModal from './modals/IssueDetailModal';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
 import { useProjectStore } from '../../store/projectStore';
 import { launchImageLibrary } from 'react-native-image-picker';
@@ -102,7 +103,7 @@ function AccessDeniedView({ onBack }: { onBack: () => void }) {
 export default function ProjectDetailScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
-  const { projectId, projectName } = route.params || {};
+  const { projectId, projectName, taskId, taskKey } = route.params || {};
   const { fetchProjectDetails, isLoading, currentProject, currentIssues, accessDenied } = useProjectStore();
 
   const [activeTab, setActiveTab] = useState('board');
@@ -127,6 +128,16 @@ export default function ProjectDetailScreen() {
       fetchProjectDetails(projectId);
     }
   }, [projectId]);
+
+  // Opened from a notification about one task: open that task once it loads.
+  const [linkedTask, setLinkedTask] = useState<any | null>(null);
+  const linkedDone = React.useRef<number | string | null>(null);
+  useEffect(() => {
+    const want = taskId || taskKey;
+    if (!want || linkedDone.current === want || currentProject?.id !== projectId) return;
+    const issue = currentIssues.find((i: any) => (taskId ? i.id === taskId : i.key === taskKey));
+    if (issue) { linkedDone.current = want; setLinkedTask(issue); }
+  }, [taskId, taskKey, projectId, currentProject?.id, currentIssues]);
 
   // Keep in step with changes made elsewhere (the web, a teammate): re-read the
   // tasks quietly when the screen comes back into view and every 30 s on it.
@@ -293,6 +304,7 @@ export default function ProjectDetailScreen() {
             onImported={() => fetchProjectDetails(projectId)}
           />
         )}
+      {linkedTask && projectId && <IssueDetailModal visible issue={linkedTask} projectId={projectId} onClose={() => setLinkedTask(null)} />}
       </AppScreen>
     </View>
   );

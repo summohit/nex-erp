@@ -93,6 +93,7 @@ export interface DashboardPayload {
     probation: { nextAppraisalDate: string | null; joiningDate: string | null; employmentCategory: string } | null;
     /** Clock-in to clock-out hours per day, last 84 days, oldest first. */
     myWorkHours84d?: { date: string; hours: number; status: string | null; isLate: boolean }[];
+    myBirthday?: { firstName: string } | null;
   };
   org?: {
     headcount: { total: number; byDepartment: { name: string; count: number }[] };

@@ -2098,3 +2098,31 @@ select.form-control:disabled {
 .bank-req-tick { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 13px; color: #0F172A; }
 .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; z-index: 1000; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+/* 11 Dec 2026: bank note redesign */
+.bank-lock-note { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; border-radius: 14px; background: linear-gradient(180deg, #fffbeb, #fff); border: 1px solid #fde68a; color: #92400e; }
+.bln-head { display: flex; align-items: center; gap: 12px; }
+.bln-ico { width: 40px; height: 40px; border-radius: 12px; background: #fef3c7; color: #b45309; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.bln-ico svg, .bln-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bln-title { font-weight: 700; font-size: 14.5px; color: #78350f; }
+.bln-sub { font-size: 12.5px; color: #a16207; }
+.bln-points { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.bln-points li { position: relative; padding-left: 22px; font-size: 13px; line-height: 1.45; color: #92400e; }
+.bln-points li::before { content: '✓'; position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 50%; background: #fde68a; color: #92400e; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.bln-state { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.bln-state div { flex: 1; display: flex; flex-direction: column; }
+.bln-state span:not(.bln-dot) { font-size: 12px; opacity: .85; }
+.bln-state.pending { background: #eff6ff; color: #1d4ed8; }
+.bln-state.rejected { background: #fef2f2; color: #b91c1c; }
+.bln-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.bln-link { background: none; border: 0; color: #b91c1c; font: inherit; font-weight: 600; cursor: pointer; }
+.bln-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 42px; border-radius: 10px; border: 1px solid #2563eb; background: #fff; color: #2563eb; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; transition: background .15s; }
+.bln-btn:hover { background: #eff6ff; }
+.bln-btn svg { width: 16px; height: 16px; }
+
+/* 11 Dec 2026: clear disabled state on Send for approval */
+.modal-actions { align-items: center; }
+.bank-req-hint { margin-right: auto; font-size: 12.5px; color: #94a3b8; }
+.bank-send:disabled, .bank-send[disabled] { background: #e2e8f0 !important; color: #94a3b8 !important; border-color: #e2e8f0 !important; box-shadow: none !important; cursor: not-allowed !important; opacity: 1 !important; transform: none !important; }
+.bank-req-tick { padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; cursor: pointer; }
+.bank-req-tick input { width: 18px; height: 18px; accent-color: #2563eb; cursor: pointer; }

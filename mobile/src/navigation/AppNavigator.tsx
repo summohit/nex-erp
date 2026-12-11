@@ -42,6 +42,7 @@ import InterviewsScreen from '../screens/Recruitment/InterviewsScreen';
 import OffboardingScreen from '../screens/Team/OffboardingScreen';
 import ClientsScreen from '../screens/Team/ClientsScreen';
 import ClientProfileScreen from '../screens/Team/ClientProfileScreen';
+import AccountControlsScreen from '../screens/Team/AccountControlsScreen';
 import ESSScreen from '../screens/ESS/ESSScreen';
 import CRMScreen from '../screens/CRM/CRMScreen';
 import NotificationsScreen from '../screens/Notifications/NotificationsScreen';
@@ -51,6 +52,9 @@ import SplashScreen from '../components/SplashScreen';
 import FieldVisitsScreen from '../screens/FieldVisit/FieldVisitsScreen';
 import FieldVisitRequestForm from '../screens/FieldVisit/FieldVisitRequestForm';
 import FieldVisitDetailScreen from '../screens/FieldVisit/FieldVisitDetailScreen';
+import LiveJourneysScreen from '../screens/FieldVisit/LiveJourneysScreen';
+import WebsiteChatScreen from '../screens/CRM/WebsiteChatScreen';
+import SalesOrdersScreen from '../screens/Sales/SalesOrdersScreen';
 import FieldVisitMapScreen from '../screens/FieldVisit/FieldVisitMapScreen';
 import HardwareRequestScreen from '../screens/Assets/HardwareRequestScreen';
 import TicketsScreen from '../screens/Tickets/TicketsScreen';
@@ -218,6 +222,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Offboarding" component={OffboardingScreen} />
             <Stack.Screen name="Clients" component={ClientsScreen} />
             <Stack.Screen name="ClientProfile" component={ClientProfileScreen} />
+            <Stack.Screen name="AccountControls" component={AccountControlsScreen} />
             <Stack.Screen name="CRM" component={CRMScreen} />
             <Stack.Screen name="Notifications" component={NotificationsScreen} />
             <Stack.Screen name="Payslips" component={PayslipsScreen} />
@@ -225,6 +230,9 @@ export default function AppNavigator() {
             <Stack.Screen name="FieldVisit" component={FieldVisitsScreen} />
             <Stack.Screen name="FieldVisitRequestForm" component={FieldVisitRequestForm} />
             <Stack.Screen name="FieldVisitDetail" component={FieldVisitDetailScreen} />
+            <Stack.Screen name="LiveJourneys" component={LiveJourneysScreen} />
+            <Stack.Screen name="WebsiteChat" component={WebsiteChatScreen} />
+            <Stack.Screen name="SalesOrders" component={SalesOrdersScreen} />
             <Stack.Screen name="FieldVisitMap" component={FieldVisitMapScreen} />
             <Stack.Screen name="HardwareRequests" component={HardwareRequestScreen} />
             <Stack.Screen name="Tickets" component={TicketsScreen} />

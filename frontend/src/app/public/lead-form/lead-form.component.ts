@@ -162,7 +162,11 @@ export class PublicLeadFormComponent implements OnInit {
         }
       }
     }
-    if (!valid) return;
+    if (!valid) {
+      // 11 Dec 2026: take the person to the first field with a problem.
+      setTimeout(() => this.goToField(Object.keys(this.errors)[0]));
+      return;
+    }
 
     this.submitting = true;
     this.serverError = '';
@@ -179,9 +183,21 @@ export class PublicLeadFormComponent implements OnInit {
       },
       error: (err) => {
         this.submitting = false;
-        this.serverError = err?.error?.message || 'Something went wrong. Please try again.';
+        const m = err?.error?.message;
+        this.serverError = (Array.isArray(m) ? m.join(' ') : m) || 'Something went wrong. Please try again.';
+        setTimeout(() => document.querySelector('.plf-server-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
       }
     });
+  }
+
+  /** Scrolls to a field and puts the cursor in it. */
+  private goToField(key?: string) {
+    if (!key) return;
+    const box = document.querySelector(`[data-field="${key}"]`) as HTMLElement | null;
+    if (!box) return;
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const input = box.querySelector('input, select, textarea') as HTMLElement | null;
+    setTimeout(() => input?.focus({ preventScroll: true }), 350);
   }
 
   placeholderFor(field: PublicField): string {

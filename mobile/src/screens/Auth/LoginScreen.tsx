@@ -187,6 +187,12 @@ export default function LoginScreen() {
     } catch (error: any) {
       console.error('Login RAW error:', error?.message, 'Code:', error?.code, 'BaseURL:', error?.config?.baseURL);
       const status = error?.response?.status;
+      // 11 Dec 2026: frozen account — the same designed pop-up as the website.
+      if (error?.response?.data?.code === 'ACCOUNT_FROZEN') {
+        const { useFrozenStore } = require('../../components/FrozenGate');
+        useFrozenStore.getState().set(error.response.data.message || 'Your account is frozen.', error.response.data.until || null, true);
+        return;
+      }
       const serverMsg = error?.response?.data?.message;
       let message = '';
       if (serverMsg) {

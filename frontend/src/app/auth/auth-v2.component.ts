@@ -20,6 +20,7 @@ import { Router, ActivatedRoute, RouterLink } from '@angular/router';
 import { environment } from '../../environments/environment';
 
 import { getAccessToken, getRefreshToken } from '../core/token-storage';
+import { accountFrozen } from '../core/account-frozen';
 @Component({
   selector: 'app-auth-v2',
   standalone: true,
@@ -195,6 +196,9 @@ export class AuthComponentV2 implements OnInit {
           sessionStorage.setItem('pendingVerificationEmail', this.loginForm.value.email);
           this.router.navigate(['/auth/check-email']);
           this.toast.error('Please verify your email to continue.');
+        } else if (err.error?.code === 'ACCOUNT_FROZEN') {
+          // 11 Dec 2026: a proper pop-up instead of a toast.
+          accountFrozen.set({ message: errorMsg, until: err.error?.until || null, atLogin: true });
         } else {
           this.toast.error(errorMsg || 'Invalid credentials.');
         }

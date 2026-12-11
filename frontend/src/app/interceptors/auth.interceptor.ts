@@ -4,6 +4,7 @@ import { catchError, switchMap, throwError, EMPTY } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { Router } from '@angular/router';
 import { getAccessToken } from '../core/token-storage';
+import { accountFrozen } from '../core/account-frozen';
 
 /** A screen fires several requests at once; sign out only once for all of them. */
 let signingOutForAccount = false;
@@ -32,6 +33,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       // The account itself is gone or switched off (16 Nov 2026). Renewing the
       // session can't help, so sign out at once and say why on the login page.
       const accountCode = error.status === 401 ? error.error?.code : null;
+      // Account frozen (11 Dec 2026): block the whole app with a message.
+      if (accountCode === 'ACCOUNT_FROZEN' && !req.url.includes('/auth/login')) {
+        if (getAccessToken()) accountFrozen.set({ message: error.error?.message || 'Your account is frozen.', until: error.error?.until || null });
+        return EMPTY;
+      }
       if (accountCode === 'ACCOUNT_DELETED' || accountCode === 'ACCOUNT_INACTIVE') {
         if (!signingOutForAccount) {
           signingOutForAccount = true;

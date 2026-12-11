@@ -220,7 +220,7 @@ export class AuthService {
     }).catch(() => null);
     if (frozen) {
       const until = new Date(frozen.endDate.getTime() + 330 * 60000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-      throw new UnauthorizedException(`Your account is frozen until ${until}. Please contact your administrator.`);
+      throw new UnauthorizedException({ code: 'ACCOUNT_FROZEN', until: frozen.endDate.toISOString(), message: `Your account is frozen until ${until}. Please contact your administrator.` });
     }
 
     // Two-factor gate. Note this tests `confirmedAt`, not the existence of a

@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { forgetAccountStatus } from '../auth/auth.guard';
 
 /**
  * Account freeze (10 Dec 2026, approved): the Super Admin blocks a person's
@@ -46,14 +47,14 @@ export class AccountFreezeService {
     });
     const emps = await this.prisma.employee.findMany({
       where: { id: { in: [...new Set(rows.map((r) => r.employeeId))] } },
-      select: { id: true, firstName: true, lastName: true, employeeCode: true },
+      select: { id: true, firstName: true, lastName: true, employeeCode: true, avatarUrl: true },
     });
     const by = new Map(emps.map((e) => [e.id, e]));
     const now = Date.now();
     return rows.map((r) => {
       const e = by.get(r.employeeId);
       const state = r.endedEarlyAt ? 'ENDED_EARLY' : now < r.startDate.getTime() ? 'SCHEDULED' : now > r.endDate.getTime() ? 'ENDED' : 'ACTIVE';
-      return { ...r, state, employeeName: e ? [e.firstName, e.lastName].filter(Boolean).join(' ') : null, employeeCode: e?.employeeCode ?? null };
+      return { ...r, state, employeeName: e ? [e.firstName, e.lastName].filter(Boolean).join(' ') : null, employeeCode: e?.employeeCode ?? null, avatarUrl: e?.avatarUrl ?? null };
     });
   }
 
@@ -73,6 +74,7 @@ export class AccountFreezeService {
       where: { userId: emp.userId, endedEarlyAt: null, startDate: { lte: end }, endDate: { gte: start } },
     });
     if (overlap) throw new BadRequestException('This person already has a freeze in these dates. End it first or choose other dates.');
+    forgetAccountStatus(emp.userId);
     return this.prisma.accountFreeze.create({
       data: {
         companyId, employeeId: emp.id, userId: emp.userId, startDate: start, endDate: end, reason,
@@ -87,6 +89,7 @@ export class AccountFreezeService {
     if (!f) throw new NotFoundException('Freeze not found');
     if (f.endedEarlyAt) throw new BadRequestException('This freeze has already been ended.');
     if (f.endDate.getTime() < Date.now()) throw new BadRequestException('This freeze is already over.');
+    forgetAccountStatus(f.userId);
     return this.prisma.accountFreeze.update({
       where: { id },
       data: { endedEarlyAt: new Date(), endedEarlyById: actorUserId, endedEarlyByName: await this.actorName(actorUserId) },

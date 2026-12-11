@@ -273,21 +273,43 @@ export class MailService {
   /** 10 Dec 2026: automatic birthday wish, from the company, sent at 9 AM IST. Returns true when sent. */
   async sendBirthdayEmail(params: { to: string; firstName: string; companyName: string; logoUrl?: string | null }): Promise<boolean> {
     const { to, firstName, companyName, logoUrl } = params;
+    const art = `${(process.env.APP_URL || 'https://mira.ces-pl.com').replace(/\/$/, '')}/assets/email/birthday-header.png`;
     const esc = (v: string) => String(v || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
     const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;">
-        <div style="background: linear-gradient(135deg,#1373E5,#0B4FA8); padding: 34px 24px; text-align: center;">
-          ${logoUrl ? `<img src="${esc(logoUrl)}" alt="" style="max-height:44px; margin-bottom:14px; background:#fff; border-radius:8px; padding:6px 10px;">` : ''}
-          <div style="font-size: 44px; line-height: 1;">🎂</div>
-          <h1 style="color: #ffffff; font-size: 26px; margin: 12px 0 0;">Happy Birthday, ${esc(firstName)}!</h1>
-        </div>
-        <div style="padding: 26px 28px; color: #334155; font-size: 15.5px; line-height: 1.65;">
-          <p style="margin-top:0;">Dear ${esc(firstName)},</p>
-          <p>Wishing you a very happy birthday! Thank you for everything you bring to the team. We hope the year ahead brings you good health, happiness and lots of success.</p>
-          <p>Have a wonderful day! 🎉</p>
-          <p style="margin-bottom:0;">Warm wishes,<br><strong>Everyone at ${esc(companyName)}</strong></p>
-        </div>
-      </div>`;
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef4fd;padding:28px 12px;font-family:'Segoe UI',Roboto,Arial,sans-serif;">
+ <tr><td align="center">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:22px;overflow:hidden;box-shadow:0 12px 32px rgba(37,99,235,.12);">
+   <!-- Header: 3D cake artwork (hosted on our site), then the greeting -->
+   <tr><td style="background:#1f55d4;padding:0;line-height:0;">
+     <img src="${art}" width="600" alt="Birthday cake and gifts" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+   </td></tr>
+   <tr><td align="center" style="background:#1f55d4;background-image:linear-gradient(180deg,#2157d6 0%,#2563eb 100%);padding:4px 24px 30px;">
+     <h1 style="margin:0;font-size:34px;line-height:1.2;font-weight:800;color:#ffffff;">Happy Birthday, <span style="color:#fcd34d;">${esc(firstName)}!</span></h1>
+     <div style="width:150px;height:5px;border-radius:999px;background:#fcd34d;margin:12px auto 0;"></div>
+     ${logoUrl ? `<img src="${esc(logoUrl)}" alt="${esc(companyName)}" style="max-height:30px;background:#ffffff;border-radius:8px;padding:5px 10px;margin-top:18px;">` : ''}
+   </td></tr>
+   <!-- Body -->
+   <tr><td style="padding:34px 40px 10px;">
+     <div style="font-size:22px;font-weight:800;color:#0f172a;">Dear ${esc(firstName)},</div>
+     <div style="width:120px;height:4px;border-radius:999px;background:#93c5fd;margin:8px 0 22px;"></div>
+     <p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:#334155;">Wishing you a very happy birthday! Thank you for everything you bring to the team.</p>
+     <p style="margin:0 0 24px;font-size:16px;line-height:1.65;color:#334155;">We hope the year ahead brings you good health, happiness and lots of success.</p>
+     <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#dbeafe;border-radius:14px;padding:14px 22px;font-size:17px;font-weight:700;color:#1d4ed8;">🎉&nbsp; Have a wonderful day!</td></tr></table>
+   </td></tr>
+   <!-- Signature -->
+   <tr><td style="padding:24px 40px 36px;">
+     <div style="font-size:16px;color:#334155;margin-bottom:14px;">Warm wishes,</div>
+     <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+       <td style="width:52px;height:52px;background:#dbeafe;border-radius:14px;text-align:center;font-size:24px;">👥</td>
+       <td style="width:18px;"></td>
+       <td style="border-left:2px solid #93c5fd;padding-left:16px;font-size:19px;font-weight:800;color:#0f172a;">Everyone at ${esc(companyName)}</td>
+     </tr></table>
+   </td></tr>
+   <tr><td style="height:10px;background:#3b82f6;background-image:linear-gradient(90deg,#dbeafe,#93c5fd,#3b82f6);"></td></tr>
+  </table>
+  <div style="font-size:12px;color:#94a3b8;margin-top:16px;">Sent with love by MIRA on behalf of ${esc(companyName)}</div>
+ </td></tr>
+</table>`;
     const subject = `Happy Birthday, ${firstName}! 🎂`;
     try {
       if (this.brevoApiKey) {
