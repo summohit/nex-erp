@@ -205,18 +205,18 @@
   <!-- 2. Single-Row KPI Stat Cards (Processing, Payslips, Structure) -->
   <div class="kpi-summary-grid" *ngIf="isAdmin() && (activeTab() === 'processing' || activeTab() === 'payslips' || activeTab() === 'structure')">
     <ng-container *ngIf="activeTab() === 'processing' || activeTab() === 'payslips'">
-      <div class="kpi-card kpi-gross" [class.kpi-active]="activeTab() === 'processing' && processingLopFilter() === 'ALL'" (click)="activeTab() === 'processing' && processingLopFilter.set('ALL')">
+      <div class="kpi-card kpi-gross kpi-click" (click)="openKpi('gross')" title="See details">
         <div class="kpi-icon-wrapper">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
         </div>
         <div class="kpi-info">
           <span class="kpi-value">₹{{ periodGross() | number:'1.0-0' }}</span>
           <span class="kpi-label">Gross Payroll</span>
-          <span class="kpi-subtext">{{ periodLabel() }} · {{ payslips().length }} payslips</span>
+          <span class="kpi-subtext">{{ periodLabel() }} · {{ kpiPayslips().length }} payslips</span>
         </div>
       </div>
 
-      <div class="kpi-card kpi-net">
+      <div class="kpi-card kpi-net kpi-click" (click)="openKpi('net')" title="See details">
         <div class="kpi-icon-wrapper">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
         </div>
@@ -227,7 +227,7 @@
         </div>
       </div>
 
-      <div class="kpi-card kpi-deductions">
+      <div class="kpi-card kpi-deductions kpi-click" (click)="openKpi('ded')" title="See details">
         <div class="kpi-icon-wrapper">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
         </div>
@@ -242,7 +242,7 @@
         </div>
       </div>
 
-      <div class="kpi-card kpi-claims" [class.kpi-active]="activeTab() === 'processing' && processingLopFilter() === 'WITH_LOP'" (click)="activeTab() === 'processing' && processingLopFilter.set(processingLopFilter() === 'WITH_LOP' ? 'ALL' : 'WITH_LOP')">
+      <div class="kpi-card kpi-claims kpi-click" (click)="openKpi('lop')" title="See details">
         <div class="kpi-icon-wrapper">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
         </div>
@@ -307,14 +307,15 @@
   <section class="ded-panel" *ngIf="isAdmin() && (activeTab() === 'processing' || activeTab() === 'payslips') && deductionBreakdown().rows.length">
     <header class="ded-head">
       <span class="ded-head-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M12 10h2M16 10h0M8 14h2M12 14h2M8 18h2M12 18h4"/></svg></span>
-      <div><h3>Deductions</h3><p>Breakdown of all deductions for {{ periodLabel() }}</p></div>
+      <div class="ded-head-click" (click)="openKpi('ded')" title="See each person's deductions"><h3>Deductions</h3><p>Breakdown of all deductions for {{ periodLabel() }}</p></div>
+      <button type="button" class="ded-toggle ded-view" (click)="openKpi('ded')">View details</button>
       <button type="button" class="ded-toggle" (click)="dedOpen = !dedOpen" [attr.aria-expanded]="dedOpen">
         {{ dedOpen ? 'Hide breakdown' : 'Show breakdown' }}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" [style.transform]="dedOpen ? 'rotate(180deg)' : 'none'"><path d="M6 9l6 6 6-6"/></svg>
       </button>
     </header>
     <div class="ded-body" *ngIf="dedOpen">
-      <div class="ded-item" *ngFor="let r of deductionBreakdown().rows; let i = index" [attr.data-tone]="i % 5">
+      <div class="ded-item ded-click" *ngFor="let r of deductionBreakdown().rows; let i = index" [attr.data-tone]="i % 5" (click)="openKpi('ded')">
         <span class="ded-item-icon">{{ r.label === 'PF' ? 'PF' : r.label === 'ESI' ? 'ESI' : r.label === 'TDS' ? 'TDS' : r.label === 'Professional Tax' ? 'PT' : '•••' }}</span>
         <div>
           <span class="ded-item-label">{{ r.label === 'PF' ? 'PF (Employee)' : r.label }}</span>
@@ -637,32 +638,21 @@
                 </div>
               </th>
 
-              <!-- 2. Working Days -->
-              <th class="th-sortable text-center" (click)="toggleProcessingSort('workingDays')">
+              <!-- 12 Dec 2026: Working / Holidays-Off, then Present / Absent -->
+              <th class="th-sortable text-center" (click)="toggleProcessingSort('off')">
                 <div class="th-content justify-content-center">
-                  <span>Working Days</span>
-                  <span class="sort-arrows" [class.active]="processingSortColumn() === 'workingDays'">
-                    {{ processingSortColumn() === 'workingDays' ? (processingSortDirection() === 'asc' ? '↑' : '↓') : '⇅' }}
+                  <span>Working / Off</span>
+                  <span class="sort-arrows" [class.active]="processingSortColumn() === 'off'">
+                    {{ processingSortColumn() === 'off' ? (processingSortDirection() === 'asc' ? '↑' : '↓') : '⇅' }}
                   </span>
                 </div>
               </th>
 
-              <!-- 3. Present -->
               <th class="th-sortable text-center" (click)="toggleProcessingSort('present')">
                 <div class="th-content justify-content-center">
-                  <span>Present</span>
+                  <span>Present / Absent</span>
                   <span class="sort-arrows" [class.active]="processingSortColumn() === 'present'">
                     {{ processingSortColumn() === 'present' ? (processingSortDirection() === 'asc' ? '↑' : '↓') : '⇅' }}
-                  </span>
-                </div>
-              </th>
-
-              <!-- 4. Absent -->
-              <th class="th-sortable text-center" (click)="toggleProcessingSort('absent')">
-                <div class="th-content justify-content-center">
-                  <span>Absent</span>
-                  <span class="sort-arrows" [class.active]="processingSortColumn() === 'absent'">
-                    {{ processingSortColumn() === 'absent' ? (processingSortDirection() === 'asc' ? '↑' : '↓') : '⇅' }}
                   </span>
                 </div>
               </th>
@@ -676,6 +666,10 @@
                   </span>
                 </div>
               </th>
+
+              <!-- 12 Dec 2026: salary breakdown -->
+              <th class="th-amount text-right th-break th-ded" *ngFor="let d of dedCols">{{ d.label }}</th>
+              <th class="th-amount text-right th-break">GST</th>
 
               <!-- 6. LOP (Deducted) -->
               <th class="th-sortable th-amount text-right" (click)="toggleProcessingSort('lop')">
@@ -740,7 +734,7 @@
             <ng-container *ngIf="!isLoadingPayslips()">
               <!-- Empty state -->
               <tr *ngIf="filteredProcessingPayslips().length === 0">
-                <td colspan="10" class="text-center py-5">
+                <td [attr.colspan]="10 + dedCols.length" class="text-center py-5">
                   <div class="empty-table-state">
                     <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     <p class="mt-2 text-secondary font-medium">
@@ -783,30 +777,27 @@
                         {{ p.employee.designation?.name || 'Staff' }}
                         <ng-container *ngIf="p.employee.department?.name"> · {{ p.employee.department?.name }}</ng-container>
                       </div>
+                      <div class="emp-sub-code" *ngIf="p.employee.employeeCode">ID {{ p.employee.employeeCode }}</div>
                     </div>
                   </div>
                 </td>
 
-                <!-- 2. Working Days -->
-                <td class="text-center font-medium td-num">
-                  {{ p.workingDays || 0 }}
-                </td>
-
-                <!-- 3. Present -->
-                <td class="text-center font-semibold text-slate-700 td-num">
-                  {{ p.presentDays || 0 }}
-                </td>
-
-                <!-- 4. Absent -->
-                <td class="text-center font-bold td-num" [ngClass]="(p.absentDays || 0) > 0 ? 'text-rose' : 'text-slate-400'">
-                  <button *ngIf="(p.absentDays || 0) > 0; else zeroAbs" type="button" class="abs-link" title="See which days" (click)="$event.stopPropagation(); openAbsentDays(p)">{{ p.absentDays }}</button>
-                  <ng-template #zeroAbs>0</ng-template>
+                <!-- 12 Dec 2026: Working / Present / Absent in one cell -->
+                <td class="text-center td-num td-days" [title]="p.workingDays + ' working days, ' + offDays(p) + ' holidays / weekly offs / leave'">{{ p.workingDays || 0 }} / {{ offDays(p) }}</td>
+                <td class="text-center td-num td-days" title="Present / Absent">
+                  <b class="text-slate-700">{{ p.presentDays || 0 }}</b> /
+                  <button *ngIf="(p.absentDays || 0) > 0; else zeroAbs" type="button" class="abs-link text-rose" title="See which days" (click)="$event.stopPropagation(); openAbsentDays(p)">{{ p.absentDays }}</button>
+                  <ng-template #zeroAbs><span class="text-slate-400">0</span></ng-template>
                 </td>
 
                 <!-- 5. Gross Pay -->
                 <td class="text-right font-medium td-num">
                   ₹{{ (p.totalEarnings || 0).toLocaleString('en-IN') }}
                 </td>
+
+                <!-- Salary breakdown -->
+                <td class="text-right td-num td-break td-ded" *ngFor="let d of dedCols">{{ dedAmt(p, d.key) ? inr(dedAmt(p, d.key)) : '—' }}</td>
+                <td class="text-right td-num td-break">{{ gstAmt(p) ? inr(gstAmt(p)) : '—' }}</td>
 
                 <!-- 6. LOP (Deducted) -->
                 <td class="text-right td-num" [ngClass]="(p.lossOfPay || 0) > 0 ? 'text-amber font-bold' : 'text-slate-400'">
@@ -4302,5 +4293,135 @@
       <button class="fz-cancel" (click)="freezeModalOpen.set(false)" [disabled]="bulkBusy()">Cancel</button>
       <button class="fz-ok" (click)="confirmFreeze()" [disabled]="bulkBusy()">{{ bulkBusy() ? 'Freezing…' : 'Freeze ' + selectedIds().size }}</button>
     </div>
+  </div>
+</div>
+
+<!-- 12 Dec 2026: KPI details modal (Gross / Net / Deductions / Loss of pay) -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="kpiModal() as k" (click)="kpiModal.set(null)">
+  <div class="kd-modal kd-{{ k }}" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <header class="kd-head">
+      <div class="kd-title">
+        <span class="kd-icon" aria-hidden="true">
+          <svg *ngIf="k === 'gross'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <svg *ngIf="k === 'net'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <svg *ngIf="k === 'ded'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <svg *ngIf="k === 'lop'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </span>
+        <div>
+          <h3>{{ kpiTitle() }}</h3>
+          <p>{{ periodLabel() }} · {{ kpiRows().length }} {{ kpiRows().length === 1 ? 'person' : 'people' }}<ng-container *ngIf="activeTab() === 'processing'"> · follows the table filters</ng-container></p>
+        </div>
+      </div>
+      <div class="kd-head-right">
+        <div class="kd-total"><span>Total</span><b>{{ inr(kpiTotal()) }}</b></div>
+        <button type="button" class="kd-close" (click)="kpiModal.set(null)" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary tiles -->
+    <div class="kd-tiles">
+      <ng-container *ngIf="k === 'ded'">
+        <div class="kd-tile" *ngFor="let c of kpiDedCards()">
+          <div class="kd-tile-top"><span class="kd-badge kd-t-{{ c.tone }}">{{ c.badge }}</span><span class="kd-tile-label">{{ c.label }}</span></div>
+          <b>{{ inr(c.amount) }}</b>
+          <div class="kd-bar"><i class="kd-t-{{ c.tone }}" [style.width.%]="c.pct"></i></div>
+          <small>{{ c.pct | number:'1.0-1' }}% of deductions</small>
+        </div>
+        <div class="kd-tile kd-tile-accent">
+          <span class="kd-tile-label">Share of gross payroll</span>
+          <b>{{ kpiGrossPct() | number:'1.0-1' }}%</b>
+          <small>of {{ inr(kpiSumOf('gross')) }} gross</small>
+        </div>
+      </ng-container>
+      <ng-container *ngIf="k === 'net' || k === 'gross'">
+        <div class="kd-tile"><span class="kd-tile-label">Gross earnings</span><b>{{ inr(kpiSumOf('gross')) }}</b><small>before deductions</small></div>
+        <div class="kd-tile"><span class="kd-tile-label">Deductions</span><b class="t-rose">{{ inr(kpiSumOf('ded')) }}</b><small>PF, ESI, TDS, other</small></div>
+        <div class="kd-tile"><span class="kd-tile-label">Loss of pay</span><b class="t-amber">{{ inr(kpiSumOf('lop')) }}</b><small>unpaid days</small></div>
+        <div class="kd-tile kd-tile-accent"><span class="kd-tile-label">Average {{ k === 'net' ? 'net pay' : 'gross' }}</span><b>{{ inr(kpiRows().length ? kpiTotal() / kpiRows().length : 0) }}</b><small>per person</small></div>
+      </ng-container>
+      <ng-container *ngIf="k === 'lop'">
+        <div class="kd-tile"><span class="kd-tile-label">Absent days</span><b>{{ kpiSumOf('absent') }}</b><small>across {{ kpiRows().length }} people</small></div>
+        <div class="kd-tile"><span class="kd-tile-label">Gross of these people</span><b>{{ inr(kpiSumOf('gross')) }}</b><small>before loss of pay</small></div>
+        <div class="kd-tile kd-tile-accent"><span class="kd-tile-label">Average per person</span><b>{{ inr(kpiRows().length ? kpiTotal() / kpiRows().length : 0) }}</b><small>loss of pay</small></div>
+      </ng-container>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="kd-toolbar">
+      <label class="kd-search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" placeholder="Search name, ID or designation…" [ngModel]="kpiQuery()" (ngModelChange)="kpiQuery.set($event)">
+      </label>
+      <button type="button" class="kd-export" (click)="exportKpi()" [disabled]="!kpiRows().length || kpiExporting()" title="Download what is shown as an Excel file">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        {{ kpiExporting() ? 'Preparing…' : 'Export to Excel' }}
+      </button>
+    </div>
+
+    <div class="kd-body">
+      <table class="kd-table">
+        <thead>
+          <tr>
+            <th class="kd-emp">Employee</th>
+            <ng-container *ngIf="k === 'net' || k === 'gross'">
+              <th class="r kd-earn" *ngFor="let c of kpiEarnCols()">{{ c }}</th>
+              <th class="r">Gross</th>
+              <ng-container *ngIf="k === 'net'"><th class="r">Deductions</th><th class="r">LOP</th></ng-container>
+            </ng-container>
+            <ng-container *ngIf="k === 'ded'"><th class="r">PF</th><th class="r">ESI</th><th class="r">TDS</th><th class="r">Prof. Tax</th><th class="r">Other</th></ng-container>
+            <ng-container *ngIf="k === 'lop'"><th class="r">Absent days</th><th class="r">Gross</th><th class="r">% of gross</th></ng-container>
+            <th class="r kd-total-col">{{ k === 'ded' ? 'Total' : k === 'lop' ? 'Loss of pay' : k === 'net' ? 'Net pay' : 'Gross pay' }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of kpiRows()" (click)="kpiModal.set(null); openPayslipDetail(r.p)" title="Open payslip">
+            <td class="kd-emp">
+              <div class="kd-person">
+                <img *ngIf="r.p.employee?.avatarUrl; else kdIni" [src]="r.p.employee.avatarUrl" alt="">
+                <ng-template #kdIni><span class="kd-ini">{{ (r.p.employee?.firstName || '?').charAt(0) }}{{ (r.p.employee?.lastName || '').charAt(0) }}</span></ng-template>
+                <div class="kd-person-text"><b>{{ r.name }}</b><span>{{ r.p.employee?.designation?.name || 'Staff' }}<ng-container *ngIf="r.code"> · {{ r.code }}</ng-container></span></div>
+              </div>
+            </td>
+            <ng-container *ngIf="k === 'net' || k === 'gross'">
+              <td class="r kd-earn" *ngFor="let c of kpiEarnCols()">{{ earnAmt(r.p, c) ? inr(earnAmt(r.p, c)) : '—' }}</td>
+              <td class="r">{{ inr(r.p.totalEarnings) }}</td>
+              <ng-container *ngIf="k === 'net'">
+                <td class="r t-rose">{{ r.dedTotal ? '−' + inr(r.dedTotal) : '—' }}</td>
+                <td class="r t-amber">{{ r.p.lossOfPay ? '−' + inr(r.p.lossOfPay) : '—' }}</td>
+              </ng-container>
+            </ng-container>
+            <ng-container *ngIf="k === 'ded'">
+              <td class="r" *ngFor="let key of ['PF','ESI','TDS','PT','OTHER']" [class.kd-dim]="!r.ded[key]">{{ r.ded[key] ? inr(r.ded[key]) : '—' }}</td>
+            </ng-container>
+            <ng-container *ngIf="k === 'lop'">
+              <td class="r">{{ r.p.absentDays || 0 }}</td>
+              <td class="r">{{ inr(r.p.totalEarnings) }}</td>
+              <td class="r"><span class="kd-pct">{{ r.p.totalEarnings ? ((r.value / r.p.totalEarnings) * 100 | number:'1.0-0') : 0 }}%</span></td>
+            </ng-container>
+            <td class="r kd-total-col"><b>{{ inr(r.value) }}</b></td>
+          </tr>
+          <tr *ngIf="!kpiRows().length"><td colspan="20" class="kd-empty">{{ kpiQuery() ? 'No one matches this search.' : 'Nothing for this month.' }}</td></tr>
+        </tbody>
+        <tfoot *ngIf="kpiRows().length">
+          <tr>
+            <td class="kd-emp">Total · {{ kpiRows().length }}</td>
+            <ng-container *ngIf="k === 'net' || k === 'gross'">
+              <td class="r kd-earn" *ngFor="let c of kpiEarnCols()">{{ inr(kpiEarnSum(c)) }}</td>
+              <td class="r">{{ inr(kpiSumOf('gross')) }}</td>
+              <ng-container *ngIf="k === 'net'"><td class="r t-rose">−{{ inr(kpiSumOf('ded')) }}</td><td class="r t-amber">−{{ inr(kpiSumOf('lop')) }}</td></ng-container>
+            </ng-container>
+            <ng-container *ngIf="k === 'ded'"><td class="r" *ngFor="let key of ['PF','ESI','TDS','PT','OTHER']">{{ inr(kpiDedTotal(key)) }}</td></ng-container>
+            <ng-container *ngIf="k === 'lop'"><td class="r">{{ kpiSumOf('absent') }}</td><td class="r">{{ inr(kpiSumOf('gross')) }}</td><td></td></ng-container>
+            <td class="r kd-total-col">{{ inr(kpiTotal()) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <footer class="kd-foot" *ngIf="(k === 'ded' && deductionBreakdown().gst) || k === 'net'">
+      <ng-container *ngIf="k === 'ded'">GST {{ inr(deductionBreakdown().gst) }} is paid to consultants on top of the fee, so it isn't a deduction.</ng-container>
+      <ng-container *ngIf="k === 'net'">Net pay = gross − deductions − loss of pay (+ approved expenses, if any). Click a row to open the payslip.</ng-container>
+    </footer>
   </div>
 </div>

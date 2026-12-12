@@ -1609,6 +1609,7 @@ export class PayrollService {
             id: true,
             firstName: true,
             lastName: true,
+            employeeCode: true,
             avatarUrl: true,
             joiningDate: true,
             department: { select: { name: true } },

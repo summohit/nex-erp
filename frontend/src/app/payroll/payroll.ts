@@ -204,7 +204,7 @@ export class PayrollComponent implements OnInit {
   });
   processingStatusFilter = signal<string>('ALL');
   processingLopFilter = signal<'ALL' | 'WITH_LOP' | 'ZERO_LOP'>('ALL');
-  processingSortColumn = signal<string>('name');
+  processingSortColumn = signal<string>('empId');
   processingSortDirection = signal<'asc' | 'desc'>('asc');
 
   // Payslips (Tab 2) Admin Filter & Search State
@@ -810,11 +810,11 @@ export class PayrollComponent implements OnInit {
    * labels asked.
    */
   periodGross = computed(() =>
-    this.payslips().reduce((t, p) => t + (p.totalEarnings || 0), 0));
+    this.kpiPayslips().reduce((t, p) => t + (p.totalEarnings || 0), 0));
   periodDeductions = computed(() =>
-    this.payslips().reduce((t, p) => t + (p.totalDeductions || 0), 0));
+    this.kpiPayslips().reduce((t, p) => t + (p.totalDeductions || 0), 0));
   periodLossOfPay = computed(() =>
-    this.payslips().reduce((t, p) => t + (p.lossOfPay || 0), 0));
+    this.kpiPayslips().reduce((t, p) => t + (p.lossOfPay || 0), 0));
   /**
    * The period's deductions by kind for the Deductions card (loss of pay has
    * its own card). Lines are grouped by name; GST is paid to consultants on top of the
@@ -830,7 +830,7 @@ export class PayrollComponent implements OnInit {
     ];
     const sums: Record<string, number> = { LOP: 0, PF: 0, ESI: 0, TDS: 0, PT: 0, OTHER: 0 };
     let gst = 0;
-    for (const p of this.payslips()) {
+    for (const p of this.kpiPayslips()) {
       for (const i of p.items || []) {
         if (i.type !== 'DEDUCTION') {
           if (/^gst\b/i.test(i.componentName)) gst += i.amount || 0;
@@ -847,7 +847,7 @@ export class PayrollComponent implements OnInit {
     return { rows, total, employerPf: sums['PF'], gst };
   });
   periodNet = computed(() =>
-    this.payslips().reduce((t, p) => t + (p.netPay || 0), 0));
+    this.kpiPayslips().reduce((t, p) => t + (p.netPay || 0), 0));
   periodLabel = computed(() => {
     const m = this.months.find((x) => Number(x.id) === Number(this.selectedMonth()));
     return `${m?.name ?? ''} ${this.selectedYear()}`.trim();
@@ -1271,13 +1271,160 @@ export class PayrollComponent implements OnInit {
     }
   }
 
-  filteredProcessingPayslips = computed(() => {
+  /** 12 Dec 2026: on Salary Processing the KPI cards follow the search / department / status filters (not the LOP card toggle). */
+  kpiPayslips = computed(() => (this.activeTab() === 'processing' ? this.processingBase() : this.payslips()));
+
+  /** Days that are neither present nor absent: weekly offs, holidays and leave. */
+  offDays(p: any) { return Math.max(0, Math.round(((p.workingDays || 0) - (p.presentDays || 0) - (p.absentDays || 0)) * 10) / 10); }
+  /** 12 Dec 2026: salary breakdown columns — every earning component seen this month, plus grouped deductions and GST. */
+  earningCols = computed(() => {
+    const seen: string[] = [];
+    for (const p of this.payslips()) for (const i of p.items || []) if (i.type === 'EARNING' && !/^gst\b/i.test(i.componentName) && !seen.includes(i.componentName)) seen.push(i.componentName);
+    return seen;
+  });
+  dedCols = [
+    { key: 'PF', label: 'PF', test: /provident|\bpf\b/i },
+    { key: 'ESI', label: 'ESI', test: /\besi|state insurance/i },
+    { key: 'TDS', label: 'TDS', test: /\btds\b|income tax|tax deducted/i },
+    // 12 Dec 2026: Prof. Tax and Other are left out of the table columns (still in the payslip and the Deductions card).
+  ];
+  /** All deduction kinds (the table shows only dedCols; the KPI modal shows all). */
+  dedKinds = [...this.dedCols, { key: 'PT', label: 'Prof. Tax', test: /professional tax/i }];
+  earnAmt(p: any, name: string) { return (p.items || []).filter((i: any) => i.type === 'EARNING' && i.componentName === name).reduce((t: number, i: any) => t + (i.amount || 0), 0); }
+  dedAmt(p: any, key: string) {
+    const lopRe = /unpaid days|loss of pay/i;
+    return (p.items || []).filter((i: any) => i.type === 'DEDUCTION' && !lopRe.test(i.componentName))
+      .filter((i: any) => (this.dedKinds.find((c) => c.test.test(i.componentName))?.key ?? 'OTHER') === key)
+      .reduce((t: number, i: any) => t + (i.amount || 0), 0);
+  }
+  gstAmt(p: any) { return (p.items || []).filter((i: any) => i.type !== 'DEDUCTION' && /^gst\b/i.test(i.componentName)).reduce((t: number, i: any) => t + (i.amount || 0), 0); }
+  colTotal(fn: (p: any) => number) { return this.filteredProcessingPayslips().reduce((t, p) => t + (fn(p) || 0), 0); }
+  inr(n: number) { return '₹' + Math.round(n || 0).toLocaleString('en-IN'); }
+
+  /** 12 Dec 2026: clicking a KPI card opens its details (per employee) instead of filtering the table. */
+  kpiModal = signal<null | 'gross' | 'net' | 'ded' | 'lop'>(null);
+  kpiTitle = computed(() => ({ gross: 'Gross payroll', net: 'Net payout', ded: 'Deductions', lop: 'Loss of pay' } as any)[this.kpiModal() || ''] || '');
+  kpiRows = computed(() => {
+    const k = this.kpiModal(); if (!k) return [] as any[];
+    const rows = this.kpiPayslips().map((p: any) => {
+      const ded: Record<string, number> = { PF: this.dedAmt(p, 'PF'), ESI: this.dedAmt(p, 'ESI'), TDS: this.dedAmt(p, 'TDS'), PT: this.dedAmt(p, 'PT'), OTHER: this.dedAmt(p, 'OTHER') };
+      const dedTotal = Object.values(ded).reduce((a, b) => a + b, 0);
+      const value = k === 'gross' ? (p.totalEarnings || 0) : k === 'net' ? (p.netPay || 0) : k === 'lop' ? (p.lossOfPay || 0) : dedTotal;
+      return { p, ded, dedTotal, value, name: `${p.employee?.firstName || ''} ${p.employee?.lastName || ''}`.trim(), code: p.employee?.employeeCode || '' };
+    });
+    const q = this.kpiQuery().trim().toLowerCase();
+    return rows.filter((r) => (k === 'gross' || k === 'net' || r.value > 0) && (!q || `${r.name} ${r.code} ${r.p.employee?.designation?.name || ''}`.toLowerCase().includes(q)))
+      .sort((a, b) => b.value - a.value);
+  });
+  kpiQuery = signal('');
+  openKpi(k: 'gross' | 'net' | 'ded' | 'lop') { this.kpiQuery.set(''); this.kpiModal.set(k); }
+  /** Column totals for the modal (templates can't take arrow functions). */
+  kpiSumOf(what: 'gross' | 'ded' | 'lop' | 'absent') {
+    const v = this.kpiRows().reduce((t, r) => t + ((what === 'gross' ? r.p.totalEarnings : what === 'ded' ? r.dedTotal : what === 'lop' ? r.p.lossOfPay : r.p.absentDays) || 0), 0);
+    return what === 'absent' ? Math.round(v * 10) / 10 : v;
+  }
+  /** 12 Dec 2026: Deductions modal cards — same look as the Deductions breakdown panel. */
+  kpiDedCards = computed(() => {
+    const total = this.kpiSumOf('ded');
+    return [
+      { key: 'PF', badge: 'PF', label: 'PF (Employee)', tone: 'blue' }, { key: 'ESI', badge: 'ESI', label: 'ESI', tone: 'green' },
+      { key: 'TDS', badge: 'TDS', label: 'TDS', tone: 'violet' }, { key: 'PT', badge: 'PT', label: 'Professional Tax', tone: 'slate' },
+      { key: 'OTHER', badge: '•••', label: 'Other', tone: 'amber' },
+    ].map((c) => ({ ...c, amount: this.kpiDedTotal(c.key), pct: total ? (this.kpiDedTotal(c.key) / total) * 100 : 0 })).filter((c) => c.amount > 0);
+  });
+  kpiGrossPct = computed(() => { const g = this.kpiSumOf('gross'); return g ? (this.kpiSumOf('ded') / g) * 100 : 0; });
+
+  /** Export what the modal shows (after its search) as a real .xlsx (exceljs, loaded only when used). */
+  kpiExporting = signal(false);
+  async exportKpi() {
+    const k = this.kpiModal(); if (!k || this.kpiExporting()) return;
+    this.kpiExporting.set(true);
+    try {
+      const ExcelJS: any = (await import('exceljs')).default ?? (await import('exceljs'));
+      const rows = this.kpiRows();
+      let cols: { h: string; v: (r: any) => number }[] = [];
+      if (k === 'net' || k === 'gross') {
+        cols = [...this.kpiEarnCols().map((c) => ({ h: c, v: (r: any) => this.earnAmt(r.p, c) })), { h: 'Gross', v: (r: any) => r.p.totalEarnings || 0 }];
+        if (k === 'net') cols.push({ h: 'Deductions', v: (r) => r.dedTotal }, { h: 'Loss of pay', v: (r) => r.p.lossOfPay || 0 }, { h: 'Net pay', v: (r) => r.p.netPay || 0 });
+      } else if (k === 'ded') {
+        cols = [['PF', 'PF'], ['ESI', 'ESI'], ['TDS', 'TDS'], ['Professional Tax', 'PT'], ['Other', 'OTHER']].map(([h, key]) => ({ h, v: (r: any) => r.ded[key] || 0 }));
+        cols.push({ h: 'Total deductions', v: (r) => r.dedTotal });
+      } else {
+        cols = [{ h: 'Absent days', v: (r) => r.p.absentDays || 0 }, { h: 'Gross', v: (r) => r.p.totalEarnings || 0 }, { h: 'Loss of pay', v: (r) => r.p.lossOfPay || 0 }];
+      }
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'MIRA';
+      const ws = wb.addWorksheet(this.kpiTitle().slice(0, 31), { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
+      const head = ['Employee', 'Employee ID', 'Designation', 'Department', ...cols.map((c) => c.h)];
+      const last = head.length;
+      // Title rows
+      ws.mergeCells(1, 1, 1, last);
+      ws.getCell(1, 1).value = `${this.kpiTitle()} — ${this.periodLabel()}`;
+      ws.getCell(1, 1).font = { bold: true, size: 14, color: { argb: 'FF0F172A' } };
+      ws.mergeCells(2, 1, 2, last);
+      ws.getCell(2, 1).value = `${rows.length} ${rows.length === 1 ? 'person' : 'people'}${this.kpiQuery().trim() ? ` · search "${this.kpiQuery().trim()}"` : ''} · exported ${new Date().toLocaleString('en-IN')}`;
+      ws.getCell(2, 1).font = { size: 10, color: { argb: 'FF64748B' } };
+      // Header
+      const hr = ws.getRow(3);
+      hr.values = head;
+      hr.height = 22;
+      hr.eachCell((c: any) => {
+        c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+        c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        c.border = { bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } } };
+      });
+      // Data
+      for (const r of rows) {
+        const row = ws.addRow([r.name, r.code, r.p.employee?.designation?.name || '', r.p.employee?.department?.name || '', ...cols.map((c) => Math.round((Number(c.v(r)) || 0) * 100) / 100)]);
+        row.eachCell((c: any) => (c.border = { bottom: { style: 'hair', color: { argb: 'FFE2E8F0' } } }));
+      }
+      // Totals with formulas
+      const first = 4, end = 3 + rows.length;
+      const tr = ws.addRow(['Total', '', '', '', ...cols.map((_, i) => {
+        const col = ws.getColumn(5 + i).letter;
+        return rows.length ? { formula: `SUM(${col}${first}:${col}${end})` } : 0;
+      })]);
+      tr.eachCell((c: any) => {
+        c.font = { bold: true };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        c.border = { top: { style: 'thin', color: { argb: 'FF94A3B8' } } };
+      });
+      // Column widths and number formats
+      ws.getColumn(1).width = 28; ws.getColumn(2).width = 13; ws.getColumn(3).width = 28; ws.getColumn(4).width = 22;
+      cols.forEach((c, i) => {
+        const col = ws.getColumn(5 + i);
+        col.width = Math.max(13, c.h.length + 4);
+        col.numFmt = c.h === 'Absent days' ? '0.0' : '₹#,##,##0';
+        col.alignment = { horizontal: 'right' };
+      });
+      ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: last } };
+      const buf = await wb.xlsx.writeBuffer();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = `${this.kpiTitle().replace(/\s+/g, '-')}-${this.periodLabel().replace(/\s+/g, '-')}.xlsx`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (e) {
+      console.error(e);
+      this.toast.error('Could not build the Excel file');
+    } finally {
+      this.kpiExporting.set(false);
+    }
+  }
+  kpiEarnSum(c: string) { return this.kpiRows().reduce((t, r) => t + this.earnAmt(r.p, c), 0); }
+  /** Earning components that appear in the rows shown (for the Gross / Net breakdown). */
+  kpiEarnCols = computed(() => this.earningCols().filter((c) => this.kpiRows().some((r) => this.earnAmt(r.p, c) > 0)));
+  kpiTotal = computed(() => this.kpiRows().reduce((t, r) => t + r.value, 0));
+  kpiDedTotal(key: string) { return this.kpiRows().reduce((t, r) => t + (r.ded[key] || 0), 0); }
+
+  /** Processing rows after search / department / designation / group / status — before the LOP toggle and sort. */
+  processingBase = computed(() => {
     let list = [...this.payslips()];
+
     const query = this.processingSearchQuery().toLowerCase().trim();
     const dept = this.processingDeptFilter();
     const desig = this.processingDesigFilter();
     const status = this.processingStatusFilter();
-    const lop = this.processingLopFilter();
 
     if (query) {
       list = list.filter(p => {
@@ -1285,7 +1432,8 @@ export class PayrollComponent implements OnInit {
         const name = `${emp?.firstName || ''} ${emp?.lastName || ''}`.toLowerCase();
         const dName = (emp?.department?.name || '').toLowerCase();
         const desName = (emp?.designation?.name || '').toLowerCase();
-        return name.includes(query) || dName.includes(query) || desName.includes(query);
+        const code = String(emp?.employeeCode || '').toLowerCase();
+        return name.includes(query) || dName.includes(query) || desName.includes(query) || code.includes(query);
       });
     }
 
@@ -1306,6 +1454,12 @@ export class PayrollComponent implements OnInit {
       list = list.filter(p => (p.status || 'DRAFT') === status);
     }
 
+    return list;
+  });
+
+  filteredProcessingPayslips = computed(() => {
+    let list = [...this.processingBase()];
+    const lop = this.processingLopFilter();
     if (lop === 'WITH_LOP') {
       list = list.filter(p => (p.lossOfPay || 0) > 0);
     } else if (lop === 'ZERO_LOP') {
@@ -1323,7 +1477,14 @@ export class PayrollComponent implements OnInit {
       let valA: any = 0;
       let valB: any = 0;
 
-      if (col === 'name') {
+      if (col === 'empId') {
+        // Employee ID in natural order (CES/2 before CES/10); people without one go last.
+        const ca = String(a.employee?.employeeCode || ''), cb = String(b.employee?.employeeCode || '');
+        if (!ca !== !cb) return ca ? -1 : 1;
+        return ca.localeCompare(cb, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+      } else if (col === 'off') {
+        valA = this.offDays(a); valB = this.offDays(b);
+      } else if (col === 'name') {
         valA = `${a.employee?.firstName || ''} ${a.employee?.lastName || ''}`.toLowerCase();
         valB = `${b.employee?.firstName || ''} ${b.employee?.lastName || ''}`.toLowerCase();
         return valA.localeCompare(valB) * dir;

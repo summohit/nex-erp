@@ -131,6 +131,7 @@ export interface Payslip {
     id: number;
     firstName: string;
     lastName: string;
+    employeeCode?: string | null;
     avatarUrl?: string;
     department?: { name: string };
     designation?: { name: string };

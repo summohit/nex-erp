@@ -246,13 +246,25 @@ export class TaskHoursRequestsTabComponent {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const t0 = today.getTime();
 
+    // 12 Dec 2026: the top search box ("Search by project, requester, task…") also filters Task Approvals.
+    const sq = this.otherSearchQuery().trim().toLowerCase();
+    const pname = (p: any) => (p ? `${p.firstName ?? ''} ${p.lastName ?? ''} ${p.employeeCode ?? p.employeeId ?? ''}` : '');
+
     return this.taskApprovals().filter((t) => {
       if (!this.matchesApprovalDate(t.createdAt || t.startDate || t.dueDate)) return false;
+      if (sq) {
+        const hay = [t.taskCode, t.code, t.key, t.title, t.name, t.site?.name, t.siteName, t.location,
+          t.project?.name, t.project?.key, t.project?.projectCode,
+          pname(t.assignee), pname(t.approvalRequestedBy), ...(t.members || []).map((m: any) => pname(m.employee))]
+          .filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(sq)) return false;
+      }
       if (sharedProjectId !== 'ALL' && String(this.projectIdFor(t)) !== sharedProjectId) return false;
       if (pq) {
         const name = String(t.project?.name ?? '').toLowerCase();
         const key = String(t.project?.key ?? '').toLowerCase();
-        if (!name.includes(pq) && !key.includes(pq)) return false;
+        const code = String(t.project?.projectCode ?? "").toLowerCase();
+        if (!name.includes(pq) && !key.includes(pq) && !code.includes(pq)) return false;
       }
       if (uq) {
         const people = [t.assignee, t.approvalRequestedBy, ...(t.members || []).map((m: any) => m.employee)]

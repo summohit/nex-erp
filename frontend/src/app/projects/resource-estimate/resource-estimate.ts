@@ -342,7 +342,7 @@ export class ResourceEstimateComponent implements OnInit {
         this.name = e.name || '';
         this.startDate = e.startDate ? String(e.startDate).slice(0, 10) : '';
         this.endDate = e.endDate ? String(e.endDate).slice(0, 10) : '';
-        this.budget = e.budgetAmount ?? null;
+        this.budget = e.budgetAmount ?? null; this.budgetTick.update((n) => n + 1);
         const rows: any[] = Array.isArray(e.rows) ? e.rows : [];
         this.lines.set(rows.map((r) => {
           const split = Array.isArray(r.months) && r.months.length > 0;
@@ -395,8 +395,30 @@ export class ResourceEstimateComponent implements OnInit {
       error: (e) => { this.busy.set(false); if (e?.status === 403) this.denied.set(true); else this.toast.error(e?.error?.message || 'Could not work out the estimate'); },
     });
   }
-  budgetPct = computed(() => { const r = this.result(); return r?.budget ? Math.min(100, (r.totalCost / r.budget) * 100) : 0; });
-  budgetTone = computed(() => { const r = this.result(); if (!r?.budget) return ''; return r.totalCost > r.budget ? 'over' : r.totalCost / r.budget >= 0.8 ? 'near' : 'ok'; });
+  // ── 12 Dec 2026: Buffer / additional costs — % of the project budget, several entries per category ──
+  bufferCats = ['Travel', 'FE', 'Passive Materials', 'Hardware Materials', 'Other Expenses'];
+  buffers = signal<{ key: number; cat: string; note: string; pct: number | null }[]>([]);
+  private budgetTick = signal(0);
+  /** The project's existing budget: the picked project's budget, else the one typed in. */
+  baseBudget = computed(() => { this.budgetTick(); const ex = this.existing(); return ex ? Number(ex.budgetAmount) || 0 : Number(this.budget) || 0; });
+  bufAmount(pct: number | null) { return Math.round(((Number(pct) || 0) / 100) * this.baseBudget()); }
+  bufEntries(cat: string) { return this.buffers().filter((b) => b.cat === cat); }
+  addBuffer(cat: string) { this.buffers.update((l) => [...l, { key: this.seq++, cat, note: '', pct: null }]); }
+  removeBuffer(k: number) { this.buffers.update((l) => l.filter((b) => b.key !== k)); }
+  setBuffer(k: number, p: Partial<{ note: string; pct: number | null }>) { this.buffers.update((l) => l.map((b) => (b.key === k ? { ...b, ...p } : b))); }
+  catPct(cat: string) { return this.round1(this.bufEntries(cat).reduce((s, b) => s + (Number(b.pct) || 0), 0)); }
+  catAmount(cat: string) { return this.bufEntries(cat).reduce((s, b) => s + this.bufAmount(b.pct), 0); }
+  bufferPct = computed(() => this.round1(this.buffers().reduce((s, b) => s + (Number(b.pct) || 0), 0)));
+  bufferTotal = computed(() => { this.baseBudget(); return this.buffers().reduce((s, b) => s + this.bufAmount(b.pct), 0); });
+  /** Team cost (existing team + new people) — the team-hours calculation is unchanged. */
+  resourceCost = computed(() => this.exCost() + this.newCost());
+  estimatedTotal = computed(() => this.resourceCost() + this.bufferTotal());
+  remainingBudget = computed(() => this.baseBudget() - this.estimatedTotal());
+  budgetUsedPct = computed(() => (this.baseBudget() ? (this.estimatedTotal() / this.baseBudget()) * 100 : 0));
+  budgetTyped() { this.budgetTick.update((n) => n + 1); this.changed(); }
+
+  budgetPct = computed(() => Math.min(100, this.budgetUsedPct()));
+  budgetTone = computed(() => { const b = this.baseBudget(); if (!b) return ''; const t = this.estimatedTotal(); return t > b ? 'over' : t / b >= 0.8 ? 'near' : 'ok'; });
   assignedCount = computed(() => this.lines().filter((l) => l.employeeId != null).length);
   totalPlannedHours = computed(() => this.lines().reduce((sum, l) => sum + this.lineHours(l), 0));
   /** Totals with the existing project included (existing + new). */
@@ -424,5 +446,5 @@ export class ResourceEstimateComponent implements OnInit {
     });
   }
   trackKey(_: number, l: Line) { return l.key; }
-  reset() { this.openedId.set(null); this.targetProjectId = null; this.existing.set(null); this.appliedRecord = null; this.removedLater.set([]); this.appliedAt.set(null); this.name = ''; this.startDate = ''; this.endDate = ''; this.budget = null; this.lines.set([]); this.result.set(null); this.addLine(); }
+  reset() { this.openedId.set(null); this.targetProjectId = null; this.existing.set(null); this.appliedRecord = null; this.removedLater.set([]); this.appliedAt.set(null); this.name = ''; this.startDate = ''; this.endDate = ''; this.budget = null; this.buffers.set([]); this.budgetTick.update((n) => n + 1); this.lines.set([]); this.result.set(null); this.addLine(); }
 }

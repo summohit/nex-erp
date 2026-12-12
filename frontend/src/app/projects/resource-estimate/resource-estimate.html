@@ -178,9 +178,9 @@
             <b>{{ money(budgetAfter()) }} <small class="re-kpi-add">was {{ money(existing().budgetAmount) }}</small></b>
           </ng-container>
           <ng-template #plainBudget>
-          <ng-container *ngIf="result()?.budget; else noBudgetKpi">
+          <ng-container *ngIf="baseBudget(); else noBudgetKpi">
             <b [class.t-emerald]="budgetTone() === 'ok'" [class.t-amber]="budgetTone() === 'near'" [class.t-red]="budgetTone() === 'over'">
-              {{ result().overBudget ? 'Over ' + money(result().totalCost - result().budget) : money(result().remaining) + ' left' }}
+              {{ remainingBudget() < 0 ? 'Over ' + money(-remainingBudget()) : money(remainingBudget()) + ' left' }}
             </b>
           </ng-container>
           <ng-template #noBudgetKpi><b class="t-muted">Not set</b></ng-template>
@@ -258,7 +258,7 @@
           <ng-container *ngIf="!existing()">
           <div class="re-money-wrap">
             <span class="re-money-prefix">₹</span>
-            <input type="number" min="0" [(ngModel)]="budget" (ngModelChange)="changed()" placeholder="0">
+            <input type="number" min="0" [(ngModel)]="budget" (ngModelChange)="budgetTyped()" placeholder="0">
           </div>
                   </ng-container>
         </label>
@@ -372,16 +372,53 @@
       </div>
     </section>
 
-    <!-- Budget Utilization Card -->
-    <section class="re-card re-budget {{ budgetTone() }}" *ngIf="result()?.budget">
+    <!-- 12 Dec 2026: Buffer / Additional Costs -->
+    <section class="re-card re-buf">
+      <div class="re-card-head">
+        <div class="re-card-title">
+          <h3>Buffer / Additional costs</h3>
+          <p *ngIf="baseBudget(); else noBase">% of the project budget ({{ money(baseBudget()) }})</p>
+          <ng-template #noBase><p class="t-amber">Set a project budget to work out buffer amounts.</p></ng-template>
+        </div>
+      </div>
+      <div class="re-buf-cat" *ngFor="let c of bufferCats">
+        <div class="re-buf-cat-head">
+          <b>{{ c }}</b>
+          <span class="re-buf-cat-sum" *ngIf="bufEntries(c).length">{{ catPct(c) }}% · {{ money(catAmount(c)) }}</span>
+          <button type="button" class="re-add re-buf-add" (click)="addBuffer(c)"><svg lucidePlus [size]="13" aria-hidden="true"></svg><span>Add</span></button>
+        </div>
+        <div class="re-buf-row" *ngFor="let b of bufEntries(c)">
+          <input type="text" class="re-buf-note" [ngModel]="b.note" (ngModelChange)="setBuffer(b.key, { note: $event })" placeholder="Description (optional)">
+          <div class="re-buf-pct"><input type="number" min="0" step="0.1" [ngModel]="b.pct" (ngModelChange)="setBuffer(b.key, { pct: $event === '' || $event == null ? null : +$event })" placeholder="0"><span>%</span></div>
+          <span class="re-buf-amt">{{ money(bufAmount(b.pct)) }}</span>
+          <button type="button" class="re-buf-x" (click)="removeBuffer(b.key)" title="Remove" aria-label="Remove entry"><svg lucideX [size]="14" aria-hidden="true"></svg></button>
+        </div>
+      </div>
+      <div class="re-buf-total">
+        <span>Total buffer</span><span>{{ bufferPct() }}%</span><b>{{ money(bufferTotal()) }}</b>
+      </div>
+    </section>
+
+    <!-- Estimate summary: resource cost + buffers -->
+    <section class="re-card re-sum-card" *ngIf="result() || existing() || buffers().length">
+      <table class="re-sum-table">
+        <tr><td>Resource cost <small *ngIf="existing()">(current team + new)</small></td><td>{{ money(resourceCost()) }}</td></tr>
+        <ng-container *ngFor="let c of bufferCats"><tr *ngIf="catAmount(c) > 0"><td>{{ c }} buffer</td><td>{{ money(catAmount(c)) }}</td></tr></ng-container>
+        <tr><td>Total buffer</td><td>{{ money(bufferTotal()) }}</td></tr>
+        <tr class="re-sum-grand"><td>Total estimated cost</td><td>{{ money(estimatedTotal()) }}</td></tr>
+      </table>
+    </section>
+
+    <!-- Budget Utilization Card: resource cost + buffers against the project budget -->
+    <section class="re-card re-budget {{ budgetTone() }}" *ngIf="baseBudget()">
       <div class="re-budget-top">
         <div class="re-budget-left">
           <span class="re-budget-title">Budget utilization</span>
-          <span class="re-budget-cap">of {{ money(result().budget) }}</span>
+          <span class="re-budget-cap">{{ money(estimatedTotal()) }} of {{ money(baseBudget()) }}</span>
         </div>
         <div class="re-budget-right">
-          <span class="re-budget-pct">{{ budgetPct() | number:'1.0-0' }}%</span>
-          <b>{{ result().overBudget ? 'Over by ' + money(result().totalCost - result().budget) : 'Remaining ' + money(result().remaining) }}</b>
+          <span class="re-budget-pct">{{ budgetUsedPct() | number:'1.0-0' }}%</span>
+          <b>{{ remainingBudget() < 0 ? 'Over by ' + money(-remainingBudget()) : 'Remaining ' + money(remainingBudget()) }}</b>
         </div>
       </div>
       <div class="re-bar"><i [style.width.%]="budgetPct()"></i></div>
