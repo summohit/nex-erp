@@ -2218,3 +2218,8 @@ select.form-control:disabled {
   .view-stats-grid { grid-template-columns: 1fr !important; }
   .salary-inputs-row { grid-template-columns: 1fr !important; }
 }
+
+/* KPI cards as filters (12 Dec 2026) */
+.jp-kpi-btn { font: inherit; text-align: left; width: 100%; cursor: pointer; }
+.jp-kpi-btn:focus-visible { outline: 2px solid #1373E5; outline-offset: 2px; }
+.jp-kpi-btn.is-active { border-color: #1373E5; box-shadow: 0 0 0 1px #1373E5, 0 6px 16px rgba(19, 115, 229, 0.12); }

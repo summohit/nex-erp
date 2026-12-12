@@ -105,6 +105,15 @@ export class ProjectsService {
   getAllocations(projectId: number) { return this.http.get<any>(`${this.apiUrl}/${projectId}/allocations`); }
   saveAllocations(projectId: number, body: { rows: any[]; reason?: string; initial?: boolean }) { return this.http.put<any>(`${this.apiUrl}/${projectId}/allocations`, body); }
   checkAllocations(body: any) { return this.http.post<any>(`${this.apiUrl}/allocations/check`, body); }
+  // 12 Dec 2026: saved Resource Estimates.
+  listEstimates() { return this.http.get<any[]>(`${this.apiUrl}/estimate/saved`); }
+  getEstimate(id: number) { return this.http.get<any>(`${this.apiUrl}/estimate/saved/${id}`); }
+  saveEstimate(body: any) { return this.http.post<any>(`${this.apiUrl}/estimate/saved`, body); }
+  estimateProject(projectId: number) { return this.http.get<any>(`${this.apiUrl}/estimate/project/${projectId}`); }
+  estimateHistory(id: number) { return this.http.get<any>(`${this.apiUrl}/estimate/saved/${id}/history`); }
+  estimateApplyPreview(id: number, projectId: number) { return this.http.get<any>(`${this.apiUrl}/estimate/saved/${id}/apply-preview`, { params: { projectId } }); }
+  applyEstimate(id: number, projectId: number) { return this.http.post<any>(`${this.apiUrl}/estimate/saved/${id}/apply`, { projectId }); }
+  linkEstimate(id: number, projectId: number) { return this.http.post<any>(`${this.apiUrl}/estimate/saved/${id}/link`, { projectId }); }
 
   getProject(id: number) {
     return this.http.get<any>(`${this.apiUrl}/${id}`);

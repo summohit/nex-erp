@@ -3671,11 +3671,12 @@
     <div class="modal-header-right">
       <button class="btn-create-task-primary"
               *ngIf="!selectedIssue()"
-              (click)="saveIssue()"
+              (click)="saveIssue()" [disabled]="savingIssue()"
               type="button"
               title="Create new task">
-        <svg lucidePlus size="15"></svg>
-        <span>Create Task</span>
+        <span *ngIf="savingIssue()" class="ct-spin"></span>
+        <svg *ngIf="!savingIssue()" lucidePlus size="15"></svg>
+        <span>{{ savingIssue() ? 'Creating…' : 'Create Task' }}</span>
       </button>
       <!-- Task window redesign (30 Nov 2026): rare actions in one menu -->
       <div class="tw-more" *ngIf="selectedIssue()">
@@ -4328,9 +4329,10 @@
             </div>
 
             <div class="description-action-bar">
-              <button [class]="selectedIssue() ? 'btn-trello-save' : 'btn-create-task-primary'" (click)="saveIssue()" type="button">
-                <svg *ngIf="!selectedIssue()" lucidePlus size="14"></svg>
-                <span>{{ selectedIssue() ? 'Save' : 'Create Task' }}</span>
+              <button [class]="selectedIssue() ? 'btn-trello-save' : 'btn-create-task-primary'" (click)="saveIssue()" [disabled]="savingIssue()" type="button">
+                <span *ngIf="savingIssue()" class="ct-spin"></span>
+                <svg *ngIf="!selectedIssue() && !savingIssue()" lucidePlus size="14"></svg>
+                <span>{{ savingIssue() ? (selectedIssue() ? 'Saving…' : 'Creating…') : (selectedIssue() ? 'Save' : 'Create Task') }}</span>
               </button>
               <button class="btn-trello-cancel" (click)="cancelDescriptionEdit()" type="button">Cancel</button>
               <button class="btn-trello-cancel" (click)="clearDescription()" type="button">Clear</button>

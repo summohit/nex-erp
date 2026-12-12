@@ -125,6 +125,8 @@ export class BudgetRequestsService {
       reason?: string; attachmentUrl?: string; attachmentName?: string;
       /** #23: extra hours per board member. */
       members?: { employeeId: number; hours: number }[];
+      /** 12 Dec 2026: the Super Admin's own request is approved straight away. */
+      autoApprove?: boolean;
     },
   ) {
     const project = await this.loadProject(companyId, projectId);
@@ -136,7 +138,7 @@ export class BudgetRequestsService {
       for (const m of data.members) {
         const id = Number(m?.employeeId), h = Number(m?.hours);
         if (!id || !Number.isFinite(h) || h <= 0) continue;
-        if (!onBoard.has(id)) throw new BadRequestException('Extra hours can only be asked for people on this board.');
+        if (!onBoard.has(id) && !(data.autoApprove && role === 'SUPERADMIN')) throw new BadRequestException('Extra hours can only be asked for people on this board.');
         clean.set(id, Math.round(((clean.get(id) || 0) + h) * 100) / 100);
       }
       if (clean.size) {
@@ -161,7 +163,7 @@ export class BudgetRequestsService {
       throw new BadRequestException('A reason is required — it is what the approver rules on');
     }
 
-    return this.prisma.projectBudgetRequest.create({
+    const created = await this.prisma.projectBudgetRequest.create({
       data: {
         projectId, companyId,
         requestedById: employeeId as number,
@@ -174,6 +176,10 @@ export class BudgetRequestsService {
       },
       select: this.SELECT,
     });
+    if (data.autoApprove && role === 'SUPERADMIN') {
+      await this.review(companyId, employeeId, role, (created as any).id, 'APPROVED');
+    }
+    return created;
   }
 
   /**

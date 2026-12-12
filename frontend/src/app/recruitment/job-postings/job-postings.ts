@@ -115,10 +115,19 @@ export class JobPostingsComponent implements OnInit {
   activeCount = computed(() => this.jobs().filter(j => (j.status || '').toLowerCase() === 'open').length);
   totalOpeningsCount = computed(() => this.jobs().reduce((acc, j) => acc + (j.totalOpenings || 1), 0));
   totalApplicantsCount = computed(() => this.jobs().reduce((acc, j) => acc + (j.applicants || j._count?.applications || 0), 0));
-  activeInterviewsCount = computed(() => {
-    const apps = this.totalApplicantsCount();
-    return Math.max(12, Math.round(apps * 0.1));
-  });
+  activeInterviewsCount = computed(() => this.jobs().reduce((acc, j: any) => acc + (j.scheduledInterviews || 0), 0));
+
+  /** KPI cards as filters (12 Dec 2026): click a card to filter the table, click again to clear. */
+  kpiFilter = signal<'' | 'OPEN' | 'APPLIED' | 'INTERVIEWS'>('');
+  setKpi(k: '' | 'OPEN' | 'APPLIED' | 'INTERVIEWS') {
+    if (!k) { this.kpiFilter.set(''); this.clearFilters(); return; }
+    const next = this.kpiFilter() === k ? '' : k;
+    this.kpiFilter.set(next);
+    // Active Postings drives the status dropdown so both stay in step.
+    if (k === 'OPEN') this.filterJobState = next ? 'OPEN' : '';
+    this.page.set(1);
+    this.refilter();
+  }
 
   // Table pagination & filtering state
   page = signal(1);
@@ -150,7 +159,12 @@ export class JobPostingsComponent implements OnInit {
     { id: 'CLOSED', name: 'Closed' },
     { id: 'DRAFT', name: 'Draft' },
   ];
-  setJobState(v: string | null) { this.filterJobState = v || ''; this.onFilterChange(); }
+  setJobState(v: string | null) {
+    this.filterJobState = v || '';
+    if (this.kpiFilter() === 'OPEN' && this.filterJobState !== 'OPEN') this.kpiFilter.set('');
+    if (this.filterJobState === 'OPEN' && !this.kpiFilter()) this.kpiFilter.set('OPEN');
+    this.onFilterChange();
+  }
 
   /** Posted-date dropdown (12 Nov 2026), shared with the Employee pages. */
   datePreset: DatePreset = 'ALL';
@@ -191,6 +205,13 @@ export class JobPostingsComponent implements OnInit {
         if (st === 'OPEN') return s === 'OPEN' && !(j as any).isOverdue;
         return s === st;
       });
+    }
+    const kpi = this.kpiFilter();
+    if (kpi === 'APPLIED') {
+      list = list.filter(j => (j.applicants || j._count?.applications || 0) > 0)
+        .sort((a, b) => (b.applicants || b._count?.applications || 0) - (a.applicants || a._count?.applications || 0));
+    } else if (kpi === 'INTERVIEWS') {
+      list = list.filter((j: any) => (j.scheduledInterviews || 0) > 0);
     }
     // Recruiter filter (12 Nov 2026).
     if (this.filterRecruiter) {
@@ -616,6 +637,7 @@ export class JobPostingsComponent implements OnInit {
   }
 
   clearFilters() {
+    this.kpiFilter.set('');
     queueMicrotask(() => this.refilter());
     this.searchText = '';
     this.filterStatus = '';
@@ -721,7 +743,8 @@ export class JobPostingsComponent implements OnInit {
       this.filterWorkLocationType ||
       (this.filterDuration && this.filterDuration !== 'all') ||
       this.filterStatus ||
-      this.filterDepartment
+      this.filterDepartment ||
+      this.kpiFilter()
     );
   }
 

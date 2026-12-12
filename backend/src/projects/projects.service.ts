@@ -2224,7 +2224,7 @@ export class ProjectsService {
     });
   }
 
-  async removeProjectMember(companyId: number, projectId: number, employeeId: number) {
+  async removeProjectMember(companyId: number, projectId: number, employeeId: number, actorId?: number) {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId, companyId },
       include: { members: true }
@@ -2274,8 +2274,34 @@ export class ProjectsService {
     await this.prisma.projectMember.delete({
       where: { id: existing.id }
     });
+    await this.clearHoursOfRemoved(companyId, projectId, actorId);
+    // 12 Dec 2026: record who left the team and when (Resource Estimate history reads this).
+    await this.prisma.auditLog.create({ data: { companyId, actorId: actorId || null, action: 'PROJECT_MEMBER_REMOVED', entityType: 'Project', entityId: String(projectId), oldValue: { employeeId, role: existing.role } as any } }).catch(() => undefined);
 
     return { success: true };
+  }
+
+  /**
+   * 12 Dec 2026: someone taken off a project's team loses their planned hours on it,
+   * so budgets, estimates and capacity no longer count them. Each removal is logged.
+   */
+  private async clearHoursOfRemoved(companyId: number, projectId: number, actorId?: number) {
+    const [members, allocs] = await Promise.all([
+      this.prisma.projectMember.findMany({ where: { projectId }, select: { employeeId: true } }),
+      this.prisma.projectAllocation.findMany({ where: { projectId } }),
+    ]);
+    const onTeam = new Set(members.map((m) => m.employeeId));
+    const orphans = allocs.filter((a) => !onTeam.has(a.employeeId));
+    if (!orphans.length) return;
+    const me = actorId ? await this.prisma.employee.findFirst({ where: { id: actorId }, select: { firstName: true, lastName: true } }) : null;
+    const byName = me ? `${me.firstName} ${me.lastName || ''}`.trim() : null;
+    await this.prisma.$transaction([
+      this.prisma.projectAllocation.deleteMany({ where: { id: { in: orphans.map((o) => o.id) } } }),
+      this.prisma.projectAllocationLog.createMany({ data: orphans.map((o) => ({
+        companyId, projectId, employeeId: o.employeeId, action: 'REMOVED', oldHours: o.plannedHours, newHours: null,
+        oldMonths: (o.months as any) ?? undefined, reason: 'Removed from the project team', changedById: actorId || null, changedByName: byName,
+      })) as any }),
+    ]);
   }
 
   // ── Changing a project's code (super admin) ──────────────────────────────
@@ -2553,7 +2579,7 @@ export class ProjectsService {
   }
 
 
-  async updateProject(companyId: number, id: number, data: any) {
+  async updateProject(companyId: number, id: number, data: any, actorId?: number) {
     const project = await this.prisma.project.findUnique({
       where: { id, companyId }
     });
@@ -2613,6 +2639,7 @@ export class ProjectsService {
     if (data.coordinatorIds !== undefined) await this.syncProjectRole(id, data.coordinatorIds || [], 'PROJECT_COORDINATOR');
     if (data.architectIds !== undefined) await this.syncProjectRole(id, data.architectIds || [], 'TECHNICAL_ARCHITECT');
     if (data.leadEngineerIds !== undefined) await this.syncProjectRole(id, data.leadEngineerIds || [], 'LEAD_ENGINEER');
+    if (data.pmIds !== undefined || data.memberIds !== undefined) await this.clearHoursOfRemoved(companyId, id, actorId);
 
     return updated;
   }
@@ -2671,6 +2698,10 @@ export class ProjectsService {
     const toRemove = currentMemberIds.filter(id => !wanted.includes(id));
     const toAdd = wanted.filter(id => !existing.some(m => m.employeeId === id));
 
+    if (toRemove.length) {
+      const proj = await this.prisma.project.findUnique({ where: { id: projectId }, select: { companyId: true } });
+      if (proj) await this.prisma.auditLog.createMany({ data: toRemove.map((employeeId) => ({ companyId: proj.companyId, action: 'PROJECT_MEMBER_REMOVED', entityType: 'Project', entityId: String(projectId), oldValue: { employeeId, role: 'MEMBER' } as any })) }).catch(() => undefined);
+    }
     await this.prisma.$transaction([
       ...(toRemove.length
         ? [this.prisma.projectMember.deleteMany({

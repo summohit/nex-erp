@@ -55,6 +55,8 @@ import FieldVisitDetailScreen from '../screens/FieldVisit/FieldVisitDetailScreen
 import LiveJourneysScreen from '../screens/FieldVisit/LiveJourneysScreen';
 import WebsiteChatScreen from '../screens/CRM/WebsiteChatScreen';
 import SalesOrdersScreen from '../screens/Sales/SalesOrdersScreen';
+import QuotationsScreen from '../screens/Sales/QuotationsScreen';
+import PrivacyAdminScreen from '../screens/Privacy/PrivacyAdminScreen';
 import FieldVisitMapScreen from '../screens/FieldVisit/FieldVisitMapScreen';
 import HardwareRequestScreen from '../screens/Assets/HardwareRequestScreen';
 import TicketsScreen from '../screens/Tickets/TicketsScreen';
@@ -233,6 +235,8 @@ export default function AppNavigator() {
             <Stack.Screen name="LiveJourneys" component={LiveJourneysScreen} />
             <Stack.Screen name="WebsiteChat" component={WebsiteChatScreen} />
             <Stack.Screen name="SalesOrders" component={SalesOrdersScreen} />
+            <Stack.Screen name="Quotations" component={QuotationsScreen} />
+            <Stack.Screen name="PrivacyAdmin" component={PrivacyAdminScreen} />
             <Stack.Screen name="FieldVisitMap" component={FieldVisitMapScreen} />
             <Stack.Screen name="HardwareRequests" component={HardwareRequestScreen} />
             <Stack.Screen name="Tickets" component={TicketsScreen} />

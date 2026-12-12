@@ -23,7 +23,7 @@
   <!-- ── 2. 4 KPI Summary Cards ────────────────────────────────────────────── -->
   <div class="jp-kpi-grid">
     <!-- Card 1: Total Openings -->
-    <div class="jp-kpi-card">
+    <button type="button" class="jp-kpi-card jp-kpi-btn" [class.is-active]="!kpiFilter() && !hasActiveFilters()" (click)="setKpi('')" title="Show all jobs">
       <div class="jp-kpi-icon-box tone-blue">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
@@ -34,10 +34,10 @@
         <span class="jp-kpi-label">Total Openings</span>
         <strong class="jp-kpi-value">{{ totalOpeningsCount() }} Positions</strong>
       </div>
-    </div>
+    </button>
 
     <!-- Card 2: Active Postings -->
-    <div class="jp-kpi-card">
+    <button type="button" class="jp-kpi-card jp-kpi-btn" [class.is-active]="kpiFilter() === 'OPEN'" (click)="setKpi('OPEN')" title="Show open jobs">
       <div class="jp-kpi-icon-box tone-emerald">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"></circle>
@@ -48,10 +48,10 @@
         <span class="jp-kpi-label">Active Postings</span>
         <strong class="jp-kpi-value">{{ activeCount() }} Live</strong>
       </div>
-    </div>
+    </button>
 
     <!-- Card 3: Candidates Applied -->
-    <div class="jp-kpi-card">
+    <button type="button" class="jp-kpi-card jp-kpi-btn" [class.is-active]="kpiFilter() === 'APPLIED'" (click)="setKpi('APPLIED')" title="Show jobs with applicants">
       <div class="jp-kpi-icon-box tone-purple">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
@@ -62,10 +62,10 @@
         <span class="jp-kpi-label">Candidates Applied</span>
         <strong class="jp-kpi-value">{{ totalApplicantsCount() }} Applicants</strong>
       </div>
-    </div>
+    </button>
 
     <!-- Card 4: Interviews Active -->
-    <div class="jp-kpi-card">
+    <button type="button" class="jp-kpi-card jp-kpi-btn" [class.is-active]="kpiFilter() === 'INTERVIEWS'" (click)="setKpi('INTERVIEWS')" title="Show jobs with interviews scheduled">
       <div class="jp-kpi-icon-box tone-amber">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
@@ -76,7 +76,7 @@
         <span class="jp-kpi-label">Interviews Active</span>
         <strong class="jp-kpi-value">{{ activeInterviewsCount() }} Scheduled</strong>
       </div>
-    </div>
+    </button>
   </div>
 
   <!-- ── 3. Filters / Control Bar ───────────────────────────────────────────── -->

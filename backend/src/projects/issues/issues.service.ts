@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, HttpException, HttpStatus, ForbiddenException, BadRequestException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertWithinAllocation } from '../allocations/allocation-guard';
 import { ProjectTicketsService } from '../tickets/project-tickets.service';
 import axios from 'axios';
 import * as path from 'path';
@@ -178,6 +179,11 @@ export class IssuesService {
      * this method, the task form, a ticket conversion, a template and a
      * project copy all draw from the same counter, so none of them can collide.
      */
+    // 12 Dec 2026 (point 3): the assignee's task hours can't pass their allocated hours.
+    await assertWithinAllocation(this.prisma, {
+      companyId, projectId, employeeIds: [data.assigneeId, ...((data.assigneeIds as any[]) || [])],
+      hours: data.estimatedHours, actorRole: role, actorEmployeeId: reporterId, reason: data.overAllocationReason,
+    });
     let locationAssignments: { employeeId: number; locationName: string }[] = [];
     const { issue, activity } = await this.prisma.$transaction(async (tx) => {
       const { issueSeq } = await tx.project.update({
@@ -1418,6 +1424,17 @@ export class IssuesService {
     // same statement, or a reopened task keeps counting as delivered.
     if (updateData.status !== undefined && updateData.status !== oldIssue.status) {
       updateData.completedAt = updateData.status === 'DONE' ? new Date() : null;
+    }
+
+    // 12 Dec 2026 (point 3): reassigning or raising the hours is checked against the allocation.
+    const nextAssignee = updateData.assigneeId !== undefined ? updateData.assigneeId : oldIssue.assigneeId;
+    const nextHours = updateData.estimatedHours !== undefined ? updateData.estimatedHours : oldIssue.estimatedHours;
+    const hoursUp = (Number(nextHours) || 0) > (Number(oldIssue.estimatedHours) || 0);
+    if ((nextAssignee && nextAssignee !== oldIssue.assigneeId) || (nextAssignee && hoursUp)) {
+      await assertWithinAllocation(this.prisma, {
+        companyId, projectId, employeeIds: [nextAssignee], hours: (Number(nextHours) || 0) + (Number(oldIssue.additionalHours) || 0),
+        excludeIssueId: issueId, actorRole: role, actorEmployeeId: employeeId, reason: data.overAllocationReason,
+      });
     }
 
     let issue = await this.prisma.issue.update({

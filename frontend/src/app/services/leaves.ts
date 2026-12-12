@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
-import { Observable } from 'rxjs';
+import { Observable, catchError, from, switchMap, throwError } from 'rxjs';
+import { DialogService } from '../shared/services/dialog.service';
 
 export interface LeaveBalance {
   id: number;
@@ -123,6 +124,20 @@ export interface LeaveRequestResult extends LeaveRequest {
   providedIn: 'root'
 })
 export class LeavesService {
+  private dialogs = inject(DialogService);
+  /**
+   * 12 Dec 2026: leave over the remaining balance is refused. The Super Admin may
+   * still go over: the server says so (canOverride) and we ask for the reason, then resend.
+   */
+  private withOverBalance<T>(send: (reason?: string) => Observable<T>): Observable<T> {
+    return send().pipe(catchError((e) => {
+      const b = e?.error;
+      if (e?.status !== 400 || b?.code !== 'OVER_BALANCE' || !b?.canOverride) return throwError(() => e);
+      return from(this.dialogs.prompt(`${b.message}`, 'Go over the leave balance?', { placeholder: 'Why is this allowed? (saved in the log)', confirmLabel: 'Go over balance', tone: 'warning' as any }))
+        .pipe(switchMap((reason) => (reason ? send(reason) : throwError(() => e))));
+    }));
+  }
+
   private http = inject(HttpClient);
   private apiUrl = `${environment.apiUrl}/leaves`;
 
@@ -163,7 +178,7 @@ export class LeavesService {
   }
 
   requestLeave(data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }): Observable<LeaveRequestResult> {
-    return this.http.post<LeaveRequestResult>(`${this.apiUrl}/request`, data);
+    return this.withOverBalance((overBalanceReason) => this.http.post<LeaveRequestResult>(`${this.apiUrl}/request`, { ...data, overBalanceReason }));
   }
 
   /** One person's approved/pending leave (profile Attendance tab, 17 Nov 2026). */
@@ -194,7 +209,7 @@ export class LeavesService {
   }
 
   updateRequestStatus(id: number, status: string, rejectionReason?: string) {
-    return this.http.put<LeaveRequest>(`${this.apiUrl}/requests/${id}/status`, { status, rejectionReason });
+    return this.withOverBalance((overBalanceReason) => this.http.put<LeaveRequest>(`${this.apiUrl}/requests/${id}/status`, { status, rejectionReason, overBalanceReason }));
   }
 
   updateRequest(id: number, data: { startDate?: string, endDate?: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
@@ -222,7 +237,7 @@ export class LeavesService {
     employeeId: number, leaveTypeId: number, startDate: string, endDate: string,
     reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null,
   }): Observable<LeaveRequestResult> {
-    return this.http.post<LeaveRequestResult>(`${this.apiUrl}/request/on-behalf`, data);
+    return this.withOverBalance((overBalanceReason) => this.http.post<LeaveRequestResult>(`${this.apiUrl}/request/on-behalf`, { ...data, overBalanceReason }));
   }
 
   /** Whether to offer the option — partly a delegate list, so the client asks. */

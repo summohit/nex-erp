@@ -457,7 +457,8 @@ import {
       flex-direction: column;
       gap: 16px;
       max-width: 1100px;
-      margin: 0;
+      width: 100%;
+      margin: 0 auto;
       padding: 4px 0 32px 0;
       box-sizing: border-box;
       font-family: inherit;

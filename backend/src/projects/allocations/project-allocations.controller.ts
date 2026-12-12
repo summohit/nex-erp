@@ -24,6 +24,31 @@ export class ProjectAllocationsController {
     res.end(buf);
   }
 
+  /** 12 Dec 2026: saved estimates — Super Admin and Admins (the service checks). */
+  @Get('estimate/saved')
+  listSaved(@Req() req) { return this.estimate.listSaved(this.actor(req)); }
+
+  @Post('estimate/saved')
+  saveEstimate(@Req() req, @Body() body: any) { return this.estimate.saveEstimate(this.actor(req), body); }
+
+  @Get('estimate/project/:pid')
+  projectSnapshot(@Req() req, @Param('pid', ParseIntPipe) pid: number) { return this.estimate.projectSnapshot(this.actor(req), pid); }
+
+  @Get('estimate/saved/:eid')
+  getSaved(@Req() req, @Param('eid', ParseIntPipe) eid: number) { return this.estimate.getSaved(this.actor(req), eid); }
+
+  @Get('estimate/saved/:eid/history')
+  history(@Req() req, @Param('eid', ParseIntPipe) eid: number) { return this.estimate.history(this.actor(req), eid); }
+
+  @Get('estimate/saved/:eid/apply-preview')
+  applyPreview(@Req() req, @Param('eid', ParseIntPipe) eid: number, @Query('projectId', ParseIntPipe) projectId: number) { return this.estimate.applyPreview(this.actor(req), eid, projectId); }
+
+  @Post('estimate/saved/:eid/apply')
+  apply(@Req() req, @Param('eid', ParseIntPipe) eid: number, @Body() body: any) { return this.estimate.applyToProject(this.actor(req), eid, Number(body?.projectId)); }
+
+  @Post('estimate/saved/:eid/link')
+  link(@Req() req, @Param('eid', ParseIntPipe) eid: number, @Body() body: any) { return this.estimate.linkNewProject(this.actor(req), eid, Number(body?.projectId)); }
+
   @Post('allocations/check')
   check(@Req() req, @Body() body: any) { return this.svc.check(this.actor(req), body); }
 

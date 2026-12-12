@@ -515,3 +515,16 @@
 }
 
 .md-in { height: 38px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 12px; font-size: 13px; } .md-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Breach report card (12 Dec 2026): same look as the requests card */
+.md-sec-icon.is-red { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.md-form-flat { margin-bottom: 0; }
+.md-lbl { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #334155; }
+.md-lbl small { font-weight: 500; color: #94a3b8; }
+.md-lbl .md-in { font-weight: 400; color: #0f172a; background: #fff; }
+.md-lbl .md-in:focus, .md-lbl textarea:focus { outline: none; border-color: #1373E5; box-shadow: 0 0 0 3px rgba(19, 115, 229, 0.12); }
+.md-lbl textarea { font-weight: 400; }
+.md-req-star { color: #dc2626; }
+.md-btn.primary.danger { background: #dc2626; border-color: #dc2626; }
+.md-btn.primary.danger:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+@media (max-width: 640px) { .md-two { grid-template-columns: 1fr; } }

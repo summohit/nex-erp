@@ -218,7 +218,7 @@ export class ProjectsController {
 
   @Put(':id')
   updateProject(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() data: any) {
-    return this.projectsService.updateProject(req.user.companyId, id, data);
+    return this.projectsService.updateProject(req.user.companyId, id, data, req.user.employeeId);
   }
 
   /**
@@ -266,6 +266,6 @@ export class ProjectsController {
     @Param('id', ParseIntPipe) id: number, 
     @Param('employeeId', ParseIntPipe) employeeId: number
   ) {
-    return this.projectsService.removeProjectMember(req.user.companyId, id, employeeId);
+    return this.projectsService.removeProjectMember(req.user.companyId, id, employeeId, req.user.employeeId);
   }
 }

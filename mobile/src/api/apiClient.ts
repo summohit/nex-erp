@@ -132,6 +132,25 @@ apiClient.interceptors.response.use(
       console.warn(`API Network Error on ${error.config?.url}:`, error.message);
     }
 
+    // No reply (12 Dec 2026): a deploy restarts the API for 10–30 s. Retry for
+    // ~20 s, but only when the request surely did not run: 502/503 (nginx could
+    // not reach the API), or no answer at all for GET/PUT/DELETE. POST/PATCH
+    // with no answer may have run, so they are not repeated. Uploads skipped.
+    {
+      const cfg: any = error.config;
+      const st = error.response?.status;
+      const method = String(cfg?.method || 'get').toUpperCase();
+      const isUpload = typeof FormData !== 'undefined' && cfg?.data instanceof FormData;
+      const notReached = st === 502 || st === 503;
+      const silent = !error.response && ['GET', 'HEAD', 'PUT', 'DELETE'].includes(method);
+      const DELAYS = [1000, 2000, 3000, 4000, 5000, 5000];
+      if (cfg && !isUpload && (notReached || silent) && (cfg.__noReplyTry || 0) < DELAYS.length) {
+        cfg.__noReplyTry = (cfg.__noReplyTry || 0) + 1;
+        await new Promise<void>((r) => setTimeout(() => r(), DELAYS[cfg.__noReplyTry - 1]));
+        return apiClient(cfg);
+      }
+    }
+
     // Account frozen (11 Dec 2026): show the blocking screen; renewing won't help.
     if (error.response?.status === 401 && error.response?.data?.code === 'ACCOUNT_FROZEN') {
       if (useAuthStore.getState().user) {

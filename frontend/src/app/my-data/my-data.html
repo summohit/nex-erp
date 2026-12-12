@@ -78,13 +78,41 @@
 
   <!-- DPDP Part E: anyone can report a suspected breach -->
   <section class="md-card md-breach">
-    <div class="md-card-head"><div><h2>Report a suspected data breach</h2><p>Seen personal data leak, get sent to the wrong person, or a lost device with company data? Tell us — the Super Admin is alerted straight away.</p></div>
-      <button type="button" class="md-btn" (click)="breachOpen.set(!breachOpen())">{{ breachOpen() ? 'Close' : 'Report' }}</button></div>
-    <div class="md-form" *ngIf="breachOpen()">
-      <input class="md-in" [(ngModel)]="breach.title" placeholder="Short title, e.g. Salary sheet emailed to wrong address">
-      <textarea rows="3" [(ngModel)]="breach.description" placeholder="What happened, when you noticed, anything already done"></textarea>
-      <div class="md-two"><input class="md-in" [(ngModel)]="breach.dataAffected" placeholder="What data (optional)"><input class="md-in" [(ngModel)]="breach.peopleAffected" placeholder="Whose data / how many (optional)"></div>
-      <div class="md-form-foot"><button type="button" class="md-btn primary" [disabled]="sendingBreach()" (click)="sendBreach()">{{ sendingBreach() ? 'Sending…' : 'Send report' }}</button></div>
+    <div class="md-card-header">
+      <div class="md-card-title-wrap">
+        <span class="md-sec-icon is-red" aria-hidden="true"><svg lucideAlertTriangle size="15"></svg></span>
+        <div>
+          <h2>Report a suspected data breach</h2>
+          <p class="md-card-sub">Personal data leaked, sent to the wrong person, or a lost device with company data? Tell us and the Super Admin is alerted straight away.</p>
+        </div>
+      </div>
+      <button type="button" class="md-btn" [class.is-close]="breachOpen()" (click)="breachOpen.set(!breachOpen())">
+        <svg *ngIf="!breachOpen()" lucideAlertTriangle size="15"></svg>
+        <svg *ngIf="breachOpen()" lucideX size="15"></svg>
+        <span>{{ breachOpen() ? 'Close' : 'Report' }}</span>
+      </button>
+    </div>
+    <div class="md-card-body" *ngIf="breachOpen()">
+      <div class="md-form md-form-flat">
+        <label class="md-lbl">What happened <span class="md-req-star">*</span>
+          <input class="md-in" [(ngModel)]="breach.title" placeholder="Short title, e.g. Salary sheet emailed to wrong address">
+        </label>
+        <label class="md-lbl">Details <span class="md-req-star">*</span>
+          <textarea rows="3" [(ngModel)]="breach.description" placeholder="When you noticed, how it happened, anything already done"></textarea>
+        </label>
+        <div class="md-two">
+          <label class="md-lbl">Data affected <small>(optional)</small>
+            <input class="md-in" [(ngModel)]="breach.dataAffected" placeholder="e.g. Bank details, salary">
+          </label>
+          <label class="md-lbl">Whose data / how many <small>(optional)</small>
+            <input class="md-in" [(ngModel)]="breach.peopleAffected" placeholder="e.g. 12 employees in Noida">
+          </label>
+        </div>
+        <div class="md-form-foot">
+          <button type="button" class="md-btn" (click)="breachOpen.set(false)">Cancel</button>
+          <button type="button" class="md-btn primary danger" [disabled]="sendingBreach()" (click)="sendBreach()">{{ sendingBreach() ? 'Sending…' : 'Send report' }}</button>
+        </div>
+      </div>
     </div>
   </section>
 

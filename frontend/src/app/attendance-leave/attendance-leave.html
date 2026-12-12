@@ -665,6 +665,9 @@
 
         <div class="trainee-note" *ngIf="formTargetIsTrainee()">Trainees and interns can only take unpaid leave (Loss of Pay).</div>
         <!-- Error message if attempted submit without leave type -->
+        <div *ngIf="selectedTypeExhausted() as ex" style="margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 12.5px; line-height: 1.45;">
+          No {{ ex.name }} left{{ ex.pending ? ' (' + ex.pending + ' day(s) already pending)' : '' }}. Choose <b>Loss of Pay</b> instead{{ isSuperAdminUser() ? ', or go ahead and give a reason when you submit.' : '.' }}
+        </div>
         <div *ngIf="showFormErrors() && !requestForm.leaveTypeId" style="color: #ef4444; font-size: 12px; margin-top: 5px; display: flex; align-items: center; gap: 4px;">
           <svg lucideAlertCircle size="13"></svg>
           <span>Leave Type is required</span>
@@ -836,7 +839,7 @@
     <div class="drawer-footer" style="padding: 16px 28px; display: flex; gap: 12px; justify-content: flex-end; align-items: center; border-top: 1px solid #f1f5f9; background: #f8fafc;">
       <button class="btn btn-outline" (click)="closeRequestModal()" type="button" style="height: 40px; padding: 0 18px; border-radius: 8px;">Cancel</button>
       <button class="btn btn-primary" (click)="saveLeaveRequest()" 
-              [disabled]="isSubmittingRequest() || (!selectedTypeIsUnpaid() && (requestForm.onBehalfOfEmployeeId ? (targetEmployeeBalances() !== null && targetEmployeeBalances()!.length === 0) : myBalances().length === 0))" 
+              [disabled]="isSubmittingRequest() || (!!selectedTypeExhausted() && !isSuperAdminUser()) || (!selectedTypeIsUnpaid() && (requestForm.onBehalfOfEmployeeId ? (targetEmployeeBalances() !== null && targetEmployeeBalances()!.length === 0) : myBalances().length === 0))" 
               style="height: 40px; padding: 0 20px; border-radius: 8px; display: flex; align-items: center; gap: 8px; font-weight: 600;">
         <span *ngIf="isSubmittingRequest()" class="btn-spinner"></span>
         {{ isSubmittingRequest() ? 'Submitting...' : (editMode() ? 'Update Request' : 'Submit Request') }}

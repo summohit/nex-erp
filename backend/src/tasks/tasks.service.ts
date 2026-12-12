@@ -2,6 +2,7 @@ import {
   Injectable, BadRequestException, ForbiddenException, NotFoundException, Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertWithinAllocation } from '../projects/allocations/allocation-guard';
 import { approvedOrRaisedBy } from '../projects/project-roles';
 import { TasksGateway } from '../events/tasks/tasks.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -480,6 +481,12 @@ export class TasksService {
         'Only administrators and project managers can create general tasks.',
       );
     }
+
+    // 12 Dec 2026 (point 3): each assignee's task hours can't pass their allocated hours.
+    await assertWithinAllocation(this.prisma, {
+      companyId, projectId: project.id, employeeIds: assigneeIds, hours: data.estimatedHours,
+      actorRole: role, actorEmployeeId: reporterId, reason: (data as any).overAllocationReason,
+    });
 
     if (initialTimeLog && data.estimatedHours != null && initialTimeLog.durationMin > Number(data.estimatedHours) * 60) {
       throw new BadRequestException('The logged time cannot exceed this task\'s estimated hours.');

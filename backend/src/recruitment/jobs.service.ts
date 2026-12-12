@@ -40,6 +40,16 @@ export class JobsService {
     //  - the closing date has passed with openings still unfilled -> Overdue
     //    (it stays Open so recruiting can continue). No closing date = never Overdue.
     const now = new Date();
+    // Scheduled interviews per job (12 Dec 2026), for the real "Interviews Active" card and its filter.
+    const scheduled = await this.prisma.interview.findMany({
+      where: { status: 'SCHEDULED', application: { job: { companyId } } },
+      select: { application: { select: { jobId: true } } },
+    });
+    const interviewsByJob = new Map<number, number>();
+    for (const i of scheduled) {
+      const jid = i.application.jobId;
+      interviewsByJob.set(jid, (interviewsByJob.get(jid) || 0) + 1);
+    }
     const result: any[] = [];
     for (const job of jobs) {
       const hiredCount = job.applications.length;
@@ -49,7 +59,7 @@ export class JobsService {
         job.status = 'Closed';
       }
       const isOverdue = job.status === 'Open' && !!job.endDate && new Date(job.endDate) < now && hiredCount < openings;
-      result.push({ ...job, hiredCount, isOverdue });
+      result.push({ ...job, hiredCount, isOverdue, scheduledInterviews: interviewsByJob.get(job.id) || 0 });
     }
 
     return result;

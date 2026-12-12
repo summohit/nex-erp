@@ -292,6 +292,10 @@ export const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
   '/website-chat/inbox': { screen: 'WebsiteChat' },
   '/crm/chat-inbox': { screen: 'WebsiteChat' },
   '/sales/orders': { screen: 'SalesOrders' },
+  '/sales/quotations': { screen: 'Quotations' },
+  '/settings/privacy-consents': { screen: 'PrivacyAdmin', params: { initialTab: 'consents' } },
+  '/settings/data-retention': { screen: 'PrivacyAdmin', params: { initialTab: 'erasure' } },
+  '/settings/data-breaches': { screen: 'PrivacyAdmin', params: { initialTab: 'breaches' } },
   '/employees/me/profile/': { screen: 'Profile' },
 };
 

@@ -81,7 +81,7 @@ export class LeavesController {
   }
 
   @Post('request')
-  requestLeave(@Request() req, @Body() data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
+  requestLeave(@Request() req, @Body() data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null, overBalanceReason?: string }) {
     return this.leavesService.requestLeave(req.user.sub, data);
   }
 
@@ -91,7 +91,7 @@ export class LeavesController {
   @Post('request/on-behalf')
   requestLeaveOnBehalf(
     @Request() req,
-    @Body() data: { employeeId: number, leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null },
+    @Body() data: { employeeId: number, leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null, overBalanceReason?: string },
   ) {
     return this.leavesService.requestLeaveOnBehalf(req.user.sub, data);
   }
@@ -163,7 +163,7 @@ export class LeavesController {
   }
 
   @Put('requests/:id/status')
-  updateRequestStatus(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: { status: string, rejectionReason?: string }) {
-    return this.leavesService.updateRequestStatus(req.user.sub, id, data.status, data.rejectionReason);
+  updateRequestStatus(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() data: { status: string, rejectionReason?: string, overBalanceReason?: string }) {
+    return this.leavesService.updateRequestStatus(req.user.sub, id, data.status, data.rejectionReason, data.overBalanceReason);
   }
 }

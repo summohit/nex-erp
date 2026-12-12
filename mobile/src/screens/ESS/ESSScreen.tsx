@@ -179,7 +179,9 @@ export default function ESSScreen({ route }: any) {
     return rows;
   }, [balances, allTypes, requests]);
   const unpaid = (b: any) => b?.leaveType?.isPaid === false;
-  const leftText = (b: any) => (unpaid(b) ? 'No limit' : `${b.allocated - b.used} of ${b.allocated} days left`);
+  // 12 Dec 2026: pending requests count against the balance.
+  const leftOf = (b: any) => (Number(b.allocated) || 0) - (Number(b.used) || 0) - (Number(b.pending) || 0);
+  const leftText = (b: any) => (unpaid(b) ? 'No limit' : leftOf(b) <= 0 ? 'None left · apply Loss of Pay' : `${leftOf(b)} of ${b.allocated} days left${b.pending ? ` (${b.pending} pending)` : ''}`);
   const selectedBalance = typeRows.find((b) => b.leaveTypeId === leaveTypeId);
   /** Opens the Apply form (optionally with a type picked) and scrolls down to it. */
   const goApply = (typeId?: number) => {
@@ -714,7 +716,7 @@ export default function ESSScreen({ route }: any) {
                         {sel ? sel.leaveType.name : 'Choose a leave type'}
                       </Text>
                       <Text style={styles.typeChipSub}>
-                        {sel ? (unpaid(sel) ? 'No limit · deducted from pay' : `${sel.allocated - sel.used} days left`) : `${typeRows.length} types available`}
+                        {sel ? (unpaid(sel) ? 'No limit · deducted from pay' : leftText(sel)) : `${typeRows.length} types available`}
                       </Text>
                     </View>
                     <ChevronDown size={18} color="#94A3B8" />
@@ -737,7 +739,7 @@ export default function ESSScreen({ route }: any) {
                       const isSelected = leaveTypeId === b.leaveTypeId;
                       const theme = getLeaveTypeTheme(b.leaveType.name);
                       const Icon = theme.icon;
-                      const left = b.allocated - b.used;
+                      const left = leftOf(b);
                       return (
                         <TouchableOpacity
                           key={b.id}
@@ -750,7 +752,7 @@ export default function ESSScreen({ route }: any) {
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.typeChipTitle, isSelected && { color: theme.accent }]}>{b.leaveType.name}</Text>
-                            <Text style={styles.typeChipSub}>{unpaid(b) ? 'No limit · deducted from pay' : `${left} of ${b.allocated} days left`}</Text>
+                            <Text style={[styles.typeChipSub, !unpaid(b) && left <= 0 ? { color: '#B91C1C' } : null]}>{unpaid(b) ? 'No limit · deducted from pay' : leftText(b)}</Text>
                           </View>
                           {isSelected && <CheckCircle size={18} color={theme.accent} />}
                         </TouchableOpacity>

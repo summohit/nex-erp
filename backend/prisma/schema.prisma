@@ -5849,3 +5849,30 @@ model BankChangeRequest {
   @@index([companyId, status])
   @@index([employeeId])
 }
+
+/// A saved Resource Estimate (12 Dec 2026). The estimate page stays a preview
+/// until an admin saves it; each save is a new row (revisionOfId points at the
+/// one it was reopened from), so the history of an estimate is never lost.
+/// projectId is set once it has been applied to a project (new or existing).
+/// rows: [{ employeeId, role, plannedHours, months: [{ month, hours }] | null, cost }]
+model ResourceEstimate {
+  id            Int       @id @default(autoincrement())
+  companyId     Int
+  name          String
+  startDate     DateTime?
+  endDate       DateTime?
+  budgetAmount  Float?
+  rows          Json
+  totalHours    Float     @default(0)
+  totalCost     Float     @default(0)
+  projectId     Int?
+  appliedAt     DateTime?
+  revisionOfId  Int?
+  createdById   Int?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId, createdAt])
+  @@index([projectId])
+}

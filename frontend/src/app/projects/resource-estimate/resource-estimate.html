@@ -3,28 +3,135 @@
     icon="wallet"
     section="Delivery"
     heading="Resource Estimate"
-    subtitle="Price a project's people before it exists. Preview only — nothing is saved to a project.">
-    <button type="button" class="re-hdr-btn" (click)="reset()">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-        <path d="M3 3v5h5"/>
-      </svg>
-      <span>Start over</span>
-    </button>
-    <button type="button" class="re-hdr-btn primary" [disabled]="downloading()" (click)="download()">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-        <polyline points="7 10 12 15 17 10"/>
-        <line x1="12" y1="15" x2="12" y2="3"/>
-      </svg>
-      <span>{{ downloading() ? 'Building PDF…' : 'Download PDF' }}</span>
+    [subtitle]="isAdmin() ? 'Saved estimates for new and existing projects. Add one, or open one to edit it.' : 'Price a project\'s people before it exists. Preview and PDF only.'">
+    <ng-container *ngIf="!isAdmin()"><ng-container *ngTemplateOutlet="tools"></ng-container></ng-container>
+    <button type="button" class="re-hdr-btn primary" *ngIf="isAdmin()" (click)="newEstimate()">
+      <svg lucidePlus [size]="14" aria-hidden="true"></svg>
+      <span>New estimate</span>
     </button>
   </app-page-header>
 
+  <ng-template #tools>
+    <button type="button" class="re-hdr-btn" (click)="reset()">
+      <svg lucideRotateCcw [size]="14" aria-hidden="true"></svg>
+      <span>Start over</span>
+    </button>
+    <button type="button" class="re-hdr-btn" [disabled]="downloading()" (click)="download()">
+      <svg lucideDownload [size]="14" aria-hidden="true"></svg>
+      <span>{{ downloading() ? 'Building PDF…' : 'Download PDF' }}</span>
+    </button>
+    <div class="re-save-wrap" *ngIf="isAdmin()" (focusout)="menuBlur()">
+      <button type="button" class="re-hdr-btn primary" (click)="saveMenu.set(!saveMenu())" aria-haspopup="menu" [attr.aria-expanded]="saveMenu()">
+        <svg lucideSave [size]="14" aria-hidden="true"></svg>
+        <span>{{ saving() ? 'Saving…' : 'Save' }}</span>
+        <svg lucideChevronDown [size]="12" aria-hidden="true"></svg>
+      </button>
+      <div class="re-save-menu" role="menu" *ngIf="saveMenu()">
+        <button type="button" role="menuitem" [disabled]="!canSave()" (mousedown)="saveOnly()">
+          <b>Save estimate</b><small>{{ canSave() ? 'Keep it in Saved estimates. No project is changed.' : (name.trim() ? 'Add at least one person first.' : 'Type a project name and add a person first.') }}</small>
+        </button>
+        <button type="button" role="menuitem" *ngIf="targetProjectId" (mousedown)="saveMenu.set(false); openSave()">
+          <b>Save to {{ name }}</b><small>Add the new people and their cost to this project.</small>
+        </button>
+        <button type="button" role="menuitem" *ngIf="!targetProjectId" [disabled]="!canSave()" (mousedown)="saveMenu.set(false); openSave()">
+          <b>Convert into new project</b><small>{{ canSave() ? 'Opens Create Project filled with “' + name.trim() + '”.' : (name.trim() ? 'Add at least one person first.' : 'Type a project name first.') }}</small>
+        </button>
+      </div>
+    </div>
+  </ng-template>
+
+  <div class="re-applied" *ngIf="lastApplied() as la" role="status">
+    <span>Estimate applied to <b>{{ la.name }}</b>: budget, team and planned hours are updated.</span>
+    <button type="button" class="re-link" (click)="openProject(la.id)">Open project →</button>
+  </div>
+
+  <!-- 12 Dec 2026: saved estimates (Super Admin / Admin), MIRA standard: KPI cards, one-row filters, AG Grid -->
+  <ng-container *ngIf="isAdmin()">
+    <div class="re-kgrid">
+      <button type="button" class="re-kcard" [class.is-active]="statusFilter() === ''" (click)="statusFilter.set(''); refreshGrid()">
+        <span class="re-kbox tone-blue"><svg lucideFileText [size]="20" aria-hidden="true"></svg></span>
+        <span class="re-kcopy"><span class="re-klabel">Saved estimates</span><strong class="re-kval">{{ saved().length }}</strong></span>
+      </button>
+      <button type="button" class="re-kcard" [class.is-active]="statusFilter() === 'applied'" (click)="statusFilter.set('applied'); refreshGrid()">
+        <span class="re-kbox tone-emerald"><svg lucideCircleCheck [size]="20" aria-hidden="true"></svg></span>
+        <span class="re-kcopy"><span class="re-klabel">Applied to a project</span><strong class="re-kval">{{ countApplied() }}</strong></span>
+      </button>
+      <button type="button" class="re-kcard" [class.is-active]="statusFilter() === 'open'" (click)="statusFilter.set('open'); refreshGrid()">
+        <span class="re-kbox tone-amber"><svg lucideClock [size]="20" aria-hidden="true"></svg></span>
+        <span class="re-kcopy"><span class="re-klabel">Saved only, no project yet</span><strong class="re-kval">{{ saved().length - countApplied() }}</strong></span>
+      </button>
+      <div class="re-kcard is-static">
+        <span class="re-kbox tone-purple"><svg lucideIndianRupee [size]="20" aria-hidden="true"></svg></span>
+        <span class="re-kcopy"><span class="re-klabel">Total estimated</span><strong class="re-kval">{{ money(totalEstimated()) }}</strong></span>
+      </div>
+    </div>
+
+    <div class="re-toolbar">
+      <div class="re-toolbar-left">
+        <div class="re-search">
+          <svg lucideSearch [size]="14" aria-hidden="true"></svg>
+          <input type="text" [(ngModel)]="savedQuery" (ngModelChange)="refreshGrid()" placeholder="Search estimates or projects" aria-label="Search estimates">
+        </div>
+        <div class="re-filter-field">
+          <app-searchable-select [options]="statusOptions" placeholder="All statuses" [clearable]="true"
+            [value]="statusFilter() || null" (valueChange)="statusFilter.set($any($event) || ''); refreshGrid()"></app-searchable-select>
+        </div>
+        <div class="re-filter-field">
+          <app-searchable-select [options]="savedByOptions()" placeholder="Saved by anyone" [clearable]="true"
+            [value]="savedBy || null" (valueChange)="savedBy = $any($event) || ''; refreshGrid()"></app-searchable-select>
+        </div>
+        <app-date-preset-filter label="Saved" [preset]="datePreset" (presetChange)="datePreset = $event" (rangeChange)="dateRange = $event; refreshGrid()"></app-date-preset-filter>
+        <button type="button" class="clear-all-filters" *ngIf="hasListFilters()" (click)="clearListFilters()">Clear all</button>
+      </div>
+      <span class="re-count">Showing {{ listShown().length }} of {{ saved().length }} estimates</span>
+    </div>
+
+    <div class="re-grid-card">
+      <ag-grid-angular
+        style="width: 100%; height: calc(100vh - 230px); min-height: 480px;"
+        class="ag-theme-quartz"
+        [rowData]="listShown()"
+        [columnDefs]="colDefs"
+        [defaultColDef]="defaultColDef"
+        [pagination]="true"
+        [paginationPageSize]="20"
+        [paginationPageSizeSelector]="[20, 50, 100, 200]"
+        [loading]="savedLoading()"
+        [overlayNoRowsTemplate]="noRowsText()"
+        [rowHeight]="48"
+        (rowClicked)="onRowClicked($event)"
+        [theme]="'legacy'">
+      </ag-grid-angular>
+    </div>
+  </ng-container>
+
+  <!-- Editor: the page itself for PMs, a large modal for admins -->
+  <div [class.re-ed-wrap]="isAdmin()" *ngIf="!isAdmin() || editorOpen()">
+    <div [class.re-ed]="isAdmin()" role="dialog" [attr.aria-modal]="isAdmin() || null" aria-label="Resource estimate">
+      <div class="re-ed-head" *ngIf="isAdmin()">
+        <div class="re-ed-title">
+          <span class="re-ed-ico" aria-hidden="true"><svg lucideWallet [size]="18" aria-hidden="true"></svg></span>
+          <div>
+            <span class="re-ed-crumb">Resource Estimate <span>›</span> {{ openedId() ? 'Edit #' + openedId() : 'New estimate' }}</span>
+            <h3>{{ name || 'Untitled estimate' }}</h3>
+          </div>
+        </div>
+        <div class="re-ed-tools">
+          <ng-container *ngTemplateOutlet="tools"></ng-container>
+          <button type="button" class="re-ed-close" (click)="closeEditor()" aria-label="Close" title="Close">
+            <svg lucideX [size]="16" aria-hidden="true"></svg>
+          </button>
+        </div>
+      </div>
+      <div [class.re-ed-body]="isAdmin()">
+
+  <div class="re-opened" *ngIf="openedId() && !lastApplied()">
+    <span>Editing saved estimate <b>#{{ openedId() }}</b>. Saving again keeps it as a new version.</span>
+  </div>
+
+
   <div class="re-denied" *ngIf="denied()" role="alert">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-    </svg>
+    <svg lucideCircleAlert [size]="16" aria-hidden="true"></svg>
     <span>Only the Super Admin and project managers can make resource estimates.</span>
   </div>
 
@@ -33,56 +140,59 @@
     <div class="re-kpis">
       <div class="re-kpi">
         <span class="re-kpi-ico is-blue" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-          </svg>
+          <svg lucideUsers [size]="17" aria-hidden="true"></svg>
         </span>
         <div class="re-kpi-copy">
           <span class="re-kpi-label">Team members</span>
-          <b>{{ assignedCount() }}</b>
+          <b>{{ exCount() + assignedCount() }} <small class="re-kpi-add" *ngIf="existing()">+{{ assignedCount() }} new</small></b>
         </div>
       </div>
 
       <div class="re-kpi">
         <span class="re-kpi-ico is-indigo" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-          </svg>
+          <svg lucideClock [size]="17" aria-hidden="true"></svg>
         </span>
         <div class="re-kpi-copy">
           <span class="re-kpi-label">Planned hours</span>
-          <b>{{ result() ? result().totalHours : totalPlannedHours() }}h</b>
+          <b>{{ round1(exHours() + newHours()) }}h <small class="re-kpi-add" *ngIf="existing()">+{{ round1(newHours()) }}h new</small></b>
         </div>
       </div>
 
       <div class="re-kpi">
         <span class="re-kpi-ico is-emerald" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>
-          </svg>
+          <svg lucideIndianRupee [size]="17" aria-hidden="true"></svg>
         </span>
         <div class="re-kpi-copy">
           <span class="re-kpi-label">Estimated cost <small *ngIf="busy()">· updating…</small></span>
-          <b class="t-emerald">{{ result() ? money(result().totalCost) : '₹0' }}</b>
+          <b class="t-emerald">{{ money(exCost() + newCost()) }} <small class="re-kpi-add" *ngIf="existing()">+{{ money(newCost()) }} new</small></b>
         </div>
       </div>
 
       <div class="re-kpi" [class.is-over]="budgetTone() === 'over'" [class.is-near]="budgetTone() === 'near'">
         <span class="re-kpi-ico" [class.is-slate]="!budgetTone()" [class.is-emerald]="budgetTone() === 'ok'" [class.is-amber]="budgetTone() === 'near'" [class.is-red]="budgetTone() === 'over'" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>
-          </svg>
+          <svg lucideChartPie [size]="17" aria-hidden="true"></svg>
         </span>
         <div class="re-kpi-copy">
           <span class="re-kpi-label">Budget status</span>
+          <ng-container *ngIf="existing(); else plainBudget">
+            <b>{{ money(budgetAfter()) }} <small class="re-kpi-add">was {{ money(existing().budgetAmount) }}</small></b>
+          </ng-container>
+          <ng-template #plainBudget>
           <ng-container *ngIf="result()?.budget; else noBudgetKpi">
             <b [class.t-emerald]="budgetTone() === 'ok'" [class.t-amber]="budgetTone() === 'near'" [class.t-red]="budgetTone() === 'over'">
               {{ result().overBudget ? 'Over ' + money(result().totalCost - result().budget) : money(result().remaining) + ' left' }}
             </b>
           </ng-container>
           <ng-template #noBudgetKpi><b class="t-muted">Not set</b></ng-template>
+          </ng-template>
         </div>
       </div>
+    </div>
+
+    <div class="re-removed" *ngIf="removedLater().length">
+      <b>Applied {{ appliedAt() | date:'d MMM y, h:mm a' }}</b> — later removed from the project:
+      <span *ngFor="let r of removedLater(); let last = last">{{ r.name }} ({{ r.hours }}h){{ last ? '' : ', ' }}</span>.
+      They're kept in this estimate's record but not added again. Add them as a new person if you want them back.
     </div>
 
     <!-- Project Details Card -->
@@ -90,29 +200,67 @@
       <div class="re-card-head">
         <div class="re-card-title">
           <h2>Project details</h2>
-          <span class="re-pill-soft">Preview only</span>
+          <span class="re-pill-soft">{{ openedId() ? 'Saved #' + openedId() : 'Not saved yet' }}</span>
         </div>
         <span class="re-pill-info" *ngIf="months().length > 1">{{ months().length }} months timeline</span>
       </div>
       <div class="re-meta">
-        <label class="re-field wide">
-          <span>Project name <b>*</b></span>
-          <input type="text" [(ngModel)]="name" placeholder="e.g. Plant 3 network refresh" maxlength="120">
+        <div class="re-field wide re-combo">
+          <span>Project <b>*</b></span>
+
+          <!-- Picked an existing project -->
+          <div class="re-proj-picked" *ngIf="isAdmin() && targetProjectId; else typeBox">
+            <span class="re-proj-av">{{ (name || '?')[0] | uppercase }}</span>
+            <div class="re-proj-copy">
+              <b>{{ name }}</b>
+              <small>{{ pickedProject()?.subtitle || 'Existing project' }} · will be updated</small>
+            </div>
+            <span class="re-proj-badge is-existing">Existing</span>
+            <button type="button" class="re-proj-clear" (click)="clearProject()" title="Choose a different project" aria-label="Change project">✕</button>
+          </div>
+
+          <ng-template #typeBox>
+            <div class="re-proj-input" [class.is-new]="isAdmin() && name.trim()">
+              <svg lucideSearch [size]="16" class="re-proj-ico" aria-hidden="true"></svg>
+              <input type="text" [(ngModel)]="name" (ngModelChange)="onNameInput()" (focus)="nameFocus.set(true); ensureProjects()" (blur)="nameBlur()"
+                [placeholder]="isAdmin() ? 'Search a project, or type a new project name' : 'e.g. Plant 3 network refresh'" maxlength="120" autocomplete="off">
+              <span class="re-proj-badge is-new" *ngIf="isAdmin() && name.trim()">New</span>
+            </div>
+          </ng-template>
+
+          <div class="re-combo-list" *ngIf="isAdmin() && nameFocus() && !targetProjectId && (matches().length || name.trim())">
+            <div class="re-combo-cap" *ngIf="matches().length">Existing projects</div>
+            <button type="button" class="re-combo-item" *ngFor="let p of matches()" (mousedown)="pickProject(p)">
+              <span class="re-proj-av sm">{{ p.name[0] | uppercase }}</span>
+              <span class="re-combo-name">{{ p.name }}</span>
+              <code *ngIf="p.subtitle">{{ p.subtitle }}</code>
+            </button>
+            <button type="button" class="re-combo-item is-create" *ngIf="name.trim()" (mousedown)="nameFocus.set(false)">
+              <span class="re-proj-av sm is-plus">+</span>
+              <span class="re-combo-name">Create new project “{{ name.trim() }}”</span>
+            </button>
+          </div>
+        </div>
+        <label class="re-field">
+          <span>Start date <small class="re-lock-note" *ngIf="lockStart()">from project</small></span>
+          <input type="date" [(ngModel)]="startDate" (ngModelChange)="changed()" [readonly]="lockStart()" [class.is-locked]="lockStart()">
         </label>
         <label class="re-field">
-          <span>Start date</span>
-          <input type="date" [(ngModel)]="startDate" (ngModelChange)="changed()">
+          <span>End date <small class="re-lock-note" *ngIf="lockEnd()">from project</small></span>
+          <input type="date" [(ngModel)]="endDate" (ngModelChange)="changed()" [readonly]="lockEnd()" [class.is-locked]="lockEnd()">
         </label>
         <label class="re-field">
-          <span>End date</span>
-          <input type="date" [(ngModel)]="endDate" (ngModelChange)="changed()">
-        </label>
-        <label class="re-field">
-          <span>Budget (optional)</span>
+          <span>{{ existing() ? 'Budget after adding' : 'Budget (optional)' }} <small class="re-lock-note" *ngIf="existing()">current + new</small></span>
+          <div class="re-money-wrap" *ngIf="existing()">
+            <span class="re-money-prefix">₹</span>
+            <input type="text" class="is-locked" readonly [value]="budgetAfter().toLocaleString('en-IN')">
+          </div>
+          <ng-container *ngIf="!existing()">
           <div class="re-money-wrap">
             <span class="re-money-prefix">₹</span>
             <input type="number" min="0" [(ngModel)]="budget" (ngModelChange)="changed()" placeholder="0">
           </div>
+                  </ng-container>
         </label>
       </div>
     </section>
@@ -125,9 +273,7 @@
           <span class="re-count-badge">{{ lines().length }} {{ lines().length === 1 ? 'row' : 'rows' }}</span>
         </div>
         <button type="button" class="re-add-inline" (click)="addLine()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
+          <svg lucidePlus [size]="14" aria-hidden="true"></svg>
           <span>Add person</span>
         </button>
       </div>
@@ -141,6 +287,17 @@
       </div>
 
       <div class="re-lines">
+        <div class="re-existing-loading" *ngIf="existingLoading()">Loading the project's team…</div>
+        <div class="re-line is-locked" *ngFor="let r of existing()?.rows || []">
+          <div class="re-row">
+            <span class="re-who"><svg lucideLock [size]="13" class="re-lock-ico" aria-hidden="true"></svg><b class="re-lock-name">{{ r.name }}</b><span class="re-on-tag">On project</span></span>
+            <span class="re-lock-cell">{{ roleLabel(r.role) }}</span>
+            <span class="re-lock-cell">{{ r.plannedHours }}h<small *ngIf="r.months?.length"> · split</small></span>
+            <span class="re-lock-cell">{{ r.cost != null ? money(r.cost) : '—' }}</span>
+            <span class="re-th-right re-lock-cell muted">Locked</span>
+          </div>
+        </div>
+        <div class="re-new-cap" *ngIf="existing()">New people to add</div>
         <div class="re-line" *ngFor="let l of lines(); trackBy: trackKey">
           <div class="re-row">
             <span class="re-who">
@@ -181,9 +338,7 @@
                 {{ l.split ? 'Use total' : 'Split by month' }}
               </button>
               <button type="button" class="re-x" (click)="removeLine(l.key)" aria-label="Remove person" title="Remove row">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
+                <svg lucideX [size]="14" aria-hidden="true"></svg>
               </button>
             </span>
           </div>
@@ -202,9 +357,7 @@
 
       <div class="re-table-foot">
         <button type="button" class="re-add" (click)="addLine()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
+          <svg lucidePlus [size]="14" aria-hidden="true"></svg>
           <span>Add person</span>
         </button>
 
@@ -250,11 +403,145 @@
 
     <!-- Unrated Warning Banner -->
     <div class="re-note" *ngIf="result()?.unrated?.length">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-      </svg>
+      <svg lucideTriangleAlert [size]="15" aria-hidden="true"></svg>
       <span>{{ result().unrated.length }} {{ result().unrated.length === 1 ? 'person has' : 'people have' }} no hourly cost set, so their hours are not included in the total cost.</span>
     </div>
   </ng-container>
+
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 12 Dec 2026: Save to project -->
+  <div class="re-modal-wrap" *ngIf="saveOpen()" (click)="closeSave()">
+    <div class="re-modal" role="dialog" aria-modal="true" aria-label="Save to project" (click)="$event.stopPropagation()">
+      <div class="re-modal-head">
+        <div><h3>Save to project</h3><p>{{ name || 'Untitled' }} · {{ assignedCount() }} {{ assignedCount() === 1 ? 'person' : 'people' }} · {{ result()?.totalHours ?? totalPlannedHours() }}h · {{ money(budget || result()?.totalCost) }}</p></div>
+        <button type="button" class="re-x" (click)="closeSave()" aria-label="Close">✕</button>
+      </div>
+
+      <ng-container *ngIf="!preview()">
+        <div class="re-sv">
+          <div class="re-sv-target">
+            <span class="re-proj-av" [class.is-plus]="!targetProjectId">{{ targetProjectId ? ((name || '?')[0] | uppercase) : '+' }}</span>
+            <div class="re-proj-copy">
+              <b>{{ name }}</b>
+              <small>{{ targetProjectId ? (pickedProject()?.subtitle || 'Existing project') : 'New project' }}</small>
+            </div>
+            <span class="re-proj-badge" [class.is-existing]="targetProjectId" [class.is-new]="!targetProjectId">{{ targetProjectId ? 'Existing' : 'New' }}</span>
+          </div>
+          <div class="re-sv-stats">
+            <div><span>{{ targetProjectId ? 'New people' : 'People' }}</span><b>{{ assignedCount() }}</b></div>
+            <div><span>Hours</span><b>{{ round1(newHours()) }}h</b></div>
+            <div><span>Cost</span><b>{{ money(newCost()) }}</b></div>
+          </div>
+          <ul class="re-sv-steps" *ngIf="targetProjectId">
+            <li>Adds the new people to the team with their planned hours.</li>
+            <li>Budget goes from <b>{{ money(existing()?.budgetAmount) }}</b> to <b>{{ money(budgetAfter()) }}</b>.</li>
+            <li *ngIf="exCount()">The {{ exCount() }} {{ exCount() === 1 ? 'person' : 'people' }} already on the project stay exactly as they are.</li>
+            <li>You'll see every change before anything is saved.</li>
+          </ul>
+          <ul class="re-sv-steps" *ngIf="!targetProjectId">
+            <li>Saves this estimate, then opens Create Project filled with the name, dates, budget and team.</li>
+            <li>Add the client and the rest, then create.</li>
+          </ul>
+        </div>
+        <div class="re-modal-foot">
+          <button type="button" class="re-hdr-btn" (click)="closeSave()">Cancel</button>
+          <button type="button" class="re-hdr-btn primary" *ngIf="!targetProjectId" [disabled]="saving()" (click)="saveAsNew()">{{ saving() ? 'Saving…' : 'Continue to Create Project' }}</button>
+          <button type="button" class="re-hdr-btn primary" *ngIf="targetProjectId" [disabled]="saving()" (click)="reviewExisting()">{{ saving() ? 'Checking…' : 'Review changes' }}</button>
+        </div>
+      </ng-container>
+
+      <ng-container *ngIf="preview() as pv">
+        <div class="re-review">
+          <p class="re-review-title">Changes to <b>{{ pv.project.name }}</b></p>
+          <div class="re-cmp">
+            <div><span>Budget</span><s *ngIf="pv.budgetBefore != null">{{ money(pv.budgetBefore) }}</s><b>{{ money(pv.budgetAfter) }}</b></div>
+            <div><span>Estimated hours</span><s *ngIf="pv.hoursBefore != null">{{ pv.hoursBefore }}h</s><b>{{ pv.hoursAfter }}h</b></div>
+          </div>
+          <p class="re-note" *ngIf="pv.fillStart || pv.fillEnd">Empty {{ pv.fillStart && pv.fillEnd ? 'start and end dates' : pv.fillStart ? 'start date' : 'end date' }} will be filled from the estimate.</p>
+          <table class="re-review-table">
+            <thead><tr><th>Person</th><th class="r">Now</th><th class="r">After</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let p of pv.people"><td>{{ p.name }}<small *ngIf="p.oldHours == null"> · added to the project</small></td><td class="r">{{ p.oldHours == null ? '—' : p.oldHours + 'h' }}</td><td class="r"><b>{{ p.newHours }}h</b></td></tr>
+            </tbody>
+          </table>
+          <p class="re-note" *ngIf="pv.untouched">{{ pv.untouched }} {{ pv.untouched === 1 ? 'person' : 'people' }} already on the project stay exactly as they are. Budget = current + {{ money(pv.addCost) }} for the new people.</p>
+          <p class="re-note">Recorded in the project's Budget requests as an approved change, with the old and new figures.</p>
+        </div>
+        <div class="re-modal-foot">
+          <button type="button" class="re-hdr-btn" [disabled]="saving()" (click)="preview.set(null)">Back</button>
+          <button type="button" class="re-hdr-btn primary" [disabled]="saving()" (click)="confirmApply()">{{ saving() ? 'Applying…' : 'Confirm and apply' }}</button>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+
+  <!-- 12 Dec 2026: Saved estimates -->
+  <div class="re-modal-wrap" *ngIf="savedOpen()" (click)="savedOpen.set(false)">
+    <div class="re-modal wide" role="dialog" aria-modal="true" aria-label="Saved estimates" (click)="$event.stopPropagation()">
+      <div class="re-modal-head">
+        <div><h3>Saved estimates</h3><p>Open one to edit it; saving again keeps a new version.</p></div>
+        <button type="button" class="re-x" (click)="savedOpen.set(false)" aria-label="Close">✕</button>
+      </div>
+      <input class="re-search" [(ngModel)]="savedQuery" placeholder="Search by name, project or who saved it">
+      <div class="re-saved-empty" *ngIf="savedLoading()">Loading…</div>
+      <div class="re-saved-empty" *ngIf="!savedLoading() && !savedShown().length">No saved estimates yet.</div>
+      <div class="re-saved-list" *ngIf="!savedLoading() && savedShown().length">
+        <button type="button" class="re-saved" *ngFor="let x of savedShown()" (click)="openSaved(x.id)">
+          <div class="re-saved-main">
+            <b>{{ x.name }}</b> <span class="re-ver" *ngIf="x.revisionOfId">v · from #{{ x.revisionOfId }}</span>
+            <small>#{{ x.id }} · {{ x.people }} {{ x.people === 1 ? 'person' : 'people' }} · {{ x.totalHours }}h · {{ money(x.budgetAmount || x.totalCost) }}</small>
+          </div>
+          <div class="re-saved-side">
+            <span class="re-tag" [class.on]="x.project">{{ x.project ? x.project.name : 'Not applied' }}</span>
+            <small>{{ x.createdByName || '—' }} · {{ x.createdAt | date:'d MMM y, h:mm a' }}</small>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 12 Dec 2026: what changed on the project since the estimate was applied -->
+  <div class="re-modal-wrap" *ngIf="historyFor() as hf" (click)="historyFor.set(null)">
+    <div class="re-modal wide" role="dialog" aria-modal="true" aria-label="Estimate history" (click)="$event.stopPropagation()">
+      <div class="re-modal-head">
+        <div><h3>History · {{ hf.name }}</h3><p>Changes on {{ hf.project?.name }} since this estimate was applied.</p></div>
+        <button type="button" class="re-x" (click)="historyFor.set(null)" aria-label="Close">✕</button>
+      </div>
+      <div class="re-saved-empty" *ngIf="!history()">Loading…</div>
+      <div class="re-hist" *ngIf="history() as h">
+        <div class="re-hist-applied">
+          <span class="re-hist-dot is-blue"></span>
+          <div><b>Applied {{ h.applied?.at | date:'d MMM y, h:mm a' }}</b>
+            <small *ngIf="h.applied?.budgetAfter != null">Budget {{ h.applied.budgetBefore != null ? money(h.applied.budgetBefore) + ' → ' : '' }}{{ money(h.applied.budgetAfter) }} · now {{ money(h.project?.budgetNow) }}</small></div>
+        </div>
+        <p class="re-hist-cap">People from this estimate</p>
+        <table class="re-review-table">
+          <thead><tr><th>Person</th><th class="r">Applied</th><th class="r">Now</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let p of h.people">
+              <td>{{ p.name }}</td>
+              <td class="r">{{ p.appliedHours }}h</td>
+              <td class="r">{{ p.status === 'removed' ? '—' : (p.currentHours ?? 0) + 'h' }}</td>
+              <td>
+                <span class="re-hist-st is-red" *ngIf="p.status === 'removed'">Removed from project</span>
+                <small class="re-hist-when" *ngIf="p.status === 'removed'">{{ p.removedAt ? (p.removedAt | date:'d MMM y, h:mm a') + (p.removedBy ? ' · ' + p.removedBy : '') : 'date not recorded' }}</small>
+                <span class="re-hist-st is-amber" *ngIf="p.status === 'changed'">Hours changed</span>
+                <span class="re-hist-st is-green" *ngIf="p.status === 'same'">No change</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="re-hist-cap">Changes on the project since</p>
+        <div class="re-saved-empty" *ngIf="!h.events.length">Nothing has changed on the project since it was applied.</div>
+        <div class="re-hist-ev" *ngFor="let ev of h.events">
+          <span class="re-hist-dot" [class.is-red]="ev.type === 'removed'" [class.is-amber]="ev.type === 'hours'" [class.is-green]="ev.type === 'budget'"></span>
+          <div><span>{{ ev.text }}</span><small>{{ ev.at | date:'d MMM y, h:mm a' }}{{ ev.by ? ' · ' + ev.by : '' }}</small></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>

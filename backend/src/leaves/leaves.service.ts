@@ -152,7 +152,20 @@ export class LeavesService {
       where: { employeeId: employee.id, year },
       include: { leaveType: true }
     });
-    const out = await this.withCompOffUsed(employee.companyId, year, balances);
+    let out: any[] = await this.withCompOffUsed(employee.companyId, year, balances);
+    // 12 Dec 2026: pending requests count against the balance, so the form shows them.
+    const pend = await this.prisma.leaveRequest.findMany({ where: { employeeId: employee.id, status: 'PENDING', deletedAt: null,
+      startDate: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } } });
+    if (pend.length) {
+      const emp = await this.prisma.employee.findUnique({ where: { id: employee.id }, include: { branch: true, shift: { select: { workingDays: true } } } });
+      const byType = new Map<number, number>();
+      for (const r of pend) {
+        const a = new Date(r.startDate), b = new Date(r.endDate);
+        const d = await this.calculateWorkingDays(a, b, emp as any, r.isHalfDay, await this.getHolidayDates(employee.companyId, a, b), r as any);
+        byType.set(r.leaveTypeId, (byType.get(r.leaveTypeId) || 0) + d);
+      }
+      out = out.map((b: any) => ({ ...b, pending: byType.get(b.leaveTypeId) || 0 }));
+    }
     // 10 Dec 2026: resignation accepted: paid leave shows 0 left (allocated = used).
     const accepted = await this.prisma.resignation.findFirst({ where: { employeeId: employee.id, status: 'APPROVED' }, select: { id: true } });
     if (!accepted) return out;
@@ -342,7 +355,7 @@ export class LeavesService {
     };
   }
 
-  async requestLeave(userId: number, data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null }) {
+  async requestLeave(userId: number, data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null, overBalanceReason?: string }) {
     const employee = await this.prisma.employee.findUnique({ 
       where: { userId },
       include: { user: true, branch: true, shift: { select: { workingDays: true } }, manager: { include: { user: true } } }
@@ -365,7 +378,7 @@ export class LeavesService {
    */
   private async createLeaveRequestFor(
     employee: any,
-    data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null },
+    data: { leaveTypeId: number, startDate: string, endDate: string, reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null, overBalanceReason?: string },
     onBehalf?: { raisedByUserId: number },
   ) {
     const startDate = new Date(data.startDate);
@@ -479,6 +492,20 @@ export class LeavesService {
     const workingDays = await this.calculateWorkingDays(startDate, endDate, employee, data.isHalfDay || false, await this.getHolidayDates(employee.companyId, startDate, endDate), { startHalf, endHalf, dayParts });
     if (workingDays === 0) {
       throw new BadRequestException('Leave duration evaluates to 0 working days.');
+    }
+
+    // 12 Dec 2026: no leave on a day the person clocked in (worked), for anyone.
+    await this.assertNoClockIn(employee.id, startDate, endDate);
+
+    // 12 Dec 2026: paid leave can't go past the balance; pending requests count against it.
+    // Only the Super Admin may go over, with a reason (logged).
+    const actorUser = onBehalf
+      ? await (this.prisma as any).user?.findUnique?.({ where: { id: onBehalf.raisedByUserId }, select: { id: true, role: true } })
+      : { id: employee.userId, role: employee.user?.role };
+    // (prisma.user may be absent in older unit-test mocks)
+    const bal = await this.balanceLeft(employee, data.leaveTypeId, startDate.getUTCFullYear(), { includePending: true });
+    if (bal.limited && workingDays > bal.left) {
+      await this.allowOverBalance(employee, bal, workingDays, actorUser, data.overBalanceReason, 'apply');
     }
 
     // §9: somebody on an approved field visit does not simply take the day.
@@ -994,6 +1021,7 @@ export class LeavesService {
     data: {
       employeeId: number, leaveTypeId: number, startDate: string, endDate: string,
       reason?: string, attachmentUrl?: string, isHalfDay?: boolean, halfDayPeriod?: string, startHalf?: string | null, endHalf?: string | null, dayParts?: Record<string, string> | null,
+      overBalanceReason?: string,
     },
   ) {
     const actor = await this.prisma.user.findUnique({
@@ -1023,7 +1051,7 @@ export class LeavesService {
 
     // Approved through the ordinary path, so the balance, the field visits and
     // the employee's notification all happen exactly as they always do.
-    const approved = await this.updateRequestStatus(actorUserId, created.id, 'APPROVED');
+    const approved = await this.updateRequestStatus(actorUserId, created.id, 'APPROVED', undefined, data.overBalanceReason);
     return { ...approved, fieldVisitConflicts: created.fieldVisitConflicts };
   }
 
@@ -1147,7 +1175,7 @@ export class LeavesService {
     });
   }
 
-  async updateRequestStatus(userId: number, requestId: number, status: string, rejectionReason?: string) {
+  async updateRequestStatus(userId: number, requestId: number, status: string, rejectionReason?: string, overBalanceReason?: string) {
     const actor = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, role: true, employee: { select: { id: true } } }
@@ -1178,6 +1206,16 @@ export class LeavesService {
       : false;
     if (!isAdminOrHr && !isInHierarchy) {
       throw new BadRequestException('Not authorized to update this leave request');
+    }
+
+    // 12 Dec 2026: approving can't push paid leave past the balance (Super Admin may, with a reason),
+    // and never covers a day the person clocked in.
+    if (status === 'APPROVED' && request.status !== 'APPROVED') {
+      const s0 = new Date(request.startDate), e0 = new Date(request.endDate);
+      await this.assertNoClockIn(request.employeeId, s0, e0);
+      const days = await this.calculateWorkingDays(s0, e0, request.employee, request.isHalfDay, await this.getHolidayDates(request.employee.companyId, s0, e0), request as any);
+      const bal = await this.balanceLeft(request.employee, request.leaveTypeId, s0.getUTCFullYear(), { includePending: false });
+      if (bal.limited && days > bal.left) await this.allowOverBalance(request.employee, bal, days, actor, overBalanceReason, 'approve', request.id);
     }
 
     // Filled inside the transaction, acted on once it commits.
@@ -1296,6 +1334,66 @@ export class LeavesService {
    * walked by calendar date in UTC, the way leave dates and holidays are
    * stored, so the server's own timezone cannot shift a day.
    */
+  /**
+   * 12 Dec 2026: what is left of a paid leave type for the year. Loss of Pay (unpaid) has no limit.
+   * Comp-off "used" comes from approved comp-off leave, the way the balance screens count it.
+   * includePending: other pending requests of the same type also count against it.
+   */
+  private async balanceLeft(employee: any, leaveTypeId: number, year: number, opts: { includePending: boolean; excludeRequestId?: number }) {
+    const type = await (this.prisma as any).leaveType?.findFirst?.({ where: { id: leaveTypeId, companyId: employee.companyId }, select: { id: true, name: true, isPaid: true, isCompOff: true } });
+    if (!type || !type.isPaid) return { limited: false, left: Infinity, allocated: 0, used: 0, pending: 0, typeName: type?.name || 'Leave' };
+    const row = await (this.prisma as any).leaveBalance?.findFirst?.({ where: { employeeId: employee.id, leaveTypeId, year } });
+    const allocated = Number(row?.allocated) || 0;
+    let used = Number(row?.used) || 0;
+    if (type.isCompOff) {
+      const m = await compOffUsedDays(this.prisma as any, employee.companyId, year, [{ employeeId: employee.id, leaveTypeId }]);
+      used = m.get(`${employee.id}:${leaveTypeId}`) ?? used;
+    }
+    let pending = 0;
+    if (opts.includePending) {
+      const reqs: any[] = await (this.prisma as any).leaveRequest?.findMany?.({ where: {
+        employeeId: employee.id, leaveTypeId, status: 'PENDING', deletedAt: null,
+        startDate: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) },
+        ...(opts.excludeRequestId ? { id: { not: opts.excludeRequestId } } : {}),
+      } }) ?? [];
+      for (const r of reqs) {
+        const a = new Date(r.startDate), b = new Date(r.endDate);
+        pending += await this.calculateWorkingDays(a, b, employee, r.isHalfDay, await this.getHolidayDates(employee.companyId, a, b), r as any);
+      }
+    }
+    const left = Math.max(0, Math.round((allocated - used - pending) * 100) / 100);
+    return { limited: true, left, allocated, used, pending, typeName: type.name };
+  }
+
+  /** Over the balance: the Super Admin may go ahead with a reason (logged); everyone else is told to use Loss of Pay. */
+  private async allowOverBalance(employee: any, bal: { left: number; pending: number; typeName: string; allocated: number; used: number }, days: number, actor: { id: number; role?: string | null } | null, reason: string | undefined, when: 'apply' | 'approve', requestId?: number) {
+    const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+    if (actor?.role === 'SUPERADMIN') {
+      const why = String(reason || '').trim();
+      if (!why) throw new BadRequestException({ code: 'OVER_BALANCE', canOverride: true, left: bal.left, pending: bal.pending, days, typeName: bal.typeName,
+        message: `Only ${fmt(bal.left)} day(s) of ${bal.typeName} left${bal.pending ? ` (${fmt(bal.pending)} pending)` : ''}, this is ${fmt(days)}. Give a reason to go over the balance.` });
+      await this.prisma.auditLog.create({ data: { companyId: employee.companyId, actorId: null, action: 'LEAVE_OVER_BALANCE', entityType: 'LeaveRequest', entityId: String(requestId ?? 'new'),
+        newValue: { employeeId: employee.id, typeName: bal.typeName, days, left: bal.left, pending: bal.pending, when, reason: why, byUserId: actor.id } as any } }).catch(() => undefined);
+      return;
+    }
+    const msg = bal.left > 0
+      ? `Only ${fmt(bal.left)} day(s) of ${bal.typeName} left${bal.pending ? ` after ${fmt(bal.pending)} pending` : ''}, and this is ${fmt(days)}. Apply ${fmt(bal.left)} day(s) as ${bal.typeName} and the rest as Loss of Pay.`
+      : `No ${bal.typeName} left${bal.pending ? ` (${fmt(bal.pending)} day(s) already pending)` : ''}. Apply for Loss of Pay instead.`;
+    throw new BadRequestException({ code: 'OVER_BALANCE', canOverride: false, left: bal.left, pending: bal.pending, days, typeName: bal.typeName,
+      message: when === 'approve' ? msg.replace('Apply for Loss of Pay instead.', 'Reject this request, or ask them to apply for Loss of Pay.').replace(/Apply (.*) as/, 'They can apply $1 as') : msg });
+  }
+
+  /** 12 Dec 2026: a day with a clock-in was worked, so it can't also be leave. */
+  private async assertNoClockIn(employeeId: number, start: Date, end: Date) {
+    const from = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+    const to = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
+    const worked = await (this.prisma as any).attendance?.findFirst?.({ where: { employeeId, date: { gte: from, lte: to }, clockIn: { not: null } }, select: { date: true }, orderBy: { date: 'asc' } });
+    if (worked) {
+      const d = new Date(worked.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+      throw new BadRequestException(`Clocked in on ${d}, so that day can't be leave. Leave out the days you worked.`);
+    }
+  }
+
   /** Keeps only dates inside the leave with 'AM' / 'PM'; null when nothing is half. */
   private cleanDayParts(raw: unknown, start: Date, end: Date): Record<string, 'AM' | 'PM'> | null {
     const s = start.toISOString().slice(0, 10), e = end.toISOString().slice(0, 10);

@@ -5,6 +5,7 @@ import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { retryNoReplyInterceptor } from './interceptors/retry-no-reply.interceptor';
+import { allocationOverrideInterceptor } from './interceptors/allocation-override.interceptor';
 import { provideHotToastConfig } from '@ngneat/hot-toast';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 
@@ -35,7 +36,7 @@ export const appConfig: ApplicationConfig = {
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withNavigationErrorHandler((e) => reloadOnStaleBuild(e.error))),
-    provideHttpClient(withInterceptors([authInterceptor, retryNoReplyInterceptor])),
+    provideHttpClient(withInterceptors([authInterceptor, retryNoReplyInterceptor, allocationOverrideInterceptor])),
     provideAnimationsAsync(),
     provideHotToastConfig({
       position: 'top-right',

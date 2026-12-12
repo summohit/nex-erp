@@ -1,3 +1,4 @@
+import { finalize } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { Component, signal, computed, effect, inject, OnInit, OnDestroy, ViewChild, ElementRef, ViewEncapsulation } from '@angular/core';
 import { forkJoin, of } from 'rxjs';
@@ -7001,7 +7002,11 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     return `${date.getDate()} ${months[date.getMonth()]}, ${this.formatTimeToHHMM(date)}`;
   }
 
+  /** 12 Dec 2026: spinner on Create Task / Save while the request runs. */
+  savingIssue = signal(false);
+
   saveIssue() {
+    if (this.savingIssue()) return;
     if (this.selectedIssue()) {
       if (this.quillInstance) {
         const html = this.quillInstance.root.innerHTML;
@@ -7015,7 +7020,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.projectsService.updateIssue(this.projectId, this.selectedIssue().id, this.issueForm).subscribe({
+      this.savingIssue.set(true); this.projectsService.updateIssue(this.projectId, this.selectedIssue().id, this.issueForm).pipe(finalize(() => this.savingIssue.set(false))).subscribe({
         next: () => {
           this.toast.success('Description saved');
           this.isEditingDescription.set(false);
@@ -7108,7 +7113,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
           : { locationIds: this.newLocationIds().length ? this.newLocationIds() : undefined }),
       };
 
-      this.projectsService.createIssue(this.projectId, payload).subscribe({
+      this.savingIssue.set(true); this.projectsService.createIssue(this.projectId, payload).pipe(finalize(() => this.savingIssue.set(false))).subscribe({
         next: (createdIssue: any) => {
           this.toast.success('Task created successfully');
           this.isEditingDescription.set(false);
@@ -7154,7 +7159,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       columnId: this.columns().length > 0 ? this.columns()[0].id : undefined
     };
 
-    this.projectsService.createIssue(this.projectId, payload).subscribe({
+    this.savingIssue.set(true); this.projectsService.createIssue(this.projectId, payload).pipe(finalize(() => this.savingIssue.set(false))).subscribe({
       next: (newSubtask) => {
         this.toast.success('Subtask created');
         this.newSubtaskTitle = '';

@@ -1774,7 +1774,8 @@ export class AttendanceLeaveComponent implements OnInit {
       const b = balances.find(bal => bal.leaveType?.id === type.id);
       const allocated = b ? b.allocated : 0;
       const used = b ? b.used : 0;
-      const remaining = allocated - used;
+      const pending = Number((b as any)?.pending) || 0;
+      const remaining = allocated - used - pending;
 
       const initials = type.name
         .replace(/[^a-zA-Z0-9\s]/g, '')
@@ -1811,15 +1812,15 @@ export class AttendanceLeaveComponent implements OnInit {
         badge = `${remaining} ${remaining === 1 ? 'day' : 'days'} left`;
         badgeType = 'success';
       } else if (remaining === 0) {
-        badge = '0 available';
-        badgeType = 'neutral';
+        badge = 'None left · use LOP';
+        badgeType = 'danger';
       } else {
         badge = `${Math.abs(remaining)} ${Math.abs(remaining) === 1 ? 'day' : 'days'} over`;
         badgeType = 'danger';
       }
 
       const subParts: string[] = [];
-      subParts.push(type.isPaid ? `${used} used / ${allocated} total` : `${used} used this year · deducted from pay`);
+      subParts.push(type.isPaid ? `${used} used${pending ? ` · ${pending} pending` : ''} / ${allocated} total` : `${used} used this year · deducted from pay`);
       if (type.allowHalfDay !== false) {
         subParts.push('Half-day ok');
       }
@@ -1837,6 +1838,14 @@ export class AttendanceLeaveComponent implements OnInit {
       };
     });
   });
+
+  /** 12 Dec 2026: the chosen paid type has nothing left (pending counted): only the Super Admin may go over. */
+  selectedTypeExhausted(): { name: string; pending: number } | null {
+    const b: any = this.selectedLeaveTypeBalance();
+    if (!b?.leaveType?.isPaid || this.requestForm.onBehalfOfEmployeeId !== null) return null;
+    const left = (Number(b.allocated) || 0) - (Number(b.used) || 0) - (Number(b.pending) || 0);
+    return left <= 0 ? { name: b.leaveType.name, pending: Number(b.pending) || 0 } : null;
+  }
 
   // Computed details of the selected leave type
   selectedLeaveTypeBalance = computed(() => {

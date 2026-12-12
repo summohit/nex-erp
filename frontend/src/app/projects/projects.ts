@@ -2389,6 +2389,10 @@ export class ProjectsComponent implements OnInit {
 
     const qp = this.route.snapshot.queryParamMap;
     const newTaskLeadId = Number(qp.get('newTaskLeadId'));
+    // 12 Dec 2026: "Save to project → New project" on Resource Estimate lands
+    // here and opens the normal Create Project form filled from the estimate.
+    const fromEstimate = Number(qp.get('fromEstimate'));
+    if (fromEstimate > 0) this.openCreateFromEstimate(fromEstimate);
 
     this.loadStarredAndRecent();
     this.loadProjects();
@@ -5232,10 +5236,49 @@ export class ProjectsComponent implements OnInit {
       });
   }
 
+  /** 12 Dec 2026: Resource Estimate → New project. */
+  private estimateIdForCreate: number | null = null;
+  private openCreateFromEstimate(estimateId: number) {
+    this.projectsService.getEstimate(estimateId).subscribe({
+      next: (est) => {
+        this.openCreateModal();
+        this.estimateIdForCreate = est.id;
+        const rows: any[] = Array.isArray(est.rows) ? est.rows : [];
+        const ids = (role: string) => rows.filter(r => r.role === role).map(r => Number(r.employeeId));
+        const totalHours = rows.reduce((s, r) => s + (Number(r.plannedHours) || 0), 0);
+        this.projectForm = {
+          ...this.projectForm,
+          name: est.name || '',
+          startDate: est.startDate ? String(est.startDate).slice(0, 10) : '',
+          endDate: est.endDate ? String(est.endDate).slice(0, 10) : '',
+          budgetAmount: Number(est.budgetAmount) || Number(est.totalCost) || null,
+          estimatedHours: totalHours ? Math.round(totalHours * 10) / 10 : null,
+          pmIds: ids('PROJECT_MANAGER'),
+          coordinatorIds: ids('COORDINATOR'),
+          architectIds: ids('TECHNICAL_ARCHITECT'),
+          leadEngineerIds: ids('LEAD_ENGINEER'),
+          memberIds: ids('SUPPORT_ENGINEER'),
+        };
+        this.plan.set(Object.fromEntries(rows.map(r => {
+          const months = Array.isArray(r.months) ? Object.fromEntries(r.months.map((x: any) => [x.month, x.hours])) : {};
+          return [Number(r.employeeId), { hours: Number(r.plannedHours) || 0, split: Array.isArray(r.months) && r.months.length > 0, months }];
+        })));
+        this.planChanged();
+        this.toast.info(`Filled from Resource Estimate "${est.name}". Add the client and anything else, then create.`);
+      },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not open the estimate'),
+    });
+  }
+
   private createFromForm(payload: any) {
       this.projectsService.createProject(payload).subscribe({
         next: async (res) => {
           await this.savePlan(res.id, true);
+          if (this.estimateIdForCreate) {
+            const eid = this.estimateIdForCreate; this.estimateIdForCreate = null;
+            try { await firstValueFrom(this.projectsService.linkEstimate(eid, res.id)); }
+            catch (err: any) { this.toast.error(`Project created, but the estimate was not linked: ${err?.error?.message || 'try again'}`); }
+          }
           this.loadProjects();
           if (this.projLocCities().length) {
             try {
