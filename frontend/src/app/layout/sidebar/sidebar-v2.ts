@@ -33,7 +33,8 @@ import {
   LucideCheckCircle2,
   LucideMessageCircle,
   LucideList,
-  LucideSearch
+  LucideSearch,
+  LucideFolderLock
 } from '@lucide/angular';
 
 /** Leave pages the server lists separately; the sidebar shows them as one "Leaves" entry. */
@@ -49,7 +50,7 @@ const ICON_KEYS: Record<string, string> = {
   lucideKanban: 'delivery', kanban: 'delivery', lucideUsers: 'employees', lucideBriefcase: 'recruitment',
   target: 'performance', lucideCalendarClock: 'attendance', lucideBanknote: 'payroll', building: 'clients',
   lucideBuilding: 'clients', lucideLaptop: 'assets', lucideTrophy: 'appreciation', 'door-open': 'offboarding',
-  megaphone: 'notices', 'message-circle': 'chat', lucideSettings: 'settings', bug: 'bug', 'map-pin': 'map',
+  megaphone: 'notices', 'folder-lock': 'vault', 'message-circle': 'chat', lucideSettings: 'settings', bug: 'bug', 'map-pin': 'map',
 };
 
 export interface SidebarSubItem {
@@ -80,7 +81,7 @@ const ATTENDANCE_SELF_ROUTES = new Set(['/attendance/attendance', '/attendance/m
   imports: [
     CommonModule,
     DragDropModule,
-    LucideLayoutDashboard, LucideUsers, LucideBriefcase, LucideCalendarClock,
+    LucideLayoutDashboard, LucideUsers, LucideBriefcase, LucideCalendarClock, LucideFolderLock,
     LucideBanknote, LucideLaptop, LucideSettings,
     LucideChevronLeft, LucideTrophy,
     LucideKanban, LucideX, LucideBuilding, LucideTarget,
@@ -430,6 +431,8 @@ export class SidebarComponentV2 implements OnInit {
 
   onSelectModule(mod: SidebarModule | null) {
     if (!mod) return;
+    // Document Vault opens as its own app in a new browser tab (14 Dec 2026).
+    if ((mod.items[0]?.route ?? mod.route) === '/vault') { window.open('/vault', '_blank'); return; }
     if (!mod.items.length || (mod.items.length === 1 && !mod.items[0].external)) {
       const route = mod.items[0]?.route ?? mod.route;
       if (route) this.router.navigate([route]);

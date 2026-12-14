@@ -1,0 +1,123 @@
+<div class="vault-app" (click)="newOpen() && newOpen.set(false)">
+  <!-- Google Drive-style Top Bar -->
+  <header class="v-top">
+    <a routerLink="/vault" class="v-brand">
+      <img *ngIf="user()?.company?.logoUrl; else letter" [src]="user()?.company?.logoUrl" alt="" class="v-brand-logo">
+      <ng-template #letter>
+        <span class="v-brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M9.2 4h5.6l6.7 11.6-2.8 4.8H5.3l-2.8-4.8L9.2 4z" fill="#e8f0fe"/>
+            <path d="M9.2 4h5.6l6.7 11.6h-5.6L9.2 4z" fill="#4285f4"/>
+            <path d="M2.5 15.6L9.2 4l2.8 4.8-6.7 11.6-2.8-4.8z" fill="#0f9d58"/>
+            <path d="M5.3 20.4l2.8-4.8h13.4l-2.8 4.8H5.3z" fill="#fbbc04"/>
+          </svg>
+        </span>
+      </ng-template>
+      <div class="v-brand-titles">
+        <span class="v-brand-app">Vault</span>
+        <span class="v-brand-by">MIRA</span>
+      </div>
+    </a>
+
+    <search class="v-search-shell">
+      <form class="v-search" (submit)="$event.preventDefault(); doSearch()">
+        <button type="submit" class="v-search-ico-btn" aria-label="Search">
+          <svg lucideSearch size="19"></svg>
+        </button>
+        <input type="text" name="q" [(ngModel)]="search" placeholder="Search in Vault" autocomplete="off">
+        <button *ngIf="search" type="button" class="v-search-clear" (click)="search = ''; doSearch()" aria-label="Clear search">✕</button>
+      </form>
+    </search>
+
+    <div class="v-top-right">
+      <a href="/dashboard" class="v-back" title="Back to MIRA ERP">
+        <svg lucideArrowLeft size="16"></svg>
+        <span>Back to MIRA</span>
+      </a>
+      <div class="v-user" [title]="name() + ' · ' + roleLabel()">
+        <div class="v-user-text">
+          <strong>{{ name() }}</strong>
+          <small>{{ roleLabel() }}</small>
+        </div>
+        <img *ngIf="user()?.employee?.avatarUrl; else ini" [src]="user()?.employee?.avatarUrl" alt="" class="v-avatar">
+        <ng-template #ini><span class="v-avatar v-avatar-ini">{{ initials() }}</span></ng-template>
+      </div>
+    </div>
+  </header>
+
+  <div class="v-body">
+    <!-- Google Drive-style Left Navigation Rail -->
+    <aside class="v-side">
+      <div class="v-new-wrap" *ngIf="isSuper()" (click)="$event.stopPropagation()">
+        <button type="button" class="v-new" [class.is-open]="newOpen()" (click)="newOpen.set(!newOpen())">
+          <!-- Google-style colourful Plus mark -->
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" class="v-new-plus">
+            <path d="M11 4h2v7h-2z" fill="#ea4335"/>
+            <path d="M13 11h7v2h-7z" fill="#4285f4"/>
+            <path d="M11 13h2v7h-2z" fill="#34a853"/>
+            <path d="M4 11h7v2H4z" fill="#fbbc04"/>
+            <path d="M11 11h2v2h-2z" fill="#4285f4"/>
+          </svg>
+          <span>New</span>
+        </button>
+        <div class="v-new-menu" *ngIf="newOpen()">
+          <button type="button" (click)="openNewFolder()">
+            <svg lucideFolderPlus size="18"></svg>
+            <span>New folder</span>
+          </button>
+          <div class="v-new-sep"></div>
+          <button type="button" (click)="openUpload()">
+            <svg lucideUpload size="18"></svg>
+            <span>File upload</span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="v-nav" aria-label="Primary Vault navigation">
+        <a routerLink="/vault" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
+          <svg lucideFolderLock size="18"></svg>
+          <span>My Vault</span>
+        </a>
+        <a routerLink="/vault/recent" routerLinkActive="on">
+          <svg lucideClock size="18"></svg>
+          <span>Recent</span>
+        </a>
+        <a routerLink="/vault/starred" routerLinkActive="on">
+          <svg lucideStar size="18"></svg>
+          <span>Starred</span>
+        </a>
+      </nav>
+
+      <div class="v-side-section" *ngIf="folders().length">
+        <div class="v-side-title">Folders</div>
+        <nav class="v-nav v-folders" aria-label="Folders">
+          <a *ngFor="let f of folders()" [routerLink]="['/vault/folder', f.id]" routerLinkActive="on">
+            <svg lucideFolder size="18"
+                 [style.color]="colors[f.color]?.fg || '#5f6368'"
+                 [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
+            <span class="v-folder-name">{{ f.name }}</span>
+            <span class="v-count" *ngIf="f.count > 0">{{ f.count }}</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="v-side-section v-side-admin" *ngIf="isSuper()">
+        <div class="v-side-title">Workspace Admin</div>
+        <nav class="v-nav" aria-label="Admin">
+          <a routerLink="/vault/manage" routerLinkActive="on">
+            <svg lucideSettings2 size="18"></svg>
+            <span>Manage Documents</span>
+          </a>
+        </nav>
+      </div>
+    </aside>
+
+    <!-- Google Drive Floating Rounded White Workspace Surface -->
+    <main class="v-main">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+
+  <app-vault-upload-modal *ngIf="vault.uploadModal()"></app-vault-upload-modal>
+  <app-vault-folder-modal *ngIf="vault.folderModal()"></app-vault-folder-modal>
+</div>

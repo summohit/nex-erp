@@ -1,0 +1,130 @@
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HotToastService } from '@ngneat/hot-toast';
+import { combineLatest } from 'rxjs';
+import {
+  LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
+  LucideChevronLeft, LucideFolderOpen,
+} from '@lucide/angular';
+import { VaultService, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
+import { VaultFileIconComponent } from './vault-file-icon';
+
+/** Document Vault home, a folder, Recent and Starred — one page, four views. */
+@Component({
+  selector: 'app-vault-home',
+  standalone: true,
+  imports: [
+    CommonModule, FormsModule, RouterLink, VaultFileIconComponent,
+    LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
+    LucideChevronLeft, LucideFolderOpen,
+  ],
+  templateUrl: './vault-home.html',
+  styleUrls: ['./vault.css'],
+})
+export class VaultHomeComponent {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private toast = inject(HotToastService);
+  vault = inject(VaultService);
+  colors = FOLDER_COLORS;
+
+  view = signal<'all' | 'recent' | 'starred' | 'folder'>('all');
+  folderId = signal<number | null>(null);
+  folders = signal<VaultFolder[]>([]);
+  docs = signal<VaultDoc[]>([]);
+  loading = signal(true);
+  search = signal('');
+  folderFilter = signal<number | null>(null);
+  onlyNew = signal(false);
+  layout = signal<'list' | 'grid'>((localStorage.getItem('vault_layout') as any) || 'list');
+  page = signal(1);
+  pageSize = signal(10);
+  busyId = signal<number | null>(null);
+
+  folder = computed(() => this.folders().find((f) => f.id === this.folderId()) || null);
+  title = computed(() => {
+    const v = this.view();
+    if (v === 'recent') return 'Recent';
+    if (v === 'starred') return 'Starred';
+    if (v === 'folder') return this.folder()?.name || 'Folder';
+    return 'Document Vault';
+  });
+  subtitle = computed(() => {
+    const v = this.view();
+    if (v === 'recent') return 'Documents you opened recently.';
+    if (v === 'starred') return 'Documents you starred, for quick access.';
+    if (v === 'folder') return 'Documents in this folder that are shared with you.';
+    return 'Company policies, verifications, SOPs and key business documents shared with you.';
+  });
+
+  filtered = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    const f = this.folderFilter();
+    return this.docs().filter((d) =>
+      (!q || `${d.title} ${d.description || ''} ${d.version?.fileName || ''}`.toLowerCase().includes(q)) &&
+      (!f || d.folderId === f) &&
+      (!this.onlyNew() || d.isNew));
+  });
+  pages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize())));
+  shown = computed(() => {
+    const p = Math.min(this.page(), this.pages());
+    return this.filtered().slice((p - 1) * this.pageSize(), p * this.pageSize());
+  });
+  pageNumbers = computed(() => {
+    const n = this.pages(), p = this.page();
+    const out: (number | '…')[] = [];
+    for (let i = 1; i <= n; i++) {
+      if (i === 1 || i === n || Math.abs(i - p) <= 1) out.push(i);
+      else if (out[out.length - 1] !== '…') out.push('…');
+    }
+    return out;
+  });
+
+  constructor() {
+    combineLatest([this.route.data, this.route.paramMap, this.route.queryParamMap]).subscribe(([data, params, qp]) => {
+      const id = params.get('id');
+      this.view.set(id ? 'folder' : (data['view'] || 'all'));
+      this.folderId.set(id ? Number(id) : null);
+      this.folderFilter.set(null);
+      this.search.set(qp.get('q') || '');
+      this.page.set(1);
+      this.load();
+    });
+    effect(() => { if (this.vault.changed()) this.load(); });
+  }
+
+  load() {
+    this.loading.set(true);
+    this.vault.folders().subscribe((f) => this.folders.set(f || []));
+    const v = this.view();
+    this.vault.documents({ folderId: this.folderId(), view: v === 'recent' || v === 'starred' ? v : null }).subscribe({
+      next: (d) => { this.docs.set(d || []); this.loading.set(false); },
+      error: () => { this.docs.set([]); this.loading.set(false); },
+    });
+  }
+
+  setLayout(l: 'list' | 'grid') { this.layout.set(l); localStorage.setItem('vault_layout', l); }
+  setSearch(v: string) { this.search.set(v); this.page.set(1); }
+  goPage(p: number | '…') { if (typeof p === 'number') this.page.set(p); }
+
+  open(d: VaultDoc) { this.router.navigate(['/vault/doc', d.id]); }
+  download(d: VaultDoc, ev?: Event) {
+    ev?.stopPropagation();
+    this.busyId.set(d.id);
+    this.vault.file(d.id, true).subscribe({
+      next: (b) => { this.busyId.set(null); this.vault.saveBlob(b, d.version?.fileName || d.title); },
+      error: () => { this.busyId.set(null); this.toast.error('Could not download that document'); },
+    });
+  }
+  toggleStar(d: VaultDoc, ev?: Event) {
+    ev?.stopPropagation();
+    this.vault.star(d.id, !d.starred).subscribe({
+      next: (r) => {
+        this.docs.update((xs) => xs.map((x) => (x.id === d.id ? { ...x, starred: r.starred } : x)).filter((x) => this.view() !== 'starred' || x.starred));
+      },
+      error: () => this.toast.error('Could not update the star'),
+    });
+  }
+}

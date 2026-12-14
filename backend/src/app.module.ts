@@ -45,6 +45,7 @@ import { ChatWidgetModule } from './chat-widget/chat-widget.module';
 import { AppDownloadModule } from './app-download/app-download.module';
 import { TicketsModule } from './tickets/tickets.module';
 import { NoticesModule } from './notices/notices.module';
+import { VaultModule } from './vault/vault.module';
 import { TasksModule } from './tasks/tasks.module';
 import { TimesheetsModule } from './timesheets/timesheets.module';
 import { CommonModule } from './common/common.module';
@@ -58,7 +59,7 @@ import { CommonModule } from './common/common.module';
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: seconds(60), limit: 60 }],
     }),
-    CommonModule, AuthModule, UsersModule, PrismaModule, UploadModule, MasterDataModule, CompanyModule, PermissionsModule, EmployeesModule, OnboardingModule, AttendanceModule, LettersModule, LeavesModule, PayrollModule, AppreciationModule, AssetsModule, AiModule, PublicJobsModule, RecruitmentModule, ProjectsModule, MailModule, CompanySeederModule, NotificationsModule, EventsModule, MenusModule, PerformanceModule, OffboardingModule, KioskModule, ClientsModule, CrmModule, SalesModule, DashboardModule, FieldVisitsModule, SystemSettingsModule, LeadFormsModule, AppDownloadModule, TicketsModule, TasksModule, TimesheetsModule, NoticesModule, ApprovalsModule, LifecycleModule, WfhModule, ChatWidgetModule, PrivacyModule, AccountControlsModule],
+    CommonModule, AuthModule, UsersModule, PrismaModule, UploadModule, MasterDataModule, CompanyModule, PermissionsModule, EmployeesModule, OnboardingModule, AttendanceModule, LettersModule, LeavesModule, PayrollModule, AppreciationModule, AssetsModule, AiModule, PublicJobsModule, RecruitmentModule, ProjectsModule, MailModule, CompanySeederModule, NotificationsModule, EventsModule, MenusModule, PerformanceModule, OffboardingModule, KioskModule, ClientsModule, CrmModule, SalesModule, DashboardModule, FieldVisitsModule, SystemSettingsModule, LeadFormsModule, AppDownloadModule, TicketsModule, TasksModule, TimesheetsModule, NoticesModule, VaultModule, ApprovalsModule, LifecycleModule, WfhModule, ChatWidgetModule, PrivacyModule, AccountControlsModule],
   controllers: [AppController],
   providers: [AppService],
 })

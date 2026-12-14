@@ -1,0 +1,219 @@
+<div class="v-overlay" (click)="close()">
+  <div class="v-modal v-modal-up" role="dialog" aria-modal="true" aria-labelledby="v-up-modal-title" (click)="$event.stopPropagation()">
+    <!-- Modal Header -->
+    <div class="v-modal-head v-up-head">
+      <span class="v-up-icon" aria-hidden="true">
+        <svg lucideCloudUpload size="22"></svg>
+      </span>
+      <div class="v-up-head-titles">
+        <h3 id="v-up-modal-title">{{ heading() }}</h3>
+        <p>{{ sub() }}</p>
+      </div>
+      <button type="button" class="v-x" (click)="close()" aria-label="Close">✕</button>
+    </div>
+
+    <!-- Modal Body -->
+    <div class="v-modal-body v-up-body">
+      <!-- 1. Drag & Drop File Zone -->
+      <label *ngIf="mode !== 'edit'"
+             class="v-drop"
+             [class.drag]="dragging()"
+             [class.has]="file()"
+             (dragover)="$event.preventDefault(); dragging.set(true)"
+             (dragleave)="dragging.set(false)"
+             (drop)="onDrop($event)">
+        <input type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp" (change)="onFile($event)">
+
+        <ng-container *ngIf="!file(); else chosen">
+          <span class="v-drop-medallion" aria-hidden="true">
+            <svg lucideCloudUpload size="24"></svg>
+          </span>
+          <div class="v-drop-copy">
+            <strong>Drag &amp; drop a file here, or <span class="v-drop-browse">browse computer</span></strong>
+            <div class="v-drop-formats">
+              <span>PDF</span>
+              <span>DOCX</span>
+              <span>XLSX</span>
+              <span>PPTX</span>
+              <span>PNG / JPG</span>
+              <em class="v-drop-max">Max 25 MB</em>
+            </div>
+          </div>
+        </ng-container>
+
+        <ng-template #chosen>
+          <div class="v-drop-chosen-row">
+            <span class="v-drop-chosen-ico" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </span>
+            <div class="v-drop-chosen-info">
+              <strong>{{ file()!.name }}</strong>
+              <span>{{ fileSize(file()!.size) }} · Ready to upload</span>
+            </div>
+            <span class="v-drop-replace-pill">Replace file</span>
+          </div>
+        </ng-template>
+      </label>
+
+      <!-- Version Note Mode -->
+      <ng-container *ngIf="mode === 'version'">
+        <div class="v-up-field">
+          <label class="v-label" for="v-up-ver-note">Version note <span class="v-opt-tag">Optional</span></label>
+          <input id="v-up-ver-note" class="v-input" [(ngModel)]="note" maxlength="500" placeholder="e.g. Updated leave rules for 2027">
+        </div>
+      </ng-container>
+
+      <!-- Create / Edit Document Fields -->
+      <ng-container *ngIf="mode !== 'version'">
+        <!-- 2. Title & Folder 2-Column Row -->
+        <div class="v-up-row2">
+          <div class="v-up-field">
+            <label class="v-label" for="v-up-title">Document title <span class="req" aria-hidden="true">*</span></label>
+            <input id="v-up-title" class="v-input" [(ngModel)]="title" maxlength="200" placeholder="Enter document title" required>
+          </div>
+
+          <div class="v-up-field">
+            <label class="v-label" for="v-up-folder">Folder <span class="req" aria-hidden="true">*</span></label>
+            <select id="v-up-folder" class="v-input v-up-select" [(ngModel)]="folderId">
+              <option *ngFor="let f of folders()" [ngValue]="f.id">{{ f.name }}</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 3. Description -->
+        <div class="v-up-field">
+          <div class="v-up-label-row">
+            <label class="v-label" for="v-up-desc">Description <span class="v-opt-tag">Optional</span></label>
+            <span class="v-inline-counter">{{ description.length }} / 500</span>
+          </div>
+          <textarea id="v-up-desc" class="v-input v-up-textarea" rows="2" [(ngModel)]="description" maxlength="500" placeholder="Add a short summary to help people find this document"></textarea>
+        </div>
+
+        <!-- 4. Audience ("Who can access") -->
+        <div class="v-up-section">
+          <div class="v-up-sec-head">
+            <div>
+              <div class="v-label v-mb-0">Audience <span class="req" aria-hidden="true">*</span></div>
+              <small class="v-up-sec-sub">Choose who can view this document in their Vault.</small>
+            </div>
+            <div class="v-count-pill" [title]="'Worked out live: someone who joins a department later sees its documents too.'">
+              <svg lucideUsers size="14"></svg>
+              <span *ngIf="count() as c; else counting">
+                <strong>{{ c.count }} {{ c.count === 1 ? 'person' : 'people' }}</strong> will see this
+              </span>
+              <ng-template #counting><span>Counting…</span></ng-template>
+              <svg lucideInfo size="13" class="v-count-info"></svg>
+            </div>
+          </div>
+
+          <div class="v-tiles">
+            <button type="button" class="v-tile" [class.on]="everyone()" (click)="pickEveryone()">
+              <span class="v-tile-ico"><svg lucideUsers size="18"></svg></span>
+              <span class="v-tile-lbl">Everyone</span>
+            </button>
+            <button type="button"
+                    *ngFor="let t of tiles"
+                    class="v-tile"
+                    [class.on]="!everyone() && (openKind() === t.kind || kindCount(t.kind) > 0)"
+                    (click)="pickKind(t.kind)">
+              <span class="v-tile-ico">
+                <ng-container [ngSwitch]="t.icon">
+                  <svg *ngSwitchCase="'dept'" lucideBuilding2 size="18"></svg>
+                  <svg *ngSwitchCase="'pm'" lucideBriefcase size="18"></svg>
+                  <svg *ngSwitchCase="'person'" lucideUser size="18"></svg>
+                </ng-container>
+              </span>
+              <span class="v-tile-lbl">{{ t.label }}</span>
+              <em class="v-tile-n" *ngIf="!everyone() && kindCount(t.kind)">{{ kindCount(t.kind) }}</em>
+            </button>
+          </div>
+
+          <!-- Expandable Audience Picker Drawer -->
+          <div class="v-pick" *ngIf="openKind() as k">
+            <div class="v-pick-head">
+              <div class="v-pick-search">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input [(ngModel)]="filterText" placeholder="Filter options…">
+              </div>
+              <button type="button" class="v-link" *ngIf="kindCount(k)" (click)="clearKind(k)">Clear selection</button>
+            </div>
+            <label class="v-pick-row v-pick-all" *ngIf="k === 'pms'">
+              <input type="checkbox" [checked]="allPMs()" (change)="toggleAllPMs()">
+              <span><strong>All Project Managers</strong><small>Everyone marked as a PM or leading a project, now and later</small></span>
+            </label>
+            <div class="v-pick-hint" *ngIf="k === 'pms'">Or pick specific Project Managers:</div>
+            <div class="v-pick-list">
+              <label class="v-pick-row" *ngFor="let r of list(k)" [class.is-checked]="isOn(k, r.id)">
+                <input type="checkbox" [checked]="isOn(k, r.id)" (change)="toggle(k, r.id)">
+                <ng-container *ngIf="r.person">
+                  <img *ngIf="r.avatarUrl; else pickIni" [src]="r.avatarUrl" alt="" class="v-pick-avatar">
+                  <ng-template #pickIni><span class="v-pick-avatar v-pick-avatar-ini">{{ initials(r.name) }}</span></ng-template>
+                </ng-container>
+                <span>{{ r.name }}<small *ngIf="r.sub">{{ r.sub }}</small></span>
+              </label>
+              <div class="v-pick-empty" *ngIf="!list(k).length">{{ opts() ? 'Nothing matches your search.' : 'Loading options…' }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Access Permissions ("View only" vs "View & download") -->
+        <div class="v-up-section">
+          <div class="v-label">Access permissions <span class="req" aria-hidden="true">*</span></div>
+          <div class="v-access">
+            <label class="v-radio" [class.on]="!allowDownload">
+              <input type="radio" name="acc" [checked]="!allowDownload" (change)="allowDownload = false">
+              <span class="v-radio-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              </span>
+              <span class="v-radio-copy">
+                <strong>View only</strong>
+                <small>Readers view in browser. PDFs &amp; images display viewer watermark.</small>
+              </span>
+            </label>
+
+            <label class="v-radio" [class.on]="allowDownload">
+              <input type="radio" name="acc" [checked]="allowDownload" (change)="allowDownload = true">
+              <span class="v-radio-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              </span>
+              <span class="v-radio-copy">
+                <strong>View &amp; download</strong>
+                <small>Readers can preview in browser and download an original copy.</small>
+              </span>
+            </label>
+          </div>
+
+          <div class="v-warn v-up-warn" *ngIf="viewOnlyNotPdf()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            <span>Word, Excel and PowerPoint files can't be previewed in the browser. With <strong>View only</strong>, readers will not be able to open this file. Upload a PDF, or allow download.</span>
+          </div>
+        </div>
+
+        <!-- 6. Optional Lifecycle Dates -->
+        <div class="v-dates v-up-dates">
+          <div class="v-up-field">
+            <label class="v-label" for="v-up-review">Review date <span class="v-opt-tag">Optional</span></label>
+            <input id="v-up-review" type="date" class="v-input" [(ngModel)]="reviewDate">
+          </div>
+          <div class="v-up-field">
+            <label class="v-label" for="v-up-expiry">Expiry date <span class="v-opt-tag">Optional</span></label>
+            <input id="v-up-expiry" type="date" class="v-input" [(ngModel)]="expiryDate">
+          </div>
+        </div>
+      </ng-container>
+    </div>
+
+    <!-- Modal Footer -->
+    <div class="v-modal-foot v-up-foot">
+      <ng-container *ngIf="mode === 'version'">
+        <button type="button" class="v-btn v-btn-ghost" (click)="close()" [disabled]="busy()">Cancel</button>
+        <button type="button" class="v-btn v-btn-primary" (click)="save(false)" [disabled]="busy() || !file()">{{ busy() ? 'Uploading…' : 'Upload version' }}</button>
+      </ng-container>
+      <ng-container *ngIf="mode !== 'version'">
+        <button type="button" class="v-btn v-btn-ghost v-mr-auto" (click)="close()" [disabled]="busy()">Cancel</button>
+        <button type="button" class="v-btn" (click)="save(false)" [disabled]="busy()">{{ mode === 'edit' ? 'Save changes' : 'Save as draft' }}</button>
+        <button type="button" class="v-btn v-btn-primary v-up-publish-btn" (click)="save(true)" [disabled]="busy()" *ngIf="mode === 'new' || doc?.status !== 'PUBLISHED'">{{ busy() ? 'Saving…' : 'Publish' }}</button>
+      </ng-container>
+    </div>
+  </div>
+</div>

@@ -65,14 +65,16 @@
   </div>
 
   <!-- Ask MIRA (30 Nov 2026): header button for Super Admin; the floating one covered table actions -->
-  <button type="button" class="btn-ask-mira" *ngIf="isMiraAllowed()" (click)="openAskMira()" title="Ask MIRA (⌘/Ctrl + J)" aria-label="Ask MIRA">
+  <button type="button" class="btn-ask-mira" *ngIf="isMiraAllowed() && !askMiraHidden" (click)="openAskMira()" title="Ask MIRA (⌘/Ctrl + J)" aria-label="Ask MIRA">
     <span aria-hidden="true">✦</span><span class="btn-arrange-label">Ask MIRA</span>
   </button>
 
-  <!-- Arrange my menu (16 Nov 2026): blurs the page, only the sidebar moves -->
-  <button type="button" class="btn-arrange-menu" (click)="layout.setArrangingMenu(true)"
-          title="Drag the sidebar menus into your own order" aria-label="Arrange menu">
-    <span aria-hidden="true">⇅</span><span class="btn-arrange-label">Arrange menu</span>
+  <!-- Arrange my menu: moved into the profile menu (14 Dec 2026). -->
+
+  <!-- Document Vault (14 Dec 2026): opens as its own app in a new tab -->
+  <button type="button" class="btn-arrange-menu btn-header-vault" (click)="openVault()"
+          title="Document Vault (opens in a new tab)" aria-label="Document Vault">
+    <svg lucideFolderLock size="16"></svg><span class="btn-arrange-label">Document Vault</span>
   </button>
 
   <!-- Tickets (Helpdesk) -->
@@ -203,6 +205,14 @@
           <svg lucideKanban size="15"></svg>
           <span>Projects</span>
         </a>
+        <button type="button" class="menu-link" (click)="openVault()">
+          <svg lucideFolderLock size="15"></svg>
+          <span>Document Vault</span>
+        </button>
+        <button type="button" class="menu-link" (click)="openArrangeMenu()">
+          <svg lucideArrowUpDown size="15"></svg>
+          <span>Arrange menu</span>
+        </button>
         <a routerLink="/my-data" (click)="isProfileMenuOpen.set(false)" class="menu-link">
           <svg lucideLock size="15"></svg>
           <span>My data & privacy</span>

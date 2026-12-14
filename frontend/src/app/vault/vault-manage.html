@@ -1,0 +1,221 @@
+<div class="v-page">
+  <div class="v-crumbs">
+    <svg lucideFolderOpen size="16"></svg>
+    <svg lucideChevronRight size="14"></svg>
+    <a routerLink="/vault">Document Vault</a>
+    <svg lucideChevronRight size="14"></svg>
+    <span>Manage Documents</span>
+  </div>
+  <div class="v-title-row">
+    <div>
+      <h1 class="v-title">Manage Documents</h1>
+      <p class="v-sub">Upload, publish and look after every document in the vault. Only you can see this page.</p>
+    </div>
+    <div class="v-title-actions">
+      <button type="button" class="v-btn" *ngIf="tab() === 'folders'" (click)="newFolder()"><svg lucideFolderPlus size="16"></svg> New folder</button>
+      <button type="button" class="v-btn v-btn-primary" (click)="newDoc()"><svg lucidePlus size="16"></svg> Add document</button>
+    </div>
+  </div>
+
+  <div class="v-tabs">
+    <button type="button" [class.on]="tab() === 'docs'" (click)="tab.set('docs')">Documents <em>{{ kpi().total }}</em></button>
+    <button type="button" [class.on]="tab() === 'folders'" (click)="tab.set('folders')">Folders <em>{{ folders().length }}</em></button>
+  </div>
+
+  <ng-container *ngIf="tab() === 'docs'">
+    <!-- KPI cards -->
+    <div class="v-kpis">
+      <button type="button" class="v-kpi" [class.on]="kpiFilter() === ''" (click)="setKpi('')">
+        <span class="v-kpi-ico k-blue"><svg lucideFileText size="22"></svg></span>
+        <span><small>Total documents</small><strong>{{ kpi().total }}</strong><em *ngIf="kpi().draft">{{ kpi().draft }} draft</em></span>
+      </button>
+      <button type="button" class="v-kpi" [class.on]="kpiFilter() === 'PUBLISHED'" (click)="setKpi('PUBLISHED')">
+        <span class="v-kpi-ico k-green"><svg lucideCircleCheck size="22"></svg></span>
+        <span><small>Published</small><strong>{{ kpi().published }}</strong></span>
+      </button>
+      <button type="button" class="v-kpi" [class.on]="kpiFilter() === 'REVIEW'" (click)="setKpi('REVIEW')">
+        <span class="v-kpi-ico k-amber"><svg lucideCalendarClock size="22"></svg></span>
+        <span><small>Due for review</small><strong>{{ kpi().reviewDue }}</strong></span>
+      </button>
+      <button type="button" class="v-kpi" [class.on]="kpiFilter() === 'EXPIRED'" (click)="setKpi('EXPIRED')">
+        <span class="v-kpi-ico k-red"><svg lucideCircleAlert size="22"></svg></span>
+        <span><small>Expired</small><strong>{{ kpi().expired }}</strong></span>
+      </button>
+    </div>
+
+    <!-- Filters -->
+    <div class="v-filters">
+      <div class="v-fsearch">
+        <svg lucideSearch size="16"></svg>
+        <input type="text" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search by title, file or audience…">
+        <button type="button" *ngIf="search()" class="v-clear" (click)="search.set('')">✕</button>
+      </div>
+      <div class="v-fselect">
+        <svg lucideFolder size="16"></svg>
+        <select [ngModel]="folderFilter()" (ngModelChange)="folderFilter.set($event)">
+          <option [ngValue]="null">All Folders</option>
+          <option *ngFor="let f of folders()" [ngValue]="f.id">{{ f.name }}</option>
+        </select>
+      </div>
+      <div class="v-fselect">
+        <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); kpiFilter.set('')">
+          <option value="">All Statuses</option>
+          <option value="PUBLISHED">Published</option>
+          <option value="DRAFT">Draft</option>
+          <option value="UNPUBLISHED">Unpublished</option>
+          <option value="EXPIRED">Expired</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="v-card v-card-scroll">
+      <table class="v-table v-table-manage">
+        <thead>
+          <tr>
+            <th>Name</th><th>Folder</th><th>Audience</th><th>Access</th><th>Status</th><th>Review / Expiry</th><th class="num">Opens</th><th>Updated</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of filtered()">
+            <td>
+              <div class="v-name">
+                <app-vault-file-icon [type]="r.fileType"></app-vault-file-icon>
+                <div>
+                  <strong class="v-link-text" (click)="view(r)">{{ r.title }}</strong>
+                  <small>{{ r.version?.fileName }} · v{{ r.version?.no || 1 }}</small>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="v-chip" *ngIf="r.folder" [style.background]="colors[r.folder.color]?.chip">
+                <svg lucideFolder size="14" [style.color]="colors[r.folder.color]?.fg" [style.fill]="colors[r.folder.color]?.fg"></svg>{{ r.folder.name }}
+              </span>
+            </td>
+            <td>
+              <div class="v-aud">{{ r.audienceLabel }}</div>
+              <small class="v-muted">{{ r.audienceCount }} {{ r.audienceCount === 1 ? 'person' : 'people' }}</small>
+            </td>
+            <td>
+              <span class="v-access-pill" [class.dl]="r.allowDownload">
+                <svg *ngIf="!r.allowDownload" lucideLock size="12"></svg><svg *ngIf="r.allowDownload" lucideDownload size="12"></svg>
+                {{ r.allowDownload ? 'View & download' : 'View only' }}
+              </span>
+            </td>
+            <td><span class="v-status" [ngClass]="'s-' + r.status.toLowerCase()">{{ statusLabel(r.status) }}</span></td>
+            <td class="v-dates-cell">
+              <div *ngIf="r.reviewDate" [class.v-due]="r.reviewDue">Review {{ r.reviewDate | date:'d MMM y':'+0530' }}</div>
+              <div *ngIf="r.expiryDate" [class.v-due]="r.status === 'EXPIRED'">Expires {{ r.expiryDate | date:'d MMM y':'+0530' }}</div>
+              <span *ngIf="!r.reviewDate && !r.expiryDate" class="v-muted">—</span>
+            </td>
+            <td class="num"><button type="button" class="v-link" (click)="showLog(r)">{{ r.opens }}</button></td>
+            <td class="v-muted">
+              {{ r.updatedAt | date:'d MMM y':'+0530' }}
+              <small class="v-block" *ngIf="r.updatedByName">{{ r.updatedByName }}</small>
+            </td>
+            <td class="v-menu-cell">
+              <button type="button" class="v-icon-btn" (click)="openMenu(r, $event)" title="Actions"><svg lucideEllipsisVertical size="18"></svg></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="v-empty" *ngIf="!loading() && !filtered().length">
+        <svg lucideFolderOpen size="40"></svg>
+        <p>{{ rows().length ? 'No documents match these filters.' : 'No documents yet. Click "Add document" to upload the first one.' }}</p>
+      </div>
+      <div class="v-empty" *ngIf="loading()"><p>Loading…</p></div>
+    </div>
+  </ng-container>
+
+  <!-- Folders tab -->
+  <div class="v-card" *ngIf="tab() === 'folders'">
+    <table class="v-table">
+      <thead><tr><th>Order</th><th>Folder</th><th class="num">Documents</th><th></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let f of folders(); let i = index; let last = last">
+          <td class="v-order">
+            <button type="button" class="v-icon-btn" [disabled]="i === 0" (click)="moveFolder(f, -1)" title="Move up">▲</button>
+            <button type="button" class="v-icon-btn" [disabled]="last" (click)="moveFolder(f, 1)" title="Move down">▼</button>
+          </td>
+          <td>
+            <span class="v-name">
+              <svg lucideFolder size="20" [style.color]="colors[f.color]?.fg" [style.fill]="colors[f.color]?.fg"></svg>
+              <strong>{{ f.name }}</strong>
+            </span>
+          </td>
+          <td class="num">{{ f.count }}</td>
+          <td class="v-actions">
+            <button type="button" class="v-btn v-btn-sm" (click)="renameFolder(f)"><svg lucidePencil size="14"></svg> Rename</button>
+            <button type="button" class="v-btn v-btn-sm v-btn-danger" (click)="deleteFolder(f)"><svg lucideTrash2 size="14"></svg> Delete</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Row menu -->
+<div class="v-rowmenu" *ngIf="menuRow() as r" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left" (click)="$event.stopPropagation()">
+  <button type="button" (click)="view(r)"><svg lucideEye size="16"></svg> View</button>
+  <button type="button" (click)="edit(r)"><svg lucidePencil size="16"></svg> Edit details &amp; audience</button>
+  <button type="button" (click)="newVersion(r)"><svg lucideUpload size="16"></svg> Upload new version</button>
+  <button type="button" (click)="showVersions(r)"><svg lucideHistory size="16"></svg> Version history</button>
+  <button type="button" (click)="showLog(r)"><svg lucideUsers size="16"></svg> Who opened it</button>
+  <div class="v-rowmenu-sep"></div>
+  <button type="button" *ngIf="r.status !== 'PUBLISHED' && r.status !== 'EXPIRED'" (click)="publish(r)"><svg lucideSend size="16"></svg> Publish</button>
+  <button type="button" *ngIf="r.status === 'PUBLISHED' || r.status === 'EXPIRED'" (click)="unpublish(r)"><svg lucideEyeOff size="16"></svg> Unpublish</button>
+  <button type="button" class="danger" (click)="remove(r)"><svg lucideTrash2 size="16"></svg> Delete</button>
+</div>
+
+<!-- Drawer: versions / who opened -->
+<div class="v-overlay v-overlay-right" *ngIf="drawer() as d" (click)="drawer.set(null)">
+  <aside class="v-drawer" (click)="$event.stopPropagation()">
+    <div class="v-modal-head">
+      <div>
+        <h3>{{ d.kind === 'versions' ? 'Version history' : 'Who opened it' }}</h3>
+        <p>{{ d.row.title }}</p>
+      </div>
+      <button type="button" class="v-x" (click)="drawer.set(null)" aria-label="Close">✕</button>
+    </div>
+    <div class="v-drawer-body">
+      <div class="v-empty" *ngIf="d.loading"><p>Loading…</p></div>
+
+      <ng-container *ngIf="!d.loading && d.kind === 'versions'">
+        <div class="v-ver-item" *ngFor="let v of d.items">
+          <div class="v-ver-top">
+            <span class="v-ver">v{{ v.versionNo }}</span>
+            <span class="v-current" *ngIf="v.current">Current</span>
+            <button type="button" class="v-btn v-btn-sm" (click)="download(d.row, v.id, v.fileName)" [disabled]="busyDownload() === v.id"><svg lucideDownload size="14"></svg> Download</button>
+          </div>
+          <strong>{{ v.fileName }}</strong>
+          <small>{{ fileSize(v.sizeBytes) }} · {{ v.uploadedAt | date:'d MMM y, h:mm a':'+0530' }}<ng-container *ngIf="v.uploadedByName"> · {{ v.uploadedByName }}</ng-container></small>
+          <p *ngIf="v.note" class="v-ver-note">{{ v.note }}</p>
+        </div>
+      </ng-container>
+
+      <ng-container *ngIf="!d.loading && d.kind === 'log'">
+        <p class="v-muted" *ngIf="d.items.length">{{ d.items.length }} {{ d.items.length === 1 ? 'open / download' : 'opens / downloads' }} by {{ uniqueReaders(d.items) }} {{ uniqueReaders(d.items) === 1 ? 'person' : 'people' }} · {{ d.row.audienceCount }} in the audience</p>
+        <div class="v-empty" *ngIf="!d.items.length"><p>Nobody has opened this document yet.</p></div>
+        <div class="v-log-item" *ngFor="let l of d.items">
+          <img *ngIf="l.avatarUrl; else li" [src]="l.avatarUrl" alt="" class="v-avatar v-avatar-sm">
+          <ng-template #li><span class="v-avatar v-avatar-sm v-avatar-ini">{{ (l.name || '?')[0] }}</span></ng-template>
+          <div>
+            <strong>{{ l.name }}</strong> <small class="v-muted" *ngIf="l.code">{{ l.code }}</small>
+            <small class="v-block">{{ l.action === 'DOWNLOAD' ? 'Downloaded' : 'Opened' }}<ng-container *ngIf="l.versionNo"> v{{ l.versionNo }}</ng-container> · {{ l.at | date:'d MMM y, h:mm a':'+0530' }}</small>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </aside>
+</div>
+
+<!-- Confirm -->
+<div class="v-overlay" *ngIf="confirm() as c" (click)="confirm.set(null)">
+  <div class="v-modal v-modal-sm" (click)="$event.stopPropagation()">
+    <div class="v-modal-head"><h3>{{ c.title }}</h3><button type="button" class="v-x" (click)="confirm.set(null)">✕</button></div>
+    <div class="v-modal-body"><p>{{ c.text }}</p></div>
+    <div class="v-modal-foot">
+      <button type="button" class="v-btn" (click)="confirm.set(null)">Cancel</button>
+      <button type="button" class="v-btn" [ngClass]="c.danger ? 'v-btn-danger-solid' : 'v-btn-primary'" (click)="runConfirm()">{{ c.ok }}</button>
+    </div>
+  </div>
+</div>

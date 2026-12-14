@@ -324,6 +324,10 @@ export class PermissionsService implements OnModuleInit {
     // even when no explicit RolePermission row exists yet.
     if (roleName === 'HR') allowedModules.add('notices');
 
+    // Document Vault (14 Dec 2026): everyone has it; what each person sees inside
+    // is decided per document by its audience (VaultService).
+    allowedModules.add('vault');
+
     // Approvals: anyone who can decide something — every role but a plain
     // employee, and a plain employee who manages people (19 Oct 2026).
     if (roleName !== 'EMPLOYEE') allowedModules.add('approvals');

@@ -140,6 +140,26 @@ export class MenusService implements OnModuleInit {
           this.logger.log('Notice Board moved out of Settings to the top level.');
         }
 
+        // ── Document Vault (14 Dec 2026) ───────────────────────────────
+        // Its own app in its own browser tab: the sidebar opens /vault in a
+        // new tab rather than inside MIRA's layout.
+        const vaultMenu = await this.prisma.menu.findFirst({
+          where: { route: '/vault', parentId: parent.id },
+        });
+        if (!vaultMenu) {
+          await this.prisma.menu.create({
+            data: {
+              title: 'Document Vault',
+              route: '/vault',
+              icon: 'folder-lock',
+              displayOrder: 8,
+              parentId: parent.id,
+              isActive: true,
+            },
+          });
+          this.logger.log('Document Vault menu auto-seeded successfully.');
+        }
+
         // ── Delivery ───────────────────────────────────────────────────
         // Projects is a section, not a link: Projects, Tasks, Timesheet and
         // Client Visits live under it. Reconciled on every boot rather than

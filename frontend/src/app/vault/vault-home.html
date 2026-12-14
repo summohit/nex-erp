@@ -1,0 +1,249 @@
+<div class="v-page v-drive-page">
+  <!-- Google Drive Header Row: Interactive Breadcrumb Title + Segmented List/Grid Toggle -->
+  <div class="v-drive-header">
+    <div class="v-drive-heading-wrap">
+      <div class="v-drive-breadcrumbs">
+        <ng-container *ngIf="view() === 'all'; else subViewCrumb">
+          <h1 class="v-drive-crumb-current">My Vault</h1>
+        </ng-container>
+        <ng-template #subViewCrumb>
+          <a routerLink="/vault" class="v-drive-crumb-link">My Vault</a>
+          <svg lucideChevronRight size="18" class="v-drive-crumb-sep"></svg>
+          <h1 class="v-drive-crumb-current">
+            <svg *ngIf="view() === 'folder'" lucideFolder size="20"
+                 class="v-drive-crumb-folder-ico"
+                 [style.color]="colors[folder()?.color || '']?.fg || '#5f6368'"
+                 [style.fill]="colors[folder()?.color || '']?.fg || '#5f6368'"></svg>
+            <span>{{ title() }}</span>
+          </h1>
+        </ng-template>
+      </div>
+      <p class="v-drive-sub">{{ subtitle() }}</p>
+    </div>
+
+    <div class="v-drive-header-actions">
+      <!-- Material 3 Google Drive Segmented View Switcher -->
+      <div class="v-layout-switch" role="group" aria-label="View layout">
+        <button type="button" [class.on]="layout() === 'list'" (click)="setLayout('list')" title="List layout" [attr.aria-pressed]="layout() === 'list'">
+          <svg *ngIf="layout() === 'list'" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <svg lucideList size="17"></svg>
+        </button>
+        <button type="button" [class.on]="layout() === 'grid'" (click)="setLayout('grid')" title="Grid layout" [attr.aria-pressed]="layout() === 'grid'">
+          <svg *ngIf="layout() === 'grid'" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <svg lucideLayoutGrid size="16"></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Drive Filter Chips Row -->
+  <div class="v-drive-chips">
+    <div class="v-drive-filter-search" [class.has-val]="!!search()">
+      <svg lucideSearch size="15"></svg>
+      <input type="text" [ngModel]="search()" (ngModelChange)="setSearch($event)" placeholder="Filter files by name…">
+      <button type="button" *ngIf="search()" class="v-clear" (click)="setSearch('')" aria-label="Clear name filter">✕</button>
+    </div>
+
+    <div class="v-drive-chip v-drive-select-chip" *ngIf="view() !== 'folder'" [class.on]="folderFilter() !== null">
+      <svg lucideFolder size="15"></svg>
+      <select [ngModel]="folderFilter()" (ngModelChange)="folderFilter.set($event); page.set(1)" aria-label="Filter by folder">
+        <option [ngValue]="null">Folder</option>
+        <option *ngFor="let f of folders()" [ngValue]="f.id">{{ f.name }}</option>
+      </select>
+    </div>
+
+    <label class="v-drive-chip v-drive-toggle-chip" [class.on]="onlyNew()">
+      <input type="checkbox" class="v-visually-hidden" [checked]="onlyNew()" (change)="onlyNew.set(!onlyNew()); page.set(1)">
+      <svg *ngIf="onlyNew()" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      <span>Last 30 days</span>
+    </label>
+
+    <button type="button"
+            class="v-drive-clear-chips"
+            *ngIf="search() || folderFilter() !== null || onlyNew()"
+            (click)="setSearch(''); folderFilter.set(null); onlyNew.set(false); page.set(1)">
+      Clear filters
+    </button>
+
+    <span class="v-drive-count-meta" *ngIf="!loading() && filtered().length">
+      {{ filtered().length }} {{ filtered().length === 1 ? 'item' : 'items' }}
+    </span>
+  </div>
+
+  <!-- Google Drive Folders Section -->
+  <section class="v-drive-section" *ngIf="view() === 'all' && folders().length && !search() && !onlyNew() && folderFilter() === null">
+    <h2 class="v-drive-sec-title">Folders</h2>
+    <div class="v-folder-cards">
+      <a class="v-fcard" *ngFor="let f of folders()" [routerLink]="['/vault/folder', f.id]">
+        <svg lucideFolder size="22"
+             class="v-fcard-folder-svg"
+             [style.color]="colors[f.color]?.fg || '#5f6368'"
+             [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
+        <span class="v-fcard-text">
+          <strong>{{ f.name }}</strong>
+          <small>{{ f.count }} {{ f.count === 1 ? 'file' : 'files' }}</small>
+        </span>
+      </a>
+    </div>
+  </section>
+
+  <!-- Google Drive Files Section Label (when folders are visible above) -->
+  <h2 class="v-drive-sec-title" *ngIf="view() === 'all' && folders().length && (filtered().length || loading())">Files</h2>
+
+  <!-- Loading Shimmer -->
+  <div class="v-drive-loading" *ngIf="loading()">
+    <div class="v-drive-skel-row" *ngFor="let s of [1, 2, 3, 4]">
+      <span class="v-skel-ico"></span>
+      <span class="v-skel-bar" style="width: 34%;"></span>
+      <span class="v-skel-bar" style="width: 16%; margin-left: auto;"></span>
+      <span class="v-skel-bar" style="width: 18%;"></span>
+    </div>
+  </div>
+
+  <!-- Google Drive Empty State (Shared by List & Grid) -->
+  <div class="v-drive-empty" *ngIf="!loading() && !filtered().length">
+    <div class="v-drive-empty-art" aria-hidden="true">
+      <svg width="156" height="126" viewBox="0 0 156 126" fill="none">
+        <circle cx="78" cy="64" r="52" fill="#F0F4F9"/>
+        <!-- Soft floating back card -->
+        <rect x="46" y="28" width="54" height="66" rx="8" transform="rotate(-7 46 28)" fill="#E2E8F3"/>
+        <!-- Folder base -->
+        <path d="M36 48C36 43.5817 39.5817 40 44 40H65.3726C67.4943 40 69.5291 40.8429 71.0294 42.3431L75.6863 47H112C116.418 47 120 50.5817 120 55V92C120 96.4183 116.418 100 112 100H44C39.5817 100 36 96.4183 36 92V48Z" fill="#C2E7FF"/>
+        <!-- Floating document sheet inside folder -->
+        <rect x="54" y="34" width="52" height="58" rx="7" fill="#FFFFFF" stroke="#B6D4FE" stroke-width="1.5"/>
+        <rect x="63" y="45" width="22" height="4" rx="2" fill="#4285F4"/>
+        <rect x="63" y="54" width="34" height="3.5" rx="1.75" fill="#D3E3FD"/>
+        <rect x="63" y="62" width="28" height="3.5" rx="1.75" fill="#D3E3FD"/>
+        <rect x="63" y="70" width="20" height="3.5" rx="1.75" fill="#E8F0FE"/>
+        <!-- Folder front flap -->
+        <path d="M36 60C36 56.6863 38.6863 54 42 54H114C117.314 54 120 56.6863 120 60V92C120 96.4183 116.418 100 112 100H44C39.5817 100 36 96.4183 36 92V60Z" fill="#7CACF8" fill-opacity="0.45"/>
+        <!-- Sparkle accents -->
+        <circle cx="124" cy="36" r="3.5" fill="#FBBC04"/>
+        <circle cx="30" cy="78" r="2.5" fill="#34A853"/>
+      </svg>
+    </div>
+    <h3 class="v-drive-empty-title">
+      {{ docs().length ? 'No matching files' : view() === 'starred' ? 'No starred files' : view() === 'recent' ? 'No recent files' : view() === 'folder' ? 'This folder is empty' : 'Welcome to Vault' }}
+    </h3>
+    <p class="v-drive-empty-sub">
+      {{ docs().length ? 'No documents match these filters. Try adjusting your search or filter chips.' : view() === 'starred' ? 'Add stars to documents that you want to easily find later.' : view() === 'recent' ? 'You have not opened any documents yet.' : 'No documents have been shared with you here yet.' }}
+    </p>
+    <button type="button"
+            class="v-btn v-drive-reset-btn"
+            *ngIf="docs().length && (search() || folderFilter() !== null || onlyNew())"
+            (click)="setSearch(''); folderFilter.set(null); onlyNew.set(false); page.set(1)">
+      Clear filters
+    </button>
+  </div>
+
+  <!-- Google Drive List View -->
+  <div class="v-drive-table-wrap" *ngIf="!loading() && filtered().length && layout() === 'list'" tabindex="0" role="region" aria-label="Documents list">
+    <table class="v-table v-drive-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th *ngIf="view() !== 'folder'">Location</th>
+          <th>Version</th>
+          <th>Last modified</th>
+          <th class="v-th-actions"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let d of shown()" (click)="open(d)" class="v-row-click">
+          <td class="v-td-name">
+            <div class="v-name">
+              <app-vault-file-icon [type]="d.fileType" [size]="24"></app-vault-file-icon>
+              <div class="v-name-texts">
+                <div class="v-name-primary">
+                  <strong>{{ d.title }}</strong>
+                  <span class="v-new-pill" *ngIf="d.isNew">New</span>
+                </div>
+                <small *ngIf="d.version?.fileName && d.version?.fileName !== d.title">{{ d.version?.fileName }}</small>
+              </div>
+            </div>
+          </td>
+          <td *ngIf="view() !== 'folder'">
+            <span class="v-chip v-drive-loc-chip" *ngIf="d.folder">
+              <svg lucideFolder size="14" [style.color]="colors[d.folder.color]?.fg || '#5f6368'" [style.fill]="colors[d.folder.color]?.fg || '#5f6368'"></svg>
+              <span>{{ d.folder.name }}</span>
+            </span>
+          </td>
+          <td><span class="v-ver">v{{ d.version?.no || 1 }}</span></td>
+          <td class="v-muted v-nowrap">{{ d.updatedAt | date:'MMM d, y':'+0530' }}</td>
+          <td class="v-actions" (click)="$event.stopPropagation()">
+            <div class="v-drive-row-tools">
+              <button type="button" class="v-icon-btn" (click)="open(d)" title="Preview document" aria-label="Preview document">
+                <svg lucideEye size="17"></svg>
+              </button>
+              <button type="button" class="v-icon-btn" *ngIf="d.allowDownload" (click)="download(d, $event)" [disabled]="busyId() === d.id" title="Download" aria-label="Download">
+                <svg lucideDownload size="17"></svg>
+              </button>
+              <button type="button" class="v-icon-btn v-star-btn" [class.starred]="d.starred" (click)="toggleStar(d, $event)" [title]="d.starred ? 'Remove from Starred' : 'Add to Starred'" [attr.aria-label]="d.starred ? 'Remove from Starred' : 'Add to Starred'">
+                <svg lucideStar size="17"></svg>
+              </button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Google Drive Grid View (Preview Cards) -->
+  <div class="v-grid v-drive-grid" *ngIf="!loading() && filtered().length && layout() === 'grid'">
+    <div class="v-gcard" *ngFor="let d of shown()" (click)="open(d)">
+      <!-- Card Header: File Type Icon + Title + Star -->
+      <div class="v-gcard-head">
+        <app-vault-file-icon [type]="d.fileType" [size]="20"></app-vault-file-icon>
+        <strong class="v-gcard-title" [title]="d.title">{{ d.title }}</strong>
+        <button type="button"
+                class="v-icon-btn v-gcard-star"
+                [class.starred]="d.starred"
+                (click)="toggleStar(d, $event)"
+                [title]="d.starred ? 'Remove from Starred' : 'Add to Starred'">
+          <svg lucideStar size="16"></svg>
+        </button>
+      </div>
+
+      <!-- Inner White Document Sheet Preview Thumbnail -->
+      <div class="v-gcard-preview">
+        <div class="v-gcard-sheet">
+          <app-vault-file-icon [type]="d.fileType" [size]="42"></app-vault-file-icon>
+          <div class="v-gcard-lines" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span class="short"></span>
+          </div>
+        </div>
+        <span class="v-new-pill v-gcard-new" *ngIf="d.isNew">New</span>
+        <div class="v-gcard-quick" (click)="$event.stopPropagation()">
+          <button type="button" class="v-icon-btn" (click)="open(d)" title="Preview"><svg lucideEye size="16"></svg></button>
+          <button type="button" class="v-icon-btn" *ngIf="d.allowDownload" (click)="download(d, $event)" [disabled]="busyId() === d.id" title="Download"><svg lucideDownload size="16"></svg></button>
+        </div>
+      </div>
+
+      <!-- Card Footer Metadata -->
+      <div class="v-gcard-foot">
+        <span class="v-gcard-folder" *ngIf="d.folder && view() !== 'folder'">
+          <svg lucideFolder size="13" [style.color]="colors[d.folder.color]?.fg || '#5f6368'" [style.fill]="colors[d.folder.color]?.fg || '#5f6368'"></svg>
+          <span>{{ d.folder.name }}</span>
+        </span>
+        <span class="v-muted">{{ d.updatedAt | date:'d MMM y':'+0530' }} · v{{ d.version?.no || 1 }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paging -->
+  <div class="v-paging" *ngIf="!loading() && filtered().length > pageSize()">
+    <span>Showing {{ (page() - 1) * pageSize() + 1 }}–{{ (page() - 1) * pageSize() + shown().length }} of {{ filtered().length }}</span>
+    <div class="v-paging-right">
+      <label>Rows per page
+        <select [ngModel]="pageSize()" (ngModelChange)="pageSize.set(+$event); page.set(1)">
+          <option [ngValue]="10">10</option><option [ngValue]="25">25</option><option [ngValue]="50">50</option>
+        </select>
+      </label>
+      <button type="button" class="v-pg" [disabled]="page() <= 1" (click)="page.set(page() - 1)"><svg lucideChevronLeft size="16"></svg></button>
+      <button type="button" class="v-pg" *ngFor="let p of pageNumbers()" [class.on]="p === page()" [disabled]="p === '…'" (click)="goPage(p)">{{ p }}</button>
+      <button type="button" class="v-pg" [disabled]="page() >= pages()" (click)="page.set(page() + 1)"><svg lucideChevronRight size="16"></svg></button>
+    </div>
+  </div>
+</div>

@@ -52,6 +52,22 @@ export const routes: Routes = [
     data: { module: 'projects' },
     loadComponent: () => import('./projects/project-detail/project-detail').then(m => m.ProjectDetailComponent) 
   },
+  // Document Vault (14 Dec 2026): its own app in its own browser tab, with
+  // its own top bar and sidebar (outside MIRA's layout). Same login.
+  {
+    path: 'vault',
+    canActivate: [authGuard],
+    loadComponent: () => import('./vault/vault-shell').then(m => m.VaultShellComponent),
+    children: [
+      { path: '', loadComponent: () => import('./vault/vault-home').then(m => m.VaultHomeComponent), data: { view: 'all' } },
+      { path: 'recent', loadComponent: () => import('./vault/vault-home').then(m => m.VaultHomeComponent), data: { view: 'recent' } },
+      { path: 'starred', loadComponent: () => import('./vault/vault-home').then(m => m.VaultHomeComponent), data: { view: 'starred' } },
+      { path: 'folder/:id', loadComponent: () => import('./vault/vault-home').then(m => m.VaultHomeComponent) },
+      { path: 'doc/:id', loadComponent: () => import('./vault/vault-viewer').then(m => m.VaultViewerComponent) },
+      { path: 'manage', canActivate: [superAdminGuard], loadComponent: () => import('./vault/vault-manage').then(m => m.VaultManageComponent) },
+      { path: '**', redirectTo: '' },
+    ],
+  },
   { 
     path: '', 
     component: MainLayoutComponent, 

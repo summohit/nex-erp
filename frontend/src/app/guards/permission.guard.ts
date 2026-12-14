@@ -51,7 +51,7 @@ export const permissionGuard: CanActivateFn = (route: ActivatedRouteSnapshot) =>
     // existing: an announcement a role can be locked out of is not an
     // announcement. Posting stays restricted to administrators and HR on the
     // server, which is the restriction that actually matters here.
-    const universalModules = ['employees/me/profile', 'attendance', 'attendance/my-attendance', 'settings/security', 'notices'];
+    const universalModules = ['employees/me/profile', 'attendance', 'attendance/my-attendance', 'settings/security', 'notices', 'vault'];
     if (universalModules.includes(targetModule)) {
       return of(true);
     }

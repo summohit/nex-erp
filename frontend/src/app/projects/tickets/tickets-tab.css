@@ -663,3 +663,25 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .tk-work { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; }
 .tk-work label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #64748b; }
 .tk-work select { height: 30px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 8px; font-size: 13px; color: #0f172a; background: #fff; }
+
+/* ── Raise / edit ticket pop-up (14 Dec 2026) ───────────────────────── */
+.tk-modal-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(15, 23, 42, .45);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 48px 20px; overflow-y: auto;
+}
+.tk-form.tk-modal {
+  width: 100%; max-width: 860px; margin: 0;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, .25);
+}
+.tk-quill { display: block; }
+.tk-quill ::ng-deep .ql-toolbar.ql-snow { border-color: #e2e8f0; border-radius: 10px 10px 0 0; background: #f8fafc; }
+.tk-quill ::ng-deep .ql-container.ql-snow { border-color: #e2e8f0; border-radius: 0 0 10px 10px; font: 400 14px 'Inter', sans-serif; }
+.tk-quill ::ng-deep .ql-editor { min-height: 140px; max-height: 340px; overflow-y: auto; }
+.tk-quill ::ng-deep .ql-editor.ql-blank::before { font-style: normal; color: #94a3b8; }
+.tk-quill.invalid ::ng-deep .ql-toolbar.ql-snow,
+.tk-quill.invalid ::ng-deep .ql-container.ql-snow { border-color: #ef4444; }
+.tk-card-desc-html { white-space: normal; }
+.tk-card-desc-html ::ng-deep p { margin: 0 0 4px; }
+.tk-card-desc-html ::ng-deep ol, .tk-card-desc-html ::ng-deep ul { margin: 0 0 4px; padding-left: 20px; }

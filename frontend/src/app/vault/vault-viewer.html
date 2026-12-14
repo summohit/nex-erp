@@ -1,0 +1,65 @@
+<div class="v-page vw">
+  <div class="v-crumbs">
+    <svg lucideFolderOpen size="16"></svg>
+    <svg lucideChevronRight size="14"></svg>
+    <a routerLink="/vault">Document Vault</a>
+    <ng-container *ngIf="doc()?.folder as f">
+      <svg lucideChevronRight size="14"></svg>
+      <a [routerLink]="['/vault/folder', f.id]">{{ f.name }}</a>
+    </ng-container>
+    <ng-container *ngIf="doc() as d">
+      <svg lucideChevronRight size="14"></svg>
+      <span>{{ d.title }}</span>
+    </ng-container>
+  </div>
+
+  <div class="v-empty" *ngIf="error() && !doc()">
+    <svg lucideLock size="40"></svg>
+    <p>{{ error() }}</p>
+    <a routerLink="/vault" class="v-btn">Back to Document Vault</a>
+  </div>
+
+  <ng-container *ngIf="doc() as d">
+    <div class="vw-head">
+      <button type="button" class="v-icon-btn" (click)="back()" title="Back"><svg lucideArrowLeft size="18"></svg></button>
+      <app-vault-file-icon [type]="d.fileType" [size]="36"></app-vault-file-icon>
+      <div class="vw-title">
+        <h1>{{ d.title }}</h1>
+        <div class="vw-meta">
+          <span class="v-chip" *ngIf="d.folder" [style.background]="colors[d.folder.color]?.chip">{{ d.folder.name }}</span>
+          <span class="v-ver">v{{ d.version?.no || 1 }}</span>
+          <span>Updated {{ d.updatedAt | date:'d MMM y, h:mm a':'+0530' }}</span>
+          <span *ngIf="d.version">· {{ fileSize(d.version.sizeBytes) }}</span>
+        </div>
+      </div>
+      <div class="vw-actions">
+        <span class="vw-viewonly" *ngIf="!d.allowDownload"><svg lucideLock size="14"></svg> View only</span>
+        <button type="button" class="v-icon-btn" [class.starred]="d.starred" (click)="toggleStar()" [title]="d.starred ? 'Remove star' : 'Star'"><svg lucideStar size="18"></svg></button>
+        <button type="button" class="v-icon-btn" *ngIf="canPreview()" (click)="fullscreen()" title="Full screen"><svg lucideMaximize size="18"></svg></button>
+        <button type="button" class="v-btn v-btn-primary" *ngIf="d.allowDownload" (click)="download()" [disabled]="downloading()">
+          <svg lucideDownload size="16"></svg> {{ downloading() ? 'Downloading…' : 'Download' }}
+        </button>
+      </div>
+    </div>
+
+    <p class="vw-desc" *ngIf="d.description">{{ d.description }}</p>
+
+    <div class="vw-stage">
+      <div class="vw-loading" *ngIf="loadingFile()">Opening the document…</div>
+      <div class="v-empty" *ngIf="error() && !loadingFile()"><p>{{ error() }}</p></div>
+      <iframe *ngIf="frameUrl()" [src]="frameUrl()" class="vw-frame" title="Document"></iframe>
+      <div class="vw-img-wrap" *ngIf="imageUrl()">
+        <img [src]="imageUrl()" alt="" class="vw-img">
+        <div class="vw-wm" *ngIf="!d.allowDownload">{{ readerName() }} · {{ d.updatedAt | date:'dd-MM-y':'+0530' }}</div>
+      </div>
+      <div class="v-empty vw-nopreview" *ngIf="!canPreview()">
+        <svg lucideFileText size="44"></svg>
+        <p><strong>{{ d.version?.fileName }}</strong></p>
+        <p *ngIf="d.allowDownload">This kind of file can't be shown in the browser. Download it to open it.</p>
+        <p *ngIf="!d.allowDownload">This kind of file can't be shown in the browser, and it is view only. Please ask the Super Admin for a PDF copy.</p>
+        <button type="button" class="v-btn v-btn-primary" *ngIf="d.allowDownload" (click)="download()" [disabled]="downloading()"><svg lucideDownload size="16"></svg> Download</button>
+      </div>
+    </div>
+    <p class="vw-foot" *ngIf="!d.allowDownload && canPreview()">This document is view only. Your name and today's date are printed on it.</p>
+  </ng-container>
+</div>

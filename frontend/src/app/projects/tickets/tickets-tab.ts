@@ -1,6 +1,7 @@
 import { Component, inject, input, signal, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { QuillModule } from 'ngx-quill';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
   LucidePlus, LucideX, LucideCheck, LucideTicket, LucideClock, LucideUser,
@@ -33,7 +34,7 @@ import { AuthService } from '../../services/auth.service';
   selector: 'app-tickets-tab',
   standalone: true,
   imports: [
-    CommonModule, FormsModule,
+    CommonModule, FormsModule, QuillModule,
     LucidePlus, LucideX, LucideCheck, LucideTicket, LucideClock, LucideUser,
     LucideCalendar, LucideAlertTriangle, LucideLoader2, LucidePencil, LucideArrowRight,
     LucideSearch, LucideChevronDown,
@@ -193,7 +194,7 @@ export class TicketsTabComponent {
     this.assigneeSearchQuery.set('');
     this.form = {
       title: ticket.title,
-      description: ticket.description ?? '',
+      description: this.toEditorHtml(ticket.description ?? ''),
       proposedAssigneeId: ticket.proposedAssignee?.id ?? null,
       priority: ticket.priority,
       startDate: ticket.startDate ? ticket.startDate.slice(0, 10) : '',
@@ -201,6 +202,33 @@ export class TicketsTabComponent {
       estimatedHours: ticket.estimatedHours,
     };
     this.editing.set(ticket.id);
+  }
+
+  // ── Details editor (14 Dec 2026) ──────────────────────────────────
+  // Details are written in a text editor now, so they are stored as HTML.
+  // Older tickets hold plain text; both are shown correctly.
+  readonly quillModules = {
+    toolbar: [
+      ['bold', 'italic', 'underline', 'strike'],
+      [{ list: 'ordered' }, { list: 'bullet' }],
+      ['link', 'clean'],
+    ],
+  };
+
+  /** The words in a description, without any HTML (for "is it empty?"). */
+  descText(v: string | null | undefined): string {
+    return String(v || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim();
+  }
+
+  isHtml(v: string | null | undefined): boolean {
+    return /<\/?(p|br|ol|ul|li|strong|em|u|s|a|h[1-6])\b/i.test(String(v || ''));
+  }
+
+  /** Plain text from an older ticket becomes one paragraph per line in the editor. */
+  private toEditorHtml(v: string): string {
+    if (!v || this.isHtml(v)) return v;
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return v.split(/\r?\n/).map((l) => `<p>${l.trim() ? esc(l) : '<br>'}</p>`).join('');
   }
 
   closeForm() {
@@ -238,7 +266,7 @@ export class TicketsTabComponent {
       this.toast.error('Ticket title is required.');
       return;
     }
-    if (!this.form.description.trim()) {
+    if (!this.descText(this.form.description)) {
       this.toast.error('Ticket details / description are required.');
       return;
     }
@@ -272,7 +300,7 @@ export class TicketsTabComponent {
 
     const payload = {
       title: this.form.title.trim(),
-      description: this.form.description.trim(),
+      description: (this.form.description || '').trim(),
       proposedAssigneeId: this.form.proposedAssigneeId,
       priority: this.form.priority,
       startDate: this.form.startDate,

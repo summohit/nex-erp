@@ -5909,3 +5909,83 @@ model SupplementaryPayslip {
   @@index([employeeId])
   @@index([payslipId])
 }
+
+// ── Document Vault (14 Dec 2026) ─────────────────────────────────────────
+// Company documents (policies, BOM verification, SOPs & forms). Only the
+// Super Admin uploads; each document names its audience and a person sees it
+// if they match ANY part of it, worked out live. See docs/Document-Vault-Design.md.
+model VaultFolder {
+  id        Int      @id @default(autoincrement())
+  companyId Int
+  name      String
+  color     String   @default("blue") // blue | purple | green | yellow | red | teal
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model VaultDocument {
+  id               Int       @id @default(autoincrement())
+  companyId        Int
+  folderId         Int
+  title            String
+  description      String?   @db.Text
+  status           String    @default("DRAFT") // DRAFT | PUBLISHED | UNPUBLISHED
+  allowDownload    Boolean   @default(false)
+  /// { everyone, departmentIds, designationIds, roles, allPMs, projectIds, employeeIds }
+  audience         Json
+  reviewDate       DateTime?
+  expiryDate       DateTime?
+  currentVersionId Int?
+  publishedAt      DateTime?
+  reviewNotifiedAt DateTime?
+  createdById      Int?
+  createdByName    String?
+  updatedByName    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([companyId, folderId])
+  @@index([companyId, status])
+}
+
+model VaultDocumentVersion {
+  id             Int      @id @default(autoincrement())
+  documentId     Int
+  versionNo      Int
+  fileUrl        String
+  fileName       String
+  mimeType       String?
+  sizeBytes      Int      @default(0)
+  note           String?
+  uploadedById   Int?
+  uploadedByName String?
+  uploadedAt     DateTime @default(now())
+
+  @@index([documentId])
+}
+
+model VaultAccessLog {
+  id         Int      @id @default(autoincrement())
+  companyId  Int
+  documentId Int
+  versionId  Int?
+  employeeId Int?
+  action     String // OPEN | DOWNLOAD
+  at         DateTime @default(now())
+
+  @@index([documentId])
+  @@index([companyId, employeeId, at])
+}
+
+model VaultStar {
+  id         Int      @id @default(autoincrement())
+  documentId Int
+  employeeId Int
+  createdAt  DateTime @default(now())
+
+  @@unique([documentId, employeeId])
+  @@index([employeeId])
+}

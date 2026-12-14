@@ -35,7 +35,9 @@
     </div>
 
     <!-- ── The form ────────────────────────────────────────────────────── -->
-    <div class="tk-form" *ngIf="editing() !== null">
+    <!-- 14 Dec 2026: the form opens in a pop-up. -->
+    <div class="tk-modal-overlay" *ngIf="editing() !== null">
+    <div class="tk-form tk-modal" role="dialog" aria-modal="true">
       <div class="tk-form-head">
         <div>
           <h3>{{ editing() === 'new' ? 'Raise a ticket' : 'Edit ticket' }}</h3>
@@ -55,13 +57,14 @@
           <small class="tk-error-msg" *ngIf="submitted() && !form.title.trim()">Title is required.</small>
         </label>
 
-        <label class="tk-field tk-span-2">
+        <div class="tk-field tk-span-2">
           <span class="tk-label-text">Details <span class="tk-req">*</span></span>
-          <textarea rows="3" [(ngModel)]="form.description"
-                    placeholder="What the client asked for, and anything the approver needs to weigh it up"
-                    [class.invalid]="submitted() && !form.description.trim()"></textarea>
-          <small class="tk-error-msg" *ngIf="submitted() && !form.description.trim()">Details are required.</small>
-        </label>
+          <quill-editor class="tk-quill" [class.invalid]="submitted() && !descText(form.description)"
+                        [(ngModel)]="form.description" [modules]="quillModules"
+                        [styles]="{ 'min-height': '140px' }"
+                        placeholder="What the client asked for, and anything the approver needs to weigh it up"></quill-editor>
+          <small class="tk-error-msg" *ngIf="submitted() && !descText(form.description)">Details are required.</small>
+        </div>
 
         <!-- Searchable Assignee with User Icons -->
         <div class="tk-field tk-relative">
@@ -193,6 +196,7 @@
         </button>
       </div>
     </div>
+    </div>
 
     <!-- ── Loading / empty ─────────────────────────────────────────────── -->
     <div class="tk-loading" *ngIf="loading()">
@@ -228,7 +232,8 @@
         </div>
 
         <h4 class="tk-card-title">{{ t.title }}</h4>
-        <p class="tk-card-desc" *ngIf="t.description">{{ t.description }}</p>
+        <div class="tk-card-desc tk-card-desc-html" *ngIf="t.description && isHtml(t.description)" [innerHTML]="t.description"></div>
+        <p class="tk-card-desc" *ngIf="t.description && !isHtml(t.description)">{{ t.description }}</p>
 
         <div class="tk-meta">
           <!-- Assignee with Avatar / Icon -->

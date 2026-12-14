@@ -30,7 +30,9 @@ import {
   LucideEye,
   LucideEyeOff,
   LucideArrowRight,
-  LucideMenu
+  LucideMenu,
+  LucideArrowUpDown,
+  LucideFolderLock
 } from '@lucide/angular';
 import { HotToastService } from '@ngneat/hot-toast';
 import { DialogService } from '../../shared/services/dialog.service';
@@ -51,7 +53,7 @@ import { ProjectsService } from '../../services/projects';
     LucideSearch, LucideBell, LucideUser, LucideLogOut,
     LucideChevronDown, LucideX, LucideKanban, LucideClock,
     LucidePlay, LucideSquare, LucideLoader2, LucideLock, LucideEye, LucideEyeOff,
-    LucideArrowRight, LucideMenu
+    LucideArrowRight, LucideMenu, LucideArrowUpDown, LucideFolderLock
   ],
   templateUrl: './header-v2.html',
   styleUrls: ['./header-v2.css']
@@ -630,6 +632,21 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
     const fn = (u.employee?.firstName || u.firstName || '').charAt(0).toUpperCase();
     const ln = (u.employee?.lastName || u.lastName || '').charAt(0).toUpperCase();
     return (fn + ln) || 'U';
+  }
+
+  /** Ask MIRA's header button is hidden for now (14 Dec 2026). Set to false to bring it back. */
+  readonly askMiraHidden = true;
+
+  /** Document Vault opens as its own app in a new tab (14 Dec 2026). */
+  openVault() {
+    this.isProfileMenuOpen.set(false);
+    window.open('/vault', '_blank');
+  }
+
+  /** Arrange menu now lives in the profile menu (14 Dec 2026). */
+  openArrangeMenu() {
+    this.isProfileMenuOpen.set(false);
+    this.layout.setArrangingMenu(true);
   }
 
   isMiraAllowed(): boolean { return ['SUPERADMIN', 'SUPER_ADMIN'].includes(this.currentUser()?.role); }
