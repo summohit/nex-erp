@@ -95,7 +95,12 @@ export class PdfService {
     const employeeId = emp.employeeCode || (emp.id != null ? String(emp.id) : '-');
     const designation = emp.designation?.name || 'Staff';
     const department = emp.department?.name || 'General';
-    const salarySlipNo = `${year}/${String(payslipData.month || 1).padStart(2, '0')}/${emp.id ?? payslipData.id}`;
+    // 14 Dec 2026: a supplementary payslip looks exactly like the original
+    // (user's call) — only its slip number differs, e.g. 2026/11/125-1.
+    const sup = payslipData.supplementary as null | { slipNo: string };
+    const salarySlipNo = sup
+      ? sup.slipNo
+      : `${year}/${String(payslipData.month || 1).padStart(2, '0')}/${emp.id ?? payslipData.id}`;
     // Paid days (5 Nov 2026): days in the month less absent days, e.g. 31 − 0.5 = 30.5.
     const daysInMonth = new Date(Date.UTC(Number(payslipData.year) || year, Number(payslipData.month) || 1, 0)).getUTCDate();
     // A mid-month joiner is paid from the joining date.

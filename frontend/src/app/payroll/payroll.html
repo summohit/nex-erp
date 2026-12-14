@@ -202,8 +202,8 @@
     </button>
   </app-page-header>
 
-  <!-- 2. Single-Row KPI Stat Cards (Processing, Payslips, Structure) -->
-  <div class="kpi-summary-grid" *ngIf="isAdmin() && (activeTab() === 'processing' || activeTab() === 'payslips' || activeTab() === 'structure')">
+  <!-- 2. Single-Row KPI Stat Cards (Processing, Payslips, Structure, Supplementary) -->
+  <div class="kpi-summary-grid" *ngIf="(isAdmin() && (activeTab() === 'processing' || activeTab() === 'payslips' || activeTab() === 'structure')) || (isSuperAdminUser() && activeTab() === 'supplementary')">
     <ng-container *ngIf="activeTab() === 'processing' || activeTab() === 'payslips'">
       <div class="kpi-card kpi-gross kpi-click" (click)="openKpi('gross')" title="See details">
         <div class="kpi-icon-wrapper">
@@ -301,6 +301,52 @@
         </div>
       </div>
     </ng-container>
+
+    <ng-container *ngIf="activeTab() === 'supplementary' && isSuperAdminUser()">
+      <div class="kpi-card kpi-gross" [class.kpi-active]="!supStatus()" (click)="supStatus.set('')" title="Show all supplementary slips">
+        <div class="kpi-icon-wrapper">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value">₹{{ (supTotal('PAID') + supTotal('DRAFT')) | number:'1.0-0' }}</span>
+          <span class="kpi-label">Total Supplementary</span>
+          <span class="kpi-subtext">{{ getMonthName(selectedMonth()) }} {{ selectedYear() }} · {{ supList().length }} {{ supList().length === 1 ? 'slip' : 'slips' }}</span>
+        </div>
+      </div>
+
+      <div class="kpi-card kpi-net" [class.kpi-active]="supStatus() === 'PAID'" (click)="supStatus.set(supStatus() === 'PAID' ? '' : 'PAID')" title="Filter paid slips">
+        <div class="kpi-icon-wrapper">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value text-emerald">₹{{ supTotal('PAID') | number:'1.0-0' }}</span>
+          <span class="kpi-label">Paid Payout</span>
+          <span class="kpi-subtext">Disbursed &amp; finalized</span>
+        </div>
+      </div>
+
+      <div class="kpi-card kpi-claims" [class.kpi-active]="supStatus() === 'DRAFT'" (click)="supStatus.set(supStatus() === 'DRAFT' ? '' : 'DRAFT')" title="Filter draft slips">
+        <div class="kpi-icon-wrapper">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value" [class.t-amber]="supTotal('DRAFT') > 0">₹{{ supTotal('DRAFT') | number:'1.0-0' }}</span>
+          <span class="kpi-label">Draft Pending</span>
+          <span class="kpi-subtext">Awaiting payment confirmation</span>
+        </div>
+      </div>
+
+      <div class="kpi-card kpi-deductions" (click)="setTab('processing')" title="Open Salary Processing to generate a supplementary slip">
+        <div class="kpi-icon-wrapper">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+        </div>
+        <div class="kpi-info">
+          <span class="kpi-value">{{ supFiltered().length }} / {{ supList().length }}</span>
+          <span class="kpi-label">Supplementary Slips</span>
+          <span class="kpi-subtext">Original monthly slips stay unchanged</span>
+        </div>
+      </div>
+    </ng-container>
   </div>
 
   <!-- Deductions breakdown (13 Nov 2026): each deduction with its share of the total -->
@@ -370,6 +416,15 @@
         [class.active]="activeTab() === 'pay-profiles'" 
         (click)="setTab('pay-profiles')">
         Pay Profiles
+      </button>
+
+      <!-- 14 Dec 2026: money paid later against a paid month (Super Admin) -->
+      <button 
+        *ngIf="isSuperAdminUser()" 
+        class="tab-btn"
+        [class.active]="activeTab() === 'supplementary'" 
+        (click)="setTab('supplementary')">
+        Supplementary
       </button>
     </div>
 
@@ -886,9 +941,28 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon text-emerald"><polyline points="20 6 9 17 4 12"></polyline></svg>
             <span class="menu-text">Mark as Paid</span>
           </button>
+          <!-- 14 Dec 2026: pay something later against this already-paid month.
+               None yet → generate one; already made → view it, and edit while it is a draft. -->
+          <ng-container *ngIf="payslip.status === 'PAID' && isSuperAdminUser()">
+            <button mat-menu-item (click)="openSupplementary(payslip)" *ngIf="!supFor(payslip.id)">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon text-primary"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+              <span class="menu-text">Generate supplementary slip</span>
+            </button>
+            <ng-container *ngIf="supFor(payslip.id) as sp">
+              <button mat-menu-item (click)="viewSupplementary(sp)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon text-primary"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="13" x2="15" y2="13"></line><line x1="9" y1="17" x2="15" y2="17"></line></svg>
+                <span class="menu-text">View supplementary slip</span>
+              </button>
+              <button mat-menu-item (click)="editSupplementary(sp)" *ngIf="sp.status !== 'PAID'">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon text-primary"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                <span class="menu-text">Edit supplementary slip</span>
+              </button>
+            </ng-container>
+          </ng-container>
         </ng-template>
       </mat-menu>
     </div>
+
   </div>
 
   <!-- ==================== TAB 2: PAYSLIPS ==================== -->
@@ -1023,6 +1097,15 @@
             <div class="meta-info">
               <span>Working Days: <strong>{{ p.workingDays }}</strong></span>
               <span>LOP Penalty: <strong class="text-rose">₹{{ p.lossOfPay }}</strong></span>
+            </div>
+            <!-- 14 Dec 2026: paid later against this month -->
+            <div class="sup-mine" *ngFor="let x of mySupFor(p)" (click)="$event.stopPropagation(); downloadSupplementary(x)" title="Download the supplementary payslip">
+              <div class="sup-mine-top">
+                <span class="sup-mine-tag">Supplementary</span>
+                <strong>+₹{{ x.netPay.toLocaleString('en-IN') }}</strong>
+              </div>
+              <div class="sup-mine-reason">{{ x.reason }}</div>
+              <div class="sup-mine-foot">Paid {{ x.paidOn | date:'d MMM y':'+0530' }} · Download PDF</div>
             </div>
           </div>
           <div class="card-footer">
@@ -1801,6 +1884,252 @@
           <p>You haven't submitted any expense claims yet.</p>
         </div>
       </ng-template>
+    </div>
+  </div>
+
+  <!-- ==================== TAB: SUPPLEMENTARY (14 Dec 2026) ==================== -->
+  <div class="tab-content" *ngIf="activeTab() === 'supplementary' && isSuperAdminUser()">
+    <div class="processing-section">
+
+      <!-- Context Banner matching Salary Processing info strips -->
+      <div class="sup-context-banner">
+        <div class="sup-context-left">
+          <div class="sup-context-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+          </div>
+          <div class="sup-context-copy">
+            <h4>Supplementary Payslips · {{ getMonthName(selectedMonth()) }} {{ selectedYear() }}</h4>
+            <p>Money paid later against this month (e.g. a deduction refunded or arrears). The month's own payslips, totals and bank file are not changed.</p>
+          </div>
+        </div>
+        <button type="button" class="sup-goto-processing-btn" (click)="setTab('processing')">
+          <span>Generate from Salary Processing</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+        </button>
+      </div>
+
+      <!-- MIRA Single-Row Filter Bar (identical to Salary Processing) -->
+      <div class="mira-filter-bar">
+        <div class="mira-search-box">
+          <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" class="search-input-field" placeholder="Search employee, ID or reason..." [ngModel]="supSearch()" (ngModelChange)="supSearch.set($event)">
+          <button *ngIf="supSearch()" type="button" class="clear-search-btn" (click)="supSearch.set('')" title="Clear Search">✕</button>
+        </div>
+        <div class="mira-select-sm">
+          <app-searchable-select [options]="monthOptions()" [value]="+selectedMonth()" [clearable]="false" placeholder="Month" (valueChange)="onSelectMonth($event)"></app-searchable-select>
+        </div>
+        <div class="mira-select-xs">
+          <app-searchable-select [options]="yearOptions" [value]="+selectedYear()" [clearable]="false" placeholder="Year" (valueChange)="onSelectYear($event)"></app-searchable-select>
+        </div>
+        <div class="mira-select-sm">
+          <app-searchable-select [options]="supStatusOptions" [value]="supStatus()" [clearable]="!!supStatus()" placeholder="All statuses" (valueChange)="supStatus.set($event || '')"></app-searchable-select>
+        </div>
+        <button type="button" class="mira-btn-secondary" (click)="exportSupplementary()" [disabled]="!supList().length">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Export Excel</span>
+        </button>
+        <button type="button" class="clear-all-filters" *ngIf="supSearch() || supStatus()" (click)="supSearch.set(''); supStatus.set('')">
+          Clear all
+        </button>
+        <span class="mira-showing-count">Showing <strong>{{ supFiltered().length }}</strong> of <strong>{{ supList().length }}</strong></span>
+      </div>
+
+      <!-- Supplementary Data Table (same design system as Salary Processing Table) -->
+      <div class="table-responsive salary-table-wrapper" [class.sup-wrapper-with-footer]="supFiltered().length > 0" tabindex="0" role="region" aria-label="Supplementary payslips table">
+        <table class="table salary-data-table processing-table sup-processing-table">
+          <thead>
+            <tr>
+              <th class="th-emp">
+                <div class="th-content"><span>Employee</span></div>
+              </th>
+              <th>
+                <div class="th-content"><span>Type</span></div>
+              </th>
+              <th>
+                <div class="th-content"><span>Reason</span></div>
+              </th>
+              <th class="th-amount text-right">
+                <div class="th-content th-right"><span>Gross Amount</span></div>
+              </th>
+              <th class="th-amount text-right th-break th-ded">
+                <div class="th-content th-right"><span>Deductions</span></div>
+              </th>
+              <th class="th-amount text-right">
+                <div class="th-content th-right"><span>Net Pay</span></div>
+              </th>
+              <th class="text-center">
+                <div class="th-content justify-content-center"><span>Status</span></div>
+              </th>
+              <th>
+                <div class="th-content"><span>Created By</span></div>
+              </th>
+              <th class="th-action text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Empty state matching Salary Processing -->
+            <tr *ngIf="supFiltered().length === 0">
+              <td colspan="9" class="text-center py-5">
+                <div class="empty-table-state">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                  <p class="mt-2 text-secondary font-medium">
+                    {{ supList().length ? 'No supplementary slips found matching current filters.' : 'No supplementary slips generated for ' + getMonthName(selectedMonth()) + ' ' + selectedYear() + ' yet.' }}
+                  </p>
+                  <p class="sup-empty-hint" *ngIf="!supList().length">
+                    Open any <strong>Paid</strong> payslip's menu in Salary Processing and choose <strong>Generate supplementary slip</strong>.
+                  </p>
+                  <div class="mt-3" *ngIf="!supList().length">
+                    <button type="button" class="mira-btn-secondary" (click)="setTab('processing')">
+                      Go to Salary Processing →
+                    </button>
+                  </div>
+                  <div class="mt-2" *ngIf="supList().length > 0 && (supSearch() || supStatus())">
+                    <button type="button" class="mira-btn-secondary" (click)="supSearch.set(''); supStatus.set('')">Clear All Filters</button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Supplementary Slip Rows -->
+            <tr *ngFor="let r of supFiltered()" class="salary-row processing-row" [id]="'sup-row-' + r.id" [class.sup-row-new]="r.id === supHighlightId()">
+              <!-- 1. Employee Profile Cell (Avatar, Name, Designation/Dept, Emp Code) -->
+              <td class="td-employee">
+                <div class="emp-profile-cell" (click)="viewSupplementary(r)" title="Open supplementary slip PDF">
+                  <img *ngIf="r.employee?.avatarUrl" [src]="r.employee!.avatarUrl" alt="" class="row-avatar-img">
+                  <div class="row-avatar-circle" *ngIf="!r.employee?.avatarUrl">
+                    {{ (r.employee?.firstName || 'E').charAt(0) }}{{ (r.employee?.lastName || '').charAt(0) }}
+                  </div>
+                  <div class="emp-name-stack">
+                    <div class="emp-display-name">{{ supName(r) }}<span class="sup-new-badge" *ngIf="r.id === supHighlightId()">New</span></div>
+                    <div class="emp-sub-designation" *ngIf="r.employee?.designation?.name || r.employee?.department?.name">
+                      {{ r.employee?.designation?.name || 'Staff' }}<ng-container *ngIf="r.employee?.department?.name"> · {{ r.employee?.department?.name }}</ng-container>
+                    </div>
+                    <div class="emp-sub-code" *ngIf="r.employee?.employeeCode">ID {{ r.employee?.employeeCode }}</div>
+                  </div>
+                </div>
+              </td>
+
+              <!-- 2. Type & Earning Component -->
+              <td class="sup-td-type">
+                <span class="sup-kind-badge" [attr.data-kind]="r.kind">{{ r.kindLabel || r.kind }}</span>
+                <div class="sup-comp-sub" *ngIf="r.lines && r.lines.length">Under {{ r.lines[0].componentName }}</div>
+              </td>
+
+              <!-- 3. Reason -->
+              <td class="sup-td-reason">
+                <div class="sup-reason-cell" [title]="r.reason">{{ r.reason }}</div>
+              </td>
+
+              <!-- 4. Gross Amount -->
+              <td class="text-right font-medium td-num">
+                ₹{{ (r.totalEarnings || 0) | number:'1.2-2' }}
+              </td>
+
+              <!-- 5. Deductions -->
+              <td class="text-right td-num td-break td-ded">
+                <span *ngIf="r.totalDeductions; else noSupDed" class="t-rose font-medium">₹{{ r.totalDeductions | number:'1.2-2' }}</span>
+                <ng-template #noSupDed><span class="text-slate-400">—</span></ng-template>
+              </td>
+
+              <!-- 6. Net Pay -->
+              <td class="text-right td-num" (click)="viewSupplementary(r)" style="cursor: pointer;">
+                <span class="net-pay-amount">₹{{ (r.netPay || 0) | number:'1.2-2' }}</span>
+              </td>
+
+              <!-- 7. Status -->
+              <td class="text-center">
+                <span class="status-pill status-{{ (r.status || 'DRAFT').toLowerCase() }}">
+                  <span class="status-dot"></span>
+                  {{ r.status === 'PAID' ? 'Paid' : 'Draft' }}
+                </span>
+                <div class="paid-on-note" *ngIf="r.paidOn">{{ r.paidOn | date:'d MMM y':'+0530' }}</div>
+                <div class="sup-emailed-pill" *ngIf="r.emailSentAt">✓ Emailed</div>
+              </td>
+
+              <!-- 8. Created By -->
+              <td>
+                <div class="sup-created-stack">
+                  <span class="sup-creator-name">{{ r.createdByName || '—' }}</span>
+                  <span class="sup-created-date" *ngIf="r.createdAt">{{ r.createdAt | date:'d MMM y':'+0530' }}</span>
+                </div>
+              </td>
+
+              <!-- 9. Actions (32px Outlined Icon Buttons + MatMenu matching Salary Processing) -->
+              <td class="td-action text-center">
+                <div class="row-actions-group">
+                  <button type="button" class="g-icon-btn" (click)="viewSupplementary(r)" title="View Supplementary Slip" aria-label="View Supplementary Slip">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  </button>
+                  <button type="button" class="g-icon-btn" (click)="downloadSupplementary(r)" title="Download PDF" aria-label="Download PDF">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  </button>
+                  <button *ngIf="r.status !== 'PAID'" type="button" class="g-icon-btn" (click)="editSupplementary(r)" title="Edit Supplementary Slip" aria-label="Edit Supplementary Slip">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                  </button>
+                  <button *ngIf="r.status === 'PAID'" type="button" class="g-icon-btn" (click)="emailSupplementary(r)" [title]="r.emailSentAt ? 'Email slip again' : 'Send slip by email'" aria-label="Email Supplementary Slip">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                  </button>
+                  <button type="button"
+                          class="g-icon-btn"
+                          [matMenuTriggerFor]="supActionMenu"
+                          [matMenuTriggerData]="{ row: r }"
+                          title="More actions"
+                          aria-label="More actions">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Table Summary Footer (identical to Salary Processing) -->
+      <div class="table-summary-footer" *ngIf="supFiltered().length > 0">
+        <div class="footer-count">
+          Showing <strong>1</strong> to <strong>{{ supFiltered().length }}</strong> of <strong>{{ supList().length }}</strong> supplementary slips
+        </div>
+        <div class="footer-totals">
+          <span class="tot-item">Paid Payout: <strong class="text-emerald">₹{{ supTotal('PAID') | number:'1.2-2' }}</strong></span>
+          <span class="tot-sep">•</span>
+          <span class="tot-item">Draft Pending: <strong class="text-amber">₹{{ supTotal('DRAFT') | number:'1.2-2' }}</strong></span>
+          <span class="tot-sep">•</span>
+          <span class="tot-item">Total Net: <strong class="text-emerald">₹{{ (supTotal('PAID') + supTotal('DRAFT')) | number:'1.2-2' }}</strong></span>
+        </div>
+      </div>
+
+      <!-- MatMenu for Supplementary Row Actions -->
+      <mat-menu #supActionMenu="matMenu" class="custom-action-menu">
+        <ng-template matMenuContent let-row="row">
+          <button mat-menu-item (click)="viewSupplementary(row)">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <span class="menu-text">View Payslip</span>
+          </button>
+          <button mat-menu-item (click)="downloadSupplementary(row)">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span class="menu-text">Download PDF</span>
+          </button>
+          <ng-container *ngIf="row.status !== 'PAID'">
+            <button mat-menu-item (click)="editSupplementary(row)">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon text-primary"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              <span class="menu-text">Edit Slip</span>
+            </button>
+            <button mat-menu-item (click)="openSupPay(row)" class="text-success">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon text-emerald"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              <span class="menu-text">Mark as Paid</span>
+            </button>
+            <button mat-menu-item (click)="deleteSupplementary(row)" class="sup-menu-danger">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon t-rose"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              <span class="menu-text t-rose">Delete Draft</span>
+            </button>
+          </ng-container>
+          <button mat-menu-item *ngIf="row.status === 'PAID'" (click)="emailSupplementary(row)">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="menu-svg-icon text-primary"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+            <span class="menu-text">{{ row.emailSentAt ? 'Email Slip Again' : 'Send Slip by Email' }}</span>
+          </button>
+        </ng-template>
+      </mat-menu>
+
     </div>
   </div>
 
@@ -4423,5 +4752,228 @@
       <ng-container *ngIf="k === 'ded'">GST {{ inr(deductionBreakdown().gst) }} is paid to consultants on top of the fee, so it isn't a deduction.</ng-container>
       <ng-container *ngIf="k === 'net'">Net pay = gross − deductions − loss of pay (+ approved expenses, if any). Click a row to open the payslip.</ng-container>
     </footer>
+  </div>
+</div>
+
+<!-- 14 Dec 2026: create / edit a supplementary payslip -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="supForm() as f" (click)="f.busy || supForm.set(null)">
+  <div class="indiv-modal sup-modal" role="dialog" aria-modal="true" aria-labelledby="sup-modal-title" (click)="$event.stopPropagation()">
+    <div class="indiv-head sup-modal-head">
+      <div class="sup-head-left">
+        <div class="sup-head-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <line x1="9" y1="15" x2="15" y2="15"></line>
+          </svg>
+        </div>
+        <div class="sup-head-titles">
+          <h3 id="sup-modal-title">{{ f.id ? 'Edit supplementary slip' : 'Supplementary slip' }}</h3>
+          <p>Separate payout issued against an already-paid payroll month</p>
+        </div>
+      </div>
+      <button type="button" class="indiv-x sup-close-btn" (click)="supForm.set(null)" aria-label="Close">
+        <svg lucideX size="16"></svg>
+      </button>
+    </div>
+
+    <div class="indiv-body sup-modal-body">
+      <div class="sup-who">
+        <div class="sup-who-avatar" aria-hidden="true">
+          <img *ngIf="f.payslip.employee?.avatarUrl" [src]="f.payslip.employee.avatarUrl" alt="">
+          <span *ngIf="!f.payslip.employee?.avatarUrl">{{ (f.payslip.employee?.firstName || 'E').charAt(0) }}{{ (f.payslip.employee?.lastName || '').charAt(0) }}</span>
+        </div>
+        <div class="sup-who-info">
+          <strong>{{ f.payslip.employee?.firstName }} {{ f.payslip.employee?.lastName }}</strong>
+          <span>For {{ getMonthName(f.payslip.month) }} {{ f.payslip.year }} · that payslip is paid and stays unchanged</span>
+        </div>
+        <span class="sup-who-badge">
+          <i aria-hidden="true"></i>
+          Original Paid
+        </span>
+      </div>
+
+      <div class="indiv-field sup-field">
+        <label class="sup-label">Type</label>
+        <div class="sup-kinds" role="radiogroup" aria-label="Supplementary slip type">
+          <button type="button"
+                  *ngFor="let k of supKinds"
+                  class="sup-kind"
+                  [class.on]="f.kind === k.id"
+                  [attr.aria-pressed]="f.kind === k.id"
+                  (click)="patchSup({ kind: k.id })">
+            <span class="sup-kind-dot" aria-hidden="true"></span>
+            <span>{{ k.label }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sup-row2">
+        <div class="indiv-field sup-field">
+          <label class="sup-label" for="sup-amount-input">Amount to pay (₹) <span class="req" aria-hidden="true">*</span></label>
+          <div class="sup-amt-box">
+            <span class="sup-amt-prefix" aria-hidden="true">₹</span>
+            <input id="sup-amount-input"
+                   type="number"
+                   min="0"
+                   step="any"
+                   class="sup-amt-input"
+                   placeholder="e.g. 1250"
+                   required
+                   [ngModel]="f.amount"
+                   (ngModelChange)="patchSup({ amount: $event })">
+          </div>
+        </div>
+        <div class="indiv-field sup-field">
+          <label class="sup-label" for="sup-component-select">Show on the slip as</label>
+          <select id="sup-component-select"
+                  class="indiv-search sup-select"
+                  [ngModel]="f.component"
+                  (ngModelChange)="patchSup({ component: $event })">
+            <option *ngFor="let c of f.componentOptions" [value]="c">{{ c }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sup-info-callout">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <p class="sup-hint sup-note" *ngIf="supPreview() as pv">The employee gets the {{ getMonthName(f.payslip.month) }} {{ f.payslip.year }} payslip again, unchanged, with this amount added to "{{ f.component }}": <strong>₹{{ pv.compBefore | number:'1.0-2' }} → ₹{{ pv.compAfter | number:'1.0-2' }}</strong>, net <strong>₹{{ pv.netBefore | number:'1.0-2' }} → ₹{{ pv.netAfter | number:'1.0-2' }}</strong>. Type and reason are not printed.</p>
+      </div>
+
+      <div class="indiv-field sup-field">
+        <label class="sup-label" for="sup-reason-input">
+          <span>Reason <span class="req" aria-hidden="true">*</span></span>
+          <small class="sup-hint" id="sup-reason-hint">For your records and the email; not printed on the slip</small>
+        </label>
+        <textarea id="sup-reason-input"
+                  class="sup-textarea"
+                  rows="3"
+                  maxlength="2000"
+                  required
+                  aria-describedby="sup-reason-hint"
+                  placeholder="e.g. Came on time on 12 Nov; late deduction refunded"
+                  [ngModel]="f.reason"
+                  (ngModelChange)="patchSup({ reason: $event })"></textarea>
+      </div>
+
+      <div class="indiv-field sup-field">
+        <div class="sup-ded-header">
+          <div>
+            <label class="sup-label">Deductions</label>
+            <small class="sup-hint">Usually none: PF / ESI were already worked out on the full salary. Add one only if this case needs it.</small>
+          </div>
+        </div>
+
+        <div class="sup-ded-list" *ngIf="f.deductions.length > 0">
+          <div class="sup-ded" *ngFor="let d of f.deductions; let i = index">
+            <input type="text"
+                   class="indiv-search sup-ded-name"
+                   placeholder="Component (e.g. TDS)"
+                   aria-label="Deduction component name"
+                   [ngModel]="d.componentName"
+                   (ngModelChange)="setSupDeduction(i, { componentName: $event })">
+            <div class="sup-amt-box sup-ded-amt-box">
+              <span class="sup-amt-prefix" aria-hidden="true">₹</span>
+              <input type="number"
+                     min="0"
+                     step="any"
+                     class="sup-amt-input"
+                     placeholder="0"
+                     aria-label="Deduction amount in rupees"
+                     [ngModel]="d.amount"
+                     (ngModelChange)="setSupDeduction(i, { amount: $event })">
+            </div>
+            <button type="button" class="sup-remove-btn" (click)="removeSupDeduction(i)" aria-label="Remove deduction">
+              <svg lucideX size="14"></svg>
+              <span>Remove</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="sup-add-ded-btn" (click)="addSupDeduction()">
+          <span class="sup-add-plus" aria-hidden="true">+</span>
+          <span>Add deduction</span>
+        </button>
+      </div>
+
+      <div class="sup-net" [class.is-zero]="supNet() === 0" [class.is-neg]="supNet() < 0">
+        <div class="sup-net-left">
+          <span class="sup-net-title">Net paid to the employee</span>
+          <small class="sup-net-sub" *ngIf="f.deductions.length > 0">
+            ₹{{ (f.amount || 0) | number:'1.0-2' }} gross − ₹{{ ((f.amount || 0) - supNet()) | number:'1.0-2' }} deductions
+          </small>
+        </div>
+        <strong>₹{{ supNet() | number:'1.0-2' }}</strong>
+      </div>
+    </div>
+
+    <div class="indiv-foot sup-modal-foot">
+      <button type="button" class="mira-btn-secondary" (click)="supForm.set(null)" [disabled]="f.busy">Cancel</button>
+      <button type="button" class="mira-btn-primary sup-save-btn" (click)="saveSupplementary()" [disabled]="f.busy">{{ f.busy ? 'Saving…' : f.id ? 'Save changes' : 'Save as draft' }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- 14 Dec 2026: mark a supplementary slip paid -->
+<div class="modal-overlay-blur modal-overlay-top" *ngIf="supPay() as st" (click)="st.busy || supPay.set(null)">
+  <div class="indiv-modal sup-modal sup-pay-modal" role="dialog" aria-modal="true" aria-labelledby="sup-pay-modal-title" (click)="$event.stopPropagation()">
+    <div class="indiv-head sup-modal-head">
+      <div class="sup-head-left">
+        <div class="sup-head-icon is-emerald" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+            <polyline points="22 4 12 14.01 9 11.01"></polyline>
+          </svg>
+        </div>
+        <div class="sup-head-titles">
+          <h3 id="sup-pay-modal-title">Mark supplementary slip paid</h3>
+          <p>Confirm payment date and notify employee</p>
+        </div>
+      </div>
+      <button type="button" class="indiv-x sup-close-btn" (click)="supPay.set(null)" aria-label="Close">
+        <svg lucideX size="16"></svg>
+      </button>
+    </div>
+
+    <div class="indiv-body sup-modal-body">
+      <div class="sup-who">
+        <div class="sup-who-avatar" aria-hidden="true">
+          <img *ngIf="st.row.employee?.avatarUrl" [src]="st.row.employee.avatarUrl" alt="">
+          <span *ngIf="!st.row.employee?.avatarUrl">{{ (st.row.employee?.firstName || 'E').charAt(0) }}{{ (st.row.employee?.lastName || '').charAt(0) }}</span>
+        </div>
+        <div class="sup-who-info">
+          <strong>{{ supName(st.row) }} · ₹{{ st.row.netPay | number:'1.0-2' }}</strong>
+          <span>For {{ getMonthName(st.row.month) }} {{ st.row.year }} · {{ st.row.reason }}</span>
+        </div>
+      </div>
+
+      <div class="indiv-field sup-field">
+        <label class="sup-label" for="sup-paid-on-input">Paid on</label>
+        <input id="sup-paid-on-input"
+               type="date"
+               class="indiv-search sup-input"
+               [ngModel]="st.paidOn"
+               (ngModelChange)="supPay.set({ row: st.row, paidOn: $event, busy: st.busy })">
+      </div>
+
+      <div class="sup-info-callout">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <p class="sup-hint sup-note">The employee gets a notification and an email with the PDF. After this the slip can no longer be changed or deleted.</p>
+      </div>
+    </div>
+
+    <div class="indiv-foot sup-modal-foot">
+      <button type="button" class="mira-btn-secondary" (click)="supPay.set(null)" [disabled]="st.busy">Cancel</button>
+      <button type="button" class="mira-btn-primary sup-save-btn" (click)="confirmSupPay()" [disabled]="st.busy || !st.paidOn">{{ st.busy ? 'Saving…' : 'Mark paid & email' }}</button>
+    </div>
   </div>
 </div>

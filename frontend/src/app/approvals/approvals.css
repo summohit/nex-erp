@@ -208,14 +208,21 @@
   gap: 14px;
 }
 
+/* 14 Dec 2026: a seventh card (Extra Hours & Budget) for Super Admin / Admin. */
+.ap-kpi-grid.has-hours {
+  grid-template-columns: repeat(7, 1fr);
+}
+
 @media (max-width: 1200px) {
-  .ap-kpi-grid {
+  .ap-kpi-grid,
+  .ap-kpi-grid.has-hours {
     grid-template-columns: repeat(3, 1fr);
   }
 }
 
 @media (max-width: 640px) {
-  .ap-kpi-grid {
+  .ap-kpi-grid,
+  .ap-kpi-grid.has-hours {
     grid-template-columns: repeat(2, 1fr);
   }
 }
@@ -302,6 +309,12 @@
   background: #fff1f2;
   border: 1px solid #fecdd3;
   color: #e11d48;
+}
+
+.tone-indigo {
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #4f46e5;
 }
 
 .kpi-val {
@@ -931,6 +944,12 @@
   background: #fff1f2;
   color: #e11d48;
   border: 1px solid #fecdd3;
+}
+
+.k-HOURS {
+  background: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid #c7d2fe;
 }
 
 .k-RELEASE {

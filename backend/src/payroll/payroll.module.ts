@@ -18,11 +18,13 @@ import { PayrollDryRunService } from './pay-profiles/payroll-dry-run.service';
 import { MailModule } from '../mail/mail.module';
 import { PayrollReviewService } from './payroll-review.service';
 import { PayrollReviewController } from './payroll-review.controller';
+import { SupplementaryPayslipsService } from './supplementary-payslips.service';
+import { SupplementaryPayslipsController } from './supplementary-payslips.controller';
 
 @Module({
   imports: [PrismaModule, ApprovalsModule, NotificationsModule, MailModule],
-  controllers: [PayrollReviewController, PayrollController, PayrollSettingsController, PayrollMastersController, PayProfilesController],
-  providers: [PayrollReviewService, PayrollService, PdfService, EmailService, PayrollSettingsService, PayrollMastersService, PayProfilesService, DocumentReaderService, PayrollCompareService, PayrollDryRunService],
+  controllers: [SupplementaryPayslipsController, PayrollReviewController, PayrollController, PayrollSettingsController, PayrollMastersController, PayProfilesController],
+  providers: [SupplementaryPayslipsService, PayrollReviewService, PayrollService, PdfService, EmailService, PayrollSettingsService, PayrollMastersService, PayProfilesService, DocumentReaderService, PayrollCompareService, PayrollDryRunService],
   exports: [PayrollService, PdfService, EmailService, PayrollSettingsService, PayrollMastersService, PayProfilesService]
 })
 export class PayrollModule {}

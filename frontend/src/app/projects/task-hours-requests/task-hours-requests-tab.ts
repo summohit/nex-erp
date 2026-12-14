@@ -37,6 +37,7 @@ import {
   LucideLayers,
   LucidePencil,
   LucideEllipsis,
+  LucideArrowRight,
 } from '@lucide/angular';
 import {
   TaskHoursRequestsService,
@@ -45,6 +46,7 @@ import {
 } from '../../services/task-hours-requests';
 import { ProjectsService, ScopeRequest } from '../../services/projects';
 import { BudgetRequestsService, BudgetRequest } from '../../services/budget-requests';
+import { ProfileModalService } from '../../shared/profile-modal/profile-modal.service';
 import { DialogService } from '../../shared/services/dialog.service';
 import { AuthService } from '../../services/auth.service';
 import { DialogHostComponent } from '../../shared/components/dialog-host/dialog-host.component';
@@ -117,6 +119,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     LucideLayers,
     LucidePencil,
     LucideEllipsis,
+    LucideArrowRight,
   ],
   templateUrl: './task-hours-requests-tab.html',
   styleUrls: ['./task-hours-requests-tab.css'],
@@ -132,6 +135,7 @@ export class TaskHoursRequestsTabComponent {
 
   private projectsApi = inject(ProjectsService);
   private budgetApi = inject(BudgetRequestsService);
+  profileModal = inject(ProfileModalService);
   private locationApi = inject(VisitLocationRequestsService);
   private fieldVisitApi = inject(FieldVisitRequestsService);
   private route = inject(ActivatedRoute);
@@ -1355,6 +1359,9 @@ export class TaskHoursRequestsTabComponent {
     return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${ampm}`;
   }
 
+  // ── Budget / extra-hours View modal (14 Dec 2026) ─────────────────────────
+  viewingBudget = signal<BudgetRequest | null>(null);
+
   // ── Task Details Modal (§Complete Task Inspection) ────────────────────────
   viewingTask = signal<any | null>(null);
 
@@ -1372,6 +1379,10 @@ export class TaskHoursRequestsTabComponent {
     this.filterPicker.set(null);
     if (this.viewingVisit()) {
       this.closeVisitDetails();
+      return;
+    }
+    if (this.viewingBudget()) {
+      this.viewingBudget.set(null);
       return;
     }
     if (this.viewingTask()) {
@@ -1709,8 +1720,11 @@ export class TaskHoursRequestsTabComponent {
         break;
       case 'BUDGET':
         title = 'Edit & approve: budget request';
+        // 14 Dec 2026: one hours box per person when the request names people;
+        // the total is their sum (worked out on the server).
         fields = [
-          { key: 'additionalHours', label: 'Extra hours to grant', kind: 'number', value: item.additionalHours, original: item.additionalHours, hint: item.additionalHours != null ? `Requested ${item.additionalHours}h` : 'None requested' },
+          ...((item.memberHours || []) as any[]).map((m) => ({ key: `m_${m.employeeId}`, label: m.name, kind: 'number' as const, value: m.hours, original: m.hours, hint: `Requested ${m.hours}h` })),
+          ...(item.memberHours?.length ? [] : [{ key: 'additionalHours', label: 'Extra hours to grant', kind: 'number' as const, value: item.additionalHours, original: item.additionalHours, hint: item.additionalHours != null ? `Requested ${item.additionalHours}h` : 'None requested' }]),
           { key: 'additionalBudget', label: 'Extra budget to grant', kind: 'number', value: item.additionalBudget, original: item.additionalBudget, hint: item.additionalBudget != null ? `Requested ${item.additionalBudget}` : 'None requested' },
         ];
         break;
@@ -1786,6 +1800,16 @@ export class TaskHoursRequestsTabComponent {
 
   editChangedCount = computed(() => Object.keys(this.editedFields(this.editApproval())).length);
 
+  /** Budget edit (14 Dec 2026): the person behind an m_<id> field, and the total being granted. */
+  eaPerson(ea: EditApprovalState, key: string): any {
+    return ((ea.item?.memberHours || []) as any[]).find((m) => `m_${m.employeeId}` === key) ?? null;
+  }
+  eaHoursTotal(ea: EditApprovalState): number {
+    const people = ea.fields.filter((f) => f.key.startsWith('m_'));
+    const list = people.length ? people : ea.fields.filter((f) => f.key === 'additionalHours');
+    return Math.round(list.reduce((t, f) => t + (Number(f.value) || 0), 0) * 100) / 100;
+  }
+
   submitEditApprove() {
     const st = this.editApproval();
     if (!st || st.busy) return;
@@ -1819,10 +1843,22 @@ export class TaskHoursRequestsTabComponent {
           approvedHours: edits['approvedHours'] ?? it.requestedHours, editReason: reasonArg,
         }).subscribe(done('Hours approved', () => this.load()));
         break;
-      case 'BUDGET':
-        this.budgetApi.review(it.id, 'APPROVED', undefined, changed ? edits : undefined, reasonArg)
+      case 'BUDGET': {
+        const people = (it.memberHours || []) as any[];
+        const out: any = { ...edits };
+        if (people.length) {
+          for (const k of Object.keys(out)) if (k.startsWith('m_')) delete out[k];
+          if (Object.keys(edits).some((k) => k.startsWith('m_'))) {
+            out.memberHours = people.map((m) => {
+              const f = st.fields.find((x) => x.key === `m_${m.employeeId}`);
+              return { employeeId: m.employeeId, hours: Number(f?.value ?? m.hours) || 0 };
+            });
+          }
+        }
+        this.budgetApi.review(it.id, 'APPROVED', undefined, changed ? out : undefined, reasonArg)
           .subscribe(done('Budget request approved', () => this.loadOthers('BUDGET')));
         break;
+      }
       case 'SCOPE':
         this.projectsApi.reviewScopeRequest(it.id, 'APPROVED', undefined, changed ? edits : undefined, reasonArg)
           .subscribe(done('Scope request approved', () => this.loadOthers('SCOPE')));

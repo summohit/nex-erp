@@ -111,6 +111,28 @@ export interface PayrollPreview {
   rows: PayrollPreviewRow[];
 }
 
+/** 14 Dec 2026: money paid later against an already-paid month. */
+export interface SupplementaryPayslip {
+  id: number;
+  employeeId?: number;
+  payslipId: number;
+  month: number;
+  year: number;
+  kind: 'LOP_REFUND' | 'ARREARS' | 'OTHER' | string;
+  kindLabel?: string;
+  reason: string;
+  lines: { componentName: string; type: 'EARNING' | 'DEDUCTION'; amount: number }[];
+  totalEarnings: number;
+  totalDeductions: number;
+  netPay: number;
+  status?: 'DRAFT' | 'PAID' | string;
+  paidOn?: string | null;
+  emailSentAt?: string | null;
+  createdByName?: string | null;
+  createdAt?: string;
+  employee?: { id: number; firstName: string; lastName?: string | null; employeeCode?: string | null; avatarUrl?: string | null; department?: { name: string } | null; designation?: { name: string } | null } | null;
+}
+
 export interface PayslipItem {
   id: number;
   componentName: string;
@@ -332,6 +354,36 @@ export class PayrollService {
 
   bulkStatus(ids: number[], status: 'FINALIZED' | 'PAID', paidOn?: string): Observable<{ changed: number; skipped: number }> {
     return this.http.put<{ changed: number; skipped: number }>(`${this.apiUrl}/payslips/bulk-status`, { ids, status, paidOn });
+  }
+
+  // ── Supplementary payslips (14 Dec 2026) ────────────────────────────────
+  listSupplementary(month?: number, year?: number): Observable<SupplementaryPayslip[]> {
+    const q = month && year ? `?month=${month}&year=${year}` : '';
+    return this.http.get<SupplementaryPayslip[]>(`${this.apiUrl}/supplementary${q}`);
+  }
+  mySupplementary(): Observable<SupplementaryPayslip[]> {
+    return this.http.get<SupplementaryPayslip[]>(`${this.apiUrl}/supplementary/me`);
+  }
+  createSupplementary(body: { payslipId: number; kind: string; reason: string; amount: number; lines?: { componentName: string; type: 'EARNING' | 'DEDUCTION'; amount: number }[] }) {
+    return this.http.post<SupplementaryPayslip>(`${this.apiUrl}/supplementary`, body);
+  }
+  updateSupplementary(id: number, body: { kind?: string; reason?: string; amount?: number; lines?: { componentName: string; type: 'EARNING' | 'DEDUCTION'; amount: number }[] }) {
+    return this.http.put<SupplementaryPayslip>(`${this.apiUrl}/supplementary/${id}`, body);
+  }
+  deleteSupplementary(id: number) {
+    return this.http.delete<{ deleted: boolean }>(`${this.apiUrl}/supplementary/${id}`);
+  }
+  markSupplementaryPaid(id: number, paidOn: string) {
+    return this.http.post<SupplementaryPayslip & { emailed: boolean }>(`${this.apiUrl}/supplementary/${id}/mark-paid`, { paidOn });
+  }
+  emailSupplementary(id: number) {
+    return this.http.post<{ sent: boolean; email: string }>(`${this.apiUrl}/supplementary/${id}/send-email`, {});
+  }
+  downloadSupplementary(id: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/supplementary/${id}/pdf`, { responseType: 'blob' });
+  }
+  exportSupplementary(month: number, year: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/supplementary/export?month=${month}&year=${year}`, { responseType: 'blob' });
   }
 
   downloadPayslip(id: number): Observable<Blob> {

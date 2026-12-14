@@ -2586,6 +2586,14 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   allocSaving = signal(false);
   allocHistoryOpen = signal(false);
   workloadMode = signal<'tasks' | 'hours' | 'cost'>('tasks');
+  /** 14 Dec 2026: one person's hours on this project for the member picker (null = nothing to show). */
+  memberHoursInfo(employeeId: number): { planned: boolean; plannedHours: number; taskHours: number; free: number } | null {
+    const r = (this.alloc()?.rows || []).find((x: any) => x.employeeId === employeeId);
+    if (!this.alloc()) return null;
+    if (!r) return { planned: false, plannedHours: 0, taskHours: 0, free: 0 };
+    return { planned: !!r.planned, plannedHours: Number(r.plannedHours) || 0, taskHours: Number(r.taskHours) || 0, free: Number(r.freeToAssign) || 0 };
+  }
+
   loadAllocations() {
     if (!this.projectId) return;
     this.projectsService.getAllocations(Number(this.projectId)).subscribe({ next: r => this.alloc.set(r), error: () => this.alloc.set(null) });
@@ -5444,6 +5452,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       if (popoverName === 'members') {
         this.loadCompanyMembers();
         this.memberSearchQuery = '';
+        // 14 Dec 2026: fresh allocation figures, so each person shows the hours still free to assign.
+        this.loadAllocations();
       }
       if (popoverName === 'share') {
         this.loadCompanyMembers();

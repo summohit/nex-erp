@@ -8,6 +8,8 @@ import { LeavesService } from '../services/leaves';
 import { AttendanceService } from '../services/attendance';
 import { WfhService } from '../services/wfh.service';
 import { EarlyReleaseService } from '../services/early-release.service';
+import { BudgetRequestsService } from '../services/budget-requests';
+import { AuthService } from '../services/auth.service';
 import { ProfileModalService } from '../shared/profile-modal/profile-modal.service';
 import { DialogService } from '../shared/services/dialog.service';
 import { PageHeaderComponent } from '../shared/components/page-header/page-header';
@@ -19,7 +21,7 @@ import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/comp
  * queue is asked for separately and a tab only appears when the server lets
  * this person act on it (HR / admins the company, a manager their team).
  */
-export type ApprovalKind = 'LEAVE' | 'WFH' | 'REG' | 'CLOCKOUT' | 'VISITS' | 'RELEASE';
+export type ApprovalKind = 'LEAVE' | 'WFH' | 'REG' | 'CLOCKOUT' | 'VISITS' | 'RELEASE' | 'HOURS';
 
 export interface ApprovalRow {
   kind: ApprovalKind;
@@ -52,6 +54,8 @@ export class ApprovalsComponent implements OnInit {
   private wfh = inject(WfhService);
   private toast = inject(HotToastService);
   private release = inject(EarlyReleaseService);
+  private budget = inject(BudgetRequestsService);
+  private auth = inject(AuthService);
   private dialog = inject(DialogService);
   profile = inject(ProfileModalService);
 
@@ -61,6 +65,7 @@ export class ApprovalsComponent implements OnInit {
     { kind: 'REG', label: 'Regularization', shortDesc: 'Attendance punch fixes', tone: 'blue' },
     { kind: 'CLOCKOUT', label: 'Late Clock-out', shortDesc: 'Closed on next day', tone: 'amber' },
     { kind: 'VISITS', label: 'Visits & Field', shortDesc: 'Out-of-geo punches', tone: 'rose' },
+    { kind: 'HOURS', label: 'Extra Hours & Budget', shortDesc: 'Project hours / budget', tone: 'indigo' },
   ];
 
   loading = signal(true);
@@ -209,6 +214,9 @@ export class ApprovalsComponent implements OnInit {
     }
     if (r.kind === 'VISITS') {
       return 'Out-of-Geo Punch Request';
+    }
+    if (r.kind === 'HOURS') {
+      return r.raw?.project ? `${r.raw.project.key} · ${r.raw.project.name}` : 'Project request';
     }
     return 'Pending Review';
   }
@@ -438,6 +446,11 @@ export class ApprovalsComponent implements OnInit {
     const wf = await settle(firstValueFrom(this.wfh.pending()));
     const er = await settle(firstValueFrom(this.release.pending()));
     const erCan = await settle(firstValueFrom(this.release.canApprove()));
+    // 14 Dec 2026: extra hours / budget asked for on a project. The server
+    // answers only Super Admin and Admin, so the tab appears for them alone.
+    const br = ['SUPERADMIN', 'SUPER_ADMIN', 'ADMIN'].includes(this.auth.currentUser()?.role)
+      ? await settle(firstValueFrom(this.budget.pending()))
+      : { ok: false as const, v: null as any };
     const [co, oo] = await Promise.all([
       coCan.ok && coCan.v?.canApprove
         ? settle(firstValueFrom(this.attendance.getPendingClockOuts()))
@@ -482,6 +495,29 @@ export class ApprovalsComponent implements OnInit {
           reason: x.reason ?? null,
           badge: x.type === 'HOURS' ? 'Hours' : 'Days',
         } as any);
+      }
+    }
+    if (br.ok) {
+      avail.add('HOURS');
+      for (const b of br.v ?? []) {
+        const people = Array.isArray(b.memberHours) ? b.memberHours : [];
+        const hours = people.length
+          ? people.map((m) => `${m.hours}h for ${m.name}${m.taskTitle ? ` (task: ${m.taskTitle})` : ''}`).join(', ')
+          : b.additionalHours ? `${b.additionalHours}h` : '';
+        const money = b.additionalBudget
+          ? `${b.project?.currency ?? 'INR'} ${Number(b.additionalBudget).toLocaleString('en-IN')} budget`
+          : '';
+        out.push({
+          kind: 'HOURS',
+          id: b.id,
+          ...this.person(b.requestedBy),
+          date: this.day(b.createdAt),
+          raw: b,
+          title: b.additionalHours && b.additionalBudget ? 'Extra hours + budget' : b.additionalHours ? 'Extra hours' : 'Budget increase',
+          detail: [hours, money].filter(Boolean).join(' + '),
+          reason: b.reason ?? null,
+          proofUrl: b.attachmentUrl ?? null,
+        });
       }
     }
     if (wf.ok && (wf.v ?? []).length >= 0) {
@@ -583,6 +619,8 @@ export class ApprovalsComponent implements OnInit {
         return firstValueFrom(this.attendance.reviewClockOut(r.id, approve ? 'APPROVE' : 'REJECT', note));
       case 'VISITS':
         return firstValueFrom(this.attendance.reviewGeofence(r.id, approve ? 'APPROVE' : 'REJECT', note));
+      case 'HOURS':
+        return firstValueFrom(this.budget.review(r.id, approve ? 'APPROVED' : 'REJECTED', note));
     }
   }
 

@@ -77,7 +77,30 @@ export interface EarlyRelease {
   visit?: { requestNumber?: string | null; location?: string | null } | null;
 }
 
+/** 14 Dec 2026: extra hours / budget asked for on a project (Super Admin / Admin decide). */
+export interface ProjectHoursRequest {
+  id: number;
+  additionalHours: number | null;
+  additionalBudget: number | null;
+  memberHours?: { employeeId: number; name: string; hours: number; taskTitle?: string | null }[] | null;
+  reason: string;
+  attachmentUrl?: string | null;
+  createdAt: string;
+  /** Set on the app side so the card can read it like the other requests. */
+  date: string;
+  employee?: PersonLite;
+  project?: { id: number; name: string; key: string; currency: string } | null;
+}
+
 export const workService = {
+  async getPendingHoursRequests(): Promise<ProjectHoursRequest[]> {
+    const { data } = await apiClient.get('/budget-requests/pending');
+    return (data || []).map((r: any) => ({ ...r, date: r.createdAt, employee: r.requestedBy || undefined }));
+  },
+  async decideHoursRequest(id: number, approve: boolean, note?: string) {
+    await apiClient.post(`/budget-requests/${id}/review`, { decision: approve ? 'APPROVED' : 'REJECTED', reason: note });
+  },
+
   async getCapabilities(): Promise<TaskCapabilities> {
     const { data } = await apiClient.get('/tasks/capabilities');
     return { isAdmin: !!data?.isAdmin, canCreateTask: !!data?.canCreateTask };

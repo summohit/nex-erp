@@ -238,7 +238,21 @@ export class ProjectAllocationsService {
       this.prisma.projectAllocationLog.findMany({ where: { projectId }, orderBy: { createdAt: 'desc' }, take: 200 }),
       this.canEdit(a, p),
     ]);
-    const ids = [...new Set([...allocs.map(x => x.employeeId), ...used.keys()])];
+    // 14 Dec 2026: hours already put in tasks per person, counted the way the
+    // Create task check counts them (allocation-guard): every task on this
+    // project that is not archived, where the person is assignee or a member,
+    // estimate + extra hours. Planned − this = what a PM can still assign.
+    const issues = await this.prisma.issue.findMany({
+      where: { projectId, isArchived: false },
+      select: { assigneeId: true, estimatedHours: true, additionalHours: true, members: { select: { employeeId: true } } },
+    });
+    const inTasks = new Map<number, { hours: number; count: number }>();
+    for (const t of issues as any[]) {
+      const h = (Number(t.estimatedHours) || 0) + (Number(t.additionalHours) || 0);
+      const who = new Set<number>([...(t.assigneeId ? [t.assigneeId] : []), ...(t.members || []).map((m: any) => m.employeeId)]);
+      for (const id of who) { const c = inTasks.get(id) || { hours: 0, count: 0 }; c.hours += h; c.count += 1; inTasks.set(id, c); }
+    }
+    const ids = [...new Set([...allocs.map(x => x.employeeId), ...used.keys(), ...inTasks.keys()])];
     const emps = ids.length ? await this.prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } } } }) : [];
     const byId = new Map(emps.map(e => [e.id, e]));
     const showCost = await this.canSeeCost(a, projectId);
@@ -253,11 +267,14 @@ export class ProjectAllocationsService {
         employeeId: id, name: e ? `${e.firstName} ${e.lastName || ''}`.trim() : `#${id}`, avatarUrl: e?.avatarUrl || null, designation: e?.designation?.name || null,
         planned: !!al, plannedHours: planned, months: al?.months || null, usedHours: u.hours,
         remainingHours: r2(planned - u.hours), pctUsed: planned > 0 ? Math.round((u.hours / planned) * 100) : null,
+        taskHours: r2(inTasks.get(id)?.hours || 0), taskCount: inTasks.get(id)?.count || 0,
+        freeToAssign: r2(planned - (inTasks.get(id)?.hours || 0)),
       };
       if (showCost) { const rate = rates.get(id) ?? null; Object.assign(row, { hourlyCost: rate == null || !rateToo ? null : r2(rate), plannedCost: rate == null ? null : r2(rate * planned), usedCost: u.cost }); }
       return row;
     }).sort((x, y) => Number(y.planned) - Number(x.planned) || y.plannedHours - x.plannedHours || y.usedHours - x.usedHours);
-    const totals: any = { plannedHours: r2(rows.reduce((s, r) => s + r.plannedHours, 0)), usedHours: r2(rows.reduce((s, r) => s + r.usedHours, 0)) };
+    const totals: any = { plannedHours: r2(rows.reduce((s, r) => s + r.plannedHours, 0)), usedHours: r2(rows.reduce((s, r) => s + r.usedHours, 0)),
+      taskHours: r2(rows.reduce((s, r) => s + r.taskHours, 0)), freeToAssign: r2(rows.reduce((s, r) => s + r.freeToAssign, 0)) };
     if (showCost) Object.assign(totals, { plannedCost: r2(rows.reduce((s, r) => s + (r.plannedCost || 0), 0)), usedCost: r2(rows.reduce((s, r) => s + (r.usedCost || 0), 0)), budget: Number(p.budgetAmount) || 0 });
     const warnings = await this.overload(a.companyId, allocs.map(x => ({ employeeId: x.employeeId, plannedHours: x.plannedHours, months: x.months as any })), projectId, p.startDate, p.endDate);
     const history = logs.map(l => ({ ...l, name: (byId.get(l.employeeId) as any) ? `${(byId.get(l.employeeId) as any).firstName} ${(byId.get(l.employeeId) as any).lastName || ''}`.trim() : `#${l.employeeId}` }));

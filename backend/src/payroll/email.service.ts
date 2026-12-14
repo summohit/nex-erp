@@ -23,17 +23,25 @@ export class EmailService {
     employeeName: string,
     monthName: string,
     year: number,
-    pdfBuffer: Buffer
+    pdfBuffer: Buffer,
+    /** 14 Dec 2026: a supplementary payslip (money paid later against that month). */
+    opts: { supplementary?: boolean; reason?: string } = {},
   ): Promise<boolean> {
+    const sup = !!opts.supplementary;
+    const esc = (v: string) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
     try {
       const mailOptions = {
         from: `"MIRA by CES Tech" <${process.env.SMTP_FROM || 'payroll@ces-pl.com'}>`,
         to: toEmail,
-        subject: `Your Salary Payslip for ${monthName} ${year} | MIRA by CES Tech`,
+        subject: sup
+          ? `Supplementary Payslip for ${monthName} ${year} | MIRA by CES Tech`
+          : `Your Salary Payslip for ${monthName} ${year} | MIRA by CES Tech`,
         html: `
           <div style="font-family: Arial, sans-serif; color: #333; line-height: 1.6;">
             <h2>Hello ${employeeName},</h2>
-            <p>Your salary payslip for <strong>${monthName} ${year}</strong> has been generated and is attached to this email as a PDF document.</p>
+            ${sup
+              ? `<p>An additional payment has been made against your salary for <strong>${monthName} ${year}</strong>. Your supplementary payslip is attached as a PDF document.</p>${opts.reason ? `<p><strong>Reason:</strong> ${esc(opts.reason)}</p>` : ''}`
+              : `<p>Your salary payslip for <strong>${monthName} ${year}</strong> has been generated and is attached to this email as a PDF document.</p>`}
             <p>Please review the attached document. If you have any questions regarding your earnings or deductions, contact the HR / Payroll department.</p>
             <br/>
             <p>Best regards,<br/><strong>Payroll Team</strong></p>
@@ -42,7 +50,7 @@ export class EmailService {
         `,
         attachments: [
           {
-            filename: `Payslip_${employeeName.replace(/\s+/g, '_')}_${monthName}_${year}.pdf`,
+            filename: `${sup ? 'Supplementary_Payslip' : 'Payslip'}_${employeeName.replace(/\s+/g, '_')}_${monthName}_${year}.pdf`,
             content: pdfBuffer,
             contentType: 'application/pdf',
           },

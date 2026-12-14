@@ -46,7 +46,7 @@ export class BudgetRequestsController {
     @Body() body: {
       decision: 'APPROVED' | 'REJECTED'; reason?: string;
       /** Edit & approve: what is actually granted, when it differs from the ask. */
-      edits?: { additionalHours?: number | null; additionalBudget?: number | null };
+      edits?: { additionalHours?: number | null; additionalBudget?: number | null; memberHours?: { employeeId: number; hours: number }[] };
       editReason?: string;
     },
   ) {

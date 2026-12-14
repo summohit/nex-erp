@@ -27,7 +27,7 @@ import ProfileTabs from '../Profile/components/ProfileTabs';
 import PayrollTabs from '../../components/PayrollTabs';
 import DraftReviewCard from './DraftReviewCard';
 import { useRoute } from '@react-navigation/native';
-import { payrollService, Payslip, PayslipItem } from '../../api/payrollService';
+import { payrollService, Payslip, PayslipItem, SupplementaryPayslip } from '../../api/payrollService';
 import { useAuthStore } from '../../store/authStore';
 import { Avatar } from '../../components/PersonSheet';
 import { TextInput } from 'react-native';
@@ -417,11 +417,15 @@ export default function PayslipsScreen() {
     catch { setSelected(p.items ? p : { ...p, items: [] } as any); }
   };
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  // 14 Dec 2026: supplementary payslips (paid later against a month)
+  const [supplementary, setSupplementary] = useState<SupplementaryPayslip[]>([]);
+  const [supDl, setSupDl] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      payrollService.getMySupplementary().then(setSupplementary).catch(() => setSupplementary([]));
       const data = await payrollService.getMyPayslips();
       data.sort((a, b) => b.year !== a.year ? b.year - a.year : b.month - a.month);
       setPayslips(data);
@@ -442,6 +446,17 @@ export default function PayslipsScreen() {
   }, [payslips]);
 
   const filtered = useMemo(() => payslips.filter(p => p.year === selectedYear), [payslips, selectedYear]);
+  const supInYear = useMemo(() => supplementary.filter(s => s.year === selectedYear), [supplementary, selectedYear]);
+  const downloadSup = async (s: SupplementaryPayslip) => {
+    setSupDl(s.id);
+    try {
+      await payrollService.downloadSupplementaryPdf(s.id, `Supplementary-${MONTH_NAMES[s.month - 1]}-${s.year}-${s.id}.pdf`);
+    } catch (e: any) {
+      Alert.alert('Download failed', e?.message || 'Could not download the supplementary payslip.');
+    } finally {
+      setSupDl(null);
+    }
+  };
   const latest = filtered[0];
   const earlier = filtered.slice(1);
 
@@ -544,6 +559,28 @@ export default function PayslipsScreen() {
                       <TouchableOpacity style={styles.dlBtn} onPress={() => download(p)} disabled={downloadingId === p.id}>
                         {downloadingId === p.id ? <ActivityIndicator size="small" color="#1373E5" /> : <Download size={16} color="#1373E5" />}
                       </TouchableOpacity>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              {supInYear.length > 0 && (
+                <View style={styles.pCard}>
+                  <View style={[styles.rowBetween, { marginBottom: 4 }]}>
+                    <Text style={styles.sectionTitle}>Supplementary payslips</Text>
+                    <Text style={styles.sectionCount}>{supInYear.length} slip{supInYear.length === 1 ? '' : 's'}</Text>
+                  </View>
+                  {supInYear.map((s, i) => (
+                    <TouchableOpacity key={s.id} style={[styles.earlyRow, i > 0 && styles.earlyDivider]} onPress={() => downloadSup(s)} activeOpacity={0.7}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.earlyMonth}>For {MONTH_NAMES[s.month - 1]} {s.year}</Text>
+                        <Text style={styles.earlySub} numberOfLines={2}>{s.reason}</Text>
+                        {!!s.paidOn && <Text style={styles.earlySub}>Paid {new Date(s.paidOn).getDate()} {MONTH_NAMES[new Date(s.paidOn).getMonth()].slice(0, 3)}</Text>}
+                      </View>
+                      <Text style={[styles.earlyAmt, { color: '#047857' }]}>+{inr(s.netPay)}</Text>
+                      <View style={styles.dlBtn}>
+                        {supDl === s.id ? <ActivityIndicator size="small" color="#1373E5" /> : <Download size={16} color="#1373E5" />}
+                      </View>
                     </TouchableOpacity>
                   ))}
                 </View>

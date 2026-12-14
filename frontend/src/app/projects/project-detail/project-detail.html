@@ -939,7 +939,7 @@
             <div class="summary-panel-header">
               <div>
                 <h3><svg lucideUsers size="18" class="text-primary"></svg> Resource allocation</h3>
-                <p>Planned hours per person against hours logged on this project.</p>
+                <p>Planned hours per person; how much is already in tasks and still free to assign (what Create task checks); and hours logged.</p>
               </div>
               <div class="alloc-head-actions">
                 <a href="javascript:void(0)" (click)="allocHistoryOpen.set(!allocHistoryOpen())">{{ allocHistoryOpen() ? 'Hide history' : 'Allocation history (' + a.history.length + ')' }}</a>
@@ -951,7 +951,7 @@
             </div>
             <div class="alloc-table" *ngIf="a.rows.length">
               <div class="alloc-row alloc-th" [class.with-cost]="a.showCost">
-                <span>Person</span><span>Planned</span><span>Used</span><span>Left</span><span>% used</span><span *ngIf="a.showCost">Cost (used / planned)</span>
+                <span>Person</span><span>Planned</span><span title="Task estimates + extra hours on this project's open and done tasks (not archived). Create task checks this.">In tasks</span><span title="Planned − In tasks: how many more hours can be put in tasks before Create task is blocked">Free to assign</span><span title="Hours logged in timesheets">Logged</span><span title="Planned − Logged">Left to log</span><span>% logged</span><span *ngIf="a.showCost">Cost (used / planned)</span>
               </div>
               <div class="alloc-row" [class.with-cost]="a.showCost" *ngFor="let r of a.rows">
                 <span class="alloc-name">{{ r.name }}<small *ngIf="r.designation"> · {{ r.designation }}</small><small *ngIf="!r.planned" class="alloc-unplanned"> · not planned</small></span>
@@ -959,13 +959,15 @@
                   <ng-container *ngIf="!allocEditing()">{{ r.planned ? (r.plannedHours | number:'1.0-1') + 'h' : '—' }}</ng-container>
                   <input *ngIf="allocEditing()" type="number" min="0" class="alloc-input" [(ngModel)]="allocDraft[r.employeeId]" placeholder="0">
                 </span>
+                <span [title]="r.taskCount + ' task' + (r.taskCount === 1 ? '' : 's')">{{ r.taskHours | number:'1.0-1' }}h<small class="alloc-sub" *ngIf="r.taskCount"> · {{ r.taskCount }}</small></span>
+                <span><span class="alloc-free" [class.zero]="r.planned && r.freeToAssign <= 0" [class.neg]="r.freeToAssign < 0">{{ r.planned ? (r.freeToAssign | number:'1.0-1') + 'h' : 'not planned' }}</span></span>
                 <span>{{ r.usedHours | number:'1.0-1' }}h</span>
                 <span [class.alloc-neg]="r.remainingHours < 0">{{ r.planned ? (r.remainingHours | number:'1.0-1') + 'h' : '—' }}</span>
                 <span><span class="alloc-pct p-{{ allocPctClass(r) }}">{{ r.pctUsed == null ? '—' : r.pctUsed + '%' }}</span></span>
                 <span *ngIf="a.showCost">{{ r.usedCost | currency:'INR':'symbol':'1.0-0' }} / {{ r.plannedCost == null ? 'no rate' : (r.plannedCost | currency:'INR':'symbol':'1.0-0') }}</span>
               </div>
               <div class="alloc-row alloc-tot" [class.with-cost]="a.showCost">
-                <span>Total</span><span>{{ a.totals.plannedHours | number:'1.0-1' }}h</span><span>{{ a.totals.usedHours | number:'1.0-1' }}h</span>
+                <span>Total</span><span>{{ a.totals.plannedHours | number:'1.0-1' }}h</span><span>{{ a.totals.taskHours | number:'1.0-1' }}h</span><span>{{ a.totals.freeToAssign | number:'1.0-1' }}h</span><span>{{ a.totals.usedHours | number:'1.0-1' }}h</span>
                 <span>{{ (a.totals.plannedHours - a.totals.usedHours) | number:'1.0-1' }}h</span><span></span>
                 <span *ngIf="a.showCost">{{ a.totals.usedCost | currency:'INR':'symbol':'1.0-0' }} / {{ a.totals.plannedCost | currency:'INR':'symbol':'1.0-0' }}<small *ngIf="a.totals.budget"> · budget {{ a.totals.budget | currency:'INR':'symbol':'1.0-0' }}</small></span>
               </div>
@@ -3932,15 +3934,26 @@
           </button>
 
           <div class="trello-popover members-popover" *ngIf="activePopover() === 'members'" (click)="$event.stopPropagation()">
-            <div class="popover-header">
-              <span>Members</span>
-              <button class="btn-icon-tiny" (click)="closePopover()"><svg lucideX size="16"></svg></button>
+            <div class="popover-header members-popover-header">
+              <div class="members-header-title">
+                <svg lucideUsers size="15" class="members-header-icon"></svg>
+                <span>Members</span>
+              </div>
+              <button type="button" class="btn-icon-tiny members-close-btn" (click)="closePopover()" aria-label="Close members picker">
+                <svg lucideX size="15"></svg>
+              </button>
             </div>
             
-            <div class="popover-body p-3">
-              <input type="text" class="label-search-input mb-3" [(ngModel)]="memberSearchQuery" placeholder="Search members...">
+            <div class="popover-body members-popover-body">
+              <div class="members-search-wrap">
+                <svg lucideSearch size="14" class="members-search-icon"></svg>
+                <input type="text" class="members-search-input" [(ngModel)]="memberSearchQuery" placeholder="Search by name or email...">
+              </div>
 
-              <div class="section-label-subtitle mb-2">Board members</div>
+              <div class="members-section-row">
+                <span class="section-label-subtitle">Board members</span>
+                <span class="members-count-badge" *ngIf="!isLoadingMembers()">{{ filteredProjectMembers.length }}</span>
+              </div>
 
               <div class="members-popover-list">
                 <ng-container *ngIf="isLoadingMembers(); else membersLoaded">
@@ -3949,6 +3962,7 @@
                     <div class="member-popover-info">
                       <div class="skeleton-line skeleton-line-name"></div>
                       <div class="skeleton-line skeleton-line-email"></div>
+                      <div class="skeleton-line skeleton-line-chip"></div>
                     </div>
                   </div>
                 </ng-container>
@@ -3963,15 +3977,28 @@
                       <span *ngIf="!m.avatarUrl">{{ getMemberInitials(m) }}</span>
                     </div>
                     <div class="member-popover-info">
-                      <div class="member-popover-name">{{ m.firstName }} {{ m.lastName }}</div>
-                      <div class="member-popover-email">{{ m.user?.email || m.designation?.name }}</div>
+                      <div class="member-popover-name" *ngIf="(m.firstName || m.lastName)">{{ m.firstName }} {{ m.lastName }}</div>
+                      <div class="member-popover-email" [class.is-primary]="!(m.firstName || m.lastName)">{{ m.user?.email || m.designation?.name }}</div>
+                      <!-- 14 Dec 2026: hours still free to put in tasks on this project -->
+                      <div class="member-hours-chip" *ngIf="memberHoursInfo(m.id) as h"
+                           [class.none]="!h.planned" [class.zero]="h.planned && h.free <= 0"
+                           [title]="h.planned ? h.plannedHours + 'h allocated, ' + h.taskHours + 'h already in tasks' : 'No hours allocated on this project — a task for them will be blocked until hours are added'">
+                        <span class="member-hours-dot" aria-hidden="true"></span>
+                        <ng-container *ngIf="h.planned">{{ h.free | number:'1.0-1' }}h free of {{ h.plannedHours | number:'1.0-1' }}h</ng-container>
+                        <ng-container *ngIf="!h.planned">No hours allocated</ng-container>
+                      </div>
                     </div>
                     <!-- Small Loader spinner while member request is processing -->
                     <div class="member-toggle-spinner" *ngIf="isMemberLoading(m.id)" title="Updating member..."></div>
                     <!-- Check icon when attached and not loading -->
-                    <svg lucideCheck size="16" *ngIf="!isMemberLoading(m.id) && isMemberAttached(m.id)" class="member-check-icon"></svg>
+                    <span class="member-check-badge" *ngIf="!isMemberLoading(m.id) && isMemberAttached(m.id)">
+                      <svg lucideCheck size="12" class="member-check-icon"></svg>
+                    </span>
                   </div>
-                  <div class="no-members-empty" *ngIf="filteredProjectMembers.length === 0">No project members found</div>
+                  <div class="no-members-empty members-empty-state" *ngIf="filteredProjectMembers.length === 0">
+                    <svg lucideUsers size="20" class="members-empty-icon"></svg>
+                    <span>No project members found</span>
+                  </div>
                 </ng-template>
               </div>
             </div>

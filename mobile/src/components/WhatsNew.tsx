@@ -21,6 +21,13 @@ const MANAGERS = [...ADMINS, 'HR', 'MANAGER', 'PROJECT_MANAGER', 'TECHNICAL_ARCH
 
 const RELEASES: Release[] = [
   {
+    version: '2.5.6',
+    items: [
+      { text: 'Approvals → Extra hours: approve or reject the extra project hours and budget your PMs ask for. You get a notification when a new request comes in.', roles: ADMINS },
+      { text: 'Payslips: if money is paid to you later for a month (for example a deduction refunded), its supplementary payslip shows here with a PDF to download.' },
+    ],
+  },
+  {
     version: '2.5.5',
     items: [
       { text: 'Discussion notifications open the project straight on its Discussions tab.' },

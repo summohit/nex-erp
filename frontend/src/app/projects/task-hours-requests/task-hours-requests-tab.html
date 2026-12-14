@@ -1019,82 +1019,33 @@
       <p>Nothing is asking for more money or more hours.</p>
     </div>
 
-    <!-- Point 2 (9 Dec 2026): pick several budget requests and decide them together (admins). -->
-    <ng-container *ngIf="isAdmin() && filteredBudgetRequests().length">
-      <label class="prq-select-all">
-        <input type="checkbox" [checked]="bulkAllOn('BUDGET', filteredBudgetRequests())" (change)="bulkToggleAll('BUDGET', filteredBudgetRequests(), $any($event.target).checked)">
-        Select all ({{ filteredBudgetRequests().length }})
-      </label>
-      <div class="thr-bulk-bar" *ngIf="bulkCount('BUDGET') > 0">
-        <span class="thr-bulk-count">{{ bulkCount('BUDGET') }} selected</span>
-        <button type="button" class="thr-bulk-btn primary" [disabled]="bulkBusy()" (click)="bulkDecide('BUDGET', 'APPROVED')">Approve</button>
-        <button type="button" class="thr-bulk-btn danger" [disabled]="bulkBusy()" (click)="bulkDecide('BUDGET', 'REJECTED')">Reject</button>
-        <button type="button" class="thr-bulk-btn ghost" (click)="bulkClear('BUDGET')">Clear</button>
-      </div>
-    </ng-container>
-
-    <article class="prq-card" *ngFor="let b of filteredBudgetRequests()" [class.is-selected]="bulkHas('BUDGET', b.id)">
-      <div class="prq-card-head">
-        <div class="prq-card-ident">
-          <input *ngIf="isAdmin()" type="checkbox" class="prq-card-check" [attr.aria-label]="'Select budget request ' + b.id" [disabled]="!bulkCan(b)" [checked]="bulkHas('BUDGET', b.id)" (change)="bulkToggle('BUDGET', b.id)">
-          <span class="prq-project" *ngIf="b.project">
-            <svg lucideFolderKanban size="13"></svg> {{ b.project.name }}
-          </span>
-        </div>
-        <span class="prq-stage"> <svg lucideClock size="13"></svg> Awaiting administrator </span>
-      </div>
-
-      <!-- The two figures the decision actually turns on. -->
-      <div class="prq-figures">
-        <div class="prq-figure" *ngIf="b.additionalBudget">
-          <span class="prq-figure-label">Additional budget</span>
-          <span class="prq-figure-value">+{{ b.additionalBudget | number: '1.0-0' }}</span>
-        </div>
-        <div class="prq-figure" *ngIf="b.additionalHours">
-          <span class="prq-figure-label">Additional task hours</span>
-          <span class="prq-figure-value">+{{ b.additionalHours | number: '1.0-1' }}h</span>
-        </div>
-      </div>
-
-      <div class="prq-meta prq-meta-with-avatars">
-        <div class="prq-meta-user" *ngIf="b.requestedBy as raiser">
-          <div class="prq-mini-avatar" [style.background-color]="getAvatarBg(fullName(raiser))">
-            <img *ngIf="raiser.avatarUrl" [src]="raiser.avatarUrl" [alt]="fullName(raiser)" />
-            <span *ngIf="!raiser.avatarUrl">{{ getInitials(fullName(raiser)) }}</span>
-          </div>
-          <span class="prq-meta-user-text">Raised by <strong>{{ fullName(raiser) }}</strong></span>
-        </div>
-        <span class="prq-meta-date">
-          <svg lucideCalendar size="13"></svg>
-          {{ b.createdAt | date: 'dd-MM-yyyy, h:mm a' }}
-        </span>
-      </div>
-
-      <p class="prq-note" *ngIf="b.reason">{{ b.reason }}</p>
-
-      <a
-        class="prq-file"
-        *ngIf="b.attachmentUrl"
-        [href]="b.attachmentUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <svg lucideFileText size="13"></svg> {{ b.attachmentName || 'Attachment' }}
-      </a>
-
-      <div class="prq-actions">
-        <a *ngIf="canEditApprovalRequest(b.status)" class="prq-btn view-details" [routerLink]="['/projects', b.project?.id]" [queryParams]="{ budgetRequest: b.id, edit: 1 }">Edit Request</a>
-        <button type="button" class="prq-btn reject" (click)="decideBudgetRequest(b, 'REJECTED')">
-          <svg lucideX size="14"></svg> Reject
-        </button>
-<button type="button" class="prq-btn edit" *ngIf="isAdmin()" (click)="openEditApprove('BUDGET', b)" title="Change the request, then approve it">
-          <svg lucidePencil size="14"></svg> Edit &amp; Approve
-        </button>
-        <button type="button" class="prq-btn approve" (click)="decideBudgetRequest(b, 'APPROVED')">
-          <svg lucideCheck size="14"></svg> Approve
-        </button>
-      </div>
-    </article>
+    <!-- 14 Dec 2026: a table like the other tabs — tick several, approve or reject together;
+         View / Edit / Edit & approve / Approve / Reject in the row menu. -->
+    <div class="thr-bulk-bar" *ngIf="isAdmin() && bulkCount('BUDGET') > 0">
+      <span class="thr-bulk-count">{{ bulkCount('BUDGET') }} selected</span>
+      <button type="button" class="thr-bulk-btn primary" [disabled]="bulkBusy()" (click)="bulkDecide('BUDGET', 'APPROVED')">Approve</button>
+      <button type="button" class="thr-bulk-btn danger" [disabled]="bulkBusy()" (click)="bulkDecide('BUDGET', 'REJECTED')">Reject</button>
+      <button type="button" class="thr-bulk-btn ghost" (click)="bulkClear('BUDGET')">Clear</button>
+    </div>
+    <div class="ta-table-wrap" *ngIf="filteredBudgetRequests().length"><table class="ta-table">
+      <thead><tr>
+        <th class="thr-check-col"><input *ngIf="isAdmin()" type="checkbox" aria-label="Select all" [checked]="bulkAllOn('BUDGET', filteredBudgetRequests())" (change)="bulkToggleAll('BUDGET', filteredBudgetRequests(), $any($event.target).checked)"></th>
+        <th>Project</th><th>Asked for</th><th>For whom</th><th>Raised by</th><th>Raised on</th><th>Reason</th><th>File</th><th class="ta-actions-col">Actions</th>
+      </tr></thead>
+      <tbody><tr *ngFor="let b of filteredBudgetRequests()">
+        <td class="thr-check-col"><input *ngIf="isAdmin()" type="checkbox" [disabled]="!bulkCan(b)" [title]="bulkCan(b) ? '' : 'Already decided'" [checked]="bulkHas('BUDGET', b.id)" (change)="bulkToggle('BUDGET', b.id)"></td>
+        <td class="ta-task"><a class="ta-title clickable" *ngIf="b.project" [routerLink]="['/projects', b.project.id]">{{ b.project.name }}</a><span class="ta-project-under" *ngIf="b.project?.key">{{ b.project?.key }}</span></td>
+        <td class="ta-nowrap">
+          <div *ngIf="b.additionalHours">+{{ b.additionalHours | number: '1.0-1' }}h</div>
+          <div *ngIf="b.additionalBudget">+{{ b.project?.currency || 'INR' }} {{ b.additionalBudget | number: '1.0-0' }}</div>
+        </td>
+        <td class="ta-wide-cell"><ng-container *ngIf="b.memberHours?.length; else noPeople"><div *ngFor="let m of b.memberHours">{{ m.name }} · {{ m.hours }}h<span class="br-task-line" *ngIf="m.taskTitle">Task: {{ m.taskTitle }}</span></div></ng-container><ng-template #noPeople><span class="ta-muted">Project total</span></ng-template></td>
+        <td class="ta-raised-by"><div class="ta-user-cell" *ngIf="b.requestedBy as raiser; else unkBudgetRaiser"><div class="ta-person-avatar" [style.background-color]="getAvatarBg(fullName(raiser))"><img *ngIf="raiser.avatarUrl" [src]="raiser.avatarUrl" [alt]="fullName(raiser)"><span *ngIf="!raiser.avatarUrl">{{ getInitials(fullName(raiser)) }}</span><span class="ta-person-tooltip">{{ fullName(raiser) }}</span></div><span class="ta-user-name">{{ fullName(raiser) }}</span></div><ng-template #unkBudgetRaiser><span class="ta-muted">—</span></ng-template></td>
+        <td class="ta-nowrap">{{ b.createdAt | date:'d MMM y, h:mm a' }}</td>
+        <td class="ta-wide-cell">{{ b.reason }}</td>
+        <td><a *ngIf="b.attachmentUrl; else noBudgetFile" class="thr-file" [href]="b.attachmentUrl" target="_blank" rel="noopener noreferrer" [title]="b.attachmentName || 'Attachment'"><svg lucideFileText size="14"></svg></a><ng-template #noBudgetFile><span class="ta-muted">—</span></ng-template></td>
+        <td class="ta-actions-col"><div class="ta-action-menu"><button type="button" class="ta-icon-btn" title="Actions" aria-label="Actions" (click)="toggleHoursActionMenu(b.id)"><svg lucideEllipsis size="18"></svg></button><div class="ta-action-popover" *ngIf="hoursActionMenuId() === b.id"><button (click)="viewingBudget.set(b); toggleHoursActionMenu(b.id)">View</button><a *ngIf="canEditApprovalRequest(b.status)" [routerLink]="['/projects', b.project?.id]" [queryParams]="{ budgetRequest: b.id, edit: 1 }">Edit</a><button *ngIf="isAdmin()" (click)="openEditApprove('BUDGET', b); toggleHoursActionMenu(b.id)">Edit &amp; approve</button><button class="approve" (click)="decideBudgetRequest(b, 'APPROVED'); toggleHoursActionMenu(b.id)">Approve</button><button class="reject" (click)="decideBudgetRequest(b, 'REJECTED'); toggleHoursActionMenu(b.id)">Reject</button></div></div></td>
+      </tr></tbody></table></div>
   </ng-container>
 
   <!-- ── Field visit requests ─────────────────────────────────────────────── -->
@@ -1680,16 +1631,189 @@
     </div>
   </div>
 
+  <!-- 14 Dec 2026: View for one budget / extra-hours request. -->
+  <div class="prq-modal-backdrop" *ngIf="viewingBudget() as b" (click)="viewingBudget.set(null)">
+    <div class="prq-task-modal br-modal" (click)="$event.stopPropagation()">
+      <div class="prq-modal-header">
+        <div class="prq-modal-header-left">
+          <span class="prq-key-pill" *ngIf="b.project?.key">{{ b.project?.key }}</span>
+          <span class="prq-stage-pill admin"><span class="stage-pulse-dot"></span> Awaiting administrator</span>
+          <span class="br-type-pill">{{ b.additionalHours && b.additionalBudget ? 'Hours + budget' : b.additionalHours ? 'Extra hours' : 'Budget increase' }}</span>
+          <a *ngIf="b.project" [routerLink]="['/projects', b.project.id]" target="_blank" class="prq-board-link-btn" title="Open the project">
+            <svg lucideExternalLink size="13"></svg>
+            <span>Open project</span>
+          </a>
+        </div>
+        <button type="button" class="prq-modal-close-btn" (click)="viewingBudget.set(null)" title="Close">
+          <svg lucideX size="18"></svg>
+        </button>
+      </div>
+
+      <div class="prq-modal-body">
+        <div class="prq-title-section">
+          <h2 class="prq-modal-title">{{ b.project?.name }}</h2>
+        </div>
+
+        <!-- Who raised it and when -->
+        <div class="prq-modal-profile-banner">
+          <div class="prq-profile-card br-clickable" *ngIf="b.requestedBy as raiser" (click)="profileModal.open(raiser.id)" title="View profile">
+            <div class="prq-profile-avatar-wrap">
+              <img *ngIf="raiser.avatarUrl" [src]="raiser.avatarUrl" [alt]="fullName(raiser)" class="prq-profile-avatar-img" />
+              <div *ngIf="!raiser.avatarUrl" class="prq-profile-avatar-fallback">{{ getInitials(fullName(raiser)) }}</div>
+            </div>
+            <div class="prq-profile-info">
+              <div class="prq-profile-header-row">
+                <span class="prq-profile-label">Raised By</span>
+                <span class="prq-profile-badge" *ngIf="raiser.designation?.name">{{ raiser.designation?.name }}</span>
+              </div>
+              <div class="prq-profile-name">{{ fullName(raiser) }}</div>
+            </div>
+          </div>
+          <div class="prq-project-date-cluster">
+            <div class="prq-meta-pill date-pill">
+              <svg lucideCalendar size="13"></svg>
+              <span>Raised {{ b.createdAt | date: 'dd-MM-yyyy, h:mm a' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- What changes if approved -->
+        <div class="br-impact">
+          <div class="br-impact-card" *ngIf="b.additionalHours">
+            <span class="br-impact-label">Project hours</span>
+            <div class="br-impact-row">
+              <span class="br-now">{{ (b.project?.estimatedHours ?? 0) | number: '1.0-1' }}h</span>
+              <svg lucideArrowRight size="14"></svg>
+              <span class="br-after">{{ ((b.project?.estimatedHours ?? 0) + b.additionalHours) | number: '1.0-1' }}h</span>
+            </div>
+            <span class="br-ask">+{{ b.additionalHours | number: '1.0-1' }}h asked</span>
+          </div>
+          <div class="br-impact-card" *ngIf="b.additionalBudget">
+            <span class="br-impact-label">Project budget</span>
+            <div class="br-impact-row">
+              <span class="br-now">{{ b.project?.currency || 'INR' }} {{ (b.project?.budgetAmount ?? 0) | number: '1.0-0' }}</span>
+              <svg lucideArrowRight size="14"></svg>
+              <span class="br-after">{{ b.project?.currency || 'INR' }} {{ ((b.project?.budgetAmount ?? 0) + b.additionalBudget) | number: '1.0-0' }}</span>
+            </div>
+            <span class="br-ask">+{{ b.project?.currency || 'INR' }} {{ b.additionalBudget | number: '1.0-0' }} asked</span>
+          </div>
+        </div>
+
+        <!-- Per person: planned hours now and after -->
+        <div class="br-section" *ngIf="b.memberHours?.length">
+          <span class="br-section-label">Extra hours for</span>
+          <div class="br-people">
+            <div class="br-person" *ngFor="let m of b.memberHours">
+              <button type="button" class="br-person-btn" (click)="profileModal.open(m.employeeId)" title="View profile">
+                <div class="br-person-avatar" [style.background-color]="getAvatarBg(m.name)">
+                  <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" [alt]="m.name" />
+                  <span *ngIf="!m.avatarUrl">{{ getInitials(m.name) }}</span>
+                </div>
+                <div class="br-person-info">
+                  <span class="br-person-name">{{ m.name }}</span>
+                  <span class="br-person-sub" *ngIf="m.designation || m.employeeCode">{{ m.designation }}<ng-container *ngIf="m.designation && m.employeeCode"> · </ng-container><ng-container *ngIf="m.employeeCode">#{{ m.employeeCode }}</ng-container></span>
+                  <span class="br-task-chip" *ngIf="m.taskTitle" [title]="m.taskTitle">Task: {{ m.taskTitle }}</span>
+                </div>
+              </button>
+              <span class="br-person-hours">
+                <span class="br-now">{{ (m.currentHours ?? 0) | number: '1.0-1' }}h</span>
+                <svg lucideArrowRight size="12"></svg>
+                <span class="br-after">{{ ((m.currentHours ?? 0) + m.hours) | number: '1.0-1' }}h</span>
+                <span class="br-plus">+{{ m.hours | number: '1.0-1' }}h</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="br-section">
+          <span class="br-section-label">Reason</span>
+          <p class="br-reason">{{ b.reason || 'No reason given' }}</p>
+        </div>
+
+        <a class="prq-file" *ngIf="b.attachmentUrl" [href]="b.attachmentUrl" target="_blank" rel="noopener noreferrer">
+          <svg lucideFileText size="13"></svg> {{ b.attachmentName || 'Attachment' }}
+        </a>
+      </div>
+
+      <div class="prq-modal-footer">
+        <button type="button" class="prq-btn btn-secondary" (click)="viewingBudget.set(null)">Close</button>
+        <div class="prq-footer-spacer"></div>
+        <button type="button" class="prq-btn reject" (click)="viewingBudget.set(null); decideBudgetRequest(b, 'REJECTED')">
+          <svg lucideX size="14"></svg> Reject
+        </button>
+        <button type="button" class="prq-btn edit" *ngIf="isAdmin()" (click)="viewingBudget.set(null); openEditApprove('BUDGET', b)" title="Change the request, then approve it">
+          <svg lucidePencil size="14"></svg> Edit &amp; Approve
+        </button>
+        <button type="button" class="prq-btn approve" (click)="viewingBudget.set(null); decideBudgetRequest(b, 'APPROVED')">
+          <svg lucideCheck size="14"></svg> Approve
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ── Edit & approve (administrators) ─────────────────────────────────── -->
   <div class="prq-modal-backdrop" *ngIf="editApproval() as ea" (click)="closeEditApprove()">
-    <div class="prq-modal ea-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="ea.title">
+    <div class="prq-modal ea-modal" [class.ea-wide]="ea.type === 'BUDGET'" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="ea.title">
       <div class="prq-modal-header">
         <h2>{{ ea.title }}</h2>
         <button type="button" class="ea-close" (click)="closeEditApprove()" aria-label="Close"><svg lucideX size="16"></svg></button>
       </div>
       <div class="prq-modal-body ea-body">
         <p class="ea-intro">Change what needs changing, then approve. Your edit is the decision — it is not sent for another approval. The original request is kept in the history.</p>
-        <div class="ea-field" *ngFor="let f of ea.fields" [class.ea-changed]="(f.value ?? '') + '' !== (f.original ?? '') + ''">
+
+        <!-- 14 Dec 2026: budget / extra hours — the project, who asked, and one row per person. -->
+        <ng-container *ngIf="ea.type === 'BUDGET'">
+          <div class="ea-br-head">
+            <div class="ea-br-project">
+              <span class="prq-key-pill" *ngIf="ea.item.project?.key">{{ ea.item.project?.key }}</span>
+              <strong>{{ ea.item.project?.name }}</strong>
+            </div>
+            <button type="button" class="ea-br-raiser" *ngIf="ea.item.requestedBy as raiser" (click)="profileModal.open(raiser.id)" title="View profile">
+              <div class="br-person-avatar" [style.background-color]="getAvatarBg(fullName(raiser))">
+                <img *ngIf="raiser.avatarUrl" [src]="raiser.avatarUrl" [alt]="fullName(raiser)" />
+                <span *ngIf="!raiser.avatarUrl">{{ getInitials(fullName(raiser)) }}</span>
+              </div>
+              <div class="br-person-info">
+                <span class="br-person-sub">Raised by</span>
+                <span class="br-person-name">{{ fullName(raiser) }}</span>
+              </div>
+            </button>
+          </div>
+          <p class="br-reason" *ngIf="ea.item.reason">{{ ea.item.reason }}</p>
+
+          <div class="br-section" *ngIf="ea.item.memberHours?.length">
+            <span class="br-section-label">Hours to grant per person</span>
+            <div class="br-people">
+              <div class="br-person ea-br-row" *ngFor="let f of ea.fields" [hidden]="!f.key.startsWith('m_')" [class.ea-changed]="(f.value ?? '') + '' !== (f.original ?? '') + ''">
+                <ng-container *ngIf="eaPerson(ea, f.key) as m">
+                  <button type="button" class="br-person-btn" (click)="profileModal.open(m.employeeId)" title="View profile">
+                    <div class="br-person-avatar" [style.background-color]="getAvatarBg(m.name)">
+                      <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" [alt]="m.name" />
+                      <span *ngIf="!m.avatarUrl">{{ getInitials(m.name) }}</span>
+                    </div>
+                    <div class="br-person-info">
+                      <span class="br-person-name">{{ m.name }}</span>
+                      <span class="br-person-sub">Now {{ (m.currentHours ?? 0) | number: '1.0-1' }}h · asked +{{ m.hours | number: '1.0-1' }}h</span>
+                      <span class="br-task-chip" *ngIf="m.taskTitle" [title]="m.taskTitle">Task: {{ m.taskTitle }}</span>
+                    </div>
+                  </button>
+                  <div class="ea-br-input">
+                    <span>+</span>
+                    <input type="number" step="any" min="0" [attr.aria-label]="'Hours for ' + m.name" [ngModel]="f.value" (ngModelChange)="setEditField(f.key, $event)" />
+                    <span>h</span>
+                  </div>
+                  <span class="ea-br-after">→ {{ ((m.currentHours ?? 0) + (+f.value || 0)) | number: '1.0-1' }}h</span>
+                </ng-container>
+              </div>
+            </div>
+          </div>
+          <div class="ea-br-total" *ngIf="eaHoursTotal(ea) > 0">
+            Project hours: {{ (ea.item.project?.estimatedHours ?? 0) | number: '1.0-1' }}h → <strong>{{ ((ea.item.project?.estimatedHours ?? 0) + eaHoursTotal(ea)) | number: '1.0-1' }}h</strong>
+            <span class="br-plus">+{{ eaHoursTotal(ea) | number: '1.0-1' }}h</span>
+          </div>
+        </ng-container>
+
+        <div class="ea-field" *ngFor="let f of ea.fields" [hidden]="f.key.startsWith('m_')" [class.ea-changed]="(f.value ?? '') + '' !== (f.original ?? '') + ''">
           <label [attr.for]="'ea-' + f.key">{{ f.label }}</label>
           <ng-container [ngSwitch]="f.kind">
             <textarea *ngSwitchCase="'textarea'" [id]="'ea-' + f.key" rows="4" [ngModel]="f.value" (ngModelChange)="setEditField(f.key, $event)"></textarea>

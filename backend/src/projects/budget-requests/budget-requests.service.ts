@@ -1,8 +1,9 @@
 import { diffFields, recordApprovalEdit, requireEditReason } from '../../common/approval-edits';
 import {
-  Injectable, NotFoundException, ForbiddenException, BadRequestException,
+  Injectable, NotFoundException, ForbiddenException, BadRequestException, Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { canViewProjectFinancials } from '../project-visibility';
 
 /**
@@ -27,7 +28,64 @@ import { canViewProjectFinancials } from '../project-visibility';
  */
 @Injectable()
 export class BudgetRequestsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private notifications?: NotificationsService,
+  ) {}
+
+  /**
+   * 14 Dec 2026: a raised request used to wait, unseen, on the project's own
+   * Budget requests tab. Now the approvers are told, and it is listed on the
+   * Approvals page; the requester hears the decision.
+   */
+  private async notifyRaised(companyId: number, projectId: number, requesterId: number | null, r: any) {
+    if (!this.notifications) return;
+    try {
+      const [project, admins] = await Promise.all([
+        this.prisma.project.findUnique({ where: { id: projectId }, select: { name: true, key: true } }),
+        this.prisma.employee.findMany({
+          where: { companyId, user: { role: { in: this.ADMIN_ROLES }, status: { not: 'SUSPENDED' } } },
+          select: { id: true },
+        }),
+      ]);
+      const who = `${r.requestedBy?.firstName ?? ''} ${r.requestedBy?.lastName ?? ''}`.trim() || 'A project manager';
+      await this.notifications.notifyEmployees(admins.map((a) => a.id), {
+        companyId,
+        excludeEmployeeId: requesterId,
+        title: r.additionalHours ? 'Extra hours requested' : 'Budget increase requested',
+        message: `${who} asked for ${this.askText(r)} on ${project?.key ?? ''} ${project?.name ?? ''}`.trim() + `: ${r.reason}`,
+        type: 'ACTION_REQUIRED',
+        linkUrl: '/approvals',
+      });
+    } catch { /* the request stands even if a notification fails */ }
+  }
+
+  private async notifyDecided(companyId: number, projectId: number, requesterId: number | null, reviewerId: number | null, r: any, decision: 'APPROVED' | 'REJECTED', reason?: string) {
+    if (!this.notifications || !requesterId) return;
+    try {
+      const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { name: true, key: true } });
+      const where = `${project?.key ?? ''} ${project?.name ?? ''}`.trim();
+      await this.notifications.notifyEmployees([requesterId], {
+        companyId,
+        excludeEmployeeId: reviewerId,
+        title: decision === 'APPROVED' ? 'Extra hours / budget approved' : 'Extra hours / budget rejected',
+        message: decision === 'APPROVED'
+          ? `Your request for ${this.askText(r)} on ${where} was approved.`
+          : `Your request for ${this.askText(r)} on ${where} was rejected: ${reason ?? ''}`,
+        type: decision === 'APPROVED' ? 'SUCCESS' : 'WARNING',
+        linkUrl: `/projects/${projectId}`,
+      });
+    } catch { /* the decision stands even if a notification fails */ }
+  }
+
+  private askText(r: any): string {
+    const parts: string[] = [];
+    const people = Array.isArray(r.memberHours) ? r.memberHours : [];
+    if (people.length) parts.push(people.map((m: any) => `${m.hours}h for ${m.name}${m.taskTitle ? ` (task "${m.taskTitle}")` : ''}`).join(', '));
+    else if (r.additionalHours) parts.push(`${r.additionalHours}h`);
+    if (r.additionalBudget) parts.push(`₹${Number(r.additionalBudget).toLocaleString('en-IN')} budget`);
+    return parts.join(' + ') || 'more';
+  }
 
   private readonly ADMIN_ROLES = ['SUPERADMIN', 'ADMIN'];
 
@@ -100,7 +158,7 @@ export class BudgetRequestsService {
     if (!this.ADMIN_ROLES.includes(role)) {
       throw new ForbiddenException('Only an administrator reviews budget requests');
     }
-    return this.prisma.projectBudgetRequest.findMany({
+    const rows = await this.prisma.projectBudgetRequest.findMany({
       where: { companyId, status: 'REQUESTED' },
       select: {
         ...this.SELECT,
@@ -110,9 +168,43 @@ export class BudgetRequestsService {
             estimatedHours: true, budgetAmount: true,
           },
         },
+        requestedBy: { select: { id: true, firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } } } },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    // 14 Dec 2026: each person's planned hours today, so the View can show
+    // "160h now → 663h after approval" instead of the ask alone.
+    const pairs = rows.flatMap((r: any) => (Array.isArray(r.memberHours) ? r.memberHours : [])
+      .map((m: any) => ({ projectId: r.project?.id, employeeId: Number(m.employeeId) })))
+      .filter((x) => x.projectId && x.employeeId);
+    if (!pairs.length) return rows;
+    const allocs = await this.prisma.projectAllocation.findMany({
+      where: { OR: pairs.map((x) => ({ projectId: x.projectId, employeeId: x.employeeId })) },
+      select: { projectId: true, employeeId: true, plannedHours: true },
+    });
+    const planned = new Map(allocs.map((a) => [`${a.projectId}:${a.employeeId}`, a.plannedHours]));
+    // And who they are: photo, code and designation for the View.
+    const people = await this.prisma.employee.findMany({
+      where: { id: { in: [...new Set(pairs.map((x) => x.employeeId))] } },
+      select: { id: true, avatarUrl: true, employeeCode: true, designation: { select: { name: true } } },
+    });
+    const byId = new Map(people.map((p) => [p.id, p]));
+    return rows.map((r: any) => ({
+      ...r,
+      memberHours: Array.isArray(r.memberHours)
+        ? r.memberHours.map((m: any) => {
+          const p: any = byId.get(Number(m.employeeId));
+          return {
+            ...m,
+            currentHours: planned.get(`${r.project?.id}:${Number(m.employeeId)}`) ?? 0,
+            avatarUrl: p?.avatarUrl ?? null,
+            employeeCode: p?.employeeCode ?? null,
+            designation: p?.designation?.name ?? null,
+          };
+        })
+        : r.memberHours,
+    }));
   }
 
   async create(
@@ -127,6 +219,8 @@ export class BudgetRequestsService {
       members?: { employeeId: number; hours: number }[];
       /** 12 Dec 2026: the Super Admin's own request is approved straight away. */
       autoApprove?: boolean;
+      /** 14 Dec 2026: the task the hours are for (raised from Create task). Kept on each person's entry. */
+      taskTitle?: string | null;
     },
   ) {
     const project = await this.loadProject(companyId, projectId);
@@ -143,7 +237,8 @@ export class BudgetRequestsService {
       }
       if (clean.size) {
         const emps = await this.prisma.employee.findMany({ where: { id: { in: [...clean.keys()] } }, select: { id: true, firstName: true, lastName: true } });
-        memberHours = [...clean.entries()].map(([employeeId, hours]) => { const e = emps.find((x) => x.id === employeeId); return { employeeId, name: e ? `${e.firstName} ${e.lastName || ''}`.trim() : `#${employeeId}`, hours }; });
+        const taskTitle = String(data.taskTitle ?? '').trim().slice(0, 200) || undefined;
+        memberHours = [...clean.entries()].map(([employeeId, hours]) => { const e = emps.find((x) => x.id === employeeId); return { employeeId, name: e ? `${e.firstName} ${e.lastName || ''}`.trim() : `#${employeeId}`, hours, ...(taskTitle ? { taskTitle } : {}) } as any; });
         data.additionalHours = memberHours.reduce((s, m) => s + m.hours, 0);
       }
     }
@@ -178,6 +273,8 @@ export class BudgetRequestsService {
     });
     if (data.autoApprove && role === 'SUPERADMIN') {
       await this.review(companyId, employeeId, role, (created as any).id, 'APPROVED');
+    } else {
+      await this.notifyRaised(companyId, projectId, employeeId, created);
     }
     return created;
   }
@@ -210,7 +307,7 @@ export class BudgetRequestsService {
     requestId: number,
     decision: 'APPROVED' | 'REJECTED',
     reason?: string,
-    edits?: { additionalHours?: number | null; additionalBudget?: number | null },
+    edits?: { additionalHours?: number | null; additionalBudget?: number | null; memberHours?: { employeeId: number; hours: number }[] },
     editReason?: string,
   ) {
     // An administrator alone. The technical architect's step belongs to task
@@ -227,7 +324,7 @@ export class BudgetRequestsService {
     const request = await this.prisma.projectBudgetRequest.findFirst({
       where: { id: requestId, companyId },
       select: {
-        id: true, projectId: true, status: true,
+        id: true, projectId: true, status: true, requestedById: true,
         additionalHours: true, additionalBudget: true, memberHours: true,
       },
     });
@@ -237,7 +334,7 @@ export class BudgetRequestsService {
     }
 
     if (decision === 'REJECTED') {
-      return this.prisma.projectBudgetRequest.update({
+      const rejected = await this.prisma.projectBudgetRequest.update({
         where: { id: requestId },
         data: {
           status: 'REJECTED',
@@ -247,10 +344,26 @@ export class BudgetRequestsService {
         },
         select: this.SELECT,
       });
+      await this.notifyDecided(companyId, request.projectId, request.requestedById, reviewerEmployeeId, request, 'REJECTED', reason!.trim());
+      return rejected;
     }
 
     // Edit & approve. The ask stays in additionalHours / additionalBudget; what
     // was granted is hoursAfter − hoursBefore, so both survive on the row.
+    // 14 Dec 2026: the approver may change each person's hours. Only people in
+    // the request; the total granted is their sum.
+    const asked = Array.isArray(request.memberHours) ? (request.memberHours as any[]) : [];
+    let grantedPeople: { employeeId: number; name: string; hours: number }[] | null = null;
+    if (edits && Array.isArray(edits.memberHours) && asked.length) {
+      const want = new Map(edits.memberHours.map((m) => [Number(m.employeeId), Number(m.hours)]));
+      grantedPeople = asked.map((m: any) => {
+        const h = want.has(Number(m.employeeId)) ? want.get(Number(m.employeeId))! : Number(m.hours);
+        if (!Number.isFinite(h) || h < 0) throw new BadRequestException(`Hours for ${m.name} must be 0 or more`);
+        return { employeeId: Number(m.employeeId), name: m.name, hours: Math.round(h * 100) / 100 };
+      });
+      const total = Math.round(grantedPeople.reduce((t, m) => t + m.hours, 0) * 100) / 100;
+      edits = { ...edits, additionalHours: total > 0 ? total : null };
+    }
     const granted = {
       additionalHours: edits && edits.additionalHours !== undefined
         ? this.grantedFigure(edits.additionalHours, 'hours') : request.additionalHours,
@@ -263,7 +376,7 @@ export class BudgetRequestsService {
       throw new BadRequestException('Grant some hours or some budget, or reject the request');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const approved = await this.prisma.$transaction(async (tx) => {
       // Read inside the transaction: the figures recorded must be the ones
       // actually moved, not what the project held when the request was raised
       // a week ago.
@@ -296,8 +409,13 @@ export class BudgetRequestsService {
 
       // #23: each person's planned hours go up by their share — only when the
       // hours were granted as asked (an edited total is the approver's to split).
-      const perPerson = Array.isArray(request.memberHours) ? (request.memberHours as any[]) : [];
-      if (perPerson.length && granted.additionalHours != null && Math.abs(granted.additionalHours - (request.additionalHours || 0)) < 0.001) {
+      // Each person's planned hours go up by what was granted to them: the
+      // approver's per-person figures, the ask when nothing changed, or — for a
+      // one-person request — the edited total.
+      const perPerson: any[] = grantedPeople
+        ?? (asked.length && granted.additionalHours != null && Math.abs(granted.additionalHours - (request.additionalHours || 0)) < 0.001 ? asked
+          : asked.length === 1 && granted.additionalHours != null ? [{ ...asked[0], hours: granted.additionalHours }] : []);
+      if (perPerson.length && granted.additionalHours != null) {
         const me = reviewerEmployeeId ? await tx.employee.findUnique({ where: { id: reviewerEmployeeId }, select: { firstName: true, lastName: true } }) : null;
         const byName = me ? `${me.firstName} ${me.lastName || ''}`.trim() : null;
         for (const m of perPerson) {
@@ -336,6 +454,8 @@ export class BudgetRequestsService {
         select: this.SELECT,
       });
     });
+    await this.notifyDecided(companyId, request.projectId, request.requestedById, reviewerEmployeeId, request, 'APPROVED');
+    return approved;
   }
 
   /** A granted figure: a positive number, or null for "none of this kind". */

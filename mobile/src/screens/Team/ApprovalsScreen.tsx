@@ -11,19 +11,21 @@ import {
 import AppScreen from '../../components/AppScreen';
 import BlueHeader, { HEADER_OVERLAP } from '../../components/BlueHeader';
 import AttendanceChips from '../../components/AttendanceChips';
-import { workService, Regularization, AttendanceApproval, PersonLite, EarlyRelease } from '../../api/workService';
+import { workService, Regularization, AttendanceApproval, PersonLite, EarlyRelease, ProjectHoursRequest } from '../../api/workService';
+import { useAuthStore } from '../../store/authStore';
 import { teamService, TeamLeaveRequest } from '../../api/teamService';
 import { wfhService, WfhRequest } from '../../api/wfhService';
 import { theme } from '../../theme/theme';
 
-type Kind = 'LEAVE' | 'WFH' | 'REG' | 'CLOCKOUT' | 'OUTSIDE' | 'RELEASE';
+type Kind = 'LEAVE' | 'WFH' | 'REG' | 'CLOCKOUT' | 'OUTSIDE' | 'RELEASE' | 'HOURS';
 type Item =
   | { kind: 'LEAVE'; id: number; row: TeamLeaveRequest }
   | { kind: 'WFH'; id: number; row: WfhRequest }
   | { kind: 'REG'; id: number; row: Regularization }
   | { kind: 'CLOCKOUT'; id: number; row: AttendanceApproval }
   | { kind: 'OUTSIDE'; id: number; row: AttendanceApproval }
-  | { kind: 'RELEASE'; id: number; row: EarlyRelease };
+  | { kind: 'RELEASE'; id: number; row: EarlyRelease }
+  | { kind: 'HOURS'; id: number; row: ProjectHoursRequest };
 
 const TABS: { kind: Kind; label: string }[] = [
   { kind: 'LEAVE', label: 'Leave' },
@@ -32,6 +34,7 @@ const TABS: { kind: Kind; label: string }[] = [
   { kind: 'CLOCKOUT', label: 'Late clock-out' },
   { kind: 'OUTSIDE', label: 'Out of office' },
   { kind: 'RELEASE', label: 'Early release' },
+  { kind: 'HOURS', label: 'Extra hours' },
 ];
 
 const QUICK_REASONS = [
@@ -83,7 +86,9 @@ const nameOf = (p?: PersonLite) => (p ? `${p.firstName} ${p.lastName || ''}`.tri
 const km = (v?: number | null) => (v == null ? 'no GPS' : `${v < 10 ? v.toFixed(2) : Math.round(v)} km`);
 
 export default function ApprovalsScreen() {
-  const [data, setData] = useState<Record<Kind, Item[] | null>>({ LEAVE: null, WFH: null, REG: null, CLOCKOUT: null, OUTSIDE: null, RELEASE: null });
+  const [data, setData] = useState<Record<Kind, Item[] | null>>({ LEAVE: null, WFH: null, REG: null, CLOCKOUT: null, OUTSIDE: null, RELEASE: null, HOURS: null });
+  const role = useAuthStore((s) => s.user?.role) || '';
+  const isAdmin = ['SUPERADMIN', 'SUPER_ADMIN', 'ADMIN'].includes(role);
   const route = useRoute<any>();
   // Opened from the Attendance menu: clock-out tab, blue header with the Attendance tab row.
   const fromAttendance = route.params?.from === 'attendance';
@@ -113,11 +118,12 @@ export default function ApprovalsScreen() {
       wfhService.canApprove(),
       workService.canApproveEarlyRelease(),
     ]);
-    const [co, out, wfh, er] = await Promise.allSettled([
+    const [co, out, wfh, er, hrs] = await Promise.allSettled([
       coOk.status === 'fulfilled' && coOk.value ? workService.getPendingClockOuts() : Promise.resolve(null),
       outOk.status === 'fulfilled' && outOk.value ? workService.getPendingOutOfOffice() : Promise.resolve(null),
       wfhOk.status === 'fulfilled' && wfhOk.value ? wfhService.pending() : Promise.resolve(null),
       erOk.status === 'fulfilled' && erOk.value ? workService.getPendingEarlyReleases() : Promise.resolve(null),
+      isAdmin ? workService.getPendingHoursRequests() : Promise.resolve(null),
     ]);
     const next: Record<Kind, Item[] | null> = {
       LEAVE: leave.status === 'fulfilled'
@@ -127,13 +133,14 @@ export default function ApprovalsScreen() {
       CLOCKOUT: co.status === 'fulfilled' && co.value ? co.value.map((row) => ({ kind: 'CLOCKOUT' as const, id: row.id, row })) : null,
       OUTSIDE: out.status === 'fulfilled' && out.value ? out.value.map((row) => ({ kind: 'OUTSIDE' as const, id: row.id, row })) : null,
       RELEASE: er.status === 'fulfilled' && er.value ? er.value.map((row) => ({ kind: 'RELEASE' as const, id: row.id, row })) : null,
+      HOURS: hrs.status === 'fulfilled' && hrs.value ? hrs.value.map((row) => ({ kind: 'HOURS' as const, id: row.id, row })) : null,
     };
     setData(next);
     // Land on the first tab that has something waiting.
     setTab((cur) => (next[cur]?.length ? cur : (TABS.find((t) => next[t.kind]?.length)?.kind ?? cur)));
     setLoading(false);
     setRefreshing(false);
-  }, []);
+  }, [isAdmin]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -183,6 +190,7 @@ export default function ApprovalsScreen() {
       if (it.kind === 'CLOCKOUT') await workService.decideClockOut(it.id, approve ? 'APPROVE' : 'REJECT', note);
       if (it.kind === 'OUTSIDE') await workService.decideOutOfOffice(it.id, approve ? 'APPROVE' : 'REJECT', note);
       if (it.kind === 'RELEASE') await workService.decideEarlyRelease(it.id, approve ? 'APPROVE' : 'REJECT', note);
+      if (it.kind === 'HOURS') await workService.decideHoursRequest(it.id, approve, note);
       setData((d) => ({ ...d, [it.kind]: (d[it.kind] || []).filter((x) => x.id !== it.id) }));
       setSelectedIds((prev) => {
         const next = new Set(prev);
@@ -248,6 +256,7 @@ export default function ApprovalsScreen() {
         if (it.kind === 'CLOCKOUT') await workService.decideClockOut(it.id, 'APPROVE');
         if (it.kind === 'OUTSIDE') await workService.decideOutOfOffice(it.id, 'APPROVE');
         if (it.kind === 'RELEASE') await workService.decideEarlyRelease(it.id, 'APPROVE');
+        if (it.kind === 'HOURS') await workService.decideHoursRequest(it.id, true);
       } catch {
         failed.push(nameOf(it.row.employee) || `ID #${it.id}`);
       }
@@ -283,6 +292,7 @@ export default function ApprovalsScreen() {
         if (it.kind === 'CLOCKOUT') await workService.decideClockOut(it.id, 'REJECT', note);
         if (it.kind === 'OUTSIDE') await workService.decideOutOfOffice(it.id, 'REJECT', note);
         if (it.kind === 'RELEASE') await workService.decideEarlyRelease(it.id, 'REJECT', note);
+        if (it.kind === 'HOURS') await workService.decideHoursRequest(it.id, false, note);
       } catch {
         failed.push(nameOf(it.row.employee) || `ID #${it.id}`);
       }
@@ -319,6 +329,13 @@ export default function ApprovalsScreen() {
       const v = it.row.visit;
       return `${v?.requestNumber ?? 'Visit'}${v?.location ? ' · ' + v.location : ''} · ${it.row.type === 'HOURS' ? 'leave the site early on ' + day(it.row.date) : 'end the visit after ' + day(it.row.date)}`;
     }
+    if (it.kind === 'HOURS') {
+      const h = it.row;
+      const people = h.memberHours || [];
+      const hours = people.length ? people.map((m) => `${m.hours}h for ${m.name}${m.taskTitle ? ` (task: ${m.taskTitle})` : ''}`).join(', ') : h.additionalHours ? `${h.additionalHours}h` : '';
+      const money = h.additionalBudget ? `${h.project?.currency ?? 'INR'} ${Number(h.additionalBudget).toLocaleString('en-IN')} budget` : '';
+      return `${h.project ? `${h.project.key} · ${h.project.name} · ` : ''}${[hours, money].filter(Boolean).join(' + ')}`;
+    }
     const r = it.row;
     return `${day(r.date)}: ${[r.clockInOutside && `in ${km(r.clockInDistanceKm)}`, r.clockOutOutside && `out ${km(r.clockOutDistanceKm)}`].filter(Boolean).join(' · ')} away`;
   };
@@ -329,6 +346,7 @@ export default function ApprovalsScreen() {
     if (it.kind === 'REG') return [it.row.reason];
     if (it.kind === 'CLOCKOUT') return it.row.clockOutReason ? [it.row.clockOutReason] : [];
     if (it.kind === 'RELEASE') return it.row.reason ? [it.row.reason] : [];
+    if (it.kind === 'HOURS') return it.row.reason ? [it.row.reason] : [];
     return [
       it.row.clockInOutsideReason && `Clock-in: ${it.row.clockInOutsideReason}`,
       it.row.clockOutOutsideReason && `Clock-out: ${it.row.clockOutOutsideReason}`,
@@ -347,6 +365,8 @@ export default function ApprovalsScreen() {
         return { label: 'WFH', bg: '#F0FDFA', border: '#99F6E4', text: '#0D9488', Icon: Briefcase };
       case 'LEAVE':
         return { label: it.row.leaveType?.name || 'Leave', bg: '#ECFDF5', border: '#A7F3D0', text: '#047857', Icon: Calendar };
+      case 'HOURS':
+        return { label: it.row.additionalHours ? 'Extra hours' : 'Budget increase', bg: '#EEF2FF', border: '#C7D2FE', text: '#4338CA', Icon: Clock };
       case 'RELEASE':
         return { label: it.row.type === 'HOURS' ? 'Early release · Hours' : 'Early release · Days', bg: '#FFF7ED', border: '#FED7AA', text: '#C2410C', Icon: MapPin };
     }
@@ -355,7 +375,7 @@ export default function ApprovalsScreen() {
   const renderItem = ({ item: it }: { item: Item }) => {
     const p = it.row.employee;
     const key = `${it.kind}-${it.id}`;
-    const proof = it.kind === 'CLOCKOUT' ? it.row.clockOutProofUrl : null;
+    const proof = it.kind === 'CLOCKOUT' ? it.row.clockOutProofUrl : it.kind === 'HOURS' ? it.row.attachmentUrl ?? null : null;
     const isSelected = selectedIds.has(it.id);
     const badge = getKindBadge(it);
     const BadgeIcon = badge.Icon;

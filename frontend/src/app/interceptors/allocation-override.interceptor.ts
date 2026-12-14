@@ -24,7 +24,8 @@ export const allocationOverrideInterceptor: HttpInterceptorFn = (req, next) => {
     const need = short.map((s) => `${s.name}: ${s.needHours}h`).join(', ');
     const askHours = (autoApprove: boolean, reason: string) => next(req.clone({
       url: `${environment.apiUrl}/projects/${b.projectId}/budget-requests`, method: 'POST',
-      body: { members: short.map((s) => ({ employeeId: s.employeeId, hours: s.needHours })), reason, autoApprove },
+      // 14 Dec 2026: the task being created or edited, so the approver sees what the hours are for.
+      body: { members: short.map((s) => ({ employeeId: s.employeeId, hours: s.needHours })), reason, autoApprove, taskTitle: (req.body as any)?.title || null },
     }));
 
     if (b.canOverride && !short.length) return from(dialogs.prompt(String(b.message), 'Go over the allocated hours?', {

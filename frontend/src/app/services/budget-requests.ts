@@ -16,7 +16,7 @@ export type BudgetRequestStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'CANCE
 
 export interface BudgetRequest {
   /** #23: who the extra hours are for. */
-  memberHours?: { employeeId: number; name: string; hours: number }[] | null;
+  memberHours?: { employeeId: number; name: string; hours: number; /** Planned hours today (pending list only). */ currentHours?: number; avatarUrl?: string | null; employeeCode?: string | null; designation?: string | null; /** The task the hours are for (14 Dec 2026). */ taskTitle?: string | null }[] | null;
   id: number;
   additionalHours: number | null;
   additionalBudget: number | null;
@@ -35,7 +35,7 @@ export interface BudgetRequest {
   budgetBefore: number | null;
   budgetAfter: number | null;
   createdAt: string;
-  requestedBy: { id: number; firstName: string; lastName: string; avatarUrl?: string | null } | null;
+  requestedBy: { id: number; firstName: string; lastName: string; avatarUrl?: string | null; designation?: { name: string } | null } | null;
   reviewedBy: { id: number; firstName: string; lastName: string } | null;
   /** Only on the cross-project approval queue. */
   project?: {
@@ -84,7 +84,7 @@ export class BudgetRequestsService {
   /** `edits` + `editReason`: an administrator's edit & approve (granted figures). */
   review(
     id: number, decision: 'APPROVED' | 'REJECTED', reason?: string,
-    edits?: { additionalHours?: number | null; additionalBudget?: number | null }, editReason?: string,
+    edits?: { additionalHours?: number | null; additionalBudget?: number | null; memberHours?: { employeeId: number; hours: number }[] }, editReason?: string,
   ) {
     return this.http.post<BudgetRequest>(`${this.api}/budget-requests/${id}/review`, {
       decision, reason, edits, editReason,

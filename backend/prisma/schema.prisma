@@ -5876,3 +5876,36 @@ model ResourceEstimate {
   @@index([companyId, createdAt])
   @@index([projectId])
 }
+
+/// 14 Dec 2026: a supplementary payslip — money paid later against a month that
+/// is already paid (e.g. a loss-of-pay deduction refunded after the person
+/// explained). The original Payslip is never changed; this sits beside it.
+/// Super Admin only. Lines: [{ componentName, type: EARNING | DEDUCTION, amount }].
+model SupplementaryPayslip {
+  id              Int       @id @default(autoincrement())
+  companyId       Int
+  employeeId      Int
+  /// The paid payslip this relates to, and its month.
+  payslipId       Int
+  month           Int
+  year            Int
+  /// LOP_REFUND, ARREARS, OTHER
+  kind            String    @default("LOP_REFUND")
+  reason          String    @db.Text
+  lines           Json
+  totalEarnings   Float     @default(0)
+  totalDeductions Float     @default(0)
+  netPay          Float     @default(0)
+  /// DRAFT, PAID
+  status          String    @default("DRAFT")
+  paidOn          DateTime?
+  emailSentAt     DateTime?
+  createdById     Int?
+  createdByName   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([companyId, year, month])
+  @@index([employeeId])
+  @@index([payslipId])
+}

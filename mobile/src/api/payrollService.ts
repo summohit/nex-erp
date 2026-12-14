@@ -119,8 +119,31 @@ export async function downloadFile(urlPath: string, fileName: string, mimeType: 
   return Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), String(v)]));
 }
 
+/** 14 Dec 2026: money paid later against an already-paid month (e.g. a loss-of-pay refund). */
+export interface SupplementaryPayslip {
+  id: number;
+  payslipId: number;
+  month: number;
+  year: number;
+  kind: string;
+  kindLabel?: string;
+  reason: string;
+  lines: { componentName: string; type: 'EARNING' | 'DEDUCTION'; amount: number }[];
+  totalEarnings: number;
+  totalDeductions: number;
+  netPay: number;
+  paidOn?: string | null;
+}
+
 export const payrollService = {
   downloadPayslipPdf,
+
+  /** The signed-in person's paid supplementary payslips. */
+  getMySupplementary: async (): Promise<SupplementaryPayslip[]> => {
+    const response = await apiClient.get('/payroll/supplementary/me');
+    return response.data || [];
+  },
+  downloadSupplementaryPdf: (id: number, fileName: string) => downloadPdf(`/payroll/supplementary/${id}/pdf`, fileName),
 
   /** Every employee's payslips for a month (Super Admin, as on the web). */
   getPayslips: async (month: number, year: number): Promise<Payslip[]> => {

@@ -8,7 +8,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AgGridModule } from 'ag-grid-angular';
 import { ColDef, ValueFormatterParams } from 'ag-grid-community';
 import { HotToastService } from '@ngneat/hot-toast';
-import { PayrollService, Payslip, ExpenseClaim, SalaryComponent, SalaryStructureItem, EmployeeSalaryRow, PayrollPreview, SalaryGrade, SalaryTemplateRules, TemplatePreview } from '../services/payroll.service';
+import { PayrollService, Payslip, SupplementaryPayslip, ExpenseClaim, SalaryComponent, SalaryStructureItem, EmployeeSalaryRow, PayrollPreview, SalaryGrade, SalaryTemplateRules, TemplatePreview } from '../services/payroll.service';
 import { EmployeeService } from '../services/employee.service';
 import { AuthService } from '../services/auth.service';
 import { NotificationsService } from '../services/notifications.service';
@@ -1854,7 +1854,12 @@ export class PayrollComponent implements OnInit {
         onEdit: (data: any) => this.openPayslipEdit(data),
         editLabel: 'Edit Payslip',
         onFinalize: (data: any) => data.status === 'DRAFT' ? this.finalizeIndividual(data) : this.toast.info(`Payslip is already ${data.status.toLowerCase()}`),
-        onMarkPaid: (data: any) => data.status !== 'PAID' ? this.markIndividualPaid(data) : this.toast.info('Payslip is already marked as PAID')
+        onMarkPaid: (data: any) => data.status !== 'PAID' ? this.markIndividualPaid(data) : this.toast.info('Payslip is already marked as PAID'),
+        extraActions: [
+          { label: 'Generate supplementary slip', onClick: (data: any) => this.openSupplementary(data), show: (data: any) => data?.status === 'PAID' && this.isSuperAdminUser() && !this.supFor(data.id) },
+          { label: 'View supplementary slip', onClick: (data: any) => { const sp = this.supFor(data.id); if (sp) this.viewSupplementary(sp); }, show: (data: any) => !!this.supFor(data?.id) },
+          { label: 'Edit supplementary slip', onClick: (data: any) => { const sp = this.supFor(data.id); if (sp) this.editSupplementary(sp); }, show: (data: any) => this.supFor(data?.id)?.status === 'DRAFT' },
+        ],
       }
     }
   ];
@@ -2107,6 +2112,9 @@ export class PayrollComponent implements OnInit {
     } else if (tab === 'payslips') {
       this.loadPayslips();
       this.loadMyPayslips();
+      this.loadMySupplementary();
+    } else if (tab === 'supplementary') {
+      this.loadSupplementary();
     } else if (tab === 'expenses') {
       this.loadExpenses();
     } else if (tab === 'structure') {
@@ -2115,7 +2123,217 @@ export class PayrollComponent implements OnInit {
     }
   }
 
+  // ── Supplementary payslips (14 Dec 2026) ────────────────────────────────
+  // Money paid later against a month already paid (e.g. a loss-of-pay refund).
+  // Super Admin makes them from a PAID payslip; the original is never changed.
+  supList = signal<SupplementaryPayslip[]>([]);
+  mySupplementary = signal<SupplementaryPayslip[]>([]);
+  supKinds = [
+    { id: 'LOP_REFUND', label: 'Loss of pay / deduction refund' },
+    { id: 'ARREARS', label: 'Arrears' },
+    { id: 'OTHER', label: 'Other' },
+  ];
+  supForm = signal<null | {
+    id?: number; payslip: any; kind: string; amount: number | null; reason: string;
+    /** The salary component the amount goes under, e.g. Basic Salary (shown on the slip like the original). */
+    component: string; componentOptions: string[];
+    deductions: { componentName: string; amount: number | null }[]; busy: boolean;
+  }>(null);
+  supPay = signal<null | { row: SupplementaryPayslip; paidOn: string; busy: boolean }>(null);
+  supSearch = signal('');
+  /** Row to highlight for a few seconds after it is created or edited. */
+  supHighlightId = signal<number | null>(null);
+  private supFlashTimer: any = null;
+  private flashSupRow(id: number) {
+    this.supHighlightId.set(id);
+    clearTimeout(this.supFlashTimer);
+    // Scroll once the tab and list have rendered; the green flash lasts 3 s.
+    let tries = 0;
+    const scroll = () => {
+      const el = document.getElementById(`sup-row-${id}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else if (tries++ < 20) setTimeout(scroll, 150);
+    };
+    setTimeout(scroll, 150);
+    this.supFlashTimer = setTimeout(() => this.supHighlightId.set(null), 3200);
+  }
+  supStatus = signal<string>('');
+  supStatusOptions: SearchableSelectOption[] = [{ id: 'DRAFT', name: 'Draft' }, { id: 'PAID', name: 'Paid' }];
+  supFiltered = computed(() => {
+    const q = this.supSearch().trim().toLowerCase();
+    const st = this.supStatus();
+    return this.supList().filter((r) =>
+      (!st || (r.status || 'DRAFT') === st) &&
+      (!q || `${this.supName(r)} ${r.employee?.employeeCode || ''} ${r.reason} ${r.kindLabel || ''}`.toLowerCase().includes(q)));
+  });
+  supTotal(status: string) {
+    return this.supList().filter((r) => (r.status || 'DRAFT') === status).reduce((t, r) => t + (r.netPay || 0), 0);
+  }
+  /** The newest supplementary slip made against a payslip (the row menu shows View / Edit for it). */
+  supFor(payslipId: number): SupplementaryPayslip | null {
+    return this.supList().find((r) => r.payslipId === payslipId) || null;
+  }
+  /** Open the slip's PDF in a new browser tab. */
+  viewSupplementary(r: SupplementaryPayslip) {
+    const w = window.open('', '_blank');
+    this.payrollService.downloadSupplementary(r.id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(new Blob([blob], { type: blob.type || 'application/pdf' }));
+        if (w) w.location.href = url; else window.open(url, '_blank');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      },
+      error: () => { w?.close(); this.toast.error('Could not open that slip'); },
+    });
+  }
+
+  loadSupplementary() {
+    if (!this.isSuperAdminUser()) { this.supList.set([]); return; }
+    this.payrollService.listSupplementary(this.selectedMonth(), this.selectedYear()).subscribe({
+      next: (r) => this.supList.set(r || []), error: () => this.supList.set([]),
+    });
+  }
+  loadMySupplementary() {
+    this.payrollService.mySupplementary().subscribe({ next: (r) => this.mySupplementary.set(r || []), error: () => this.mySupplementary.set([]) });
+  }
+  /** The person's paid supplementary slips for one month (employee view). */
+  mySupFor(p: Payslip): SupplementaryPayslip[] {
+    return this.mySupplementary().filter((x) => x.month === p.month && x.year === p.year);
+  }
+  supName(r: SupplementaryPayslip | any): string {
+    const e = r?.employee;
+    return e ? `${e.firstName} ${e.lastName || ''}`.trim() : '';
+  }
+
+  openSupplementary(payslip: any) {
+    if (!this.isSuperAdminUser()) return;
+    if (payslip?.status !== 'PAID') { this.toast.info('Mark the payslip as paid first. For a draft, edit the payslip itself.'); return; }
+    const opts = this.supComponentOptions(payslip, null);
+    this.supForm.set({ payslip, kind: 'LOP_REFUND', amount: null, reason: '', component: opts[0], componentOptions: opts, deductions: [], busy: false });
+  }
+  /** Earning components of the original payslip, Basic Salary first. */
+  private supComponentOptions(payslip: any, current: string | null): string[] {
+    const src = payslip?.items?.length ? payslip : this.payslips().find((p) => p.id === payslip?.id);
+    const names = ((src?.items || []) as any[]).filter((i) => i.type === 'EARNING').map((i) => String(i.componentName));
+    const all = [...new Set([...(current ? [current] : []), ...names, 'Basic Salary'])];
+    return all.sort((a, b) => (a === current ? -1 : b === current ? 1 : /basic/i.test(a) ? -1 : /basic/i.test(b) ? 1 : 0));
+  }
+  editSupplementary(r: SupplementaryPayslip) {
+    const earning = r.lines.filter((l) => l.type === 'EARNING').reduce((t, l) => t + (Number(l.amount) || 0), 0);
+    const comp = r.lines.find((l) => l.type === 'EARNING')?.componentName || 'Basic Salary';
+    const opts = this.supComponentOptions({ id: r.payslipId }, comp);
+    this.supForm.set({
+      component: comp, componentOptions: opts,
+      id: r.id, payslip: { id: r.payslipId, month: r.month, year: r.year, employee: r.employee, status: 'PAID' },
+      kind: r.kind, amount: earning, reason: r.reason,
+      deductions: r.lines.filter((l) => l.type === 'DEDUCTION').map((l) => ({ componentName: l.componentName, amount: l.amount })), busy: false,
+    });
+  }
+  patchSup(patch: any) { const f = this.supForm(); if (f) this.supForm.set({ ...f, ...patch }); }
+  addSupDeduction() { const f = this.supForm(); if (f) this.supForm.set({ ...f, deductions: [...f.deductions, { componentName: '', amount: null }] }); }
+  setSupDeduction(i: number, patch: any) {
+    const f = this.supForm(); if (!f) return;
+    this.supForm.set({ ...f, deductions: f.deductions.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
+  }
+  removeSupDeduction(i: number) { const f = this.supForm(); if (f) this.supForm.set({ ...f, deductions: f.deductions.filter((_, j) => j !== i) }); }
+  /** What the reissued slip will show: the chosen component and the net, before and after. */
+  supPreview(): { compBefore: number; compAfter: number; netBefore: number; netAfter: number } | null {
+    const f = this.supForm(); if (!f) return null;
+    const src: any = f.payslip?.items?.length ? f.payslip : this.payslips().find((p) => p.id === f.payslip?.id);
+    if (!src) return null;
+    const item = ((src.items || []) as any[]).find((i) => i.type === 'EARNING' && String(i.componentName).trim().toLowerCase() === String(f.component).trim().toLowerCase());
+    const compBefore = Number(item?.amount) || 0;
+    const netBefore = Number(src.netPay) || 0;
+    // When editing, the saved amount is not part of the original slip, so "before" is still the original.
+    return { compBefore, compAfter: compBefore + (Number(f.amount) || 0), netBefore, netAfter: netBefore + this.supNet() };
+  }
+  supNet(): number {
+    const f = this.supForm(); if (!f) return 0;
+    const ded = f.deductions.reduce((t, d) => t + (Number(d.amount) || 0), 0);
+    return Math.round(((Number(f.amount) || 0) - ded) * 100) / 100;
+  }
+  saveSupplementary() {
+    const f = this.supForm(); if (!f || f.busy) return;
+    if (!(Number(f.amount) > 0)) { this.toast.error('Enter the amount to pay'); return; }
+    if (!f.reason.trim()) { this.toast.error('Give the reason for this payment'); return; }
+    if (this.supNet() < 0) { this.toast.error('Deductions cannot be more than the amount'); return; }
+    const lines = [
+      { componentName: f.component || 'Basic Salary', type: 'EARNING' as const, amount: Number(f.amount) },
+      ...f.deductions.filter((d) => d.componentName.trim() && Number(d.amount) > 0).map((d) => ({ componentName: d.componentName.trim(), type: 'DEDUCTION' as const, amount: Number(d.amount) })),
+    ];
+    this.supForm.set({ ...f, busy: true });
+    const body = { kind: f.kind, reason: f.reason.trim(), amount: Number(f.amount), lines };
+    const req = f.id ? this.payrollService.updateSupplementary(f.id, body) : this.payrollService.createSupplementary({ payslipId: f.payslip.id, ...body });
+    req.subscribe({
+      next: (saved: any) => {
+        this.toast.success(f.id ? 'Supplementary slip updated' : 'Supplementary slip saved as draft — mark it paid when the money is sent');
+        this.supForm.set(null);
+        // 14 Dec 2026: after creating, go to the Supplementary tab and point at the new row.
+        if (!f.id && saved?.id) {
+          this.supSearch.set('');
+          this.supStatus.set('');
+          this.flashSupRow(saved.id);
+          if (this.activeTab() !== 'supplementary') { this.setTab('supplementary'); return; }
+        } else if (saved?.id) {
+          this.flashSupRow(saved.id);
+        }
+        this.loadSupplementary();
+      },
+      error: (e) => { this.toast.error(e?.error?.message || 'Could not save'); const c = this.supForm(); if (c) this.supForm.set({ ...c, busy: false }); },
+    });
+  }
+  openSupPay(r: SupplementaryPayslip) {
+    const t = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    this.supPay.set({ row: r, paidOn: t, busy: false });
+  }
+  confirmSupPay() {
+    const st = this.supPay(); if (!st || st.busy) return;
+    this.supPay.set({ ...st, busy: true });
+    this.payrollService.markSupplementaryPaid(st.row.id, st.paidOn).subscribe({
+      next: (r) => {
+        this.toast.success(r.emailed ? 'Marked paid and emailed to the employee' : 'Marked paid. The email could not be sent — use Send email to try again.');
+        this.supPay.set(null); this.loadSupplementary();
+      },
+      error: (e) => { this.toast.error(e?.error?.message || 'Could not mark paid'); const c = this.supPay(); if (c) this.supPay.set({ ...c, busy: false }); },
+    });
+  }
+  deleteSupplementary(r: SupplementaryPayslip) {
+    if (!confirm(`Delete this draft supplementary slip for ${this.supName(r)}?`)) return;
+    this.payrollService.deleteSupplementary(r.id).subscribe({
+      next: () => { this.toast.success('Draft deleted'); this.loadSupplementary(); },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not delete'),
+    });
+  }
+  emailSupplementary(r: SupplementaryPayslip) {
+    this.payrollService.emailSupplementary(r.id).subscribe({
+      next: (x) => { this.toast.success(`Emailed to ${x.email}`); this.loadSupplementary(); },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not send the email'),
+    });
+  }
+  downloadSupplementary(r: SupplementaryPayslip) {
+    this.payrollService.downloadSupplementary(r.id).subscribe({
+      next: (blob) => {
+        const name = `supplementary-${(r.employee?.firstName || 'payslip')}-${this.getMonthName(r.month)}-${r.year}`.replace(/[^A-Za-z0-9-]/g, '');
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `${name}.pdf`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      },
+      error: () => this.toast.error('Could not download that slip'),
+    });
+  }
+  exportSupplementary() {
+    this.payrollService.exportSupplementary(this.selectedMonth(), this.selectedYear()).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url;
+        a.download = `supplementary-payslips-${this.selectedYear()}-${String(this.selectedMonth()).padStart(2, '0')}.xlsx`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      },
+      error: () => this.toast.error('Could not export'),
+    });
+  }
+
   loadPayslips() {
+    this.loadSupplementary();
     this.selectedIds?.set(new Set());
     if (this.isAdmin()) this.loadReviewStatus();
     this.isLoadingPayslips.set(true);
