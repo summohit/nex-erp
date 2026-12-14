@@ -73,7 +73,7 @@
               <div class="v-name">
                 <app-vault-file-icon [type]="r.fileType"></app-vault-file-icon>
                 <div>
-                  <strong class="v-link-text" (click)="view(r)">{{ r.title }}</strong>
+                  <strong class="v-link-text" (click)="actions.view(r)">{{ r.title }}</strong>
                   <small>{{ r.version?.fileName }} · v{{ r.version?.no || 1 }}</small>
                 </div>
               </div>
@@ -99,7 +99,7 @@
               <div *ngIf="r.expiryDate" [class.v-due]="r.status === 'EXPIRED'">Expires {{ r.expiryDate | date:'d MMM y':'+0530' }}</div>
               <span *ngIf="!r.reviewDate && !r.expiryDate" class="v-muted">—</span>
             </td>
-            <td class="num"><button type="button" class="v-link" (click)="showLog(r)">{{ r.opens }}</button></td>
+            <td class="num"><button type="button" class="v-link" (click)="actions.showLog(r)">{{ r.opens }}</button></td>
             <td class="v-muted">
               {{ r.updatedAt | date:'d MMM y':'+0530' }}
               <small class="v-block" *ngIf="r.updatedByName">{{ r.updatedByName }}</small>
