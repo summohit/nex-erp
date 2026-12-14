@@ -18,6 +18,12 @@ export class ProjectTicketsController {
 
   /** Everything awaiting approval, across projects. Declared before the
    *  project-scoped routes so "pending" is never read as a project id. */
+  /** Delivery → Tickets: every ticket I may see, across projects (14 Dec 2026). */
+  @Get('project-tickets')
+  listAll(@Req() req) {
+    return this.tickets.listAll(req.user.companyId, req.user.employeeId ?? null, req.user.role);
+  }
+
   @Get('project-tickets/pending')
   pending(@Req() req) {
     return this.tickets.pending(req.user.companyId, req.user.role);
@@ -63,7 +69,7 @@ export class ProjectTicketsController {
   }
 
   @Post('project-tickets/:id/work')
-  work(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: { status?: string; assigneeId?: number | null }) {
+  work(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: { status?: string; assigneeId?: number | null; priority?: string; remark?: string; files?: { url: string; name?: string }[] }) {
     return this.tickets.setWorkStatus(
       req.user.companyId, req.user.employeeId ?? null, req.user.role, id, body || {},
     );

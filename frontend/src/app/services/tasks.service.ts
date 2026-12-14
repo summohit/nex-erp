@@ -40,6 +40,10 @@ export interface MyTask {
   milestone?: { id: number; name: string } | null;
   startDate: string | null;
   dueDate: string | null;
+  /** When the task was raised. */
+  createdAt?: string | null;
+  /** When it was marked done; null while open. */
+  completedAt?: string | null;
   estimatedHours: number | null;
   /** Total minutes logged on this task. */
   loggedMinutes?: number;

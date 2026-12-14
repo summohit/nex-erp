@@ -45,6 +45,8 @@ export class ProjectTicketsService {
     proposedAssignee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
     reviewedBy: { select: { id: true, firstName: true, lastName: true } },
     convertedIssue: { select: { id: true, key: true, title: true, status: true } },
+    completionRemark: true, completionFiles: true, completedAt: true, completedById: true,
+    workStartedAt: true, runningSince: true, workedSeconds: true,
   } as const;
 
   /**
@@ -81,6 +83,36 @@ export class ProjectTicketsService {
       select: this.LIST_SELECT,
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  /**
+   * Delivery → Tickets (14 Dec 2026): every ticket this person may see, across
+   * projects. Same reach as the Tasks page: an administrator sees them all; a
+   * project manager (or lead) sees every ticket on their projects; anybody else
+   * sees the tickets they raised or are proposed for.
+   */
+  async listAll(companyId: number, employeeId: number | null, role: string) {
+    const where: any = { companyId, project: { isSystem: false } };
+    let managed: number[] = [];
+    if (!isCompanyAdmin(role)) {
+      if (employeeId == null) return { tickets: [], managedProjectIds: [], isAdmin: false };
+      const [pm, led] = await Promise.all([
+        this.prisma.projectMember.findMany({ where: { employeeId, role: 'PROJECT_MANAGER', project: { companyId } }, select: { projectId: true } }),
+        this.prisma.project.findMany({ where: { companyId, leadId: employeeId }, select: { id: true } }),
+      ]);
+      managed = [...new Set([...pm.map((x) => x.projectId), ...led.map((x) => x.id)])];
+      where.OR = [
+        ...(managed.length ? [{ projectId: { in: managed } }] : []),
+        { raisedById: employeeId },
+        { proposedAssigneeId: employeeId },
+      ];
+    }
+    const tickets = await this.prisma.projectTicket.findMany({
+      where,
+      select: { ...this.LIST_SELECT, project: { select: { id: true, name: true, key: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return { tickets, managedProjectIds: managed, isAdmin: isCompanyAdmin(role) };
   }
 
   /** Everything waiting on an administrator, across projects (§30). */
@@ -337,11 +369,11 @@ export class ProjectTicketsService {
     actorEmployeeId: number | null,
     role: string,
     ticketId: number,
-    body: { status?: string; assigneeId?: number | null },
+    body: { status?: string; assigneeId?: number | null; priority?: string; remark?: string; files?: { url: string; name?: string }[] },
   ) {
     const ticket = await this.prisma.projectTicket.findFirst({
       where: { id: ticketId, companyId },
-      select: { id: true, projectId: true, status: true, proposedAssigneeId: true, convertedIssueId: true },
+      select: { id: true, projectId: true, status: true, proposedAssigneeId: true, convertedIssueId: true, runningSince: true, workStartedAt: true, workedSeconds: true },
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
     if (ticket.convertedIssueId) {
@@ -361,6 +393,39 @@ export class ProjectTicketsService {
         throw new BadRequestException('Status must be To do, In progress or Done');
       }
       data.status = body.status;
+      // 14 Dec 2026: Done needs proof, like a task — a remark and 1–5 files.
+      if (body.status === 'COMPLETED' && ticket.status !== 'COMPLETED') {
+        const remark = String(body.remark || '').trim();
+        const files = (Array.isArray(body.files) ? body.files : [])
+          .filter((f) => f && typeof f.url === 'string' && /^https?:\/\//i.test(f.url))
+          .map((f) => ({ url: f.url, name: String(f.name || '').slice(0, 200) || f.url.split('/').pop() }));
+        if (!remark) throw new BadRequestException('Add a completion remark before moving this ticket to Done');
+        if (!files.length) throw new BadRequestException('Attach at least one proof file before moving this ticket to Done');
+        if (files.length > 5) throw new BadRequestException('Attach at most 5 files');
+        data.completionRemark = remark.slice(0, 5000);
+        data.completionFiles = files;
+        data.completedAt = new Date();
+        data.completedById = actorEmployeeId;
+      } else if (body.status !== 'COMPLETED' && ticket.status === 'COMPLETED') {
+        data.completedAt = null; // reopened; the old proof stays as history
+      }
+      // Clock: runs only while In progress; pauses on leaving, resumes on return.
+      const now = new Date();
+      if (body.status === 'IN_PROGRESS' && !ticket.runningSince) {
+        data.runningSince = now;
+        if (!ticket.workStartedAt) data.workStartedAt = now;
+      } else if (body.status !== 'IN_PROGRESS' && ticket.runningSince) {
+        data.workedSeconds = (ticket.workedSeconds || 0) + Math.max(0, Math.round((now.getTime() - ticket.runningSince.getTime()) / 1000));
+        data.runningSince = null;
+      }
+    }
+    // 14 Dec 2026: priority can still change while the ticket is being worked.
+    if (body.priority !== undefined) {
+      if (!manager) throw new ForbiddenException('Only a project manager changes the priority');
+      const p = String(body.priority).toUpperCase();
+      if (!PRIORITIES.includes(p)) throw new BadRequestException('Unknown priority');
+      if (ticket.status === 'COMPLETED') throw new BadRequestException('This ticket is done; reopen it to change the priority');
+      data.priority = p;
     }
     if (body.assigneeId !== undefined) {
       if (!manager) throw new ForbiddenException('Only a project manager changes the assignee');

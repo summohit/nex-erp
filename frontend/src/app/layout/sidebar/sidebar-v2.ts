@@ -350,6 +350,17 @@ export class SidebarComponentV2 implements OnInit {
     if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/delivery-report')) {
       subs = [...subs, { id: 'delivery-report', title: 'Delivery report', route: '/delivery-report' }];
     }
+    // 14 Dec 2026: Delivery > Tickets, right after Tasks, for everyone who has Tasks.
+    {
+      const at = subs.findIndex(s => s.route === '/tasks');
+      if (at >= 0 && !subs.some(s => s.route === '/project-tickets')) {
+        subs = [...subs.slice(0, at + 1), { id: 'project-tickets', title: 'Tickets', route: '/project-tickets' }, ...subs.slice(at + 1)];
+      }
+    }
+    // 14 Dec 2026: Work report (nightly report for any dates), Super Admin only.
+    if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/work-report')) {
+      subs = [...subs, { id: 'work-report', title: 'Work report', route: '/work-report' }];
+    }
     // Point 21 (2 Dec 2026): Resource estimate (project managers reach it from the Projects page).
     if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/resource-estimate')) {
       subs = [...subs, { id: 'resource-estimate', title: 'Resource estimate', route: '/resource-estimate' }];

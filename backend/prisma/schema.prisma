@@ -4318,6 +4318,20 @@ model ProjectTicket {
   convertedAt      DateTime?
   convertedIssue   Issue?    @relation(fields: [convertedIssueId], references: [id])
 
+  /// Moving a ticket to Done needs proof, like a task (14 Dec 2026): a remark
+  /// and 1–5 files [{ url, name }]. Kept if it is moved back, as history.
+  completionRemark String?   @db.Text
+  completionFiles  Json?
+  completedAt      DateTime?
+  completedById    Int?
+
+  /// Elapsed time in progress (14 Dec 2026): the clock runs while the ticket is
+  /// In progress, pauses when it leaves, resumes when it returns. Wall-clock,
+  /// not work hours. workedSeconds = finished spans; runningSince = open span.
+  workStartedAt    DateTime?
+  runningSince     DateTime?
+  workedSeconds    Int       @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

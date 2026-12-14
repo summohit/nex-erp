@@ -133,7 +133,8 @@
           class="notification-item" 
           *ngFor="let n of notificationsService.notifications()" 
           [class.unread]="!n.isRead"
-          (click)="markSingleAsRead(n.id)"
+          [style.cursor]="n.linkUrl ? 'pointer' : null"
+          (click)="openNotification(n)"
         >
           <div class="notification-dot" *ngIf="!n.isRead"></div>
           <div class="notification-content">

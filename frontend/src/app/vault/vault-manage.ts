@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { Component, ViewChild, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -11,13 +11,14 @@ import {
 import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 import { VaultService, VaultManageRow, VaultFolder, FOLDER_COLORS, fileSize } from '../services/vault.service';
 import { VaultFileIconComponent } from './vault-file-icon';
+import { VaultDocActionsComponent } from './vault-doc-actions';
 
 /** Manage Documents (Super Admin) — mockup 3. */
 @Component({
   selector: 'app-vault-manage',
   standalone: true,
   imports: [SearchableSelectComponent, 
-    CommonModule, FormsModule, RouterLink, VaultFileIconComponent,
+    CommonModule, FormsModule, RouterLink, VaultFileIconComponent, VaultDocActionsComponent,
     LucideFileText, LucideCircleCheck, LucideCalendarClock, LucideCircleAlert, LucideSearch, LucideFolder, LucideEllipsisVertical,
     LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucidePlus,
     LucideChevronRight, LucideFolderOpen, LucideFolderPlus, LucideLock, LucideDownload,
@@ -27,6 +28,7 @@ import { VaultFileIconComponent } from './vault-file-icon';
 })
 export class VaultManageComponent {
   private router = inject(Router);
+  @ViewChild('actions') actions!: VaultDocActionsComponent;
   private toast = inject(HotToastService);
   vault = inject(VaultService);
   colors = FOLDER_COLORS;
@@ -48,11 +50,6 @@ export class VaultManageComponent {
   ];
   kpiFilter = signal<'' | 'PUBLISHED' | 'REVIEW' | 'EXPIRED'>('');
 
-  menuFor = signal<number | null>(null);
-  menuPos = signal<{ top: number; left: number }>({ top: 0, left: 0 });
-  drawer = signal<null | { kind: 'versions' | 'log'; row: VaultManageRow; items: any[]; loading: boolean }>(null);
-  confirm = signal<null | { title: string; text: string; danger?: boolean; ok: string; run: () => void }>(null);
-  busyDownload = signal<number | null>(null);
 
   filtered = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -84,81 +81,12 @@ export class VaultManageComponent {
     return ({ DRAFT: 'Draft', PUBLISHED: 'Published', UNPUBLISHED: 'Unpublished', EXPIRED: 'Expired' } as any)[s] || s;
   }
 
-  // Row menu (fixed position so it isn't clipped by the table)
-  openMenu(r: VaultManageRow, ev: MouseEvent) {
-    ev.stopPropagation();
-    if (this.menuFor() === r.id) { this.menuFor.set(null); return; }
-    const b = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    const h = 330;
-    const top = b.bottom + h > window.innerHeight ? Math.max(8, b.top - h) : b.bottom + 4;
-    this.menuPos.set({ top, left: Math.max(8, b.right - 230) });
-    this.menuFor.set(r.id);
-  }
-  @HostListener('document:click') closeMenu() { this.menuFor.set(null); }
-  menuRow = computed(() => this.rows().find((r) => r.id === this.menuFor()) || null);
-
   newDoc() { this.vault.uploadModal.set({ mode: 'new', folderId: this.folderFilter() || undefined }); }
-  view(r: VaultManageRow) { this.menuFor.set(null); this.router.navigate(['/vault/doc', r.id]); }
-  edit(r: VaultManageRow) { this.menuFor.set(null); this.vault.uploadModal.set({ mode: 'edit', doc: r }); }
-  newVersion(r: VaultManageRow) { this.menuFor.set(null); this.vault.uploadModal.set({ mode: 'version', doc: r }); }
-
-  download(r: VaultManageRow, versionId?: number, name?: string) {
-    this.busyDownload.set(versionId || r.id);
-    this.vault.file(r.id, true, versionId).subscribe({
-      next: (b) => { this.busyDownload.set(null); this.vault.saveBlob(b, name || r.version?.fileName || r.title); },
-      error: () => { this.busyDownload.set(null); this.toast.error('Could not download the file'); },
-    });
-  }
-
-  showVersions(r: VaultManageRow) {
-    this.menuFor.set(null);
-    this.drawer.set({ kind: 'versions', row: r, items: [], loading: true });
-    this.vault.versions(r.id).subscribe({
-      next: (v) => this.drawer.update((d) => (d ? { ...d, items: v, loading: false } : d)),
-      error: () => this.drawer.update((d) => (d ? { ...d, loading: false } : d)),
-    });
-  }
-  showLog(r: VaultManageRow) {
-    this.menuFor.set(null);
-    this.drawer.set({ kind: 'log', row: r, items: [], loading: true });
-    this.vault.log(r.id).subscribe({
-      next: (v) => this.drawer.update((d) => (d ? { ...d, items: v, loading: false } : d)),
-      error: () => this.drawer.update((d) => (d ? { ...d, loading: false } : d)),
-    });
-  }
-  uniqueReaders(items: any[]) { return new Set(items.map((i) => i.code || i.name)).size; }
-
-  publish(r: VaultManageRow) {
-    this.menuFor.set(null);
-    this.confirm.set({
-      title: 'Publish this document?', ok: 'Publish',
-      text: `"${r.title}" will be visible to ${r.audienceCount} ${r.audienceCount === 1 ? 'person' : 'people'} (${r.audienceLabel}), and they will get a notification.`,
-      run: () => this.vault.publish(r.id).subscribe({ next: () => this.done('Published'), error: (e) => this.fail(e) }),
-    });
-  }
-  unpublish(r: VaultManageRow) {
-    this.menuFor.set(null);
-    this.confirm.set({
-      title: 'Unpublish this document?', ok: 'Unpublish',
-      text: `"${r.title}" will be hidden from everyone until you publish it again. Nothing is deleted.`,
-      run: () => this.vault.unpublish(r.id).subscribe({ next: () => this.done('Unpublished'), error: (e) => this.fail(e) }),
-    });
-  }
-  remove(r: VaultManageRow) {
-    this.menuFor.set(null);
-    this.confirm.set({
-      title: 'Delete this document?', ok: 'Delete', danger: true,
-      text: `"${r.title}" and all its versions will be deleted. This cannot be undone. (If you only want to hide it, use Unpublish.)`,
-      run: () => this.vault.remove(r.id).subscribe({ next: () => this.done('Deleted'), error: (e) => this.fail(e) }),
-    });
-  }
-  runConfirm() { const c = this.confirm(); this.confirm.set(null); c?.run(); }
-
   // Folders tab
   newFolder() { this.vault.folderModal.set({}); }
   renameFolder(f: VaultFolder) { this.vault.folderModal.set({ folder: f }); }
   deleteFolder(f: VaultFolder) {
-    this.confirm.set({
+    this.actions.confirm.set({
       title: 'Delete this folder?', ok: 'Delete', danger: true,
       text: f.count ? `"${f.name}" still has ${f.count} document(s). Move or delete them first.` : `"${f.name}" is empty and will be deleted.`,
       run: () => this.vault.deleteFolder(f.id).subscribe({ next: () => this.done('Folder deleted'), error: (e) => this.fail(e) }),

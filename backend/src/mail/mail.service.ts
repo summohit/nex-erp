@@ -443,6 +443,16 @@ export class MailService {
     });
   }
 
+  /** Nightly work report (14 Dec 2026): summary in the body, full Excel attached. SMTP only — Brevo drops attachments. */
+  async sendNightlyWorkReportEmail(params: { to: string[]; subject: string; html: string; xlsx: Buffer; fileName: string }) {
+    const { to, subject, html, xlsx, fileName } = params;
+    return this.sendWithRetry({
+      from: `"MIRA" <${this.fromEmail}>`, to, envelope: { from: this.fromEmail, to },
+      subject, html,
+      attachments: [{ filename: fileName, content: xlsx, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }],
+    });
+  }
+
   /** Relieving / experience letter to the leaver's personal email, PDF attached (20 Nov 2026). SMTP only — Brevo drops attachments. */
   async sendExitLetterEmail(params: { to: string; employeeName: string; companyName: string; title: string; pdf: Buffer; fileName: string; isPdf: boolean }) {
     const { to, employeeName, companyName, title, pdf, fileName, isPdf } = params;

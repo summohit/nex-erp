@@ -418,6 +418,12 @@ export const routes: Routes = [
         loadComponent: () => import('./projects/resource-estimate/resource-estimate').then(m => m.ResourceEstimateComponent)
       },
       {
+        // 14 Dec 2026: the nightly work report for any date range, Super Admin only (server checks too).
+        path: 'work-report',
+        canActivate: [superAdminGuard],
+        loadComponent: () => import('./work-report/work-report').then(m => m.WorkReportComponent)
+      },
+      {
         // Point 22 (1 Dec 2026): delivery report, Super Admin only (server checks too).
         path: 'delivery-report',
         canActivate: [superAdminGuard],
@@ -449,6 +455,14 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         data: { module: 'projects', forceTab: 'my-tasks' },
         loadComponent: () => import('./projects/projects').then(m => m.ProjectsComponent)
+      },
+      {
+        // Delivery > Tickets (14 Dec 2026): every project ticket in one place.
+        // Shares the projects permission; the server decides which tickets each person sees.
+        path: 'project-tickets',
+        canActivate: [permissionGuard],
+        data: { module: 'projects' },
+        loadComponent: () => import('./projects/tickets-page/tickets-page').then(m => m.TicketsPageComponent)
       },
       {
         // Shares the projects permission — field visits are always logged

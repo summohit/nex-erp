@@ -126,10 +126,12 @@ import { LocationExecutionsComponent } from '../shared/components/task-locations
 import { TaskLocationsService, TaskLocation, ProjectCity, ProjectSite, LOCATION_TRACKING_ENABLED } from '../services/task-locations.service';
 import { ProjectLocationsEditorComponent } from '../shared/components/task-locations/project-locations-editor';
 import { PageHeaderComponent } from '../shared/components/page-header/page-header';
+import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/components/date-preset-filter/date-preset-filter';
+
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [PageHeaderComponent, TaskTransferComponent, LocationPickerComponent, LocationExecutionsComponent, ProjectLocationsEditorComponent, 
+  imports: [PageHeaderComponent, DatePresetFilterComponent, TaskTransferComponent, LocationPickerComponent, LocationExecutionsComponent, ProjectLocationsEditorComponent, 
     CommonModule, FormsModule, RouterModule, LucidePlus, LucideKanban,
     LucideX, LucideUser, LucideBrainCircuit,
     LucideCheck, LucideStar, LucideSearch, LucideClock, LucideEdit2, LucideArchive, LucideRotateCcw,
@@ -3425,9 +3427,10 @@ export class ProjectsComponent implements OnInit {
   tfPhase = signal<string>('ALL');
   /** The task's location, as "City, State". */
   tfLocation = signal<string>('ALL');
-  tfDueFrom = signal<string>('');
-  tfDueTo = signal<string>('');
-  tfDuration = signal<string>('ALL');
+  /** Which date the date filter looks at (14 Dec 2026). */
+  tfDateField = signal<'created' | 'due' | 'completed'>('created');
+  tfDatePreset = signal<DatePreset>('ALL');
+  tfDateRange = signal<DateRange>(null);
 
   // Dropdown states for searchable filter selects
   tfAssigneeDropdownOpen = signal<boolean>(false);
@@ -3438,7 +3441,6 @@ export class ProjectsComponent implements OnInit {
   tfProjectCodeSearchQuery = signal<string>('');
 
   readonly taskStatusOptions = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'BLOCKED', 'DONE', 'CANCELLED'] as const;
-  readonly taskDurationOptions = ['Today', 'Last 30 Days', 'This Month', 'Last Month', 'Last 90 Days', 'Last 6 Months', 'Last 1 Year'] as const;
 
   /**
    * Options come from the tasks on screen, not from master data: offering a
@@ -3568,10 +3570,8 @@ export class ProjectsComponent implements OnInit {
     [
       this.tfProject(), this.tfProjectCode(), this.tfAssignee(),
       this.tfStatus(), this.tfPriority(), this.tfMilestone(), this.tfPhase(), this.tfLocation(),
-      this.tfDuration()
     ].filter(v => v !== 'ALL').length
-    + (this.tfDueFrom() ? 1 : 0)
-    + (this.tfDueTo() ? 1 : 0)
+    + (this.tfDateRange() ? 1 : 0)
   );
 
   clearTaskFilters() {
@@ -3587,9 +3587,9 @@ export class ProjectsComponent implements OnInit {
     this.tfMilestone.set('ALL');
     this.tfPhase.set('ALL');
     this.tfLocation.set('ALL');
-    this.tfDuration.set('ALL');
-    this.tfDueFrom.set('');
-    this.tfDueTo.set('');
+    this.tfDatePreset.set('ALL');
+    this.tfDateRange.set(null);
+    this.tfDateField.set('created');
   }
 
   private applyTaskFilters(list: MyTask[]): MyTask[] {
@@ -3601,9 +3601,8 @@ export class ProjectsComponent implements OnInit {
     const milestone = this.tfMilestone();
     const phase = this.tfPhase();
     const location = this.tfLocation();
-    const duration = this.tfDuration();
-    const dueFrom = this.tfDueFrom();
-    const dueTo = this.tfDueTo();
+    const range = this.tfDateRange();
+    const field = this.tfDateField();
 
     return list.filter(t => {
       if (project !== 'ALL' && (t.parent?.name || '') !== project) return false;
@@ -3619,53 +3618,14 @@ export class ProjectsComponent implements OnInit {
         if (!has) return false;
       }
 
-      if (duration !== 'ALL') {
-        if (!t.dueDate) return false;
-        const taskDate = new Date(t.dueDate);
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        let fd: Date | null = null;
-        let td: Date | null = null;
-
-        if (duration === 'Today') {
-          fd = new Date(now);
-          td = new Date(now);
-          td.setHours(23, 59, 59, 999);
-        } else if (duration === 'Last 30 Days') {
-          fd = new Date(now);
-          fd.setDate(fd.getDate() - 30);
-          td = new Date(now);
-          td.setHours(23, 59, 59, 999);
-        } else if (duration === 'This Month') {
-          fd = new Date(now.getFullYear(), now.getMonth(), 1);
-          td = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-        } else if (duration === 'Last Month') {
-          fd = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-          td = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-        } else if (duration === 'Last 90 Days') {
-          fd = new Date(now);
-          fd.setDate(fd.getDate() - 90);
-          td = new Date(now);
-          td.setHours(23, 59, 59, 999);
-        } else if (duration === 'Last 6 Months') {
-          fd = new Date(now);
-          fd.setMonth(fd.getMonth() - 6);
-          td = new Date(now);
-          td.setHours(23, 59, 59, 999);
-        } else if (duration === 'Last 1 Year') {
-          fd = new Date(now);
-          fd.setFullYear(fd.getFullYear() - 1);
-          td = new Date(now);
-          td.setHours(23, 59, 59, 999);
-        }
-
-        if (fd && td && (taskDate < fd || taskDate > td)) return false;
+      // 14 Dec 2026: one date filter — the shared date dropdown on the task's
+      // Created, Due or Completed date. A task without that date drops out.
+      if (range) {
+        const raw = field === 'due' ? t.dueDate : field === 'completed' ? t.completedAt : t.createdAt;
+        if (!raw) return false;
+        const d = new Date(raw);
+        if (d < range.from || d > range.to) return false;
       }
-
-      // A task with no due date is not "due before X", so it drops out of a
-      // date-bounded search rather than quietly passing it.
-      if (dueFrom && (!t.dueDate || new Date(t.dueDate) < new Date(dueFrom))) return false;
-      if (dueTo && (!t.dueDate || new Date(t.dueDate) > new Date(dueTo))) return false;
 
       return true;
     });
@@ -3719,7 +3679,7 @@ export class ProjectsComponent implements OnInit {
       : null;
     const name = this.esc(parent.name);
     return url
-      ? `<a class="cell-parent-link" data-act="open-parent" data-url="${url}" title="Open ${name}">${name}</a>`
+      ? `<a class="cell-parent-link" data-act="open-parent" href="${url}" target="_blank" rel="noopener" title="Open ${name} in a new tab">${name}</a>`
       : `<span class="cell-parent-link plain">${name}</span>`;
   }
 
@@ -3734,11 +3694,8 @@ export class ProjectsComponent implements OnInit {
     const act = hit?.getAttribute('data-act');
 
     // The project (or deal) name under the title goes there, not to the task.
-    if (act === 'open-parent') {
-      const url = hit!.getAttribute('data-url');
-      if (url) this.router.navigateByUrl(url);
-      return;
-    }
+    // 14 Dec 2026: a real link now, opening in a new tab; the browser handles it.
+    if (act === 'open-parent') return;
 
     if (act) {
       if (act === 'task-actions') return;

@@ -6,13 +6,14 @@ import { HotToastService } from '@ngneat/hot-toast';
 import { combineLatest } from 'rxjs';
 import {
   LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
-  LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus,
+  LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus, LucideEllipsisVertical,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/components/date-preset-filter/date-preset-filter';
-import { VaultService, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
+import { VaultService, VaultManageRow, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
 import { VaultFileIconComponent } from './vault-file-icon';
+import { VaultDocActionsComponent } from './vault-doc-actions';
 
 /** Document Vault home, a folder, Recent and Starred — one page, four views. */
 @Component({
@@ -22,7 +23,7 @@ import { VaultFileIconComponent } from './vault-file-icon';
     CommonModule, FormsModule, RouterLink, VaultFileIconComponent,
     LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
     LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus,
-    SearchableSelectComponent, DatePresetFilterComponent,
+    SearchableSelectComponent, DatePresetFilterComponent, VaultDocActionsComponent, LucideEllipsisVertical,
   ],
   templateUrl: './vault-home.html',
   styleUrls: ['./vault.css'],
@@ -126,7 +127,12 @@ export class VaultHomeComponent {
       next: (d) => { this.docs.set(d || []); this.loading.set(false); },
       error: () => { this.docs.set([]); this.loading.set(false); },
     });
+    // Super Admins get the document menu here too (14 Dec 2026): it needs the full admin row.
+    if (this.isSuper()) {
+      this.vault.manage().subscribe({ next: (r) => this.adminRows.set(new Map((r.rows || []).map((x) => [x.id, x]))), error: () => {} });
+    }
   }
+  adminRows = signal<Map<number, VaultManageRow>>(new Map());
 
   setLayout(l: 'list' | 'grid') { this.layout.set(l); localStorage.setItem('vault_layout', l); }
   setSearch(v: string) { this.search.set(v); this.page.set(1); }

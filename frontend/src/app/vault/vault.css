@@ -42,52 +42,54 @@
 .v-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   width: 240px;
-  padding-left: 8px;
+  padding-left: 6px;
   flex-shrink: 0;
   text-decoration: none;
-  color: #1f1f1f;
+  color: #0d2644;
   box-sizing: border-box;
 }
 
-.v-brand-logo {
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
-  border-radius: 8px;
-}
-
-.v-brand-mark {
+.v-mira-vault-mark {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.16);
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  transition: transform 0.16s ease;
 }
 
-.v-brand-titles {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+.v-brand:hover .v-mira-vault-mark {
+  transform: translateY(-1px);
 }
 
-.v-brand-app {
-  font: 500 21px/1 'Outfit', 'Inter', sans-serif;
-  color: #444746;
-  letter-spacing: -0.01em;
+.v-mira-vault-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.v-brand-by {
-  font: 600 11px/1 'Inter', sans-serif;
-  color: #0b57d0;
-  background: #e8f0fe;
-  padding: 3px 7px;
-  border-radius: 999px;
-  letter-spacing: 0.03em;
+.v-mira-svg-word {
+  display: block;
+  flex-shrink: 0;
+}
+
+.v-brand-divider {
+  width: 1.5px;
+  height: 18px;
+  border-radius: 1px;
+  background: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.v-brand-vault-txt {
+  font: 600 19px/1 'Outfit', 'Inter', sans-serif;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #0b72ee 0%, #15a877 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .v-search-shell {

@@ -2435,6 +2435,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     this.route.queryParamMap.subscribe(q => {
       const task = q.get('task');
       if (task && !isNaN(Number(task))) this.pendingTaskDeepLink = Number(task);
+      // Delivery → Tickets links straight to a project's Tickets tab (14 Dec 2026).
+      if (q.get('tab') === 'tickets') this.activeProjectTab.set('tickets');
       // Already on this board (e.g. "View task" from the clock-out prompt):
       // the board will not reload, so open it now.
       if (this.pendingTaskDeepLink && !this.isLoading() && this.allIssues()?.length) this.consumePendingTaskDeepLink();

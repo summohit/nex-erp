@@ -1,14 +1,17 @@
-<div class="tk-tab">
+<div class="tk-tab" [class.is-embedded]="embedded()" [class.is-single]="onlyTicketId() != null">
   <div class="tk-container">
 
-    <!-- ── Header ──────────────────────────────────────────────────────── -->
-    <div class="tk-header">
+    <!-- ── Header Banner Card (standalone project tab mode) ────────────── -->
+    <div class="tk-header" *ngIf="!embedded()">
       <div class="tk-title-group">
         <div class="tk-title-badge">
-          <svg lucideTicket size="20"></svg>
+          <svg lucideTicket size="21"></svg>
         </div>
-        <div>
-          <h2 class="tk-title">Tickets</h2>
+        <div class="tk-title-copy">
+          <div class="tk-title-row">
+            <h2 class="tk-title">Tickets</h2>
+            <span class="tk-total-pill" *ngIf="!loading()">{{ tickets().length }} {{ tickets().length === 1 ? 'ticket' : 'tickets' }}</span>
+          </div>
           <p class="tk-subtitle">
             Work the client has asked for that needs approval before it becomes a task.
           </p>
@@ -17,185 +20,225 @@
 
       <div class="tk-header-actions">
         <span class="tk-awaiting" *ngIf="awaitingCount()">
+          <span class="tk-awaiting-dot" aria-hidden="true"></span>
           {{ awaitingCount() }} awaiting approval
         </span>
-        <button class="tk-btn-primary" (click)="openNew()" *ngIf="editing() === null">
+        <button type="button" class="tk-btn-primary" (click)="openNew()" *ngIf="editing() === null">
           <svg lucidePlus size="15"></svg> Raise a ticket
         </button>
       </div>
     </div>
 
-    <!-- ── Filter ──────────────────────────────────────────────────────── -->
-    <div class="tk-filters" *ngIf="!loading() && tickets().length">
-      <button *ngFor="let s of STATUSES" class="tk-chip"
-              [class.active]="statusFilter() === s.value"
-              (click)="statusFilter.set(s.value)">
-        {{ s.label }}
-      </button>
-    </div>
-
-    <!-- ── The form ────────────────────────────────────────────────────── -->
-    <!-- 14 Dec 2026: the form opens in a pop-up. -->
-    <div class="tk-modal-overlay" *ngIf="editing() !== null">
-    <div class="tk-form tk-modal" role="dialog" aria-modal="true">
-      <div class="tk-form-head">
-        <div>
-          <h3>{{ editing() === 'new' ? 'Raise a ticket' : 'Edit ticket' }}</h3>
-          <p class="tk-form-desc">All fields below are required to propose this work.</p>
+    <!-- ── Filter & Summary Toolbar (standalone project tab mode) ──────── -->
+    <div class="tk-filter-bar" *ngIf="!embedded() && !loading() && tickets().length">
+      <!-- 14 Dec 2026: one row of filters (UI standard) instead of status pills -->
+      <div class="tk-filters tk-filter-row">
+        <div class="tk-ff tk-ff-sm">
+          <app-searchable-select [options]="statusOptions()" placeholder="All statuses" [clearable]="true"
+            [value]="statusFilter() === 'ALL' ? null : statusFilter()" (valueChange)="statusFilter.set($any($event) || 'ALL')"></app-searchable-select>
         </div>
-        <button class="tk-icon-btn" (click)="closeForm()" title="Close">
-          <svg lucideX size="16"></svg>
-        </button>
+        <div class="tk-ff">
+          <app-searchable-select [options]="assigneeOptions()" placeholder="All assignees" [clearable]="true"
+            [value]="assigneeFilter()" (valueChange)="assigneeFilter.set($event == null || $event === '' ? null : +$event)"></app-searchable-select>
+        </div>
+        <div class="tk-ff">
+          <app-searchable-select [options]="raisedByOptions()" placeholder="Raised by anyone" [clearable]="true"
+            [value]="raisedByFilter()" (valueChange)="raisedByFilter.set($event ? +$event : null)"></app-searchable-select>
+        </div>
+        <div class="tk-date-filter">
+          <select class="tk-date-field" [ngModel]="dateField()" (ngModelChange)="dateField.set($event)" aria-label="Which date to filter on">
+            <option value="created">Raised</option>
+            <option value="due">Due</option>
+            <option value="start">Start</option>
+          </select>
+          <app-date-preset-filter [preset]="datePreset()" (presetChange)="datePreset.set($event)" (rangeChange)="dateRange.set($event)"></app-date-preset-filter>
+        </div>
       </div>
 
-      <div class="tk-form-grid">
-        <label class="tk-field tk-span-2">
-          <span class="tk-label-text">What is being asked for <span class="tk-req">*</span></span>
-          <input type="text" [(ngModel)]="form.title" 
-                 placeholder="e.g. Add a second firewall pair at the Gurgaon site"
-                 [class.invalid]="submitted() && !form.title.trim()">
-          <small class="tk-error-msg" *ngIf="submitted() && !form.title.trim()">Title is required.</small>
-        </label>
+      <div class="tk-filter-summary">
+        <button type="button" class="tk-reset-link" *ngIf="hasFilters()" (click)="clearFilters()">
+          Reset
+        </button>
+        <span class="tk-showing-txt">
+          Showing <strong>{{ visible().length }}</strong> of <strong>{{ tickets().length }}</strong>
+        </span>
+      </div>
+    </div>
 
-        <div class="tk-field tk-span-2">
-          <span class="tk-label-text">Details <span class="tk-req">*</span></span>
-          <quill-editor class="tk-quill" [class.invalid]="submitted() && !descText(form.description)"
-                        [(ngModel)]="form.description" [modules]="quillModules"
-                        [styles]="{ 'min-height': '140px' }"
-                        placeholder="What the client asked for, and anything the approver needs to weigh it up"></quill-editor>
-          <small class="tk-error-msg" *ngIf="submitted() && !descText(form.description)">Details are required.</small>
+    <!-- ── Raise / Edit Ticket Modal ───────────────────────────────────── -->
+    <div class="tk-modal-overlay" *ngIf="editing() !== null">
+      <div class="tk-form tk-modal" role="dialog" aria-modal="true">
+        <div class="tk-form-head">
+          <div class="tk-form-head-left">
+            <span class="tk-form-badge" aria-hidden="true">
+              <svg lucideTicket size="19"></svg>
+            </span>
+            <div>
+              <h3>{{ editing() === 'new' ? 'Raise a ticket' : 'Edit ticket' }}</h3>
+              <p class="tk-form-desc">All fields below are required to propose this work.</p>
+            </div>
+          </div>
+          <button type="button" class="tk-icon-btn" (click)="closeForm()" title="Close" aria-label="Close">
+            <svg lucideX size="16"></svg>
+          </button>
         </div>
 
-        <!-- Searchable Assignee with User Icons -->
-        <div class="tk-field tk-relative">
-          <span class="tk-label-text">Who would do it <span class="tk-req">*</span></span>
+        <div class="tk-form-body">
+          <label class="tk-field">
+            <span class="tk-label-text">What is being asked for <span class="tk-req">*</span></span>
+            <input type="text" [(ngModel)]="form.title"
+                   placeholder="e.g. Add a second firewall pair at the Gurgaon site"
+                   [class.invalid]="submitted() && !form.title.trim()">
+            <small class="tk-error-msg" *ngIf="submitted() && !form.title.trim()">Title is required.</small>
+          </label>
 
-          <div class="emp-select-wrap">
-            <button type="button" 
-                    class="emp-select-trigger" 
-                    [class.invalid]="submitted() && !form.proposedAssigneeId"
-                    [class.open]="assigneeDropdownOpen()"
-                    (click)="toggleAssigneeDropdown()">
-              
-              <div class="emp-trigger-content" *ngIf="selectedMember() as sm; else noMember">
-                <div class="emp-avatar-wrap">
-                  <img *ngIf="sm.avatarUrl" [src]="sm.avatarUrl" class="emp-avatar-img" [alt]="fullName(sm)">
-                  <div *ngIf="!sm.avatarUrl" class="emp-avatar-fallback" [style.background-color]="getMemberColor(sm)">
-                    <span *ngIf="initials(sm) !== '?'">{{ initials(sm) }}</span>
-                    <svg lucideUser size="12" *ngIf="initials(sm) === '?'"></svg>
-                  </div>
-                </div>
-                <div class="emp-trigger-meta">
-                  <span class="emp-trigger-name">{{ fullName(sm) }}</span>
-                  <span class="emp-trigger-sub" *ngIf="sm.memberRole">{{ sm.memberRole | titlecase }}</span>
-                </div>
-              </div>
-
-              <ng-template #noMember>
-                <div class="emp-trigger-empty">
-                  <div class="emp-avatar-wrap">
-                    <div class="emp-avatar-fallback placeholder">
-                      <svg lucideUser size="14"></svg>
-                    </div>
-                  </div>
-                  <span>Select employee...</span>
-                </div>
-              </ng-template>
-
-              <svg lucideChevronDown size="15" class="emp-chevron" [class.rotated]="assigneeDropdownOpen()"></svg>
-            </button>
-
-            <!-- Dropdown Popover -->
-            <div class="emp-popover" *ngIf="assigneeDropdownOpen()">
-              <div class="emp-search-box">
-                <svg lucideSearch size="14" class="emp-search-icon"></svg>
-                <input type="text"
-                       class="emp-search-input"
-                       placeholder="Search employee by name or role..."
-                       [ngModel]="assigneeSearchQuery()"
-                       (ngModelChange)="assigneeSearchQuery.set($event)"
-                       (click)="$event.stopPropagation()">
-                <button type="button" class="emp-search-clear" *ngIf="assigneeSearchQuery()" (click)="assigneeSearchQuery.set('')">
-                  <svg lucideX size="12"></svg>
-                </button>
-              </div>
-
-              <div class="emp-options-list">
-                <div class="emp-option"
-                     *ngFor="let m of filteredMembers()"
-                     [class.selected]="form.proposedAssigneeId === m.id"
-                     (click)="selectMember(m)">
-                  <div class="emp-avatar-wrap">
-                    <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" class="emp-avatar-img" [alt]="fullName(m)">
-                    <div *ngIf="!m.avatarUrl" class="emp-avatar-fallback" [style.background-color]="getMemberColor(m)">
-                      <span *ngIf="initials(m) !== '?'">{{ initials(m) }}</span>
-                      <svg lucideUser size="12" *ngIf="initials(m) === '?'"></svg>
-                    </div>
-                  </div>
-                  <div class="emp-option-meta">
-                    <span class="emp-option-name">{{ fullName(m) }}</span>
-                    <span class="emp-option-sub">{{ m.memberRole ? (m.memberRole | titlecase) : 'Team Member' }}</span>
-                  </div>
-                  <svg lucideCheck size="14" class="emp-option-check" *ngIf="form.proposedAssigneeId === m.id"></svg>
-                </div>
-
-                <div class="emp-empty-state" *ngIf="filteredMembers().length === 0">
-                  <svg lucideUser size="18"></svg>
-                  <span>No team members match "{{ assigneeSearchQuery() }}"</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Backdrop -->
-            <div class="emp-backdrop" *ngIf="assigneeDropdownOpen()" (click)="assigneeDropdownOpen.set(false)"></div>
+          <div class="tk-field">
+            <span class="tk-label-text">Details <span class="tk-req">*</span></span>
+            <quill-editor class="tk-quill" [class.invalid]="submitted() && !descText(form.description)"
+                          [(ngModel)]="form.description" [modules]="quillModules"
+                          placeholder="What the client asked for, and anything the approver needs to weigh it up"></quill-editor>
+            <small class="tk-error-msg" *ngIf="submitted() && !descText(form.description)">Details are required.</small>
           </div>
 
-          <small class="tk-error-msg" *ngIf="submitted() && !form.proposedAssigneeId">Employee is required.</small>
-          <small class="tk-hint" *ngIf="!submitted() || form.proposedAssigneeId">Project members only.</small>
+          <!-- Row 1: Assignee + Priority -->
+          <div class="tk-row-2">
+            <!-- Searchable Assignee with User Icons -->
+            <div class="tk-field tk-relative">
+              <span class="tk-label-text">Who would do it <span class="tk-req">*</span></span>
+
+              <div class="emp-select-wrap">
+                <button type="button"
+                        class="emp-select-trigger"
+                        [class.invalid]="submitted() && !form.proposedAssigneeId"
+                        [class.open]="assigneeDropdownOpen()"
+                        (click)="toggleAssigneeDropdown()">
+
+                  <div class="emp-trigger-content" *ngIf="selectedMember() as sm; else noMember">
+                    <div class="emp-avatar-wrap">
+                      <img *ngIf="sm.avatarUrl" [src]="sm.avatarUrl" class="emp-avatar-img" [alt]="fullName(sm)">
+                      <div *ngIf="!sm.avatarUrl" class="emp-avatar-fallback" [style.background-color]="getMemberColor(sm)">
+                        <span *ngIf="initials(sm) !== '?'">{{ initials(sm) }}</span>
+                        <svg lucideUser size="12" *ngIf="initials(sm) === '?'"></svg>
+                      </div>
+                    </div>
+                    <div class="emp-trigger-meta">
+                      <span class="emp-trigger-name">{{ fullName(sm) }}</span>
+                      <span class="emp-trigger-sub" *ngIf="sm.memberRole">{{ sm.memberRole | titlecase }}</span>
+                    </div>
+                  </div>
+
+                  <ng-template #noMember>
+                    <div class="emp-trigger-empty">
+                      <div class="emp-avatar-wrap">
+                        <div class="emp-avatar-fallback placeholder">
+                          <svg lucideUser size="14"></svg>
+                        </div>
+                      </div>
+                      <span>Select employee…</span>
+                    </div>
+                  </ng-template>
+
+                  <svg lucideChevronDown size="15" class="emp-chevron" [class.rotated]="assigneeDropdownOpen()"></svg>
+                </button>
+
+                <!-- Dropdown Popover -->
+                <div class="emp-popover" *ngIf="assigneeDropdownOpen()">
+                  <div class="emp-search-box">
+                    <svg lucideSearch size="14" class="emp-search-icon"></svg>
+                    <input type="text"
+                           class="emp-search-input"
+                           placeholder="Search employee by name or role…"
+                           [ngModel]="assigneeSearchQuery()"
+                           (ngModelChange)="assigneeSearchQuery.set($event)"
+                           (click)="$event.stopPropagation()">
+                    <button type="button" class="emp-search-clear" *ngIf="assigneeSearchQuery()" (click)="assigneeSearchQuery.set('')">
+                      <svg lucideX size="12"></svg>
+                    </button>
+                  </div>
+
+                  <div class="emp-options-list">
+                    <div class="emp-option"
+                         *ngFor="let m of filteredMembers()"
+                         [class.selected]="form.proposedAssigneeId === m.id"
+                         (click)="selectMember(m)">
+                      <div class="emp-avatar-wrap">
+                        <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" class="emp-avatar-img" [alt]="fullName(m)">
+                        <div *ngIf="!m.avatarUrl" class="emp-avatar-fallback" [style.background-color]="getMemberColor(m)">
+                          <span *ngIf="initials(m) !== '?'">{{ initials(m) }}</span>
+                          <svg lucideUser size="12" *ngIf="initials(m) === '?'"></svg>
+                        </div>
+                      </div>
+                      <div class="emp-option-meta">
+                        <span class="emp-option-name">{{ fullName(m) }}</span>
+                        <span class="emp-option-sub">{{ m.memberRole ? (m.memberRole | titlecase) : 'Team Member' }}</span>
+                      </div>
+                      <svg lucideCheck size="14" class="emp-option-check" *ngIf="form.proposedAssigneeId === m.id"></svg>
+                    </div>
+
+                    <div class="emp-empty-state" *ngIf="filteredMembers().length === 0">
+                      <svg lucideUser size="18"></svg>
+                      <span>No team members match "{{ assigneeSearchQuery() }}"</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Backdrop -->
+                <div class="emp-backdrop" *ngIf="assigneeDropdownOpen()" (click)="assigneeDropdownOpen.set(false)"></div>
+              </div>
+
+              <small class="tk-error-msg" *ngIf="submitted() && !form.proposedAssigneeId">Employee is required.</small>
+              <small class="tk-hint" *ngIf="!submitted() || form.proposedAssigneeId">Project members only.</small>
+            </div>
+
+            <label class="tk-field">
+              <span class="tk-label-text">Priority <span class="tk-req">*</span></span>
+              <div class="tk-select-wrap">
+                <select [(ngModel)]="form.priority" [class.invalid]="submitted() && !form.priority">
+                  <option *ngFor="let p of PRIORITIES" [value]="p">{{ p | titlecase }}</option>
+                </select>
+                <svg lucideChevronDown size="15" class="tk-select-chevron"></svg>
+              </div>
+              <small class="tk-error-msg" *ngIf="submitted() && !form.priority">Priority is required.</small>
+            </label>
+          </div>
+
+          <!-- Row 2: Start date + Due date + Estimated hours -->
+          <div class="tk-row-3">
+            <label class="tk-field">
+              <span class="tk-label-text">Start date <span class="tk-req">*</span></span>
+              <input type="date" [(ngModel)]="form.startDate" [class.invalid]="(submitted() && !form.startDate) || dateError()">
+              <small class="tk-error-msg" *ngIf="submitted() && !form.startDate">Start date is required.</small>
+            </label>
+
+            <label class="tk-field">
+              <span class="tk-label-text">Due date <span class="tk-req">*</span></span>
+              <input type="date" [(ngModel)]="form.dueDate" [min]="form.startDate" [class.invalid]="(submitted() && !form.dueDate) || dateError()">
+              <small class="tk-error-msg" *ngIf="submitted() && !form.dueDate">Due date is required.</small>
+              <small class="tk-error-msg" *ngIf="dateError()">{{ dateError() }}</small>
+            </label>
+
+            <label class="tk-field">
+              <span class="tk-label-text">Estimated hours <span class="tk-req">*</span></span>
+              <input type="number" min="0.5" step="0.5" [(ngModel)]="form.estimatedHours" placeholder="e.g. 12"
+                     [class.invalid]="submitted() && (form.estimatedHours == null || form.estimatedHours <= 0)">
+              <small class="tk-error-msg" *ngIf="submitted() && (form.estimatedHours == null || form.estimatedHours <= 0)">
+                Estimated hours are required (&gt; 0).
+              </small>
+              <small class="tk-hint" *ngIf="!submitted() || (form.estimatedHours != null && form.estimatedHours > 0)">
+                Carried onto task for actual comparison.
+              </small>
+            </label>
+          </div>
         </div>
 
-        <label class="tk-field">
-          <span class="tk-label-text">Priority <span class="tk-req">*</span></span>
-          <select [(ngModel)]="form.priority" [class.invalid]="submitted() && !form.priority">
-            <option *ngFor="let p of PRIORITIES" [value]="p">{{ p | titlecase }}</option>
-          </select>
-          <small class="tk-error-msg" *ngIf="submitted() && !form.priority">Priority is required.</small>
-        </label>
-
-        <label class="tk-field">
-          <span class="tk-label-text">Start date <span class="tk-req">*</span></span>
-          <input type="date" [(ngModel)]="form.startDate" [class.invalid]="(submitted() && !form.startDate) || dateError()">
-          <small class="tk-error-msg" *ngIf="submitted() && !form.startDate">Start date is required.</small>
-        </label>
-
-        <label class="tk-field">
-          <span class="tk-label-text">Due date <span class="tk-req">*</span></span>
-          <input type="date" [(ngModel)]="form.dueDate" [min]="form.startDate" [class.invalid]="(submitted() && !form.dueDate) || dateError()">
-          <small class="tk-error-msg" *ngIf="submitted() && !form.dueDate">Due date is required.</small>
-          <small class="tk-error-msg" *ngIf="dateError()">{{ dateError() }}</small>
-        </label>
-
-        <label class="tk-field">
-          <span class="tk-label-text">Estimated hours <span class="tk-req">*</span></span>
-          <input type="number" min="0.5" step="0.5" [(ngModel)]="form.estimatedHours" placeholder="e.g. 12"
-                 [class.invalid]="submitted() && (form.estimatedHours == null || form.estimatedHours <= 0)">
-          <small class="tk-error-msg" *ngIf="submitted() && (form.estimatedHours == null || form.estimatedHours <= 0)">
-            Estimated hours are required (> 0).
-          </small>
-          <small class="tk-hint" *ngIf="!submitted() || (form.estimatedHours != null && form.estimatedHours > 0)">
-            Carried onto task for actual comparison.
-          </small>
-        </label>
+        <div class="tk-form-actions">
+          <button type="button" class="tk-btn-ghost" (click)="closeForm()">Cancel</button>
+          <button type="button" class="tk-btn-primary" (click)="save()" [disabled]="saving()">
+            <svg *ngIf="saving()" lucideLoader2 size="14" class="spin"></svg>
+            {{ editing() === 'new' ? 'Send for approval' : 'Save changes' }}
+          </button>
+        </div>
       </div>
-
-      <div class="tk-form-actions">
-        <button class="tk-btn-ghost" (click)="closeForm()">Cancel</button>
-        <button class="tk-btn-primary" (click)="save()" [disabled]="saving()">
-          <svg *ngIf="saving()" lucideLoader2 size="14" class="spin"></svg>
-          {{ editing() === 'new' ? 'Send for approval' : 'Save changes' }}
-        </button>
-      </div>
-    </div>
     </div>
 
     <!-- ── Loading / empty ─────────────────────────────────────────────── -->
@@ -204,127 +247,389 @@
       <span>Loading tickets…</span>
     </div>
 
-    <div class="tk-empty" *ngIf="!loading() && !tickets().length && editing() === null">
-      <svg lucideTicket size="40"></svg>
+    <div class="tk-empty" *ngIf="!embedded() && !loading() && !tickets().length && editing() === null">
+      <div class="tk-empty-icon">
+        <svg lucideTicket size="28"></svg>
+      </div>
       <h3>No tickets on this project</h3>
       <p>
-        Raise one when the client asks for something outside what was agreed. A ticket becomes a
-        task once an administrator approves it — work already inside scope can just be added as a
+        Raise one when the client asks for something outside what was agreed. A ticket becomes
+        workable once an administrator approves it — work already inside scope can be added as a
         task directly.
       </p>
+      <button type="button" class="tk-btn-primary tk-empty-cta" (click)="openNew()">
+        <svg lucidePlus size="15"></svg> Raise first ticket
+      </button>
     </div>
 
-    <div class="tk-empty sm" *ngIf="!loading() && tickets().length && !visible().length">
-      <p>No tickets with that status.</p>
+    <div class="tk-empty sm" *ngIf="!embedded() && !loading() && tickets().length && !visible().length">
+      <p>No tickets match that status filter.</p>
+      <button type="button" class="tk-btn-ghost sm" (click)="clearFilters()">Show all tickets</button>
     </div>
 
-    <!-- ── The list ────────────────────────────────────────────────────── -->
-    <div class="tk-list" *ngIf="!loading()">
-      <div class="tk-card" *ngFor="let t of visible(); trackBy: trackById"
-           [class.settled]="!isOpen(t)">
+    <!-- ── 14 Dec 2026: Project Tab Tickets Table (row click opens ticket modal) ── -->
+    <div class="tk-table-wrap" *ngIf="!embedded() && !loading() && visible().length">
+      <table class="tk-table">
+        <thead>
+          <tr>
+            <th class="col-ticket">Ticket</th>
+            <th class="col-title">Title</th>
+            <th class="col-status">Status</th>
+            <th class="col-priority">Priority</th>
+            <th class="col-assignee">Assignee</th>
+            <th class="col-date">Start</th>
+            <th class="col-date">Due</th>
+            <th class="col-est num">Est.</th>
+            <th class="col-raised">Raised By</th>
+            <th class="col-chevron" aria-hidden="true"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let t of visible(); trackBy: trackById"
+              (click)="openId.set(t.id)"
+              tabindex="0"
+              (keydown.enter)="openId.set(t.id)"
+              title="Click to view details &amp; actions">
+            <td class="col-ticket">
+              <span class="tk-number">{{ t.ticketNumber }}</span>
+            </td>
+            <td class="col-title">
+              <div class="tk-td-title-wrap">
+                <span class="tk-td-title">{{ t.title }}</span>
+                <span class="tk-td-subpill" *ngIf="t.completionFiles?.length">
+                  <svg lucideCheck size="11"></svg> {{ t.completionFiles!.length }} proof {{ t.completionFiles!.length === 1 ? 'file' : 'files' }}
+                </span>
+                <span class="tk-td-subpill is-task" *ngIf="t.convertedIssue as task">
+                  <svg lucideArrowRight size="11"></svg> {{ task.key }}
+                </span>
+              </div>
+            </td>
+            <td class="col-status">
+              <!-- 14 Dec 2026: change status from the table, like the Tasks page -->
+              <button type="button" class="tk-status tk-status-btn" [ngClass]="t.status.toLowerCase()" *ngIf="isWorkable(t) && canWork(t); else plainStatus"
+                      (click)="openStatusMenu(t, $event)" [disabled]="isBusy(t.id)" title="Change status">
+                <i class="tk-status-dot" aria-hidden="true"></i>{{ statusLabel(t.status) }}
+                <svg class="tk-status-caret" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <ng-template #plainStatus>
+                <span class="tk-status" [ngClass]="t.status.toLowerCase()">
+                  <i class="tk-status-dot" aria-hidden="true"></i>{{ statusLabel(t.status) }}
+                </span>
+              </ng-template>
+            </td>
+            <td class="col-priority">
+              <span class="tk-priority is-pill" [ngClass]="t.priority.toLowerCase()">{{ t.priority | titlecase }}</span>
+            </td>
+            <td class="col-assignee">
+              <span class="tk-td-person" *ngIf="t.proposedAssignee as a; else noOne">
+                <img *ngIf="a.avatarUrl" [src]="a.avatarUrl" class="tk-td-av" alt="">
+                <span *ngIf="!a.avatarUrl" class="tk-td-av tk-td-ini" [style.background-color]="getMemberColor(a)">{{ initials(a) }}</span>
+                <span class="tk-td-person-name">{{ fullName(a) }}</span>
+              </span>
+              <ng-template #noOne><span class="tk-dim tk-italic">Unassigned</span></ng-template>
+            </td>
+            <td class="col-date tk-nowrap">
+              <span class="tk-date-txt" *ngIf="t.startDate; else noStart">{{ t.startDate | date:'dd MMM yyyy' }}</span>
+              <ng-template #noStart><span class="tk-dim">—</span></ng-template>
+            </td>
+            <td class="col-date tk-nowrap">
+              <ng-container *ngIf="t.dueDate; else noDue">
+                <span class="tk-due-late" *ngIf="isOverdue(t)" title="Overdue">{{ t.dueDate | date:'dd MMM yyyy' }}</span>
+                <span class="tk-date-txt" *ngIf="!isOverdue(t)">{{ t.dueDate | date:'dd MMM yyyy' }}</span>
+              </ng-container>
+              <ng-template #noDue><span class="tk-dim">—</span></ng-template>
+            </td>
+            <td class="col-est num">
+              <span class="tk-est-pill" *ngIf="t.estimatedHours != null; else noEst">{{ t.estimatedHours }}h</span>
+              <ng-template #noEst><span class="tk-dim">—</span></ng-template>
+            </td>
+            <td class="col-raised tk-nowrap">
+              <div class="tk-td-person" *ngIf="t.raisedBy as rb; else noRaiser">
+                <img *ngIf="rb.avatarUrl" [src]="rb.avatarUrl" class="tk-td-av" alt="">
+                <span *ngIf="!rb.avatarUrl" class="tk-td-av tk-td-ini" [style.background-color]="getMemberColor(rb)">{{ initials(rb) }}</span>
+                <div class="tk-td-stack">
+                  <span class="tk-td-person-name">{{ fullName(rb) }}</span>
+                  <small class="tk-td-subdate">{{ t.createdAt | date:'dd MMM yyyy' }}</small>
+                </div>
+              </div>
+              <ng-template #noRaiser><span class="tk-dim">—</span></ng-template>
+            </td>
+            <td class="col-chevron" aria-hidden="true">
+              <span class="tk-row-open-icon">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-        <div class="tk-card-top">
-          <div class="tk-card-id">
-            <span class="tk-number">{{ t.ticketNumber }}</span>
-            <span class="tk-priority" [ngClass]="t.priority.toLowerCase()">{{ t.priority | titlecase }}</span>
+    <!-- ── Ticket Detail Modal (opened when clicking a row on the Project Tab) ── -->
+    <div class="tk-modal-overlay" *ngIf="!embedded() && openTicket() as ot" (click)="openId.set(null)">
+      <div class="tk-modal tk-detail-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <div class="tk-detail-head">
+          <div class="tk-detail-head-left">
+            <span class="tk-form-badge" aria-hidden="true">
+              <svg lucideTicket size="19"></svg>
+            </span>
+            <div class="tk-detail-titles">
+              <div class="tk-detail-eyebrow">
+                <span class="tk-number">{{ ot.ticketNumber }}</span>
+                <span class="tk-detail-sub">Ticket details &amp; workflow</span>
+              </div>
+              <h3>{{ ot.title }}</h3>
+            </div>
           </div>
-          <span class="tk-status" [ngClass]="t.status.toLowerCase()">{{ statusLabel(t.status) }}</span>
+          <button type="button" class="tk-icon-btn" (click)="openId.set(null)" aria-label="Close" title="Close">
+            <svg lucideX size="16"></svg>
+          </button>
         </div>
+        <div class="tk-detail-body">
+          <ng-container *ngTemplateOutlet="cardList"></ng-container>
+        </div>
+      </div>
+    </div>
 
-        <h4 class="tk-card-title">{{ t.title }}</h4>
-        <div class="tk-card-desc tk-card-desc-html" *ngIf="t.description && isHtml(t.description)" [innerHTML]="t.description"></div>
-        <p class="tk-card-desc" *ngIf="t.description && !isHtml(t.description)">{{ t.description }}</p>
+    <ng-container *ngIf="embedded()"><ng-container *ngTemplateOutlet="cardList"></ng-container></ng-container>
 
-        <div class="tk-meta">
-          <!-- Assignee with Avatar / Icon -->
-          <div class="tk-meta-person" *ngIf="t.proposedAssignee">
-            <div class="tk-meta-avatar">
-              <img *ngIf="t.proposedAssignee.avatarUrl" [src]="t.proposedAssignee.avatarUrl" class="tk-avatar-img" [alt]="fullName(t.proposedAssignee)">
-              <div *ngIf="!t.proposedAssignee.avatarUrl" class="tk-avatar-fallback" [style.background-color]="getMemberColor(t.proposedAssignee)">
-                <span *ngIf="initials(t.proposedAssignee) !== '?'">{{ initials(t.proposedAssignee) }}</span>
-                <svg lucideUser size="11" *ngIf="initials(t.proposedAssignee) === '?'"></svg>
+    <!-- ── The ticket card (pop-up on the project tab; Delivery → Tickets embeds it) ── -->
+    <ng-template #cardList>
+      <div class="tk-list" *ngIf="!loading() && !startNew()">
+        <div class="tk-card" *ngFor="let t of cards(); trackBy: trackById"
+             [class.settled]="!isOpen(t)">
+
+          <div class="tk-card-top">
+            <div class="tk-card-id">
+              <span class="tk-section-eyebrow">Scope &amp; requirements</span>
+              <!-- 14 Dec 2026: priority and status are dropdowns for whoever may change them -->
+              <label class="tk-tag-select tk-priority" [ngClass]="t.priority.toLowerCase()" *ngIf="canEditPriority(t); else priTag">
+                <select [ngModel]="t.priority" (ngModelChange)="setPriority(t, $event)" [disabled]="isBusy(t.id)" aria-label="Priority">
+                  <option *ngFor="let p of PRIORITIES" [value]="p">{{ p | titlecase }} priority</option>
+                </select>
+                <svg lucideChevronDown size="12"></svg>
+              </label>
+              <ng-template #priTag><span class="tk-priority" [ngClass]="t.priority.toLowerCase()">{{ t.priority | titlecase }} priority</span></ng-template>
+            </div>
+            <label class="tk-tag-select tk-status" [ngClass]="t.status.toLowerCase()" *ngIf="isWorkable(t) && canWork(t); else statusTag">
+              <i class="tk-status-dot" aria-hidden="true"></i>
+              <select [ngModel]="t.status" (ngModelChange)="setWork(t, { status: $event })" [disabled]="isBusy(t.id)" aria-label="Status">
+                <option *ngFor="let s of WORK_STATUSES" [value]="s.value">{{ s.label }}</option>
+              </select>
+              <svg lucideChevronDown size="12"></svg>
+            </label>
+            <ng-template #statusTag>
+              <span class="tk-status" [ngClass]="t.status.toLowerCase()">
+                <i class="tk-status-dot" aria-hidden="true"></i>
+                {{ statusLabel(t.status) }}
+              </span>
+            </ng-template>
+          </div>
+
+          <h4 class="tk-card-title" *ngIf="onlyTicketId() == null && embedded()">{{ t.title }}</h4>
+
+          <div class="tk-desc-sheet" *ngIf="t.description">
+            <div class="tk-card-desc tk-card-desc-html" *ngIf="isHtml(t.description)" [innerHTML]="t.description"></div>
+            <p class="tk-card-desc" *ngIf="!isHtml(t.description)">{{ t.description }}</p>
+          </div>
+
+          <div class="tk-meta">
+            <!-- Assignee with Avatar / Icon -->
+            <div class="tk-meta-person" *ngIf="t.proposedAssignee">
+              <div class="tk-meta-avatar">
+                <img *ngIf="t.proposedAssignee.avatarUrl" [src]="t.proposedAssignee.avatarUrl" class="tk-avatar-img" [alt]="fullName(t.proposedAssignee)">
+                <div *ngIf="!t.proposedAssignee.avatarUrl" class="tk-avatar-fallback" [style.background-color]="getMemberColor(t.proposedAssignee)">
+                  <span *ngIf="initials(t.proposedAssignee) !== '?'">{{ initials(t.proposedAssignee) }}</span>
+                  <svg lucideUser size="11" *ngIf="initials(t.proposedAssignee) === '?'"></svg>
+                </div>
+              </div>
+              <span class="tk-meta-name">{{ fullName(t.proposedAssignee) }}</span>
+            </div>
+
+            <span class="tk-meta-pill tk-unassigned" *ngIf="!t.proposedAssignee">
+              <svg lucideUser size="13"></svg>
+              Unassigned
+            </span>
+
+            <span class="tk-meta-pill">
+              <svg lucideClock size="13"></svg>
+              {{ hours(t.estimatedHours) }}
+            </span>
+
+            <span class="tk-meta-pill" *ngIf="t.startDate">
+              <svg lucideCalendar size="13"></svg>
+              Starts {{ t.startDate | date:'dd-MM-yyyy' }}
+            </span>
+
+            <span class="tk-meta-pill" *ngIf="t.dueDate">
+              <svg lucideCalendar size="13"></svg>
+              Due {{ t.dueDate | date:'dd-MM-yyyy' }}
+            </span>
+
+            <span class="tk-meta-raised">
+              Raised by <strong>{{ fullName(t.raisedBy) }}</strong> &middot; {{ t.createdAt | date:'dd-MM-yyyy' }}
+            </span>
+          </div>
+
+          <!-- Converted: the ticket stops being something you act on and becomes
+               the record of why a task exists (§30). -->
+          <div class="tk-linked" *ngIf="t.convertedIssue as task">
+            <svg lucideArrowRight size="14"></svg>
+            <span>
+              Became <strong class="mono">{{ task.key }}</strong> — {{ task.title }}
+              <span class="tk-task-status">{{ task.status }}</span>
+            </span>
+          </div>
+
+          <!-- Point 3 (9 Dec 2026): an approved ticket is worked here, never on the task board -->
+          <div class="tk-work" *ngIf="isWorkable(t) && canWork(t)">
+
+            <div class="tk-work-field">
+              <span class="tk-work-label">Assignee</span>
+              <div class="tk-select-wrap tk-work-select tk-work-select-wide">
+                <select [ngModel]="t.proposedAssignee?.id ?? null" (ngModelChange)="setWork(t, { assigneeId: $event })" [disabled]="isBusy(t.id)">
+                  <option [ngValue]="null">Unassigned</option>
+                  <option *ngFor="let m of members()" [ngValue]="m.id">{{ m.name || (m.firstName + ' ' + m.lastName) }}</option>
+                </select>
+                <svg lucideChevronDown size="14" class="tk-select-chevron"></svg>
               </div>
             </div>
-            <span class="tk-meta-name">{{ fullName(t.proposedAssignee) }}</span>
           </div>
 
-          <span class="tk-meta-item tk-unassigned" *ngIf="!t.proposedAssignee">
-            <svg lucideUser size="13"></svg>
-            Unassigned
-          </span>
+          <!-- 14 Dec 2026: how long it has been in progress (pauses when moved back) -->
+          <div class="tk-clock" *ngIf="hasClock(t)" [class.is-running]="!!t.runningSince">
+            <span class="tk-clock-icon"><svg lucideClock size="14"></svg></span>
+            <span><span class="tk-dim">Started</span> {{ t.workStartedAt | date:'dd MMM yyyy, h:mm a' }}</span>
+            <span *ngIf="t.status === 'COMPLETED' && t.completedAt"><span class="tk-dim">· Done</span> {{ t.completedAt | date:'dd MMM yyyy, h:mm a' }}</span>
+            <span class="tk-clock-total">
+              {{ t.status === 'COMPLETED' ? 'Took' : t.runningSince ? 'In progress for' : 'Paused at' }}
+              <strong>{{ formatElapsed(elapsedSeconds(t)) }}</strong>
+            </span>
+            <span class="tk-clock-live" *ngIf="t.runningSince"><i></i>Running</span>
+          </div>
+          <div class="tk-clock tk-clock-none" *ngIf="!hasClock(t) && t.status === 'IN_PROGRESS'">
+            <span class="tk-clock-icon"><svg lucideClock size="14"></svg></span>
+            <span class="tk-dim">Moved to In progress before time tracking started — the clock starts next time it goes In progress.</span>
+          </div>
 
-          <span class="tk-meta-item">
-            <svg lucideClock size="13"></svg>
-            {{ hours(t.estimatedHours) }}
-          </span>
+          <!-- 14 Dec 2026: proof given when it was moved to Done -->
+          <div class="tk-proof" *ngIf="t.completionRemark || t.completionFiles?.length">
+            <div class="tk-proof-head">
+              <span class="tk-proof-icon" aria-hidden="true"><svg lucideCheck size="13"></svg></span>
+              <strong>Completion proof</strong>
+              <span class="tk-dim" *ngIf="t.completedAt">&middot; {{ t.completedAt | date:'dd MMM yyyy, h:mm a' }}</span>
+            </div>
+            <p class="tk-proof-remark" *ngIf="t.completionRemark">{{ t.completionRemark }}</p>
+            <div class="tk-proof-files" *ngIf="t.completionFiles?.length">
+              <a *ngFor="let f of t.completionFiles" [href]="f.url" target="_blank" rel="noopener" class="tk-proof-file">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                <span>{{ f.name || 'Proof file' }}</span>
+              </a>
+            </div>
+          </div>
 
-          <span class="tk-meta-item" *ngIf="t.startDate">
-            <svg lucideCalendar size="13"></svg>
-            starts {{ t.startDate | date:'dd-MM-yyyy' }}
-          </span>
+          <div class="tk-rejected" *ngIf="t.status === 'REJECTED' && t.rejectionReason">
+            <svg lucideAlertTriangle size="14"></svg>
+            <span>
+              <strong>Rejected by {{ fullName(t.reviewedBy) }}:</strong> {{ t.rejectionReason }}
+            </span>
+          </div>
 
-          <span class="tk-meta-item" *ngIf="t.dueDate">
-            <svg lucideCalendar size="13"></svg>
-            due {{ t.dueDate | date:'dd-MM-yyyy' }}
-          </span>
+          <div class="tk-card-actions" *ngIf="isOpen(t)">
+            <div class="tk-actions-left">
+              <button type="button" class="tk-btn-ghost sm" (click)="openEdit(t)">
+                <svg lucidePencil size="13"></svg> Edit
+              </button>
+              <button type="button" class="tk-btn-ghost sm" (click)="cancel(t)" [disabled]="isBusy(t.id)">
+                Withdraw
+              </button>
+            </div>
 
-          <span class="tk-meta-item tk-dim">
-            raised by {{ fullName(t.raisedBy) }} · {{ t.createdAt | date:'dd-MM-yyyy' }}
-          </span>
+            <div class="tk-actions-right" *ngIf="isAdmin()">
+              <button type="button" class="tk-btn-reject sm" (click)="reject(t)" [disabled]="isBusy(t.id)">
+                <svg lucideX size="13"></svg> Reject
+              </button>
+              <button type="button" class="tk-btn-approve sm" (click)="approve(t)" [disabled]="isBusy(t.id)">
+                <svg lucideCheck size="13"></svg> Approve
+              </button>
+            </div>
+            <span class="tk-dim sm tk-waiting-note" *ngIf="!isAdmin()">Waiting on an administrator</span>
+          </div>
         </div>
+      </div>
+    </ng-template>
 
-        <!-- Converted: the ticket stops being something you act on and becomes
-             the record of why a task exists (§30). -->
-        <div class="tk-linked" *ngIf="t.convertedIssue as task">
-          <svg lucideArrowRight size="14"></svg>
-          <span>
-            Became <strong class="mono">{{ task.key }}</strong> — {{ task.title }}
-            <span class="tk-task-status">{{ task.status }}</span>
-          </span>
-        </div>
-
-        <!-- Point 3 (9 Dec 2026): an approved ticket is worked here, never on the task board -->
-        <div class="tk-work" *ngIf="isWorkable(t) && canWork(t)">
-          <label>Status
-            <select [ngModel]="t.status" (ngModelChange)="setWork(t, { status: $event })" [disabled]="isBusy(t.id)">
-              <option *ngFor="let s of WORK_STATUSES" [value]="s.value">{{ s.label }}</option>
-            </select>
-          </label>
-          <label>Assignee
-            <select [ngModel]="t.proposedAssignee?.id ?? null" (ngModelChange)="setWork(t, { assigneeId: $event })" [disabled]="isBusy(t.id)">
-              <option [ngValue]="null">Unassigned</option>
-              <option *ngFor="let m of members()" [ngValue]="m.id">{{ m.name || (m.firstName + ' ' + m.lastName) }}</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="tk-rejected" *ngIf="t.status === 'REJECTED' && t.rejectionReason">
-          <svg lucideAlertTriangle size="14"></svg>
-          <span>
-            <strong>Rejected by {{ fullName(t.reviewedBy) }}:</strong> {{ t.rejectionReason }}
-          </span>
-        </div>
-
-        <div class="tk-card-actions" *ngIf="isOpen(t)">
-          <button class="tk-btn-ghost sm" (click)="openEdit(t)">
-            <svg lucidePencil size="13"></svg> Edit
+    <!-- ── 14 Dec 2026: moving to Done needs proof, like a task ────────── -->
+    <div class="tk-modal-overlay tk-proof-overlay" *ngIf="proofFor() as pt">
+      <div class="tk-form tk-modal tk-proof-modal" role="dialog" aria-modal="true">
+        <div class="tk-form-head">
+          <div class="tk-form-head-left">
+            <span class="tk-form-badge is-emerald" aria-hidden="true">
+              <svg lucideCheck size="19"></svg>
+            </span>
+            <div>
+              <h3>Mark {{ pt.ticketNumber }} as Done</h3>
+              <p class="tk-form-desc">Add a completion summary and attach proof of work.</p>
+            </div>
+          </div>
+          <button type="button" class="tk-icon-btn" (click)="closeProof()" [disabled]="proofSaving()" aria-label="Close">
+            <svg lucideX size="16"></svg>
           </button>
-          <button class="tk-btn-ghost sm" (click)="cancel(t)" [disabled]="isBusy(t.id)">
-            Withdraw
-          </button>
+        </div>
 
-          <ng-container *ngIf="isAdmin()">
-            <button class="tk-btn-approve" (click)="approve(t)" [disabled]="isBusy(t.id)">
-              <svg lucideCheck size="13"></svg> Approve
-            </button>
-            <button class="tk-btn-reject" (click)="reject(t)" [disabled]="isBusy(t.id)">
-              <svg lucideX size="13"></svg> Reject
-            </button>
-          </ng-container>
-          <span class="tk-dim sm" *ngIf="!isAdmin()">Waiting on an administrator</span>
+        <div class="tk-proof-body">
+          <label class="tk-field">
+            <span class="tk-label-text">Completion remark <span class="tk-req">*</span></span>
+            <textarea class="tk-textarea" rows="3" [(ngModel)]="proofRemark" placeholder="What was completed, and where can it be verified?"></textarea>
+          </label>
+
+          <div class="tk-field">
+            <span class="tk-label-text">
+              Proof files <span class="tk-req">*</span>
+              <span class="tk-label-hint">(1–5 files, up to 10 MB each)</span>
+            </span>
+            <label class="tk-proof-drop">
+              <input type="file" multiple (change)="addProofFiles($event)" [disabled]="proofSaving()">
+              <span class="tk-proof-drop-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              </span>
+              <span class="tk-proof-drop-title">Click to choose screenshots, reports, or sign-off files</span>
+              <small class="tk-proof-drop-sub">{{ proofFiles().length }} of {{ MAX_PROOF_FILES }} files selected</small>
+            </label>
+          </div>
+
+          <div class="tk-proof-list" *ngIf="proofFiles().length">
+            <div class="tk-proof-item" *ngFor="let f of proofFiles(); let i = index">
+              <div class="tk-proof-item-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                <span class="tk-proof-item-name">{{ f.name }}</span>
+                <small class="tk-dim">({{ (f.size / 1048576) | number:'1.0-1' }} MB)</small>
+              </div>
+              <button type="button" class="tk-icon-btn tk-proof-rm" (click)="removeProofFile(i)" [disabled]="proofSaving()" title="Remove file">
+                <svg lucideX size="13"></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tk-form-actions">
+          <button type="button" class="tk-btn-ghost" (click)="closeProof()" [disabled]="proofSaving()">Cancel</button>
+          <button type="button" class="tk-btn-primary is-emerald-btn" (click)="submitProof()" [disabled]="proofSaving()">
+            <svg *ngIf="proofSaving()" lucideLoader2 size="14" class="spin"></svg>
+            {{ proofSaving() ? 'Uploading…' : 'Mark as Done' }}
+          </button>
         </div>
       </div>
     </div>
 
   </div>
+</div>
+
+<!-- 14 Dec 2026: "Change status" menu, same as the Tasks table -->
+<div class="tk-status-menu" *ngIf="statusMenu() as m" [ngStyle]="{ left: m.x + 'px', top: m.y + 'px' }" (click)="$event.stopPropagation()">
+  <div class="tk-status-menu-title">Change status</div>
+  <button type="button" class="tk-status-option" *ngFor="let s of WORK_STATUSES" [class.active]="m.t.status === s.value" (click)="pickStatus(s.value)">
+    <span class="tk-status-option-dot" [ngClass]="'dot-' + s.value.toLowerCase()"></span>
+    <span class="tk-status-option-label">{{ s.label }}</span>
+    <svg *ngIf="m.t.status === s.value" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+  </button>
 </div>

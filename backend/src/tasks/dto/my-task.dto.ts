@@ -51,6 +51,8 @@ export interface MyTaskDto {
   locations?: import('../../projects/task-locations/location-rules').LocationProgress | null;
   /** When the work was raised — My Tasks sorts newest-first on this. */
   createdAt: Date | null;
+  /** When it was marked done (null while open). Feeds the Tasks page date filter. */
+  completedAt?: Date | null;
   /**
    * §PB8: where this task stands in approval, when it needed any.
    *

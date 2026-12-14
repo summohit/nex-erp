@@ -105,7 +105,7 @@
               <small class="v-block" *ngIf="r.updatedByName">{{ r.updatedByName }}</small>
             </td>
             <td class="v-menu-cell">
-              <button type="button" class="v-icon-btn" (click)="openMenu(r, $event)" title="Actions"><svg lucideEllipsisVertical size="18"></svg></button>
+              <button type="button" class="v-icon-btn" (click)="actions.open(r, $event)" title="Actions"><svg lucideEllipsisVertical size="18"></svg></button>
             </td>
           </tr>
         </tbody>
@@ -145,69 +145,4 @@
   </div>
 </div>
 
-<!-- Row menu -->
-<div class="v-rowmenu" *ngIf="menuRow() as r" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left" (click)="$event.stopPropagation()">
-  <button type="button" (click)="view(r)"><svg lucideEye size="16"></svg> View</button>
-  <button type="button" (click)="edit(r)"><svg lucidePencil size="16"></svg> Edit details &amp; audience</button>
-  <button type="button" (click)="newVersion(r)"><svg lucideUpload size="16"></svg> Upload new version</button>
-  <button type="button" (click)="showVersions(r)"><svg lucideHistory size="16"></svg> Version history</button>
-  <button type="button" (click)="showLog(r)"><svg lucideUsers size="16"></svg> Who opened it</button>
-  <div class="v-rowmenu-sep"></div>
-  <button type="button" *ngIf="r.status !== 'PUBLISHED' && r.status !== 'EXPIRED'" (click)="publish(r)"><svg lucideSend size="16"></svg> Publish</button>
-  <button type="button" *ngIf="r.status === 'PUBLISHED' || r.status === 'EXPIRED'" (click)="unpublish(r)"><svg lucideEyeOff size="16"></svg> Unpublish</button>
-  <button type="button" class="danger" (click)="remove(r)"><svg lucideTrash2 size="16"></svg> Delete</button>
-</div>
-
-<!-- Drawer: versions / who opened -->
-<div class="v-overlay v-overlay-right" *ngIf="drawer() as d" (click)="drawer.set(null)">
-  <aside class="v-drawer" (click)="$event.stopPropagation()">
-    <div class="v-modal-head">
-      <div>
-        <h3>{{ d.kind === 'versions' ? 'Version history' : 'Who opened it' }}</h3>
-        <p>{{ d.row.title }}</p>
-      </div>
-      <button type="button" class="v-x" (click)="drawer.set(null)" aria-label="Close">✕</button>
-    </div>
-    <div class="v-drawer-body">
-      <div class="v-empty" *ngIf="d.loading"><p>Loading…</p></div>
-
-      <ng-container *ngIf="!d.loading && d.kind === 'versions'">
-        <div class="v-ver-item" *ngFor="let v of d.items">
-          <div class="v-ver-top">
-            <span class="v-ver">v{{ v.versionNo }}</span>
-            <span class="v-current" *ngIf="v.current">Current</span>
-            <button type="button" class="v-btn v-btn-sm" (click)="download(d.row, v.id, v.fileName)" [disabled]="busyDownload() === v.id"><svg lucideDownload size="14"></svg> Download</button>
-          </div>
-          <strong>{{ v.fileName }}</strong>
-          <small>{{ fileSize(v.sizeBytes) }} · {{ v.uploadedAt | date:'d MMM y, h:mm a':'+0530' }}<ng-container *ngIf="v.uploadedByName"> · {{ v.uploadedByName }}</ng-container></small>
-          <p *ngIf="v.note" class="v-ver-note">{{ v.note }}</p>
-        </div>
-      </ng-container>
-
-      <ng-container *ngIf="!d.loading && d.kind === 'log'">
-        <p class="v-muted" *ngIf="d.items.length">{{ d.items.length }} {{ d.items.length === 1 ? 'open / download' : 'opens / downloads' }} by {{ uniqueReaders(d.items) }} {{ uniqueReaders(d.items) === 1 ? 'person' : 'people' }} · {{ d.row.audienceCount }} in the audience</p>
-        <div class="v-empty" *ngIf="!d.items.length"><p>Nobody has opened this document yet.</p></div>
-        <div class="v-log-item" *ngFor="let l of d.items">
-          <img *ngIf="l.avatarUrl; else li" [src]="l.avatarUrl" alt="" class="v-avatar v-avatar-sm">
-          <ng-template #li><span class="v-avatar v-avatar-sm v-avatar-ini">{{ (l.name || '?')[0] }}</span></ng-template>
-          <div>
-            <strong>{{ l.name }}</strong> <small class="v-muted" *ngIf="l.code">{{ l.code }}</small>
-            <small class="v-block">{{ l.action === 'DOWNLOAD' ? 'Downloaded' : 'Opened' }}<ng-container *ngIf="l.versionNo"> v{{ l.versionNo }}</ng-container> · {{ l.at | date:'d MMM y, h:mm a':'+0530' }}</small>
-          </div>
-        </div>
-      </ng-container>
-    </div>
-  </aside>
-</div>
-
-<!-- Confirm -->
-<div class="v-overlay" *ngIf="confirm() as c" (click)="confirm.set(null)">
-  <div class="v-modal v-modal-sm" (click)="$event.stopPropagation()">
-    <div class="v-modal-head"><h3>{{ c.title }}</h3><button type="button" class="v-x" (click)="confirm.set(null)">✕</button></div>
-    <div class="v-modal-body"><p>{{ c.text }}</p></div>
-    <div class="v-modal-foot">
-      <button type="button" class="v-btn" (click)="confirm.set(null)">Cancel</button>
-      <button type="button" class="v-btn" [ngClass]="c.danger ? 'v-btn-danger-solid' : 'v-btn-primary'" (click)="runConfirm()">{{ c.ok }}</button>
-    </div>
-  </div>
-</div>
+<app-vault-doc-actions #actions></app-vault-doc-actions>

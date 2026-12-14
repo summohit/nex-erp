@@ -570,6 +570,17 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.notificationsService.markAsRead(id);
   }
 
+  /** Marks it read and opens what it is about (same as the v2 header, 14 Dec 2026). */
+  openNotification(n: any) {
+    if (!n.isRead) this.markSingleAsRead(n.id);
+    const url: string = n.linkUrl || '';
+    if (!url) return;
+    this.isNotificationOpen.set(false);
+    if (/^https?:\/\//i.test(url)) { window.open(url, '_blank'); return; }
+    if (url.startsWith('/vault')) { window.open(url, '_blank'); return; }
+    this.router.navigateByUrl(url);
+  }
+
   dismissNotification(event: Event, id: number) {
     event.stopPropagation();
     this.notificationsService.dismissNotification(id);

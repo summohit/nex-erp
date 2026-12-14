@@ -1,0 +1,220 @@
+<div class="wr-page">
+  <app-page-header icon="chart" section="Delivery" heading="Work Report"
+    subtitle="Attendance, hours logged, tasks, tickets and evidence for any dates. Same as the nightly email.">
+    <button type="button" class="wr-hdr-btn primary" [disabled]="downloading()" (click)="download()">
+      <svg lucideDownload [size]="15" aria-hidden="true"></svg>
+      <span>{{ downloading() ? 'Building Excel…' : 'Download Excel' }}</span>
+    </button>
+  </app-page-header>
+
+  <!-- 6-Card Executive KPI Strip -->
+  <div class="wr-kgrid">
+    <div class="wr-kcard is-static">
+      <span class="wr-kbox tone-blue"><svg lucideUsers [size]="19" aria-hidden="true"></svg></span>
+      <span class="wr-kcopy">
+        <span class="wr-klabel">{{ employee() ? 'Selected Range' : 'Active Team' }}</span>
+        <strong class="wr-kval">{{ employee() ? days() : kpi().people }}</strong>
+        <small class="wr-ksub">{{ employee() ? (days() === 1 ? 'Calendar day' : 'Calendar days') : (days() + (days() === 1 ? ' day' : ' days') + ' analyzed') }}</small>
+      </span>
+    </div>
+
+    <div class="wr-kcard is-static">
+      <span class="wr-kbox tone-emerald"><svg lucideClock [size]="19" aria-hidden="true"></svg></span>
+      <span class="wr-kcopy">
+        <span class="wr-klabel">Hours Logged</span>
+        <strong class="wr-kval text-emerald">{{ kpi().hours | number:'1.0-1' }}<span class="wr-kunit">h</span></strong>
+        <small class="wr-ksub">Tasks &amp; tickets</small>
+      </span>
+    </div>
+
+    <button type="button"
+            class="wr-kcard"
+            [class.is-filterable]="!employee()"
+            [class.is-static]="!!employee()"
+            [class.is-active]="kpiFilter() === 'noClockIn'"
+            [class.has-alert]="kpi().noClockInDays > 0"
+            (click)="!employee() && setKpi('noClockIn')"
+            [title]="employee() ? '' : 'Click to filter people with missed clock-ins'">
+      <span class="wr-kfilter-tag" *ngIf="!employee()">{{ kpiFilter() === 'noClockIn' ? 'Active ✕' : 'Filter' }}</span>
+      <span class="wr-kbox tone-rose"><svg lucideUserX [size]="19" aria-hidden="true"></svg></span>
+      <span class="wr-kcopy">
+        <span class="wr-klabel">No Clock-In</span>
+        <strong class="wr-kval" [class.text-rose]="kpi().noClockInDays > 0">{{ kpi().noClockInDays }}</strong>
+        <small class="wr-ksub">{{ employee() ? 'Days missed' : 'Person-days missed' }}</small>
+      </span>
+    </button>
+
+    <button type="button"
+            class="wr-kcard"
+            [class.is-filterable]="!employee()"
+            [class.is-static]="!!employee()"
+            [class.is-active]="kpiFilter() === 'noTime'"
+            [class.has-alert]="kpi().noTimeDays > 0"
+            (click)="!employee() && setKpi('noTime')"
+            [title]="employee() ? '' : 'Click to filter people who clocked in without logging task/ticket time'">
+      <span class="wr-kfilter-tag" *ngIf="!employee()">{{ kpiFilter() === 'noTime' ? 'Active ✕' : 'Filter' }}</span>
+      <span class="wr-kbox tone-amber"><svg lucideCircleAlert [size]="19" aria-hidden="true"></svg></span>
+      <span class="wr-kcopy">
+        <span class="wr-klabel">Clocked In, 0h</span>
+        <strong class="wr-kval" [class.text-amber]="kpi().noTimeDays > 0">{{ kpi().noTimeDays }}</strong>
+        <small class="wr-ksub">0h logged days</small>
+      </span>
+    </button>
+
+    <button type="button"
+            class="wr-kcard"
+            [class.is-filterable]="!employee()"
+            [class.is-static]="!!employee()"
+            [class.is-active]="kpiFilter() === 'timers'"
+            [class.has-alert]="kpi().longTimers > 0"
+            (click)="!employee() && setKpi('timers')"
+            [title]="employee() ? '' : 'Click to filter people with timers running over 12 hours'">
+      <span class="wr-kfilter-tag" *ngIf="!employee()">{{ kpiFilter() === 'timers' ? 'Active ✕' : 'Filter' }}</span>
+      <span class="wr-kbox tone-purple"><svg lucideTimerOff [size]="19" aria-hidden="true"></svg></span>
+      <span class="wr-kcopy">
+        <span class="wr-klabel">Timers &gt; 12h</span>
+        <strong class="wr-kval" [class.text-purple]="kpi().longTimers > 0">{{ kpi().longTimers }}</strong>
+        <small class="wr-ksub">Unclosed &gt; 12h</small>
+      </span>
+    </button>
+
+    <div class="wr-kcard is-static">
+      <span class="wr-kbox tone-sky"><svg lucideFileText [size]="19" aria-hidden="true"></svg></span>
+      <span class="wr-kcopy">
+        <span class="wr-klabel">Evidence Files</span>
+        <strong class="wr-kval">{{ kpi().evidence }}</strong>
+        <small class="wr-ksub">Files uploaded</small>
+      </span>
+    </div>
+  </div>
+
+  <!-- Responsive Single-Row Filter Bar -->
+  <div class="wr-toolbar">
+    <div class="wr-toolbar-controls">
+      <div class="wr-search" *ngIf="!employee()" [class.has-val]="!!search()">
+        <svg lucideSearch [size]="15" aria-hidden="true"></svg>
+        <input type="text" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search name, ID or role…" aria-label="Search people">
+        <button *ngIf="search()" type="button" class="wr-search-clear" (click)="search.set('')" aria-label="Clear search">✕</button>
+      </div>
+      <div class="wr-filter-field">
+        <app-searchable-select [options]="departmentOptions()" placeholder="All departments" [clearable]="true"
+          [value]="department()" (valueChange)="department.set($any($event) || null)"></app-searchable-select>
+      </div>
+      <div class="wr-filter-field">
+        <app-searchable-select [options]="pmOptions()" placeholder="All project managers" [clearable]="true"
+          [value]="pm()" (valueChange)="setPm($event)"></app-searchable-select>
+      </div>
+      <div class="wr-filter-field" [class.is-emp-selected]="!!employee()">
+        <app-searchable-select [options]="employeeOptions()" placeholder="All employees" [clearable]="true"
+          [value]="employee()" (valueChange)="employee.set($event ? +$event : null)"></app-searchable-select>
+      </div>
+      <app-date-preset-filter label="Dates" [preset]="datePreset" (presetChange)="datePreset = $event" (rangeChange)="onRange($event)"></app-date-preset-filter>
+      <button type="button" class="wr-clear-btn" *ngIf="hasFilters()" (click)="clearFilters()">
+        <span>Clear all</span>
+      </button>
+    </div>
+
+    <div class="wr-toolbar-meta">
+      <span class="wr-date-pill">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <span>{{ rangeLabel() }}</span>
+      </span>
+      <span class="wr-count" *ngIf="!employee()">Showing <strong>{{ shown().length }}</strong> of <strong>{{ rows().length }}</strong></span>
+      <span class="wr-count" *ngIf="employee()"><strong>{{ dailyShown().length }}</strong> {{ dailyShown().length === 1 ? 'day' : 'days' }}</span>
+    </div>
+  </div>
+
+  <!-- Executive Employee Detail Scorecard (when viewing a single person) -->
+  <div class="wr-person-card" *ngIf="selectedPerson() as p">
+    <div class="wr-pc-left">
+      <button type="button" class="wr-back-btn" (click)="employee.set(null)" title="Back to all employees">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+        <span>All employees</span>
+      </button>
+      <div class="wr-pb-divider"></div>
+      <div class="wr-pb-identity">
+        <img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="" class="wr-pb-avatar">
+        <span *ngIf="!p.avatarUrl" class="wr-pb-avatar wr-pb-avatar-ini">{{ (p.name || 'U').slice(0, 1).toUpperCase() }}</span>
+        <div class="wr-pb-copy">
+          <div class="wr-pb-name-row">
+            <strong>{{ p.name }}</strong>
+            <span class="wr-pb-code" *ngIf="p.code">{{ p.code }}</span>
+          </div>
+          <span>
+            {{ p.designation || 'Team Member' }}<ng-container *ngIf="p.department"> &middot; {{ p.department }}</ng-container><ng-container *ngIf="p.manager"> &middot; Reports to <b>{{ p.manager }}</b></ng-container>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="wr-pc-metrics">
+      <div class="wr-pc-stat">
+        <span class="wr-pc-lbl">Attendance</span>
+        <strong class="wr-pc-val is-emerald">{{ p.present }}d <small>in</small></strong>
+        <span class="wr-pc-sub">{{ p.leave }}d leave &middot; {{ p.noClockIn }}d missed</span>
+      </div>
+      <div class="wr-pc-stat">
+        <span class="wr-pc-lbl">Logged Time</span>
+        <strong class="wr-pc-val">{{ p.hours | number:'1.0-1' }}h</strong>
+        <span class="wr-pc-sub">{{ p.avgHours | number:'1.0-1' }}h / day avg</span>
+      </div>
+      <div class="wr-pc-stat">
+        <span class="wr-pc-lbl">9h Target Gap</span>
+        <strong class="wr-pc-val" [class.is-amber]="p.shortHours > 0" [class.is-emerald]="p.shortHours === 0">
+          {{ p.shortHours > 0 ? ('−' + (p.shortHours | number:'1.0-1') + 'h') : 'On target' }}
+        </strong>
+        <span class="wr-pc-sub">vs 9h &times; {{ p.present }}d</span>
+      </div>
+      <div class="wr-pc-stat">
+        <span class="wr-pc-lbl">Work Items</span>
+        <strong class="wr-pc-val">{{ p.tasks + p.tickets }}</strong>
+        <span class="wr-pc-sub">{{ p.tasks }} tasks &middot; {{ p.tickets }} tickets</span>
+      </div>
+      <div class="wr-pc-stat">
+        <span class="wr-pc-lbl">Overdue</span>
+        <strong class="wr-pc-val" [class.is-rose]="p.overdue > 0" [class.is-emerald]="p.overdue === 0">{{ p.overdue }}</strong>
+        <span class="wr-pc-sub">Open past due</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- All Employees Summary Grid -->
+  <div class="wr-grid-card" *ngIf="!employee()">
+    <ag-grid-angular
+      style="width: 100%; height: calc(100dvh - 260px); min-height: 500px;"
+      class="ag-theme-quartz wr-ag-grid"
+      [theme]="'legacy'"
+      [rowData]="shown()"
+      [columnDefs]="colDefs"
+      [defaultColDef]="defaultColDef"
+      [pagination]="true"
+      [paginationPageSize]="50"
+      [paginationPageSizeSelector]="[20, 50, 100, 200]"
+      [loading]="loading()"
+      [overlayNoRowsTemplate]="noRowsText()"
+      [headerHeight]="44"
+      [rowHeight]="56"
+      (rowClicked)="openPerson($event.data)">
+    </ag-grid-angular>
+  </div>
+
+  <!-- Single Person Daily Breakdown Grid -->
+  <div class="wr-grid-card wr-daily-grid-card" *ngIf="employee()">
+    <ag-grid-angular
+      style="width: 100%; height: calc(100dvh - 330px); min-height: 480px;"
+      class="ag-theme-quartz wr-ag-grid"
+      [theme]="'legacy'"
+      [rowData]="dailyShown()"
+      [columnDefs]="dailyColDefs"
+      [defaultColDef]="defaultColDef"
+      [rowClassRules]="dailyRowClassRules"
+      [pagination]="true"
+      [paginationPageSize]="50"
+      [paginationPageSizeSelector]="[20, 50, 100, 200]"
+      [loading]="loading()"
+      [overlayNoRowsTemplate]="noRowsText()"
+      [headerHeight]="44"
+      [rowHeight]="54">
+    </ag-grid-angular>
+  </div>
+</div>

@@ -1,0 +1,211 @@
+<div class="tp-page">
+  <app-page-header icon="ticket" section="Delivery" heading="Tickets"
+    subtitle="Every project ticket in one place: what is waiting for approval, being worked, or done.">
+    <div class="tp-pills" role="tablist" aria-label="View mode">
+      <button type="button" role="tab" [class.active]="view() === 'board'" [attr.aria-selected]="view() === 'board'" (click)="setView('board')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1"></rect><rect x="10" y="3" width="5" height="12" rx="1"></rect><rect x="17" y="3" width="5" height="15" rx="1"></rect></svg>
+        <span>Board</span>
+      </button>
+      <button type="button" role="tab" [class.active]="view() === 'table'" [attr.aria-selected]="view() === 'table'" (click)="setView('table')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+        <span>Table</span>
+      </button>
+    </div>
+    <button type="button" class="tp-hdr-btn primary" *ngIf="canRaise()" (click)="startRaise()">
+      <svg lucidePlus [size]="15" aria-hidden="true"></svg><span>Raise ticket</span>
+    </button>
+  </app-page-header>
+
+  <!-- 5-Card Status KPI Grid: click to filter (Zero horizontal scroll) -->
+  <div class="tp-kgrid">
+    <button type="button"
+            class="tp-kcard"
+            *ngFor="let g of GROUPS"
+            [class.is-active]="group() === g.id"
+            (click)="setGroup(g.id)">
+      <span class="tp-kfilter-pill">{{ group() === g.id ? 'Active ✕' : 'Filter' }}</span>
+      <span class="tp-kbox" [ngClass]="'tone-' + g.tone">
+        <ng-container [ngSwitch]="g.id">
+          <svg *ngSwitchCase="'REQUESTED'" lucideHourglass [size]="19" aria-hidden="true"></svg>
+          <svg *ngSwitchCase="'APPROVED'" lucideListTodo [size]="19" aria-hidden="true"></svg>
+          <svg *ngSwitchCase="'IN_PROGRESS'" lucidePlay [size]="19" aria-hidden="true"></svg>
+          <svg *ngSwitchCase="'DONE'" lucideCircleCheck [size]="19" aria-hidden="true"></svg>
+          <svg *ngSwitchDefault lucideCircleX [size]="19" aria-hidden="true"></svg>
+        </ng-container>
+      </span>
+      <span class="tp-kcopy">
+        <span class="tp-klabel">{{ g.label }}</span>
+        <strong class="tp-kval" [ngClass]="count(g) > 0 ? 'val-' + g.tone : ''">{{ count(g) }}</strong>
+      </span>
+    </button>
+  </div>
+
+  <!-- Responsive Non-Overflowing Filter Bar -->
+  <div class="tp-toolbar">
+    <div class="tp-search" [class.has-val]="!!search()">
+      <svg lucideSearch [size]="15" aria-hidden="true"></svg>
+      <input type="text" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search ticket, title or project…" aria-label="Search tickets">
+      <button *ngIf="search()" type="button" class="tp-search-clear" (click)="search.set('')" aria-label="Clear search">✕</button>
+    </div>
+    <div class="tp-ff">
+      <app-searchable-select [options]="projectOptions()" placeholder="All projects" [clearable]="true"
+        [value]="project()" (valueChange)="project.set($event ? +$event : null)"></app-searchable-select>
+    </div>
+    <div class="tp-ff tp-ff-sm">
+      <app-searchable-select [options]="statusOptions" placeholder="All statuses" [clearable]="true"
+        [value]="status()" (valueChange)="status.set($any($event) || null)"></app-searchable-select>
+    </div>
+    <div class="tp-ff tp-ff-xs">
+      <app-searchable-select [options]="priorityOptions" placeholder="All priorities" [clearable]="true"
+        [value]="priority()" (valueChange)="priority.set($any($event) || null)"></app-searchable-select>
+    </div>
+    <div class="tp-ff">
+      <app-searchable-select [options]="assigneeOptions()" placeholder="All assignees" [clearable]="true"
+        [value]="assignee()" (valueChange)="assignee.set($event ? +$event : null)"></app-searchable-select>
+    </div>
+    <div class="tp-ff">
+      <app-searchable-select [options]="raisedByOptions()" placeholder="Raised by anyone" [clearable]="true"
+        [value]="raisedBy()" (valueChange)="raisedBy.set($event ? +$event : null)"></app-searchable-select>
+    </div>
+    <div class="tp-date">
+      <select class="tp-date-field" [ngModel]="dateField()" (ngModelChange)="dateField.set($event)" aria-label="Which date to filter on">
+        <option value="created">Raised</option>
+        <option value="due">Due</option>
+      </select>
+      <app-date-preset-filter [preset]="datePreset()" (presetChange)="datePreset.set($event)" (rangeChange)="dateRange.set($event)"></app-date-preset-filter>
+    </div>
+    <button type="button" class="tp-clear-btn" *ngIf="hasFilters()" (click)="clearFilters()">Clear all</button>
+    <span class="tp-count">Showing <strong>{{ shown().length }}</strong> of <strong>{{ tickets().length }}</strong></span>
+  </div>
+
+  <!-- Table View (Full-width, zero horizontal scroll, crisp centered badges) -->
+  <div class="tp-grid-card" *ngIf="view() === 'table'">
+    <ag-grid-angular
+      style="width: 100%; height: calc(100dvh - 265px); min-height: 520px;"
+      class="ag-theme-quartz tp-ag-grid"
+      [theme]="'legacy'"
+      [rowData]="shown()"
+      [columnDefs]="colDefs"
+      [defaultColDef]="defaultColDef"
+      [pagination]="true"
+      [paginationPageSize]="20"
+      [paginationPageSizeSelector]="[20, 50, 100, 200]"
+      [loading]="loading()"
+      [overlayNoRowsTemplate]="'<span class=&quot;tp-muted&quot;>No tickets match these filters.</span>'"
+      [headerHeight]="42"
+      [rowHeight]="62"
+      (rowClicked)="onRow($event)">
+    </ag-grid-angular>
+  </div>
+
+  <!-- Board View: one column per status group -->
+  <div class="tp-board" *ngIf="view() === 'board'">
+    <div class="tp-col" *ngFor="let g of GROUPS">
+      <div class="tp-col-head">
+        <span class="tp-dot" [ngClass]="'is-' + g.tone"></span>
+        <b>{{ g.label }}</b>
+        <span class="tp-col-count">{{ boardColumn(g).length }}</span>
+      </div>
+      <div class="tp-col-body">
+        <button type="button" class="tp-card" *ngFor="let t of boardColumn(g)" (click)="openTicket(t)">
+          <div class="tp-card-top">
+            <span class="tp-num">{{ t.ticketNumber }}</span>
+            <span class="tp-pri" [ngClass]="'is-' + t.priority.toLowerCase()">{{ cap(t.priority) }}</span>
+          </div>
+          <p class="tp-card-title">{{ t.title }}</p>
+          <a class="tp-card-project tp-proj-link" [href]="projectUrl(t)" target="_blank" rel="noopener" (click)="$event.stopPropagation()" title="Open project in a new tab">{{ t.project?.name }}</a>
+          <div class="tp-card-foot">
+            <span class="tp-person" *ngIf="t.proposedAssignee as a">
+              <img *ngIf="a.avatarUrl; else ini" class="tp-av" [src]="a.avatarUrl" alt="">
+              <ng-template #ini><span class="tp-av tp-av-ini" [style.background]="color(a)">{{ initials(a) }}</span></ng-template>
+              <span>{{ name(a) }}</span>
+            </span>
+            <span class="tp-card-due" [class.tp-late]="overdue(t)" *ngIf="t.dueDate">{{ date(t.dueDate) }}</span>
+          </div>
+        </button>
+        <div class="tp-col-empty" *ngIf="!boardColumn(g).length">
+          <span>No tickets</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Ticket Detail Modal (clean single-surface dialog, zero double-box padding) -->
+<div class="tp-overlay" *ngIf="open() as t" (click)="open.set(null)">
+  <div class="tp-modal tp-ticket-detail-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="tp-modal-head">
+      <div class="tp-mh-left">
+        <span class="tp-mh-icon" aria-hidden="true">
+          <svg lucideTicket [size]="20"></svg>
+        </span>
+        <div class="tp-mh-titles">
+          <div class="tp-mh-eyebrow">
+            <span class="tp-mh-num">{{ t.ticketNumber }}</span>
+            <a class="tp-proj-pill" [href]="projectUrl(t)" target="_blank" rel="noopener" title="Open project in a new tab">
+              <span>{{ t.project?.name }}</span>
+              <small *ngIf="t.project?.key">&middot; {{ t.project?.key }}</small>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+          <h3>{{ t.title }}</h3>
+        </div>
+      </div>
+      <button type="button" class="tp-x" (click)="open.set(null)" aria-label="Close"><svg lucideX [size]="17"></svg></button>
+    </div>
+    <div class="tp-modal-body tp-detail-body">
+      <app-tickets-tab [projectId]="t.project!.id" [onlyTicketId]="t.id" (changed)="load()"></app-tickets-tab>
+    </div>
+  </div>
+</div>
+
+<!-- Step 1 of Raise Ticket: Project Picker Modal (full-width dropdown, balanced spacing) -->
+<div class="tp-overlay tp-overlay-center" *ngIf="raising() && !raiseStarted()" (click)="closeRaise()">
+  <div class="tp-modal tp-modal-sm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="tp-modal-head">
+      <div class="tp-mh-left">
+        <span class="tp-mh-icon" aria-hidden="true">
+          <svg lucideTicket [size]="19"></svg>
+        </span>
+        <div class="tp-mh-titles">
+          <h3>Raise a ticket</h3>
+          <p class="tp-mh-sub">Select the project you want to propose new work for.</p>
+        </div>
+      </div>
+      <button type="button" class="tp-x" (click)="closeRaise()" aria-label="Close"><svg lucideX [size]="17"></svg></button>
+    </div>
+    <div class="tp-modal-body tp-project-pick-body">
+      <label class="tp-pick-label">Project <span class="tp-req">*</span></label>
+      <app-searchable-select
+        [fullWidth]="true"
+        [options]="raiseOptions()"
+        placeholder="Choose a project…"
+        [value]="raiseProject()"
+        (valueChange)="raiseProject.set($event ? +$event : null)">
+      </app-searchable-select>
+      <small class="tp-pick-hint">Once approved by an administrator, the ticket can be worked on directly.</small>
+    </div>
+    <div class="tp-modal-foot">
+      <button type="button" class="tp-hdr-btn" (click)="closeRaise()">Cancel</button>
+      <button type="button" class="tp-hdr-btn primary" [disabled]="!raiseProject()" (click)="raiseStarted.set(true)">
+        <span>Continue</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+      </button>
+    </div>
+  </div>
+</div>
+<app-tickets-tab *ngIf="raising() && raiseStarted() && raiseProject()" [projectId]="raiseProject()!" [startNew]="true"
+  (changed)="load()" (closed)="closeRaise()"></app-tickets-tab>
+
+<!-- 14 Dec 2026: "Change status" menu, same as the Tasks table -->
+<div class="tp-status-menu" *ngIf="statusMenu() as m" [ngStyle]="{ left: m.x + 'px', top: m.y + 'px' }" (click)="$event.stopPropagation()">
+  <div class="tp-status-menu-title">Change status</div>
+  <button type="button" class="tp-status-option" *ngFor="let s of WORK_STATUSES" [class.active]="m.t.status === s.value" (click)="pickStatus(s.value)">
+    <span class="tp-status-option-dot" [style.background]="s.dot"></span>
+    <span class="tp-status-option-label">{{ s.label }}</span>
+    <svg *ngIf="m.t.status === s.value" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+  </button>
+</div>
+<!-- Done needs a remark and proof: the project tab's own pop-up -->
+<app-tickets-tab *ngIf="doneFor() as d" [projectId]="d.project!.id" [onlyTicketId]="d.id" [startDone]="true"
+  (changed)="load()" (closed)="doneFor.set(null)"></app-tickets-tab>

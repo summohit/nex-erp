@@ -183,6 +183,9 @@
               <button type="button" class="v-icon-btn v-star-btn" [class.starred]="d.starred" (click)="toggleStar(d, $event)" [title]="d.starred ? 'Remove from Starred' : 'Add to Starred'" [attr.aria-label]="d.starred ? 'Remove from Starred' : 'Add to Starred'">
                 <svg lucideStar size="17"></svg>
               </button>
+              <button type="button" class="v-icon-btn" *ngIf="isSuper() && adminRows().get(d.id) as r" (click)="actions.open(r, $event)" title="More actions" aria-label="More actions">
+                <svg lucideEllipsisVertical size="17"></svg>
+              </button>
             </div>
           </td>
         </tr>
@@ -220,6 +223,7 @@
         <div class="v-gcard-quick" (click)="$event.stopPropagation()">
           <button type="button" class="v-icon-btn" (click)="open(d)" title="Preview"><svg lucideEye size="16"></svg></button>
           <button type="button" class="v-icon-btn" *ngIf="d.allowDownload" (click)="download(d, $event)" [disabled]="busyId() === d.id" title="Download"><svg lucideDownload size="16"></svg></button>
+          <button type="button" class="v-icon-btn" *ngIf="isSuper() && adminRows().get(d.id) as r" (click)="actions.open(r, $event)" title="More actions"><svg lucideEllipsisVertical size="16"></svg></button>
         </div>
       </div>
 
@@ -248,3 +252,5 @@
     </div>
   </div>
 </div>
+
+<app-vault-doc-actions #actions></app-vault-doc-actions>

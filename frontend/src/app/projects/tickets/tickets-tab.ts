@@ -1,5 +1,6 @@
-import { Component, inject, input, signal, computed, effect } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, HostListener, inject, input, output, signal, computed, effect } from '@angular/core';
+import { forkJoin } from 'rxjs';
+import { CommonModule, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { QuillModule } from 'ngx-quill';
 import { HotToastService } from '@ngneat/hot-toast';
@@ -12,6 +13,8 @@ import {
   ProjectTicketsService, ProjectTicket, ProjectTicketStatus,
 } from '../../services/project-tickets';
 import { ProjectsService } from '../../services/projects';
+import { SearchableSelectComponent, SearchableSelectOption } from '../../shared/components/searchable-select/searchable-select.component';
+import { DatePresetFilterComponent, DatePreset, DateRange } from '../../shared/components/date-preset-filter/date-preset-filter';
 import { AuthService } from '../../services/auth.service';
 
 /**
@@ -34,7 +37,7 @@ import { AuthService } from '../../services/auth.service';
   selector: 'app-tickets-tab',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, QuillModule,
+    CommonModule, FormsModule, QuillModule, NgTemplateOutlet, SearchableSelectComponent, DatePresetFilterComponent,
     LucidePlus, LucideX, LucideCheck, LucideTicket, LucideClock, LucideUser,
     LucideCalendar, LucideAlertTriangle, LucideLoader2, LucidePencil, LucideArrowRight,
     LucideSearch, LucideChevronDown,
@@ -49,6 +52,19 @@ export class TicketsTabComponent {
   private toast = inject(HotToastService);
 
   projectId = input.required<number>();
+  /** Delivery → Tickets (14 Dec 2026): show just this ticket's card, with its actions. */
+  onlyTicketId = input<number | null>(null);
+  /** Delivery → Tickets: open straight into "Raise a ticket"; `closed` fires when the form shuts. */
+  startNew = input(false);
+  /** Delivery → Tickets: open only the "Mark as Done" proof pop-up for onlyTicketId. */
+  startDone = input(false);
+  private startedDone = false;
+  /** Something about the tickets changed (raised, edited, approved…). */
+  changed = output<void>();
+  closed = output<void>();
+  /** Inside the Delivery → Tickets page rather than a project's tab. */
+  embedded = computed(() => this.onlyTicketId() != null || this.startNew() || this.startDone());
+  private startedNew = false;
 
   tickets = signal<ProjectTicket[]>([]);
   members = signal<any[]>([]);
@@ -93,12 +109,91 @@ export class TicketsTabComponent {
 
   visible = computed(() => {
     const f = this.statusFilter();
-    const list = this.tickets();
-    const filtered = f === 'ALL' ? list : list.filter((t) => t.status === f);
+    const only = this.onlyTicketId();
+    const list = only != null ? this.tickets().filter((t) => t.id === only) : this.tickets();
+    if (only != null) return list;
+    const as = this.assigneeFilter(), rb = this.raisedByFilter(), range = this.dateRange(), field = this.dateField();
+    const filtered = list.filter((t) => {
+      if (f !== 'ALL' && t.status !== f) return false;
+      if (as === 0 && t.proposedAssignee) return false;
+      if (as && t.proposedAssignee?.id !== as) return false;
+      if (rb && t.raisedBy?.id !== rb) return false;
+      if (range) {
+        const raw = field === 'due' ? t.dueDate : field === 'start' ? t.startDate : t.createdAt;
+        if (!raw) return false;
+        const d = new Date(raw);
+        if (d < range.from || d > range.to) return false;
+      }
+      return true;
+    });
     return [...filtered].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   });
 
+  // ── 14 Dec 2026: one row of filters on the project tab ──
+  assigneeFilter = signal<number | null>(null); // 0 = unassigned
+  raisedByFilter = signal<number | null>(null);
+  dateField = signal<'created' | 'due' | 'start'>('created');
+  datePreset = signal<DatePreset>('ALL');
+  dateRange = signal<DateRange>(null);
+  statusOptions = computed<SearchableSelectOption[]>(() =>
+    this.STATUSES.filter((s) => s.value !== 'ALL').map((s) => ({ id: s.value, name: s.label, subtitle: `${this.statusCount(s.value)}` })));
+  private peopleOptions(pick: (t: ProjectTicket) => any): SearchableSelectOption[] {
+    const m = new Map<number, SearchableSelectOption>();
+    for (const t of this.tickets()) {
+      const p = pick(t);
+      if (p) m.set(p.id, { id: p.id, name: this.fullName(p), avatarUrl: p.avatarUrl || undefined, avatarText: this.initials(p), avatarColor: this.getMemberColor(p) });
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  assigneeOptions = computed<SearchableSelectOption[]>(() => {
+    const list = this.peopleOptions((t) => t.proposedAssignee);
+    return this.tickets().some((t) => !t.proposedAssignee) ? [{ id: 0, name: 'Unassigned' }, ...list] : list;
+  });
+  raisedByOptions = computed(() => this.peopleOptions((t) => t.raisedBy));
+  hasFilters = computed(() => this.statusFilter() !== 'ALL' || this.assigneeFilter() != null || !!this.raisedByFilter() || !!this.dateRange());
+  clearFilters() {
+    this.statusFilter.set('ALL'); this.assigneeFilter.set(null); this.raisedByFilter.set(null);
+    this.datePreset.set('ALL'); this.dateRange.set(null); this.dateField.set('created');
+  }
+
+  /** Priority: a PM/admin may change it until the work is done. */
+  canEditPriority(t: ProjectTicket) {
+    return (this.isAdmin() || this.isPmHere()) && !t.convertedIssue && ['REQUESTED', 'APPROVED', 'IN_PROGRESS'].includes(t.status);
+  }
+  setPriority(t: ProjectTicket, priority: string) {
+    if (this.isBusy(t.id) || priority === t.priority) return;
+    this.setBusy(t.id, true);
+    const call = t.status === 'REQUESTED' ? this.api.update(t.id, { priority } as any) : this.api.work(t.id, { priority } as any);
+    call.subscribe({
+      next: () => { this.setBusy(t.id, false); this.toast.success(`${t.ticketNumber} priority updated.`); this.reload(); },
+      error: (e) => { this.setBusy(t.id, false); this.fail(e, 'Could not change the priority.'); this.reload(); },
+    });
+  }
+
+  // ── 14 Dec 2026: table on the project tab; a row opens its card in a pop-up ──
+  openId = signal<number | null>(null);
+  openTicket = computed(() => { const id = this.openId(); return id == null ? null : this.tickets().find((t) => t.id === id) || null; });
+  /** Cards to draw: the open one on the project tab, else the embedded list. */
+  cards = computed(() => (this.startDone() ? [] : this.embedded() ? this.visible() : this.openTicket() ? [this.openTicket()!] : []));
+
+  // ── Moving to Done needs a remark and 1–5 proof files, like a task ──
+  readonly MAX_PROOF_FILES = 5;
+  readonly MAX_PROOF_BYTES = 10 * 1024 * 1024;
+  proofFor = signal<ProjectTicket | null>(null);
+  proofFiles = signal<File[]>([]);
+  proofRemark = '';
+  proofSaving = signal(false);
+
   awaitingCount = computed(() => this.tickets().filter((t) => t.status === 'REQUESTED').length);
+
+  statusCount(status: string): number {
+    const all = this.tickets();
+    return status === 'ALL' ? all.length : all.filter((t) => t.status === status).length;
+  }
+
+  isOverdue(t: ProjectTicket): boolean {
+    return !!t.dueDate && ['REQUESTED', 'APPROVED', 'IN_PROGRESS'].includes(t.status) && new Date(t.dueDate) < new Date(new Date().toDateString());
+  }
 
   filteredMembers = computed(() => {
     const q = this.assigneeSearchQuery().toLowerCase().trim();
@@ -143,7 +238,15 @@ export class TicketsTabComponent {
   private load(projectId: number) {
     this.loading.set(true);
     this.api.list(projectId).subscribe({
-      next: (rows) => { this.tickets.set(rows || []); this.loading.set(false); },
+      next: (rows) => {
+        this.tickets.set(rows || []); this.loading.set(false);
+        if (this.startNew() && !this.startedNew) { this.startedNew = true; this.openNew(); }
+        if (this.startDone() && !this.startedDone) {
+          this.startedDone = true;
+          const t = (rows || []).find((r) => r.id === this.onlyTicketId());
+          if (t) { this.proofFor.set(t); this.proofFiles.set([]); this.proofRemark = ''; } else this.closed.emit();
+        }
+      },
       error: (e) => { this.loading.set(false); this.fail(e, 'Could not load tickets.'); },
     });
 
@@ -166,7 +269,7 @@ export class TicketsTabComponent {
     });
   }
 
-  reload() { this.load(this.projectId()); }
+  reload() { this.load(this.projectId()); this.changed.emit(); }
 
   private blankForm() {
     return {
@@ -232,6 +335,7 @@ export class TicketsTabComponent {
   }
 
   closeForm() {
+    if (this.startNew()) this.closed.emit();
     this.editing.set(null);
     this.submitted.set(false);
     this.assigneeDropdownOpen.set(false);
@@ -414,8 +518,89 @@ export class TicketsTabComponent {
       || t.proposedAssignee?.id === this.myEmployeeId()) || this.isPmHere();
   }
   isPmHere = signal(false);
+  addProofFiles(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const picked = Array.from(input.files || []);
+    input.value = '';
+    const tooBig = picked.filter((f) => f.size > this.MAX_PROOF_BYTES);
+    if (tooBig.length) this.toast.error(`${tooBig.map((f) => f.name).join(', ')}: over 10 MB`);
+    const next = [...this.proofFiles(), ...picked.filter((f) => f.size <= this.MAX_PROOF_BYTES)];
+    if (next.length > this.MAX_PROOF_FILES) this.toast.error(`At most ${this.MAX_PROOF_FILES} files`);
+    this.proofFiles.set(next.slice(0, this.MAX_PROOF_FILES));
+  }
+  removeProofFile(i: number) { this.proofFiles.set(this.proofFiles().filter((_, x) => x !== i)); }
+  closeProof() {
+    if (this.proofSaving()) return;
+    this.proofFor.set(null); this.proofFiles.set([]); this.proofRemark = '';
+    this.reload(); // put the status select back to where it was
+    if (this.startDone()) this.closed.emit();
+  }
+
+  // ── 14 Dec 2026: elapsed time while In progress (wall-clock; pauses when it leaves) ──
+  private now = signal(Date.now());
+  private ticker = setInterval(() => { if (this.openId() != null || this.onlyTicketId() != null) this.now.set(Date.now()); }, 30000);
+  ngOnDestroy() { clearInterval(this.ticker); }
+  /** Seconds spent In progress so far, including the running span. */
+  elapsedSeconds(t: ProjectTicket): number {
+    const run = t.runningSince ? Math.max(0, (this.now() - new Date(t.runningSince).getTime()) / 1000) : 0;
+    return (t.workedSeconds || 0) + run;
+  }
+  hasClock(t: ProjectTicket) { return !!t.workStartedAt; }
+  formatElapsed(sec: number): string {
+    const m = Math.floor(sec / 60), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+    if (d) return `${d}d ${h}h`;
+    if (h) return `${h}h ${mm}m`;
+    return `${Math.max(mm, sec > 0 ? 1 : 0)}m`;
+  }
+
+  // ── 14 Dec 2026: "Change status" menu on the table's status pill ──
+  statusMenu = signal<{ t: ProjectTicket; x: number; y: number } | null>(null);
+  openStatusMenu(t: ProjectTicket, ev: MouseEvent) {
+    ev.stopPropagation();
+    if (this.statusMenu()?.t.id === t.id) { this.statusMenu.set(null); return; }
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = Math.min(r.left, window.innerWidth - 210);
+    const y = r.bottom + 170 > window.innerHeight ? r.top - 166 : r.bottom + 6;
+    this.statusMenu.set({ t, x, y });
+  }
+  pickStatus(status: string) {
+    const m = this.statusMenu();
+    this.statusMenu.set(null);
+    if (m && status !== m.t.status) this.setWork(m.t, { status });
+  }
+  @HostListener('document:click') @HostListener('window:scroll') @HostListener('document:keydown.escape')
+  closeStatusMenu() { if (this.statusMenu()) this.statusMenu.set(null); }
+  submitProof() {
+    const t = this.proofFor();
+    if (!t || this.proofSaving()) return;
+    const remark = this.proofRemark.trim();
+    if (!remark) { this.toast.error('Add a completion remark before moving this ticket to Done.'); return; }
+    const files = this.proofFiles();
+    if (!files.length) { this.toast.error('Please attach at least one proof file.'); return; }
+    this.proofSaving.set(true);
+    forkJoin(files.map((f) => this.api.uploadProof(f))).subscribe({
+      next: (ups) => {
+        const proof = ups.map((u, i) => ({ url: u.url, name: files[i].name }));
+        this.api.work(t.id, { status: 'COMPLETED', remark, files: proof }).subscribe({
+          next: () => {
+            this.proofSaving.set(false); this.proofFor.set(null); this.proofFiles.set([]); this.proofRemark = '';
+            this.toast.success(`${t.ticketNumber} marked as Done.`); this.reload();
+            if (this.startDone()) this.closed.emit();
+          },
+          error: (e) => { this.proofSaving.set(false); this.fail(e, 'Could not mark that ticket as Done.'); },
+        });
+      },
+      error: (e) => { this.proofSaving.set(false); this.fail(e, 'Could not upload the proof files.'); },
+    });
+  }
+
   setWork(t: ProjectTicket, body: { status?: string; assigneeId?: number | null }) {
     if (this.isBusy(t.id)) return;
+    if (body.status === 'COMPLETED' && t.status !== 'COMPLETED') {
+      // The select already shows "Done"; reload() puts it back if they cancel.
+      this.proofFor.set(t); this.proofFiles.set([]); this.proofRemark = '';
+      return;
+    }
     this.setBusy(t.id, true);
     this.api.work(t.id, body).subscribe({
       next: () => { this.setBusy(t.id, false); this.toast.success(`${t.ticketNumber} updated.`); this.reload(); },

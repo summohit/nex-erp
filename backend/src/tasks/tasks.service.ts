@@ -797,7 +797,7 @@ export class TasksService {
       },
       select: {
         id: true, key: true, title: true, status: true, priority: true,
-        createdAt: true, startDate: true, dueDate: true, estimatedHours: true,
+        createdAt: true, completedAt: true, startDate: true, dueDate: true, estimatedHours: true,
         // §PB8: so a manager can see their own task is not work yet, and read
         // why it came back if it was sent back.
         approvalState: true,
@@ -904,6 +904,7 @@ export class TasksService {
         loggedMinutes: loggedMinutesByIssueId.get(i.id) ?? 0,
         evidenceCount: i._count.attachments,
         createdAt: i.createdAt ?? null,
+        completedAt: (i as any).completedAt ?? null,
         // The project the issue lives in — null on a pre-sales task, and the
         // system project on a general one. Drives i) the room the row joins so
         // board changes reach it and ii) the status dropdown's write, both of

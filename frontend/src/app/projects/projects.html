@@ -1516,39 +1516,25 @@
             </select>
           </div>
 
-          <!-- 7. Duration Filter -->
-          <div class="tf-field-group">
-            <label class="tf-field-label">Duration</label>
-            <select
-              class="tf-select-control"
-              [class.is-active]="tfDuration() !== 'ALL'"
-              [ngModel]="tfDuration()"
-              (ngModelChange)="tfDuration.set($event)">
-              <option value="ALL">Any time</option>
-              <option *ngFor="let d of taskDurationOptions" [value]="d">{{ d }}</option>
-            </select>
-          </div>
-
-          <!-- 8. Due on or after -->
-          <div class="tf-field-group">
-            <label class="tf-field-label">Due on or after</label>
-            <input
-              type="date"
-              class="tf-date-control"
-              [class.is-active]="!!tfDueFrom()"
-              [ngModel]="tfDueFrom()"
-              (ngModelChange)="tfDueFrom.set($event)" />
-          </div>
-
-          <!-- 9. Due on or before -->
-          <div class="tf-field-group">
-            <label class="tf-field-label">Due on or before</label>
-            <input
-              type="date"
-              class="tf-date-control"
-              [class.is-active]="!!tfDueTo()"
-              [ngModel]="tfDueTo()"
-              (ngModelChange)="tfDueTo.set($event)" />
+          <!-- 7. Date filter (14 Dec 2026): Created / Due / Completed + the shared date dropdown -->
+          <div class="tf-field-group tf-date-group">
+            <label class="tf-field-label">Date</label>
+            <div class="tf-date-combo">
+              <select
+                class="tf-select-control tf-date-field"
+                [class.is-active]="!!tfDateRange()"
+                [ngModel]="tfDateField()"
+                (ngModelChange)="tfDateField.set($event)"
+                aria-label="Which date to filter on">
+                <option value="created">Created</option>
+                <option value="due">Due</option>
+                <option value="completed">Completed</option>
+              </select>
+              <app-date-preset-filter
+                [preset]="tfDatePreset()"
+                (presetChange)="tfDatePreset.set($event)"
+                (rangeChange)="tfDateRange.set($event)"></app-date-preset-filter>
+            </div>
           </div>
         </div>
       </div>

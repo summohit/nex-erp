@@ -40,6 +40,15 @@ export interface ProjectTicket {
   reviewedBy: Pick<TicketPerson, 'id' | 'firstName' | 'lastName'> | null;
   /** The task this became. Present from CONVERTED onwards (§30). */
   convertedIssue: { id: number; key: string; title: string; status: string } | null;
+  /** Proof given when it was moved to Done (14 Dec 2026). */
+  completionRemark?: string | null;
+  completionFiles?: { url: string; name?: string }[] | null;
+  completedAt?: string | null;
+  completedById?: number | null;
+  /** Elapsed-time clock while In progress (pauses when it leaves). */
+  workStartedAt?: string | null;
+  runningSince?: string | null;
+  workedSeconds?: number;
   /** Only on the cross-project approval queue. */
   project?: { id: number; name: string; key: string };
 }
@@ -67,6 +76,11 @@ export class ProjectTicketsService {
     return this.http.get<ProjectTicket[]>(`${this.api}/projects/${projectId}/tickets`, { params });
   }
 
+  /** Delivery → Tickets: every ticket I may see, across projects (14 Dec 2026). */
+  listAll() {
+    return this.http.get<{ tickets: ProjectTicket[]; managedProjectIds: number[]; isAdmin: boolean }>(`${this.api}/project-tickets`);
+  }
+
   /** Everything awaiting an administrator, across projects. */
   pending() {
     return this.http.get<ProjectTicket[]>(`${this.api}/project-tickets/pending`);
@@ -87,7 +101,14 @@ export class ProjectTicketsService {
   }
 
   /** Point 3 (9 Dec 2026): move an approved ticket along, or change who has it. */
-  work(ticketId: number, body: { status?: string; assigneeId?: number | null }) {
+  /** A proof file for moving a ticket to Done (same allow-list as helpdesk attachments). */
+  uploadProof(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<{ url: string }>(`${this.api}/upload/ticket-attachment`, form);
+  }
+
+  work(ticketId: number, body: { status?: string; assigneeId?: number | null; priority?: string; remark?: string; files?: { url: string; name?: string }[] }) {
     return this.http.post<ProjectTicket>(`${this.api}/project-tickets/${ticketId}/work`, body);
   }
 
