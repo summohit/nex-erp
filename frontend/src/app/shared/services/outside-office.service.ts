@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DialogService } from './dialog.service';
 import { UploadService } from '../../services/upload.service';
+import { CameraCaptureService, CameraUnavailableError } from './camera-capture.service';
 
 /** The server's code for a General Shift clock outside the office radius (B3). */
 export const OUTSIDE_OFFICE_CODE = 'OUTSIDE_OFFICE_REASON_REQUIRED';
@@ -24,6 +25,7 @@ export interface OutsideOfficeAnswer {
 export class OutsideOfficeService {
   private dialog = inject(DialogService);
   private upload = inject(UploadService);
+  private camera = inject(CameraCaptureService);
 
   isOutsideOffice(err: any): boolean {
     return err?.error?.code === OUTSIDE_OFFICE_CODE;
@@ -33,6 +35,7 @@ export class OutsideOfficeService {
   async ask(err: any): Promise<OutsideOfficeAnswer | null> {
     const body = err?.error ?? {};
     if (body.fieldVisit) return this.askFieldVisit(body);
+    if (body.photoRequired) return this.askWithLivePhoto(body);
     const direction = body.direction === 'out' ? 'out' : 'in';
     const answer = await this.dialog.promptWithAttachment(
       `${body.message || 'You are outside the office radius.'} `
@@ -72,6 +75,69 @@ export class OutsideOfficeService {
         'Cancel',
       );
       return ok ? { reason, visitType } : null;
+    }
+  }
+
+  /**
+   * Outside the office (14 Dec 2026): a reason AND a live camera photo. The
+   * photo is taken now with the camera (no gallery, no file), stamped with
+   * the date and time, and uploaded as the clock's proof.
+   */
+  private async askWithLivePhoto(body: any): Promise<OutsideOfficeAnswer | null> {
+    const direction = body.direction === 'out' ? 'out' : 'in';
+    const answer = await this.dialog.promptWithAttachment(
+      `${body.message || 'You are outside the office radius.'} `
+        + 'Next, the camera opens for a photo. Your clock is saved straight away; the Super Admin reviews it.',
+      `Out-of-office ${direction === 'in' ? 'clock-in' : 'clock-out'}`,
+      {
+        placeholder: direction === 'in'
+          ? 'Explain the client meeting or unapproved field visit'
+          : 'Explain why you are clocking out away from the office',
+        confirmLabel: 'Next: take photo',
+        required: true,
+        noAttachment: true,
+        select: {
+          label: 'Visit type',
+          options: [
+            { value: 'CLIENT_MEETING', label: 'Client meeting' },
+            { value: 'FIELD_VISIT_UNAPPROVED', label: 'Field visit (unapproved)' },
+          ],
+        },
+      },
+    );
+    if (!answer?.text?.trim()) return null;
+    const visitType = this.dialog.promptSelection as OutsideOfficeAnswer['visitType'];
+    const reason = `${visitType === 'CLIENT_MEETING' ? 'Client meeting' : 'Field visit (unapproved)'}: ${answer.text.trim()}`;
+
+    for (;;) {
+      let photo: File | null;
+      try {
+        photo = await this.camera.capture(
+          `Photo for your ${direction === 'in' ? 'clock-in' : 'clock-out'}`,
+          'A live photo of you where you are. It is sent with your reason for review.',
+        );
+      } catch (e) {
+        const why = e instanceof CameraUnavailableError ? e.reason : 'other';
+        await this.dialog.error(
+          why === 'denied'
+            ? 'MIRA was not allowed to use the camera. Allow camera access for this site in your browser (the camera icon in the address bar), then try again.'
+            : why === 'no-camera'
+              ? 'No camera was found on this device. Outside the office a live photo is required — please clock using the MIRA app on your phone.'
+              : 'The camera could not be opened. Please try again, or clock using the MIRA app on your phone.',
+          'Camera needed',
+        );
+        return null;
+      }
+      if (!photo) return null;
+      try {
+        const res: any = await firstValueFrom(this.upload.uploadAttendanceProof(photo));
+        const proofUrl = res?.url ?? res?.path;
+        if (!proofUrl) throw new Error('no url');
+        return { reason, visitType, proofUrl };
+      } catch {
+        const again = await this.dialog.confirm('The photo could not be uploaded. Take it again?', 'Upload failed', 'Try again', 'Cancel');
+        if (!again) return null;
+      }
     }
   }
 

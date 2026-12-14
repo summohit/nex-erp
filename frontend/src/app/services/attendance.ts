@@ -170,7 +170,7 @@ export class AttendanceService {
   clockIn(lat?: number, lng?: number, outsideReason?: string, outsideProofUrl?: string) {
     // The fix's accuracy travels with it, so the server can allow for it.
     const accuracy = this.geo.accuracyFor(lat, lng);
-    return this.http.post<AttendanceRecord>(`${this.apiUrl}/clock-in`, { lat, lng, accuracy, outsideReason, outsideProofUrl });
+    return this.http.post<AttendanceRecord>(`${this.apiUrl}/clock-in`, { lat, lng, accuracy, outsideReason, outsideProofUrl, photoCapable: true });
   }
 
   /**
@@ -184,7 +184,9 @@ export class AttendanceService {
   ) {
     const accuracy = this.geo.accuracyFor(lat, lng);
     return this.http.post<AttendanceRecord>(`${this.apiUrl}/clock-out`, {
-      lat, lng, accuracy, reason, proofUrl, outsideReason, outsideProofUrl,
+      // photoCapable: this website can take a live photo, so outside the
+      // office the server asks for one (14 Dec 2026).
+      lat, lng, accuracy, reason, proofUrl, outsideReason, outsideProofUrl, photoCapable: true,
     });
   }
 

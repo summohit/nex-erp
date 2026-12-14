@@ -320,7 +320,7 @@ export default function DashboardScreen() {
   };
 
   const [lateClockOut, setLateClockOut] = useState<{ visible: boolean; day?: string }>({ visible: false });
-  const [outside, setOutside] = useState<{ visible: boolean; direction?: 'in' | 'out'; message?: string; fieldVisit?: boolean }>({
+  const [outside, setOutside] = useState<{ visible: boolean; direction?: 'in' | 'out'; message?: string; fieldVisit?: boolean; photoRequired?: boolean }>({
     visible: false,
   });
 
@@ -394,7 +394,7 @@ export default function DashboardScreen() {
       const refusal = clockRefusal(err);
 
       if (refusal.code === CLOCK_ERROR.OUTSIDE_OFFICE) {
-        setOutside({ visible: true, direction: refusal.direction, message: refusal.message, fieldVisit: refusal.fieldVisit });
+        setOutside({ visible: true, direction: refusal.direction, message: refusal.message, fieldVisit: refusal.fieldVisit, photoRequired: refusal.photoRequired });
         return;
       }
 
@@ -465,9 +465,33 @@ export default function DashboardScreen() {
     ]);
   });
 
+  /**
+   * Outside the office (14 Dec 2026): a LIVE camera photo only, no gallery.
+   * Resolves to the uploaded URL, or null when cancelled.
+   */
+  const takeLivePhoto = async (): Promise<string | null> => {
+    const result = await launchCamera({ mediaType: 'photo', quality: 0.7, maxWidth: 1600, maxHeight: 1600, cameraType: 'front', saveToPhotos: false });
+    const asset = result.assets?.[0];
+    if (result.didCancel || !asset?.uri) return null;
+    if (result.errorCode) {
+      Alert.alert('Camera needed', 'MIRA could not open the camera. Allow camera access for MIRA in your phone settings, then try again.');
+      return null;
+    }
+    try {
+      const fd = new FormData();
+      fd.append('file', { uri: asset.uri, name: asset.fileName || 'clock-photo.jpg', type: asset.type || 'image/jpeg' } as any);
+      const uploaded = await fieldVisitRequestService.uploadReceipt(fd);
+      return uploaded?.url || null;
+    } catch {
+      Alert.alert('Upload failed', 'The photo could not be uploaded. Please try again.');
+      return null;
+    }
+  };
+
   const submitOutside = async (reason: string) => {
     const direction = outside.direction;
     const fieldVisit = !!outside.fieldVisit;
+    const photoRequired = !!outside.photoRequired;
     setOutside({ visible: false });
     try {
       let proofUrl: string | undefined;
@@ -475,8 +499,12 @@ export default function DashboardScreen() {
         const url = await takeVisitPhoto();
         if (!url) return;
         proofUrl = url;
+      } else if (photoRequired) {
+        const url = await takeLivePhoto();
+        if (!url) return;
+        proofUrl = url;
       }
-      if (direction === 'out') await clockOut(undefined, undefined, undefined, reason, true);
+      if (direction === 'out') await clockOut(undefined, undefined, undefined, reason, true, proofUrl);
       else await clockIn(reason, true, proofUrl);
       setFeedback({
         visible: true,
@@ -1400,7 +1428,7 @@ export default function DashboardScreen() {
         submitting={isClockingIn}
         title={outside.fieldVisit ? 'Away from the visit site' : 'Outside the office'}
         message={`${outside.message || 'You are outside the office radius.'}`}
-        placeholder={outside.fieldVisit ? 'Describe the issue — a photo is next' : 'e.g. At the client site for a meeting'}
+        placeholder={outside.fieldVisit ? 'Describe the issue — a photo is next' : outside.photoRequired ? 'e.g. At the client site — the camera opens next' : 'e.g. At the client site for a meeting'}
         onCancel={() => setOutside({ visible: false })}
         onSubmit={submitOutside}
       />

@@ -320,6 +320,10 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       const stars = await this.prisma.vaultStar.findMany({ where: { employeeId: v.employeeId ?? -1 }, orderBy: { createdAt: 'desc' } });
       const vis = new Map((await this.visibleDocs(v)).map((d) => [d.id, d]));
       docs = stars.map((s) => vis.get(s.documentId)).filter(Boolean);
+    } else if (this.isSuper(v.role)) {
+      // Super Admins see every document in the folders (14 Dec 2026), so the
+      // list matches the folder's number even for documents shared with others.
+      docs = await this.prisma.vaultDocument.findMany({ where: { companyId: v.companyId }, orderBy: { updatedAt: 'desc' } });
     } else {
       docs = await this.visibleDocs(v);
     }

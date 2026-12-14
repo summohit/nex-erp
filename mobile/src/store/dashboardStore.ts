@@ -26,7 +26,7 @@ interface DashboardState {
   fetchDashboardData: () => Promise<void>;
   /** `outsideReason`: the answer to the server's outside-office refusal. */
   clockIn: (outsideReason?: string, useLastFix?: boolean, outsideProofUrl?: string) => Promise<void>;
-  clockOut: (lat?: number, lng?: number, reason?: string, outsideReason?: string, useLastFix?: boolean) => Promise<void>;
+  clockOut: (lat?: number, lng?: number, reason?: string, outsideReason?: string, useLastFix?: boolean, outsideProofUrl?: string) => Promise<void>;
   markNotificationRead: (id: number) => Promise<void>;
   deleteNotification: (id: number) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
@@ -157,14 +157,14 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
    * with LATE_CLOCK_OUT_REASON_REQUIRED — when the session being closed belongs
    * to a previous day; the screen prompts and calls this again with the answer.
    */
-  clockOut: async (lat?: number, lng?: number, reason?: string, outsideReason?: string, useLastFix?: boolean) => {
+  clockOut: async (lat?: number, lng?: number, reason?: string, outsideReason?: string, useLastFix?: boolean, outsideProofUrl?: string) => {
     set({ isClockingIn: true, error: null });
     try {
       const hasPermission = await requestLocationPermission();
       if (!hasPermission) throw new Error('Location permission is required.');
       const coords = get().lastFix && (useLastFix || outsideReason || reason) ? get().lastFix! : await getCurrentLocation();
       set({ lastFix: coords });
-      const record = await attendanceService.clockOut(coords.lat, coords.lng, reason, Math.round(coords.accuracy), outsideReason);
+      const record = await attendanceService.clockOut(coords.lat, coords.lng, reason, Math.round(coords.accuracy), outsideReason, outsideProofUrl);
       set({ todayAttendance: record, isClockingIn: false });
       useTimesheetStore.getState().fetchData();
     } catch (error: any) {

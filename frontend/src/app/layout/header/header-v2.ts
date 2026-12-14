@@ -621,6 +621,21 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
     this.notificationsService.markAsRead(id);
   }
 
+  /**
+   * Click on a notification: mark it read and go where it points (14 Dec 2026 —
+   * the list used to only mark it read). Vault links open the Vault in its own
+   * tab, like the header's Document Vault button.
+   */
+  openNotification(n: any) {
+    if (!n.isRead) this.markSingleAsRead(n.id);
+    const url: string = n.linkUrl || '';
+    if (!url) return;
+    this.isNotificationOpen.set(false);
+    if (/^https?:\/\//i.test(url)) { window.open(url, '_blank'); return; }
+    if (url.startsWith('/vault')) { window.open(url, '_blank'); return; }
+    this.router.navigateByUrl(url);
+  }
+
   dismissNotification(event: Event, id: number) {
     event.stopPropagation();
     this.notificationsService.dismissNotification(id);

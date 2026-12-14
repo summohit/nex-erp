@@ -390,6 +390,10 @@
               <svg lucideCopy size="11"></svg>
             </span>
 
+            <!-- TKT-0023: company and category from the start form -->
+            <span class="ci-meta-item" *ngIf="selected.visitorCompany" title="Company">🏢 <span>{{ selected.visitorCompany }}</span></span>
+            <span class="ci-meta-item" *ngIf="selected.category" title="Category">🏷 <span>{{ categoryLabel(selected.category) }}</span></span>
+
             <!-- Assignee Tag -->
             <span class="ci-meta-item ci-assignee-pill" *ngIf="selected.assignedTo">
               <svg lucideUser size="12"></svg>
@@ -1495,6 +1499,22 @@
                 <input type="text" class="ci-input" [(ngModel)]="editingWidget.headerSubtitle" placeholder="e.g. We are here to help you!" />
               </div>
             </div>
+
+            <div class="ci-field-grid-2">
+              <div class="ci-field-group">
+                <label class="ci-label">Second Brand Colour (optional)</label>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <input type="color" [ngModel]="editingWidget.accentColor || '#00A0E3'" (ngModelChange)="editingWidget.accentColor = $event.toUpperCase()" style="width:42px;height:36px;border:1px solid #e2e8f0;border-radius:8px;padding:2px;background:#fff" />
+                  <input type="text" class="ci-input" [(ngModel)]="editingWidget.accentColor" placeholder="e.g. #00A0E3" maxlength="7" />
+                </div>
+                <span class="ci-field-hint">With a second colour the header, launcher and visitor bubbles use a gradient of both (like a two-colour logo). Leave empty for one colour.</span>
+              </div>
+              <div class="ci-field-group">
+                <label class="ci-label">Team Reply Name (optional)</label>
+                <input type="text" class="ci-input" [(ngModel)]="editingWidget.agentDisplayName" placeholder="e.g. CES Tech Helpdesk" />
+                <span class="ci-field-hint">Visitors see this name on replies from your team. Leave empty to show the team member's first name.</span>
+              </div>
+            </div>
           </div>
 
           <!-- Card 2: Assistant & Greetings -->
@@ -1584,6 +1604,40 @@
               <label class="ci-label">Greeting Message</label>
               <textarea class="ci-textarea" rows="3" [(ngModel)]="editingWidget.greetingMessage" placeholder="Hi there! How can we help you today?"></textarea>
               <span class="ci-field-hint">This welcome message is shown automatically to new website visitors.</span>
+            </div>
+          </div>
+
+          <!-- Card: Start form & categories (TKT-0023) -->
+          <div class="ci-card-panel">
+            <div class="ci-card-panel-head">
+              <div class="ci-panel-icon"><svg lucideMessageCircle size="16"></svg></div>
+              <div>
+                <h4>Start Form &amp; Categories</h4>
+                <p>Ask visitors for their details and what they need before the chat starts.</p>
+              </div>
+            </div>
+
+            <label class="ci-toggle-card">
+              <input type="checkbox" [(ngModel)]="editingWidget.requireVisitorForm" />
+              <div class="ci-toggle-content">
+                <div class="ci-toggle-title"><strong>Require details before chatting</strong></div>
+                <span class="ci-toggle-desc">Name, contact number, email and company are required, plus a category below. Your team is notified as soon as the form is sent.</span>
+              </div>
+            </label>
+
+            <div class="ci-field-group" style="margin-top:12px">
+              <label class="ci-label">Categories</label>
+              <div *ngFor="let c of editingWidget.categories; let i = index" style="display:grid;grid-template-columns:1.1fr 1.3fr 1fr auto;gap:6px;margin-bottom:6px">
+                <input type="text" class="ci-input" [(ngModel)]="c.label" placeholder="e.g. Sales" />
+                <input type="email" class="ci-input" [(ngModel)]="c.email" placeholder="Email (optional)" />
+                <input type="text" class="ci-input" [(ngModel)]="c.phone" placeholder="Phone (optional)" />
+                <button type="button" class="ci-btn-outline" (click)="editingWidget.categories.splice(i, 1)" title="Remove">✕</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="ci-btn-outline" (click)="editingWidget.categories.push({ label: '', email: '', phone: '' })">+ Add category</button>
+                <button type="button" class="ci-btn-outline" (click)="applySameContact()" *ngIf="editingWidget.categories.length > 1">Copy first row's email &amp; phone to all</button>
+              </div>
+              <span class="ci-field-hint">Shown as buttons in the start form. After the visitor picks one, the chat shows that category's email and phone so they can also reach you directly.</span>
             </div>
           </div>
 

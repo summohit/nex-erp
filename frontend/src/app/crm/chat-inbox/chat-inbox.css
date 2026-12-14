@@ -4786,3 +4786,7 @@ app-page-header .ci-tabs { display: inline-flex !important; gap: 2px !important;
 app-page-header .ci-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px !important; padding: 0 12px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; color: #475569 !important; font-size: 13px !important; font-weight: 600 !important; box-shadow: none !important; }
 app-page-header .ci-tabs button.on { background: #fff !important; color: #1d4ed8 !important; box-shadow: 0 1px 2px rgba(15,23,42,.08) !important; }
 .ci-page { display: flex; flex-direction: column; gap: 0; }
+
+/* TKT-0023: start form categories editor */
+.ci-btn-outline{height:34px;padding:0 12px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:12.5px;font-weight:600;cursor:pointer}
+.ci-btn-outline:hover{border-color:#94a3b8;background:#f8fafc}

@@ -5170,6 +5170,14 @@ model ChatWidgetConfig {
   /// { enabled, timezone, days: { mon: { open: "09:30", close: "18:30" } | null, … } } — null = always online
   officeHours     Json?
   offlineMessage  String? // shown to visitors outside office hours
+  /// TKT-0023 (14 Dec 2026): second brand colour for the header/launcher gradient (e.g. the CES logo's light blue).
+  accentColor        String?
+  /// Name visitors see on a team member's reply (e.g. "CES Tech Helpdesk"); empty = the agent's first name.
+  agentDisplayName   String?
+  /// Visitors fill name, phone, email, company and a category before the first message.
+  requireVisitorForm Boolean            @default(false)
+  /// [{ key, label, email, phone }] — the categories offered in that form and who each one reaches.
+  categories         Json?
   isEnabled       Boolean            @default(true)
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
@@ -5186,6 +5194,8 @@ model ChatConversation {
   visitorName    String?
   visitorEmail   String?
   visitorPhone   String?
+  visitorCompany String? // TKT-0023: from the start form
+  category       String? // TKT-0023: category key chosen in the start form
   status         String           @default("BOT") // BOT, OPEN, RESOLVED, CLOSED
   source         String           @default("WEBSITE") // WEBSITE, CAREERS
   pageUrl        String?

@@ -22,6 +22,10 @@
     </div>
 
     <div class="v-drive-header-actions">
+      <ng-container *ngIf="canAdd()">
+        <button type="button" class="v-btn" (click)="openNewFolder()"><svg lucideFolderPlus size="16"></svg>New folder</button>
+        <button type="button" class="v-btn v-btn-primary" (click)="openUpload()"><svg lucideUpload size="16"></svg>Upload file</button>
+      </ng-container>
       <!-- Material 3 Google Drive Segmented View Switcher -->
       <div class="v-layout-switch" role="group" aria-label="View layout">
         <button type="button" [class.on]="layout() === 'list'" (click)="setLayout('list')" title="List layout" [attr.aria-pressed]="layout() === 'list'">
@@ -44,24 +48,18 @@
       <button type="button" *ngIf="search()" class="v-clear" (click)="setSearch('')" aria-label="Clear name filter">✕</button>
     </div>
 
-    <div class="v-drive-chip v-drive-select-chip" *ngIf="view() !== 'folder'" [class.on]="folderFilter() !== null">
-      <svg lucideFolder size="15"></svg>
-      <select [ngModel]="folderFilter()" (ngModelChange)="folderFilter.set($event); page.set(1)" aria-label="Filter by folder">
-        <option [ngValue]="null">Folder</option>
-        <option *ngFor="let f of folders()" [ngValue]="f.id">{{ f.name }}</option>
-      </select>
+    <div class="v-ss-chip" *ngIf="view() !== 'folder'">
+      <app-searchable-select [options]="folderOptions()" [value]="folderFilter()" placeholder="All folders" [clearable]="true"
+        (valueChange)="folderFilter.set($event ?? null); page.set(1)"></app-searchable-select>
     </div>
 
-    <label class="v-drive-chip v-drive-toggle-chip" [class.on]="onlyNew()">
-      <input type="checkbox" class="v-visually-hidden" [checked]="onlyNew()" (change)="onlyNew.set(!onlyNew()); page.set(1)">
-      <svg *ngIf="onlyNew()" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-      <span>Last 30 days</span>
-    </label>
+    <app-date-preset-filter label="Updated" [preset]="datePreset()"
+      (presetChange)="datePreset.set($event)" (rangeChange)="dateRange.set($event); page.set(1)"></app-date-preset-filter>
 
     <button type="button"
             class="v-drive-clear-chips"
             *ngIf="search() || folderFilter() !== null || onlyNew()"
-            (click)="setSearch(''); folderFilter.set(null); onlyNew.set(false); page.set(1)">
+            (click)="setSearch(''); folderFilter.set(null); clearDate(); page.set(1)">
       Clear filters
     </button>
 
@@ -128,10 +126,14 @@
     <p class="v-drive-empty-sub">
       {{ docs().length ? 'No documents match these filters. Try adjusting your search or filter chips.' : view() === 'starred' ? 'Add stars to documents that you want to easily find later.' : view() === 'recent' ? 'You have not opened any documents yet.' : 'No documents have been shared with you here yet.' }}
     </p>
+    <div class="v-drive-empty-actions" *ngIf="!docs().length && canAdd()">
+      <button type="button" class="v-btn" (click)="openNewFolder()"><svg lucideFolderPlus size="16"></svg>New folder</button>
+      <button type="button" class="v-btn v-btn-primary" (click)="openUpload()"><svg lucideUpload size="16"></svg>Upload file</button>
+    </div>
     <button type="button"
             class="v-btn v-drive-reset-btn"
             *ngIf="docs().length && (search() || folderFilter() !== null || onlyNew())"
-            (click)="setSearch(''); folderFilter.set(null); onlyNew.set(false); page.set(1)">
+            (click)="setSearch(''); folderFilter.set(null); clearDate(); page.set(1)">
       Clear filters
     </button>
   </div>
@@ -237,9 +239,8 @@
     <span>Showing {{ (page() - 1) * pageSize() + 1 }}–{{ (page() - 1) * pageSize() + shown().length }} of {{ filtered().length }}</span>
     <div class="v-paging-right">
       <label>Rows per page
-        <select [ngModel]="pageSize()" (ngModelChange)="pageSize.set(+$event); page.set(1)">
-          <option [ngValue]="10">10</option><option [ngValue]="25">25</option><option [ngValue]="50">50</option>
-        </select>
+        <app-searchable-select class="v-ss-small" [options]="pageSizeOptions" [value]="pageSize()"
+          (valueChange)="pageSize.set(+($event || 10)); page.set(1)"></app-searchable-select>
       </label>
       <button type="button" class="v-pg" [disabled]="page() <= 1" (click)="page.set(page() - 1)"><svg lucideChevronLeft size="16"></svg></button>
       <button type="button" class="v-pg" *ngFor="let p of pageNumbers()" [class.on]="p === page()" [disabled]="p === '…'" (click)="goPage(p)">{{ p }}</button>

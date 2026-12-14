@@ -6,8 +6,11 @@ import { HotToastService } from '@ngneat/hot-toast';
 import { combineLatest } from 'rxjs';
 import {
   LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
-  LucideChevronLeft, LucideFolderOpen,
+  LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus,
 } from '@lucide/angular';
+import { AuthService } from '../services/auth.service';
+import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
+import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/components/date-preset-filter/date-preset-filter';
 import { VaultService, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
 import { VaultFileIconComponent } from './vault-file-icon';
 
@@ -18,7 +21,8 @@ import { VaultFileIconComponent } from './vault-file-icon';
   imports: [
     CommonModule, FormsModule, RouterLink, VaultFileIconComponent,
     LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
-    LucideChevronLeft, LucideFolderOpen,
+    LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus,
+    SearchableSelectComponent, DatePresetFilterComponent,
   ],
   templateUrl: './vault-home.html',
   styleUrls: ['./vault.css'],
@@ -28,16 +32,28 @@ export class VaultHomeComponent {
   private router = inject(Router);
   private toast = inject(HotToastService);
   vault = inject(VaultService);
+  private auth = inject(AuthService);
+  /** Super Admins add files and folders (14 Dec 2026: buttons on empty folders and next to the breadcrumb). */
+  isSuper = computed(() => ['SUPERADMIN', 'SUPER_ADMIN'].includes(String(this.auth.currentUser()?.role || '').toUpperCase()));
   colors = FOLDER_COLORS;
 
   view = signal<'all' | 'recent' | 'starred' | 'folder'>('all');
+  canAdd = computed(() => this.isSuper() && (this.view() === 'all' || this.view() === 'folder'));
+  openUpload() { this.vault.uploadModal.set({ mode: 'new', folderId: this.folderId() ?? undefined }); }
+  openNewFolder() { this.vault.folderModal.set({}); }
   folderId = signal<number | null>(null);
   folders = signal<VaultFolder[]>([]);
   docs = signal<VaultDoc[]>([]);
   loading = signal(true);
   search = signal('');
   folderFilter = signal<number | null>(null);
-  onlyNew = signal(false);
+  /** Date filter (14 Dec 2026): the shared Any time / Today / … / Custom range dropdown, on the last update date. */
+  datePreset = signal<DatePreset>('ALL');
+  dateRange = signal<DateRange>(null);
+  onlyNew = computed(() => this.dateRange() !== null);
+  folderOptions = computed(() => this.folders().map((f) => ({ id: f.id, name: f.name })));
+  readonly pageSizeOptions = [10, 25, 50].map((n) => ({ id: n, name: String(n) }));
+  clearDate() { this.datePreset.set('ALL'); this.dateRange.set(null); }
   layout = signal<'list' | 'grid'>((localStorage.getItem('vault_layout') as any) || 'list');
   page = signal(1);
   pageSize = signal(10);
@@ -65,8 +81,15 @@ export class VaultHomeComponent {
     return this.docs().filter((d) =>
       (!q || `${d.title} ${d.description || ''} ${d.version?.fileName || ''}`.toLowerCase().includes(q)) &&
       (!f || d.folderId === f) &&
-      (!this.onlyNew() || d.isNew));
+      (!this.dateRange() || this.inRange(d.updatedAt)));
   });
+  private inRange(iso: string): boolean {
+    const r = this.dateRange();
+    if (!r) return true;
+    const t = new Date(iso).getTime();
+    return t >= r.from.getTime() && t <= r.to.getTime();
+  }
+
   pages = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize())));
   shown = computed(() => {
     const p = Math.min(this.page(), this.pages());

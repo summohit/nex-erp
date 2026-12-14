@@ -8,6 +8,7 @@ import {
   LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucidePlus,
   LucideChevronRight, LucideFolderOpen, LucideFolderPlus, LucideLock, LucideDownload,
 } from '@lucide/angular';
+import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 import { VaultService, VaultManageRow, VaultFolder, FOLDER_COLORS, fileSize } from '../services/vault.service';
 import { VaultFileIconComponent } from './vault-file-icon';
 
@@ -15,7 +16,7 @@ import { VaultFileIconComponent } from './vault-file-icon';
 @Component({
   selector: 'app-vault-manage',
   standalone: true,
-  imports: [
+  imports: [SearchableSelectComponent, 
     CommonModule, FormsModule, RouterLink, VaultFileIconComponent,
     LucideFileText, LucideCircleCheck, LucideCalendarClock, LucideCircleAlert, LucideSearch, LucideFolder, LucideEllipsisVertical,
     LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucidePlus,
@@ -40,6 +41,11 @@ export class VaultManageComponent {
   search = signal('');
   folderFilter = signal<number | null>(null);
   statusFilter = signal<string>('');
+  manageFolderOptions = computed(() => this.folders().map((f: any) => ({ id: f.id, name: f.name })));
+  readonly statusOptions = [
+    { id: 'PUBLISHED', name: 'Published' }, { id: 'DRAFT', name: 'Draft' },
+    { id: 'UNPUBLISHED', name: 'Unpublished' }, { id: 'EXPIRED', name: 'Expired' },
+  ];
   kpiFilter = signal<'' | 'PUBLISHED' | 'REVIEW' | 'EXPIRED'>('');
 
   menuFor = signal<number | null>(null);

@@ -147,7 +147,17 @@ export class ChatWidgetService {
       isEnabled: typeof data.isEnabled === 'boolean' ? data.isEnabled : undefined,
       officeHours: data.officeHours !== undefined ? (cleanOfficeHours(data.officeHours) as any) ?? Prisma.DbNull : undefined,
       offlineMessage: data.offlineMessage !== undefined ? clean(data.offlineMessage, 300) : undefined,
+      accentColor: data.accentColor !== undefined ? this.hexOrNull(data.accentColor, 'Accent colour') : undefined,
+      agentDisplayName: data.agentDisplayName !== undefined ? clean(data.agentDisplayName, 60) : undefined,
+      requireVisitorForm: typeof data.requireVisitorForm === 'boolean' ? data.requireVisitorForm : undefined,
+      categories: data.categories !== undefined ? (cleanCategories(data.categories) as any) ?? Prisma.DbNull : undefined,
     };
+  }
+
+  private hexOrNull(v: any, label: string): string | null {
+    const c = clean(v, 9);
+    if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) throw new BadRequestException(`${label} must be a hex value like #2563EB.`);
+    return c;
   }
 
   // ═══ Public (visitor) ═══════════════════════════════════════════════════════
@@ -176,6 +186,10 @@ export class ChatWidgetService {
       botName: w.botName,
       botAvatarUrl: w.botAvatarUrl || w.company.logoUrl,
       position: w.position,
+      accentColor: w.accentColor,
+      agentDisplayName: w.agentDisplayName,
+      requireVisitorForm: w.requireVisitorForm,
+      categories: cleanCategories(w.categories) ?? [],
       ...this.offlineInfo(w),
     };
   }
@@ -250,7 +264,7 @@ export class ChatWidgetService {
       select: PUBLIC_MESSAGE_SELECT,
       take: 200,
     });
-    return { conversation: this.publicConversation(conversation), messages };
+    return { conversation: this.publicConversation(conversation), messages: this.publicMessages(widget, messages) };
   }
 
   /**
@@ -258,7 +272,7 @@ export class ChatWidgetService {
    * visitor has now read the agents' replies (their double ticks turn blue).
    */
   async pollMessages(widgetKey: string, originHost: string | null, conversationId: number, visitorId: string, afterId: number, seen = false) {
-    const { conversation } = await this.visitorConversation(widgetKey, originHost, conversationId, visitorId);
+    const { widget, conversation } = await this.visitorConversation(widgetKey, originHost, conversationId, visitorId);
     if (seen) {
       const read = await this.prisma.chatMessage.updateMany({
         where: { conversationId, senderType: 'AGENT', isRead: false },
@@ -286,7 +300,7 @@ export class ChatWidgetService {
         agentTyping: (this.agentTypingUntil.get(conversationId) ?? 0) > Date.now(),
         seenUpTo: lastSeen?.id ?? 0,
       },
-      messages,
+      messages: this.publicMessages(widget, messages),
     };
   }
 
@@ -471,6 +485,60 @@ export class ChatWidgetService {
   }
 
   /**
+   * TKT-0023: the start form. Name, phone, email and company are all required,
+   * plus one of the widget's categories. The team is told straight away (any
+   * hour — the chat is staffed 24×7), Assistant MIRA keeps answering until a
+   * person replies, and the visitor is shown that category's email and phone.
+   */
+  async submitStartDetails(widgetKey: string, originHost: string | null, conversationId: number, body: any) {
+    const { widget, conversation } = await this.visitorConversation(widgetKey, originHost, conversationId, this.visitorId(body));
+    const name = clean(body.name, 120);
+    const phone = clean(body.phone, 30);
+    const email = clean(body.email, 160);
+    const company = clean(body.company, 160);
+    if (!name) throw new BadRequestException('Please tell us your name.');
+    if (!phone || !/^[+()\d\s-]{7,30}$/.test(phone)) throw new BadRequestException('Please enter a valid contact number.');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Please enter a valid email address.');
+    if (!company) throw new BadRequestException('Please tell us your company name.');
+    const categories = cleanCategories(widget.categories) ?? [];
+    const cat = categories.find((c) => c.key === body.category) ?? null;
+    if (categories.length && !cat) throw new BadRequestException('Please choose what you need help with.');
+
+    await this.prisma.chatConversation.update({
+      where: { id: conversationId },
+      data: {
+        visitorName: name, visitorPhone: phone, visitorEmail: email, visitorCompany: company,
+        category: cat?.key ?? null, lastMessageAt: new Date(),
+      },
+    });
+    if (cat && /sales/i.test(cat.key) && !conversation.leadContactId) {
+      await this.createLeadContact(widget.companyId, conversationId, null).catch(() => {});
+    }
+    this.notifyTeam(
+      widget.companyId, conversationId,
+      `New website chat: ${name}${cat ? ` (${cat.label})` : ''}`,
+      [company, phone, email].join(' · '),
+    );
+
+    const firstName = name.split(' ')[0];
+    const reach = cat && (cat.email || cat.phone)
+      ? ` You can also reach our ${cat.label} team${cat.email ? ` at ${cat.email}` : ''}${cat.email && cat.phone ? ' or' : ''}${cat.phone ? ` on ${cat.phone}` : ''}.`
+      : '';
+    await this.prisma.chatMessage.create({
+      data: {
+        conversationId,
+        senderType: 'BOT',
+        senderName: widget.botName,
+        message: `Thanks ${firstName}! I've let our team know${cat ? ` you need help with **${cat.label}**` : ''} — a team member will join this chat shortly. Meanwhile, tell me what you're looking for and I'll do my best to help.${reach}`,
+        metadata: cat && (cat.email || cat.phone) ? { contact: { label: cat.label, email: cat.email, phone: cat.phone } } : undefined,
+        isRead: true,
+      },
+    });
+    await this.touch(conversationId);
+    return this.pollMessages(widgetKey, originHost, conversationId, conversation.visitorId, 0);
+  }
+
+  /**
    * Visitor ended/closed the conversation from the embedded widget.
    * Sets status to RESOLVED and adds an audit system message.
    */
@@ -521,7 +589,17 @@ export class ChatWidgetService {
       status: c.status,
       visitorName: c.visitorName,
       hasContact: !!(c.visitorEmail || c.visitorPhone),
+      // TKT-0023: the start form has been filled (all four details).
+      hasDetails: !!(c.visitorName && c.visitorPhone && c.visitorEmail && c.visitorCompany),
+      category: c.category ?? null,
     };
+  }
+
+  /** A team member's reply shows under the helpdesk name when one is set (TKT-0023). */
+  private publicMessages<T extends { senderType: string; senderName: string }>(widget: { agentDisplayName?: string | null }, messages: T[]): T[] {
+    const name = (widget.agentDisplayName || '').trim();
+    if (!name) return messages;
+    return messages.map((m) => (m.senderType === 'AGENT' ? { ...m, senderName: name } : m));
   }
 
   private async touch(conversationId: number) {
@@ -935,4 +1013,23 @@ export class ChatWidgetService {
     if (!conversation) throw new NotFoundException('Conversation not found');
     return conversation;
   }
+}
+
+/** TKT-0023: the start-form categories as stored on the widget. Bad rows are dropped. */
+export interface ChatCategory { key: string; label: string; email: string | null; phone: string | null }
+export function cleanCategories(raw: any): ChatCategory[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: ChatCategory[] = [];
+  const seen = new Set<string>();
+  for (const r of raw.slice(0, 12)) {
+    const label = typeof r?.label === 'string' ? r.label.trim().slice(0, 40) : '';
+    if (!label) continue;
+    let key = (typeof r?.key === 'string' && r.key.trim() ? r.key : label).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const email = typeof r?.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim()) ? r.email.trim().slice(0, 160) : null;
+    const phone = typeof r?.phone === 'string' && r.phone.trim() ? r.phone.trim().slice(0, 30) : null;
+    out.push({ key, label, email, phone });
+  }
+  return out.length ? out : null;
 }

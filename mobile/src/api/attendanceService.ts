@@ -25,6 +25,8 @@ export interface ClockRefusal {
   distanceKm?: number | null;
   /** Approved field visit, clocked away from the site: a photo is required (16 Nov 2026). */
   fieldVisit?: boolean;
+  /** Outside the office a live camera photo is required too (14 Dec 2026). */
+  photoRequired?: boolean;
 }
 
 /**
@@ -41,6 +43,7 @@ export function clockRefusal(error: any): ClockRefusal {
     direction: body.direction,
     distanceKm: body.distanceKm,
     fieldVisit: !!body.fieldVisit,
+    photoRequired: !!body.photoRequired,
     message: Array.isArray(body.message) ? body.message[0] : body.message,
   };
 }
@@ -72,7 +75,9 @@ export const attendanceService = {
   
   /** `accuracy` (metres) lets the server allow for an imprecise fix. */
   clockIn: async (lat?: number, lng?: number, accuracy?: number, outsideReason?: string, outsideProofUrl?: string): Promise<AttendanceRecord> => {
-    const response = await apiClient.post('/attendance/clock-in', { lat, lng, accuracy, outsideReason, outsideProofUrl });
+    // photoCapable (2.5.6): this app can take a live photo, so outside the
+    // office the server asks for one. Older apps don't send it.
+    const response = await apiClient.post('/attendance/clock-in', { lat, lng, accuracy, outsideReason, outsideProofUrl, photoCapable: true });
     return response.data;
   },
   
@@ -81,8 +86,8 @@ export const attendanceService = {
    * belongs to a previous IST day. The server decides and refuses with
    * LATE_CLOCK_OUT_REASON_REQUIRED; the app asks, then retries with the answer.
    */
-  clockOut: async (lat?: number, lng?: number, reason?: string, accuracy?: number, outsideReason?: string): Promise<AttendanceRecord> => {
-    const response = await apiClient.post('/attendance/clock-out', { lat, lng, reason, accuracy, outsideReason });
+  clockOut: async (lat?: number, lng?: number, reason?: string, accuracy?: number, outsideReason?: string, outsideProofUrl?: string): Promise<AttendanceRecord> => {
+    const response = await apiClient.post('/attendance/clock-out', { lat, lng, reason, accuracy, outsideReason, outsideProofUrl, photoCapable: true });
     return response.data;
   },
   

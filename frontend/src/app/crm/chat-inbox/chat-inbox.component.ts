@@ -1009,7 +1009,26 @@ export class ChatInboxComponent implements OnInit, OnDestroy {
   ];
 
   editWidget(w: any) {
-    this.editingWidget = { ...w, officeHours: this.officeHoursFor(w.officeHours) };
+    this.editingWidget = {
+      ...w,
+      officeHours: this.officeHoursFor(w.officeHours),
+      categories: Array.isArray(w.categories) ? w.categories.map((c: any) => ({ ...c, email: c.email || '', phone: c.phone || '' })) : [],
+    };
+  }
+
+  /** The category's label from any widget (TKT-0023), else the stored key. */
+  categoryLabel(key: string): string {
+    for (const w of this.widgets || []) {
+      const c = (Array.isArray(w.categories) ? w.categories : []).find((x: any) => x.key === key);
+      if (c) return c.label;
+    }
+    return key;
+  }
+
+  /** Same email and phone for every category (TKT-0023: one contact for all, for now). */
+  applySameContact() {
+    const [first, ...rest] = this.editingWidget.categories;
+    rest.forEach((c: any) => { c.email = first.email; c.phone = first.phone; });
   }
 
   /** A schedule the editor can bind to: saved one, or Mon–Fri 9:30–18:30 IST switched off. */
@@ -1044,11 +1063,19 @@ export class ChatInboxComponent implements OnInit, OnDestroy {
       enableAi: true,
       isEnabled: true,
       allowedDomains: 'ces-pl.com, *.ces-pl.com',
+      accentColor: '',
+      agentDisplayName: '',
+      requireVisitorForm: false,
+      categories: [],
     };
   }
 
   saveWidget() {
-    const w = this.editingWidget;
+    const w = {
+      ...this.editingWidget,
+      accentColor: (this.editingWidget.accentColor || '').trim() || null,
+      categories: (this.editingWidget.categories || []).filter((c: any) => (c.label || '').trim()),
+    };
     this.widgetSaving = true;
     const req = w.id ? this.http.put(`${this.api}/widgets/${w.id}`, w) : this.http.post(`${this.api}/widgets`, w);
     req.subscribe({

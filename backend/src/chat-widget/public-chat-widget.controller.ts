@@ -40,6 +40,14 @@ export class PublicChatWidgetController {
     res.send(this.embedJs);
   }
 
+  /** The full MIRA logo for the widget's "Powered by" footer (TKT-0023). */
+  @Get('mira-logo.png')
+  @Header('Content-Type', 'image/png')
+  @Header('Cache-Control', 'public, max-age=86400')
+  miraLogo(@Res() res: Response) {
+    res.send(fs.readFileSync(join(__dirname, 'embed', 'mira-logo.png')));
+  }
+
   @Get(':key/config')
   config(@Param('key') key: string, @Headers('origin') origin?: string, @Headers('referer') referer?: string) {
     return this.chat.publicConfig(key, originHost(origin, referer));
@@ -174,6 +182,20 @@ export class PublicChatWidgetController {
     @Headers('referer') referer?: string,
   ) {
     return this.chat.submitContact(key, originHost(origin, referer), id, body ?? {});
+  }
+
+  /** TKT-0023: the start form — name, phone, email, company and a category. */
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: seconds(60), limit: 6 } })
+  @Post(':key/conversations/:id/details')
+  details(
+    @Param('key') key: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: any,
+    @Headers('origin') origin?: string,
+    @Headers('referer') referer?: string,
+  ) {
+    return this.chat.submitStartDetails(key, originHost(origin, referer), id, body ?? {});
   }
 
   @UseGuards(ThrottlerGuard)

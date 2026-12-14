@@ -123,6 +123,8 @@ export class DialogService {
       attachmentHint?: string;
       select?: { label: string; options: { value: string; label: string }[] };
       tone?: DialogTone;
+      /** Hide the attach box (the photo is taken with the camera next). */
+      noAttachment?: boolean;
     } = {},
   ): Promise<{ text: string; file: File | null } | null> {
     return new Promise(resolve => {
@@ -138,7 +140,7 @@ export class DialogService {
         cancelLabel: opts.cancelLabel ?? 'Cancel',
         placeholder: opts.placeholder ?? '',
         required: opts.required !== false,
-        attachment: {
+        attachment: opts.noAttachment ? undefined : {
           accept: opts.accept ?? 'image/*,application/pdf',
           label: opts.attachmentLabel ?? 'Attach proof (optional)',
           hint: opts.attachmentHint,

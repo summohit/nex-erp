@@ -1853,3 +1853,11 @@ textarea.v-input { height: auto; padding: 10px 12px; resize: vertical; line-heig
 /* People in the audience picker: photo or initials (14 Dec 2026) */
 .v-pick-avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .v-pick-avatar-ini { display: inline-grid; place-items: center; background: #d3e3fd; color: #0b57d0; font: 600 12px 'Inter', sans-serif; }
+
+/* 14 Dec 2026: add buttons on an empty folder and next to the breadcrumb (Super Admin) */
+.v-drive-header-actions { display: flex; align-items: center; gap: 10px; }
+.v-drive-empty-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+
+/* 14 Dec 2026: searchable dropdowns in the Vault */
+.v-ss-chip { min-width: 190px; }
+.v-ss-small { display: inline-block; width: 90px; }

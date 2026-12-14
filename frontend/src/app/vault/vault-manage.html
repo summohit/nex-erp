@@ -50,21 +50,13 @@
         <input type="text" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search by title, file or audience…">
         <button type="button" *ngIf="search()" class="v-clear" (click)="search.set('')">✕</button>
       </div>
-      <div class="v-fselect">
-        <svg lucideFolder size="16"></svg>
-        <select [ngModel]="folderFilter()" (ngModelChange)="folderFilter.set($event)">
-          <option [ngValue]="null">All Folders</option>
-          <option *ngFor="let f of folders()" [ngValue]="f.id">{{ f.name }}</option>
-        </select>
+      <div class="v-ss-chip">
+        <app-searchable-select [options]="manageFolderOptions()" [value]="folderFilter()" placeholder="All folders" [clearable]="true"
+          (valueChange)="folderFilter.set($event ?? null)"></app-searchable-select>
       </div>
-      <div class="v-fselect">
-        <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); kpiFilter.set('')">
-          <option value="">All Statuses</option>
-          <option value="PUBLISHED">Published</option>
-          <option value="DRAFT">Draft</option>
-          <option value="UNPUBLISHED">Unpublished</option>
-          <option value="EXPIRED">Expired</option>
-        </select>
+      <div class="v-ss-chip">
+        <app-searchable-select [options]="statusOptions" [value]="statusFilter() || null" placeholder="All statuses" [clearable]="true"
+          (valueChange)="statusFilter.set($event || ''); kpiFilter.set('')"></app-searchable-select>
       </div>
     </div>
 

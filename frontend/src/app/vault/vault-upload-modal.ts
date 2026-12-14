@@ -6,6 +6,7 @@ import { Subject, debounceTime, switchMap, catchError, of } from 'rxjs';
 import {
   LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo,
 } from '@lucide/angular';
+import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 import { VaultService, VaultAudience, VaultAudienceOptions, VaultFolder, fileSize } from '../services/vault.service';
 
 /** Kept simple (14 Dec 2026): Everyone, Departments, Project Managers, Named people. */
@@ -16,7 +17,7 @@ type PickRow = { id: any; name: string; sub?: string | null; avatarUrl?: string 
 @Component({
   selector: 'app-vault-upload-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo],
+  imports: [SearchableSelectComponent, CommonModule, FormsModule, LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo],
   templateUrl: './vault-upload-modal.html',
   styleUrls: ['./vault.css'],
 })
@@ -33,6 +34,7 @@ export class VaultUploadModalComponent {
   file = signal<File | null>(null);
   dragging = signal(false);
   title = this.doc?.title || '';
+  folderPickOptions = computed(() => this.folders().map((f: any) => ({ id: f.id, name: f.name })));
   folderId: number | null = this.doc?.folderId || this.state.folderId || null;
   description = this.doc?.description || '';
   allowDownload = this.doc?.allowDownload ?? false;

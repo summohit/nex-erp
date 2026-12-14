@@ -439,7 +439,7 @@ export class AttendanceService {
 
   async clockIn(
     userId: number,
-    data: { lat?: number, lng?: number, accuracy?: number, ipAddress?: string, outsideReason?: string, outsideProofUrl?: string },
+    data: { lat?: number, lng?: number, accuracy?: number, ipAddress?: string, outsideReason?: string, outsideProofUrl?: string, photoCapable?: boolean },
     options?: { fieldVisit?: FieldVisitClockContext },
   ) {
     const employee = await this.prisma.employee.findUnique({ 
@@ -881,15 +881,19 @@ export class AttendanceService {
   private outsideFields(
     direction: 'in' | 'out',
     office: { outside: boolean; distanceKm: number | null; branchName: string; radiusM: number } | null,
-    data: { outsideReason?: string; outsideProofUrl?: string },
+    data: { outsideReason?: string; outsideProofUrl?: string; photoCapable?: boolean },
   ): Record<string, any> {
     if (!office?.outside) return {};
 
+    // 14 Dec 2026: outside the office a live camera photo is required as well
+    // as a reason. Only from clients that say they can take one (website, app
+    // 2.5.6+), so people on an older app aren't stuck until they update.
+    const needPhoto = !!data.photoCapable;
     const reason = String(data.outsideReason ?? '').trim();
-    if (!reason) {
-      throw new OutsideOfficeError(direction, office.branchName, office.distanceKm, office.radiusM);
-    }
     const proof = String(data.outsideProofUrl ?? '').trim() || null;
+    if (!reason || (needPhoto && !proof)) {
+      throw new OutsideOfficeError(direction, office.branchName, office.distanceKm, office.radiusM, needPhoto);
+    }
     const km = office.distanceKm == null ? null : Math.round(office.distanceKm * 100) / 100;
     const fields = direction === 'in'
       ? { clockInOutside: true, clockInDistanceKm: km, clockInOutsideReason: reason, clockInOutsideProofUrl: proof }
@@ -988,7 +992,7 @@ export class AttendanceService {
     userId: number,
     data: {
       lat?: number, lng?: number, accuracy?: number, reason?: string, proofUrl?: string,
-      outsideReason?: string, outsideProofUrl?: string,
+      outsideReason?: string, outsideProofUrl?: string, photoCapable?: boolean,
     },
     options?: { fieldVisit?: FieldVisitClockContext },
   ) {

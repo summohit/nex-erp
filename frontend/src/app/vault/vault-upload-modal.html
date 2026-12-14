@@ -74,9 +74,8 @@
 
           <div class="v-up-field">
             <label class="v-label" for="v-up-folder">Folder <span class="req" aria-hidden="true">*</span></label>
-            <select id="v-up-folder" class="v-input v-up-select" [(ngModel)]="folderId">
-              <option *ngFor="let f of folders()" [ngValue]="f.id">{{ f.name }}</option>
-            </select>
+            <app-searchable-select [options]="folderPickOptions()" [value]="folderId" placeholder="Choose a folder" [fullWidth]="true"
+              (valueChange)="folderId = $event ?? null"></app-searchable-select>
           </div>
         </div>
 

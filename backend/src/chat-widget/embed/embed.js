@@ -377,6 +377,26 @@
     '.dk .compose-ended{background:#111827;border-top-color:#1e293b;color:#94a3b8}',
     '.dk .badge{border-color:#0f172a}',
     '.dk .offline-note{background:#2a1a0e;border-color:#7c2d12;color:#fdba74}',
+    // TKT-0023 (14 Dec 2026): two-colour brand look (e.g. CES logo blues) when the widget has an accent colour.
+    '.brand .head,.brand .launcher,.brand .send{background:linear-gradient(135deg,var(--c) 0%,var(--c2) 100%)}',
+    '.brand .launcher::before,.brand .launcher::after{background:var(--c2)}',
+    '.brand .row.me .bubble{background:linear-gradient(135deg,var(--c),var(--c2));color:#fff;box-shadow:0 1px 4px color-mix(in srgb,var(--c) 30%,transparent)}',
+    '.brand .avatar,.brand .msg-avatar{background:#fff}',
+    '.brand .msg-avatar img{object-fit:contain;padding:3px}',
+    // Header logo sits inside a white circle with room around it (user's tweak, 14 Dec 2026).
+    '.brand .avatar{padding:9px}.brand .avatar img{object-fit:contain}',
+    '.ai-tag{display:inline-block;margin-left:5px;padding:0 5px;border-radius:5px;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--c);font-size:9.5px;font-weight:700;letter-spacing:.04em;vertical-align:1px}',
+    '.foot-logo{height:16px;width:auto;display:block}',
+    '.contact-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
+    '.contact-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:var(--c);font-size:12.5px;font-weight:600;text-decoration:none;transition:all .15s}',
+    '.contact-btn:hover{border-color:var(--c);background:color-mix(in srgb,var(--c) 6%,#fff)}',
+    '.start-form .req{color:#dc2626}',
+    '.start-form label{font-size:12px;font-weight:600;color:#334155;margin-bottom:-6px}',
+    '.cat-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}',
+    '.cat-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:9px;padding:8px 6px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .15s;font-family:inherit}',
+    '.cat-btn:hover{border-color:var(--c);color:var(--c)}',
+    '.cat-btn.on{background:var(--c);border-color:var(--c);color:#fff}',
+    '.dk .cat-btn{background:#0f172a;border-color:#334155;color:#e2e8f0}.dk .start-form label{color:#cbd5e1}.dk .contact-btn{background:#1e293b;border-color:#334155}',
   ].join('\n');
 
   // ─── Sound System (Synthesized via Web Audio API) ───
@@ -495,6 +515,10 @@
 
   function build() {
     wrap.style.setProperty('--c', cfg.primaryColor || '#2563EB');
+    if (cfg.accentColor) {
+      wrap.style.setProperty('--c2', cfg.accentColor);
+      wrap.classList.add('brand');
+    }
     var side = (POSITION || cfg.position) === 'bl' ? 'bl' : 'br';
 
     panel = el('div', 'panel ' + side);
@@ -669,7 +693,7 @@
     panel.appendChild(head); panel.appendChild(tabsEl); panel.appendChild(bodyEl);
     panel.appendChild(composeEl);
     panel.appendChild(composeEndedEl);
-    var footHtml = '<span class="foot-sparkle">' + ICONS.sparkle + '</span><span>Powered by <strong>MIRA</strong></span>';
+    var footHtml = '<span>Powered by</span><img class="foot-logo" alt="MIRA" src="' + esc(API + '/public/chat-widget/mira-logo.png') + '">';
     panel.appendChild(el('div', 'foot', footHtml));
 
     launcher = el('button', 'launcher ' + side, ICONS.chat);
@@ -855,6 +879,9 @@
     } else if (isEnded) {
       composeEl.style.display = 'none';
       composeEndedEl.style.display = 'flex';
+    } else if (needsStartForm()) {
+      composeEl.style.display = 'none';
+      composeEndedEl.style.display = 'none';
     } else {
       composeEl.style.display = 'flex';
       composeEndedEl.style.display = 'none';
@@ -942,7 +969,9 @@
       var mCol = el('div', 'msg-col');
       var prev = msgs[idx - 1];
       if (!mine && (!prev || prev.senderName !== m.senderName || prev.senderType !== m.senderType)) {
-        mCol.appendChild(el('div', 'who', esc(m.senderName) + (m.senderType === 'AGENT' ? ' · Team' : '')));
+        mCol.appendChild(el('div', 'who', esc(m.senderName)
+          + (m.senderType === 'AGENT' && !cfg.agentDisplayName ? ' · Team' : '')
+          + (m.senderType === 'BOT' ? '<span class="ai-tag">AI</span>' : '')));
       }
 
       var att = m.metadata && m.metadata.attachment;
@@ -955,6 +984,12 @@
 
       var meta = m.metadata || {};
       var isLast = idx === msgs.length - 1;
+      if (meta.contact && (meta.contact.email || meta.contact.phone)) {
+        var cb = el('div', 'contact-btns');
+        if (meta.contact.email) cb.innerHTML += '<a class="contact-btn" href="mailto:' + esc(meta.contact.email) + '">✉ ' + esc(meta.contact.email) + '</a>';
+        if (meta.contact.phone) cb.innerHTML += '<a class="contact-btn" href="tel:' + esc(String(meta.contact.phone).replace(/[^\d+]/g, '')) + '">☎ ' + esc(meta.contact.phone) + '</a>';
+        mCol.appendChild(cb);
+      }
       if ((meta.articles && meta.articles.length) || (isLast && meta.quickReplies && conv && conv.status === 'BOT')) {
         var pills = el('div', 'pills' + (isNew ? ' anim' : ''));
         (meta.articles || []).forEach(function (a) {
@@ -997,7 +1032,9 @@
       tyRow.appendChild(mCol1);
       list.appendChild(tyRow);
     }
-    if (formFor && conv && !conv.hasContact && !isEnded) {
+    if (needsStartForm()) {
+      list.appendChild(startForm());
+    } else if (formFor && conv && !conv.hasContact && !isEnded) {
       list.appendChild(contactForm());
     } else if (conv && conv.status === 'BOT' && msgs.length <= 1) {
       var starters = el('div', 'pills' + (startersAnimatedFor === conv.id ? '' : ' anim'));
@@ -1031,6 +1068,58 @@
     if (wasNearBottom || sending || msgs.length <= 2) {
       bodyEl.scrollTop = bodyEl.scrollHeight;
     }
+  }
+
+  /** TKT-0023: details are asked before the first message when the widget requires it. */
+  function needsStartForm() {
+    var isEnded = conv && (conv.status === 'RESOLVED' || conv.status === 'CLOSED');
+    return !!(cfg && cfg.requireVisitorForm && conv && !conv.hasDetails && !isEnded);
+  }
+
+  var startDraft = { name: '', phone: '', email: '', company: '', category: '' };
+  function startForm() {
+    var f = el('form', 'form start-form');
+    var cats = (cfg.categories || []);
+    f.innerHTML = '<b>Before we start, please share a few details so our team can help you.</b>' +
+      '<input name="name" placeholder="Your name *" autocomplete="name" required maxlength="120">' +
+      '<input name="phone" type="tel" placeholder="Contact number *" autocomplete="tel" required maxlength="30">' +
+      '<input name="email" type="email" placeholder="Email *" autocomplete="email" required maxlength="160">' +
+      '<input name="company" placeholder="Company name *" autocomplete="organization" required maxlength="160">' +
+      (cats.length ? '<label>What do you need help with? <span class="req">*</span></label><div class="cat-grid"></div>' : '') +
+      '<div class="err"></div><button class="btn" type="submit">Start chat</button>';
+    ['name', 'phone', 'email', 'company'].forEach(function (k) {
+      f[k].value = startDraft[k];
+      f[k].addEventListener('input', function () { startDraft[k] = f[k].value; });
+    });
+    var grid = f.querySelector('.cat-grid');
+    cats.forEach(function (c) {
+      var b = el('button', 'cat-btn' + (startDraft.category === c.key ? ' on' : ''), esc(c.label));
+      b.type = 'button';
+      b.onclick = function () {
+        startDraft.category = c.key;
+        Array.prototype.forEach.call(grid.children, function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+      };
+      grid.appendChild(b);
+    });
+    var err = f.querySelector('.err');
+    var btn = f.querySelector('button[type=submit]');
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var d = startDraft;
+      if (!d.name.trim() || !d.phone.trim() || !d.email.trim() || !d.company.trim()) { err.textContent = 'Please fill in all the details.'; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) { err.textContent = 'Please enter a valid email address.'; return; }
+      if (cats.length && !d.category) { err.textContent = 'Please choose what you need help with.'; return; }
+      btn.disabled = true; err.textContent = '';
+      api('/conversations/' + conv.id + '/details', {
+        method: 'POST',
+        body: { visitorId: visitorId, name: d.name, phone: d.phone, email: d.email, company: d.company, category: d.category },
+      })
+        .then(function (r) { merge(r); render(); setTimeout(function () { try { inputEl.focus(); } catch (x) { } }, 50); })
+        .catch(function (x) { err.textContent = x.message; btn.disabled = false; });
+    };
+    setTimeout(function () { try { if (!f.name.value) f.name.focus(); } catch (e) { } }, 30);
+    return f;
   }
 
   function contactForm() {
