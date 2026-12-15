@@ -1863,3 +1863,18 @@ textarea.v-input { height: auto; padding: 10px 12px; resize: vertical; line-heig
 /* 14 Dec 2026: searchable dropdowns in the Vault */
 .v-ss-chip { min-width: 190px; }
 .v-ss-small { display: inline-block; width: 90px; }
+
+/* ── 15 Dec 2026: Manage Documents — tick several, act on them together ── */
+.v-check-cell { width: 44px; padding-left: 18px !important; padding-right: 0 !important; }
+.v-check { width: 16px; height: 16px; accent-color: #2563eb; cursor: pointer; vertical-align: middle; }
+.v-table-manage tr.v-row-selected td { background: #eff6ff; }
+.v-bulk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; font-size: 13px; color: #1e3a8a; }
+.v-bulk-bar strong { margin-right: 6px; }
+.v-bulk-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; font: inherit; font-weight: 600; cursor: pointer; }
+.v-bulk-btn:hover:not(:disabled) { border-color: #2563eb; color: #1d4ed8; }
+.v-bulk-btn.danger { color: #b91c1c; border-color: #fecaca; }
+.v-bulk-btn.danger:hover:not(:disabled) { background: #fef2f2; border-color: #f87171; color: #991b1b; }
+.v-bulk-btn:disabled { opacity: .5; cursor: not-allowed; }
+.v-bulk-spacer { flex: 1; }
+.v-bulk-clear { border: none; background: none; color: #2563eb; font: inherit; font-weight: 600; cursor: pointer; padding: 4px 6px; }
+.v-bulk-clear:hover:not(:disabled) { text-decoration: underline; }

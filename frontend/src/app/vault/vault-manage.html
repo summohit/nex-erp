@@ -60,15 +60,34 @@
       </div>
     </div>
 
+    <!-- 15 Dec 2026: actions for the ticked documents -->
+    <div class="v-bulk-bar" *ngIf="selected().size">
+      <strong>{{ selected().size }} selected</strong>
+      <button type="button" class="v-bulk-btn" (click)="bulkPublish()" [disabled]="bulkBusy() || !toPublish().length" [title]="toPublish().length ? '' : 'All ticked documents are already published'">
+        <svg lucideSend size="14"></svg> Publish<span *ngIf="toPublish().length && toPublish().length !== selected().size"> ({{ toPublish().length }})</span>
+      </button>
+      <button type="button" class="v-bulk-btn" (click)="bulkUnpublish()" [disabled]="bulkBusy() || !toUnpublish().length" [title]="toUnpublish().length ? '' : 'None of the ticked documents is published'">
+        <svg lucideEyeOff size="14"></svg> Unpublish<span *ngIf="toUnpublish().length && toUnpublish().length !== selected().size"> ({{ toUnpublish().length }})</span>
+      </button>
+      <button type="button" class="v-bulk-btn danger" (click)="bulkDelete()" [disabled]="bulkBusy()">
+        <svg lucideTrash2 size="14"></svg> Delete
+      </button>
+      <span class="v-bulk-spacer"></span>
+      <span class="v-muted" *ngIf="bulkBusy()">Working…</span>
+      <button type="button" class="v-bulk-clear" (click)="clearSelection()" [disabled]="bulkBusy()">Clear selection</button>
+    </div>
+
     <div class="v-card v-card-scroll">
       <table class="v-table v-table-manage">
         <thead>
           <tr>
+            <th class="v-check-cell"><input type="checkbox" class="v-check" [checked]="allShownSelected()" [indeterminate]="someShownSelected()" (change)="toggleAllShown()" [disabled]="!filtered().length" aria-label="Select all shown documents"></th>
             <th>Name</th><th>Folder</th><th>Audience</th><th>Access</th><th>Status</th><th>Review / Expiry</th><th class="num">Opens</th><th>Updated</th><th></th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of filtered()">
+          <tr *ngFor="let r of filtered()" [class.v-row-selected]="isSelected(r)">
+            <td class="v-check-cell"><input type="checkbox" class="v-check" [checked]="isSelected(r)" (change)="toggleRow(r)" [attr.aria-label]="'Select ' + r.title"></td>
             <td>
               <div class="v-name">
                 <app-vault-file-icon [type]="r.fileType"></app-vault-file-icon>

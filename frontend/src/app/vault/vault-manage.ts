@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
+import { forkJoin, of } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 import {
   LucideFileText, LucideCircleCheck, LucideCalendarClock, LucideCircleAlert, LucideSearch, LucideFolder, LucideEllipsisVertical,
   LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucidePlus,
@@ -69,10 +71,78 @@ export class VaultManageComponent {
 
   load() {
     this.vault.manage().subscribe({
-      next: (r) => { this.rows.set(r.rows || []); this.kpi.set(r.kpi); this.loading.set(false); },
+      next: (r) => { this.rows.set(r.rows || []); this.kpi.set(r.kpi); this.loading.set(false); this.pruneSelection(); },
       error: (e) => { this.loading.set(false); this.toast.error(e?.error?.message || 'Could not load documents'); },
     });
     this.vault.folders().subscribe((f) => this.folders.set(f || []));
+  }
+
+  // ── 15 Dec 2026: tick several documents → Publish / Unpublish / Delete together ──
+  selected = signal<Set<number>>(new Set());
+  bulkBusy = signal(false);
+  selectedRows = computed(() => this.rows().filter((r) => this.selected().has(r.id)));
+  allShownSelected = computed(() => { const f = this.filtered(); return f.length > 0 && f.every((r) => this.selected().has(r.id)); });
+  someShownSelected = computed(() => !this.allShownSelected() && this.filtered().some((r) => this.selected().has(r.id)));
+  toPublish = computed(() => this.selectedRows().filter((r) => r.status !== 'PUBLISHED'));
+  toUnpublish = computed(() => this.selectedRows().filter((r) => r.status === 'PUBLISHED'));
+  isSelected(r: VaultManageRow) { return this.selected().has(r.id); }
+  toggleRow(r: VaultManageRow) {
+    const s = new Set(this.selected());
+    s.has(r.id) ? s.delete(r.id) : s.add(r.id);
+    this.selected.set(s);
+  }
+  toggleAllShown() {
+    const s = new Set(this.selected());
+    if (this.allShownSelected()) this.filtered().forEach((r) => s.delete(r.id));
+    else this.filtered().forEach((r) => s.add(r.id));
+    this.selected.set(s);
+  }
+  clearSelection() { this.selected.set(new Set()); }
+  private pruneSelection() {
+    const ids = new Set(this.rows().map((r) => r.id));
+    this.selected.set(new Set([...this.selected()].filter((id) => ids.has(id))));
+  }
+  private plural(n: number) { return `${n} document${n === 1 ? '' : 's'}`; }
+  bulkPublish() {
+    const list = this.toPublish();
+    if (!list.length) return;
+    const people = list.reduce((a, r) => a + (r.audienceCount || 0), 0);
+    this.actions.confirm.set({
+      title: `Publish ${this.plural(list.length)}?`, ok: 'Publish',
+      text: `${list.map((r) => `"${r.title}"`).join(', ')} will be visible to their audiences (${people} people in total), and they will get a notification.`,
+      run: () => this.runBulk(list, (id) => this.vault.publish(id), 'Published'),
+    });
+  }
+  bulkUnpublish() {
+    const list = this.toUnpublish();
+    if (!list.length) return;
+    this.actions.confirm.set({
+      title: `Unpublish ${this.plural(list.length)}?`, ok: 'Unpublish',
+      text: `${list.map((r) => `"${r.title}"`).join(', ')} will be hidden from everyone until published again. Nothing is deleted.`,
+      run: () => this.runBulk(list, (id) => this.vault.unpublish(id), 'Unpublished'),
+    });
+  }
+  bulkDelete() {
+    const list = this.selectedRows();
+    if (!list.length) return;
+    this.actions.confirm.set({
+      title: `Delete ${this.plural(list.length)}?`, ok: `Delete ${list.length}`, danger: true,
+      text: `${list.map((r) => `"${r.title}"`).join(', ')} and all their versions will be deleted. This cannot be undone. (To only hide them, use Unpublish.)`,
+      run: () => this.runBulk(list, (id) => this.vault.remove(id), 'Deleted'),
+    });
+  }
+  private runBulk(list: VaultManageRow[], call: (id: number) => any, verb: string) {
+    this.bulkBusy.set(true);
+    forkJoin(list.map((r) => call(r.id).pipe(map(() => null), catchError((e: any) => of(`${r.title}: ${e?.error?.message || 'failed'}`)))))
+      .subscribe((res: any) => {
+        const failed = (res as (string | null)[]).filter(Boolean) as string[];
+        const ok = list.length - failed.length;
+        this.bulkBusy.set(false);
+        if (ok) this.toast.success(`${verb} ${this.plural(ok)}`);
+        if (failed.length) this.toast.error(`${failed.length} could not be ${verb.toLowerCase()}: ${failed.join('; ')}`, { duration: 8000 });
+        this.clearSelection();
+        this.vault.changed.update((n) => n + 1);
+      });
   }
 
   setKpi(k: '' | 'PUBLISHED' | 'REVIEW' | 'EXPIRED') { this.kpiFilter.set(this.kpiFilter() === k ? '' : k); this.statusFilter.set(''); }
