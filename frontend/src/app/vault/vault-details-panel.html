@@ -1,0 +1,202 @@
+<aside class="v-details-panel" aria-label="File details">
+  <div class="v-dp-head">
+    <div class="v-dp-head-left">
+      <app-vault-file-icon *ngIf="docSig() as d; else infoBadge" [type]="d.fileType" [size]="24"></app-vault-file-icon>
+      <ng-template #infoBadge>
+        <span class="v-dp-head-ico" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        </span>
+      </ng-template>
+      <div class="v-dp-head-copy">
+        <h3 class="v-dp-title" [title]="docSig()?.title || 'Vault details'">{{ docSig()?.title || 'Vault details' }}</h3>
+        <span class="v-dp-sub" *ngIf="docSig() as d">{{ typeLabel(d.fileType) }} &middot; {{ fileSize(d.version?.sizeBytes || 0) }}</span>
+      </div>
+    </div>
+    <button type="button" class="v-x" (click)="close.emit()" aria-label="Close details panel">✕</button>
+  </div>
+
+  <div class="v-dp-empty" *ngIf="!docSig()">
+    <span class="v-dp-empty-ico" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+    </span>
+    <p>Select a file or click <strong>ⓘ</strong> on any document to inspect its details, audience, and activity.</p>
+  </div>
+
+  <ng-container *ngIf="docSig() as d">
+    <div class="v-dp-tabs-wrap" *ngIf="isSuperSig() && adminRowSig() as r">
+      <div class="v-dp-tabs" role="tablist">
+        <button type="button" role="tab" [attr.aria-selected]="tab() === 'details'" [class.on]="tab() === 'details'" (click)="selectTab('details')">Details</button>
+        <button type="button" role="tab" [attr.aria-selected]="tab() === 'activity'" [class.on]="tab() === 'activity'" (click)="selectTab('activity')">
+          <span>Activity</span>
+          <span class="v-dp-tab-count" *ngIf="r.opens">{{ r.opens }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="v-dp-body" *ngIf="tab() === 'details'">
+      <!-- Hero File Preview Card & Equal Action Buttons -->
+      <div class="v-dp-preview">
+        <div class="v-dp-preview-sheet">
+          <span class="v-dp-ico-medallion" aria-hidden="true">
+            <app-vault-file-icon [type]="d.fileType" [size]="30"></app-vault-file-icon>
+          </span>
+          <span class="v-dp-filename" [title]="d.version?.fileName || d.title">{{ d.version?.fileName || d.title }}</span>
+          <div class="v-dp-meta-pills">
+            <span>{{ fileExt(d) }}</span>
+            <span>v{{ d.version?.no || 1 }}</span>
+            <span>{{ fileSize(d.version?.sizeBytes || 0) }}</span>
+          </div>
+        </div>
+        <div class="v-dp-actions">
+          <button type="button" class="v-btn v-btn-primary v-btn-sm" (click)="openDoc.emit(d)">
+            <svg lucideEye size="14"></svg> Open
+          </button>
+          <button type="button" class="v-btn v-btn-sm" *ngIf="d.allowDownload" (click)="downloadDoc.emit(d)">
+            <svg lucideDownload size="14"></svg> Download
+          </button>
+          <button type="button" class="v-btn v-btn-sm" (click)="copyLinkDoc.emit(d)" title="Copy link">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            Link
+          </button>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div class="v-dp-sec">
+        <h4>Description</h4>
+        <div class="v-dp-card">
+          <p class="v-dp-desc" *ngIf="d.description; else noDesc">{{ d.description }}</p>
+          <ng-template #noDesc><p class="v-dp-muted">No description added.</p></ng-template>
+        </div>
+      </div>
+
+      <!-- Who has access (Super Admin) -->
+      <div class="v-dp-sec" *ngIf="isSuperSig() && adminRowSig() as r">
+        <h4>Who has access</h4>
+        <div class="v-dp-card">
+          <div class="v-aud-cell">
+            <div class="v-aud-top">
+              <span class="v-aud-type" [ngClass]="'is-' + audTone(r.audienceType)">{{ r.audienceType || 'Everyone' }}</span>
+              <span class="v-aud-name" *ngIf="r.audienceLabel && r.audienceLabel !== (r.audienceType || 'Everyone')" [title]="r.audienceLabel">{{ r.audienceLabel }}</span>
+            </div>
+            <div class="v-aud-people">
+              <div class="v-aud-stack" *ngIf="r.audiencePreview?.length">
+                <ng-container *ngFor="let p of r.audiencePreview">
+                  <img *ngIf="p.avatarUrl; else dpAvIni" [src]="p.avatarUrl" [alt]="p.name" [title]="p.name" class="v-aud-av">
+                  <ng-template #dpAvIni>
+                    <span class="v-aud-av v-aud-av-ini" [title]="p.name">{{ initials(p.name) }}</span>
+                  </ng-template>
+                </ng-container>
+                <span class="v-aud-more" *ngIf="r.audienceCount > (r.audiencePreview?.length || 0)">+{{ r.audienceCount - (r.audiencePreview?.length || 0) }}</span>
+              </div>
+              <button type="button" class="v-aud-viewall" (click)="viewAudience.emit(r)" *ngIf="r.audienceCount > 0">
+                <svg lucideUsers size="12"></svg> View all ({{ r.audienceCount }})
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- File Properties -->
+      <div class="v-dp-sec">
+        <h4>File properties</h4>
+        <dl class="v-dp-props">
+          <div>
+            <dt>Type</dt>
+            <dd>{{ typeLabel(d.fileType) }}</dd>
+          </div>
+          <div>
+            <dt>Size</dt>
+            <dd>{{ fileSize(d.version?.sizeBytes || 0) }}</dd>
+          </div>
+          <div *ngIf="d.folder">
+            <dt>Location</dt>
+            <dd>
+              <span class="v-chip v-drive-loc-chip">
+                <svg lucideFolder size="13" [style.color]="colors[d.folder.color]?.fg || '#5f6368'" [style.fill]="colors[d.folder.color]?.fg || '#5f6368'"></svg>
+                {{ d.folder.name }}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Version</dt>
+            <dd><span class="v-ver">v{{ d.version?.no || 1 }}</span></dd>
+          </div>
+          <div>
+            <dt>Access</dt>
+            <dd>
+              <span class="v-access-pill" [class.dl]="d.allowDownload">
+                <svg *ngIf="!d.allowDownload" lucideLock size="12"></svg>
+                <svg *ngIf="d.allowDownload" lucideDownload size="12"></svg>
+                {{ d.allowDownload ? 'View & download' : 'View only' }}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Last modified</dt>
+            <dd>
+              {{ d.updatedAt | date:'d MMM y, h:mm a':'+0530' }}
+              <small class="v-block v-muted" *ngIf="d.updatedByName">by {{ d.updatedByName }}</small>
+            </dd>
+          </div>
+
+          <ng-container *ngIf="isSuperSig() && adminRowSig() as r">
+            <div>
+              <dt>Status</dt>
+              <dd><span class="v-status" [ngClass]="'s-' + r.status.toLowerCase()">{{ statusLabel(r.status) }}</span></dd>
+            </div>
+            <div *ngIf="r.reviewDate">
+              <dt>Review date</dt>
+              <dd [class.v-due]="r.reviewDue">{{ r.reviewDate | date:'d MMM y':'+0530' }}</dd>
+            </div>
+            <div *ngIf="r.expiryDate">
+              <dt>Expiry date</dt>
+              <dd [class.v-due]="r.status === 'EXPIRED'">{{ r.expiryDate | date:'d MMM y':'+0530' }}</dd>
+            </div>
+            <div>
+              <dt>Total opens</dt>
+              <dd>{{ r.opens }}</dd>
+            </div>
+          </ng-container>
+        </dl>
+      </div>
+    </div>
+
+    <div class="v-dp-body" *ngIf="tab() === 'activity'">
+      <div class="v-dp-act-summary" *ngIf="!activityLoading() && activity().length">
+        <span><strong>{{ activity().length }}</strong> {{ activity().length === 1 ? 'event' : 'events' }}</span>
+        <span>&middot;</span>
+        <span><strong>{{ uniqueReaders() }}</strong> {{ uniqueReaders() === 1 ? 'person' : 'people' }}</span>
+      </div>
+
+      <p class="v-dp-muted" *ngIf="activityLoading()">Loading activity…</p>
+
+      <div class="v-dp-act-empty" *ngIf="!activityLoading() && !activity().length">
+        <span class="v-dp-empty-ico" aria-hidden="true">
+          <svg lucideUsers size="22"></svg>
+        </span>
+        <p>No opens or downloads recorded yet.</p>
+      </div>
+
+      <div class="v-dp-timeline" *ngIf="!activityLoading() && activity().length">
+        <div class="v-dp-act-item" *ngFor="let l of activity()">
+          <img *ngIf="l.avatarUrl; else dpLogIni" [src]="l.avatarUrl" alt="" class="v-avatar v-avatar-sm">
+          <ng-template #dpLogIni><span class="v-avatar v-avatar-sm v-avatar-ini">{{ initials(l.name) }}</span></ng-template>
+          <div class="v-dp-act-body">
+            <div class="v-dp-act-who">
+              <strong>{{ l.name }}</strong>
+              <span class="v-dp-code-pill" *ngIf="l.code">{{ l.code }}</span>
+            </div>
+            <div class="v-dp-act-meta">
+              <span class="v-dp-act-badge" [class.is-dl]="l.action === 'DOWNLOAD'" [class.is-view]="l.action !== 'DOWNLOAD'">
+                {{ l.action === 'DOWNLOAD' ? 'Downloaded' : 'Opened' }}
+              </span>
+              <span class="v-ver v-dp-act-ver" *ngIf="l.versionNo">v{{ l.versionNo }}</span>
+              <span class="v-dp-act-time">{{ l.at | date:'d MMM y, h:mm a':'+0530' }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</aside>

@@ -73,8 +73,10 @@
 
   <!-- Document Vault (14 Dec 2026): opens as its own app in a new tab -->
   <button type="button" class="btn-arrange-menu btn-header-vault" (click)="openVault()"
-          title="Document Vault (opens in a new tab)" aria-label="Document Vault">
+          [title]="vaultUnopened() > 0 ? vaultUnopened() + ' new unopened document(s) in Document Vault' : 'Document Vault (opens in a new tab)'"
+          aria-label="Document Vault">
     <svg lucideFolderLock size="16"></svg><span class="btn-arrange-label">Document Vault</span>
+    <span class="vault-count-badge" *ngIf="vaultUnopened() > 0">{{ vaultUnopened() > 99 ? '99+' : vaultUnopened() }}</span>
   </button>
 
   <!-- Tickets (Helpdesk) -->
@@ -209,6 +211,7 @@
         <button type="button" class="menu-link" (click)="openVault()">
           <svg lucideFolderLock size="15"></svg>
           <span>Document Vault</span>
+          <span class="vault-count-badge vault-count-badge-menu" *ngIf="vaultUnopened() > 0">{{ vaultUnopened() > 99 ? '99+' : vaultUnopened() }}</span>
         </button>
         <button type="button" class="menu-link" (click)="openArrangeMenu()">
           <svg lucideArrowUpDown size="15"></svg>

@@ -1,65 +1,182 @@
-<div class="v-page vw">
-  <div class="v-crumbs">
-    <svg lucideFolderOpen size="16"></svg>
-    <svg lucideChevronRight size="14"></svg>
-    <a routerLink="/vault">Document Vault</a>
-    <ng-container *ngIf="doc()?.folder as f">
-      <svg lucideChevronRight size="14"></svg>
-      <a [routerLink]="['/vault/folder', f.id]">{{ f.name }}</a>
-    </ng-container>
-    <ng-container *ngIf="doc() as d">
-      <svg lucideChevronRight size="14"></svg>
-      <span>{{ d.title }}</span>
-    </ng-container>
-  </div>
-
-  <div class="v-empty" *ngIf="error() && !doc()">
-    <svg lucideLock size="40"></svg>
-    <p>{{ error() }}</p>
-    <a routerLink="/vault" class="v-btn">Back to Document Vault</a>
-  </div>
-
-  <ng-container *ngIf="doc() as d">
-    <div class="vw-head">
-      <button type="button" class="v-icon-btn" (click)="back()" title="Back"><svg lucideArrowLeft size="18"></svg></button>
-      <app-vault-file-icon [type]="d.fileType" [size]="36"></app-vault-file-icon>
-      <div class="vw-title">
-        <h1>{{ d.title }}</h1>
-        <div class="vw-meta">
-          <span class="v-chip" *ngIf="d.folder" [style.background]="colors[d.folder.color]?.chip">{{ d.folder.name }}</span>
-          <span class="v-ver">v{{ d.version?.no || 1 }}</span>
-          <span>Updated {{ d.updatedAt | date:'d MMM y, h:mm a':'+0530' }}</span>
-          <span *ngIf="d.version">· {{ fileSize(d.version.sizeBytes) }}</span>
+<!-- Google Drive-style Dark Immersive Lightbox Viewer -->
+<div class="gdv-root" role="dialog" aria-modal="true" [attr.aria-label]="doc()?.title || 'Document viewer'">
+  <!-- Top Header Bar -->
+  <header class="gdv-top">
+    <div class="gdv-top-left">
+      <button type="button" class="gdv-ico-btn" (click)="back()" title="Close (Esc)" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+      <ng-container *ngIf="doc() as d">
+        <app-vault-file-icon [type]="d.fileType" [size]="24"></app-vault-file-icon>
+        <div class="gdv-title-wrap">
+          <div class="gdv-title-row">
+            <h1 [title]="d.title">{{ d.title }}</h1>
+            <span class="gdv-ver-pill">v{{ d.version?.no || 1 }}</span>
+          </div>
+          <div class="gdv-sub-row">
+            <a *ngIf="d.folder" [routerLink]="['/vault/folder', d.folder.id]" class="gdv-folder-link">
+              <svg lucideFolder size="12" [style.color]="colors[d.folder.color]?.fg || '#94a3b8'" [style.fill]="colors[d.folder.color]?.fg || '#94a3b8'"></svg>
+              <span>{{ d.folder.name }}</span>
+            </a>
+            <span *ngIf="d.version">&middot; {{ d.version.fileName }}</span>
+            <span *ngIf="d.version">&middot; {{ fileSize(d.version.sizeBytes) }}</span>
+            <span>&middot; Updated {{ d.updatedAt | date:'d MMM y, h:mm a':'+0530' }}</span>
+          </div>
         </div>
-      </div>
-      <div class="vw-actions">
-        <span class="vw-viewonly" *ngIf="!d.allowDownload"><svg lucideLock size="14"></svg> View only</span>
-        <button type="button" class="v-icon-btn" [class.starred]="d.starred" (click)="toggleStar()" [title]="d.starred ? 'Remove star' : 'Star'"><svg lucideStar size="18"></svg></button>
-        <button type="button" class="v-icon-btn" *ngIf="canPreview()" (click)="fullscreen()" title="Full screen"><svg lucideMaximize size="18"></svg></button>
-        <button type="button" class="v-btn v-btn-primary" *ngIf="d.allowDownload" (click)="download()" [disabled]="downloading()">
-          <svg lucideDownload size="16"></svg> {{ downloading() ? 'Downloading…' : 'Download' }}
-        </button>
-      </div>
+      </ng-container>
     </div>
 
-    <p class="vw-desc" *ngIf="d.description">{{ d.description }}</p>
+    <div class="gdv-top-right" *ngIf="doc() as d">
+      <span class="gdv-viewonly-pill" *ngIf="!d.allowDownload">
+        <svg lucideLock size="13"></svg> View only
+      </span>
+      <button type="button" class="gdv-ico-btn" [class.starred]="d.starred" (click)="toggleStar()" [title]="d.starred ? 'Remove from Starred' : 'Add to Starred'">
+        <svg lucideStar size="18"></svg>
+      </button>
+      <button type="button" class="gdv-pill-btn gdv-pill-outline" (click)="copyLink()" title="Copy link">
+        <svg *ngIf="!copied()" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+        <svg *ngIf="copied()" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <span>{{ copied() ? 'Copied' : 'Copy link' }}</span>
+      </button>
+      <button type="button" class="gdv-pill-btn gdv-pill-primary" *ngIf="d.allowDownload" (click)="download()" [disabled]="downloading()">
+        <svg lucideDownload size="15"></svg>
+        <span>{{ downloading() ? 'Downloading…' : 'Download' }}</span>
+      </button>
+    </div>
+  </header>
 
-    <div class="vw-stage">
-      <div class="vw-loading" *ngIf="loadingFile()">Opening the document…</div>
-      <div class="v-empty" *ngIf="error() && !loadingFile()"><p>{{ error() }}</p></div>
-      <iframe *ngIf="frameUrl()" [src]="frameUrl()" class="vw-frame" title="Document"></iframe>
-      <div class="vw-img-wrap" *ngIf="imageUrl()">
-        <img [src]="imageUrl()" alt="" class="vw-img">
+  <!-- Floating Dark Pill Toolbar (Google Drive style) -->
+  <div class="gdv-toolbar-wrap" *ngIf="doc() as d">
+    <div class="gdv-pillbar">
+      <button type="button" class="gdv-tb-btn" *ngIf="d.allowDownload" (click)="download()" [disabled]="downloading()" title="Download">
+        <svg lucideDownload size="17"></svg>
+      </button>
+      <button type="button" class="gdv-tb-btn" *ngIf="d.allowDownload" (click)="printDoc()" title="Print">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+      </button>
+      <button type="button" class="gdv-tb-btn" *ngIf="canPreview()" (click)="fullscreen()" title="Full screen">
+        <svg lucideMaximize size="16"></svg>
+      </button>
+
+      <ng-container *ngIf="canZoom()">
+        <span class="gdv-tb-sep"></span>
+        <button type="button" class="gdv-tb-btn" (click)="zoomOut()" [disabled]="zoom() <= 55" title="Zoom out (-)" aria-label="Zoom out">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+        <button type="button" class="gdv-zoom-val" (click)="resetZoom()" title="Reset zoom (0)">{{ zoom() }}%</button>
+        <button type="button" class="gdv-tb-btn" (click)="zoomIn()" [disabled]="zoom() >= 200" title="Zoom in (+)" aria-label="Zoom in">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+      </ng-container>
+
+      <span class="gdv-tb-sep" *ngIf="d.description"></span>
+      <span class="gdv-tb-desc" *ngIf="d.description" [title]="d.description">{{ d.description }}</span>
+    </div>
+  </div>
+
+  <!-- Error state when doc failed to load -->
+  <div class="gdv-center-msg" *ngIf="error() && !doc()">
+    <svg lucideLock size="42"></svg>
+    <p>{{ error() }}</p>
+    <a routerLink="/vault" class="gdv-pill-btn gdv-pill-primary">Back to Document Vault</a>
+  </div>
+
+  <!-- Immersive Preview Stage -->
+  <div class="gdv-stage" *ngIf="doc() as d">
+    <!-- Prev / Next Sibling Navigation Arrows -->
+    <button type="button" class="gdv-nav-arrow is-prev" *ngIf="prevDoc() as prev" (click)="goSibling(prev)" [title]="'Previous: ' + prev.title" aria-label="Previous document">
+      <svg lucideChevronLeft size="24"></svg>
+    </button>
+    <button type="button" class="gdv-nav-arrow is-next" *ngIf="nextDoc() as next" (click)="goSibling(next)" [title]="'Next: ' + next.title" aria-label="Next document">
+      <svg lucideChevronRight size="24"></svg>
+    </button>
+
+    <div class="gdv-center-msg" *ngIf="loadingFile()">
+      <span class="gdv-spinner" aria-hidden="true"></span>
+      <p>Opening document…</p>
+    </div>
+
+    <div class="gdv-center-msg" *ngIf="error() && !loadingFile()">
+      <p>{{ error() }}</p>
+    </div>
+
+    <!-- PDF Viewer -->
+    <div class="gdv-pdf-wrap" *ngIf="frameUrl()">
+      <iframe [src]="frameUrl()" class="gdv-frame" title="Document"></iframe>
+    </div>
+
+    <!-- Image Lightbox -->
+    <div class="gdv-img-stage" *ngIf="imageUrl()">
+      <div class="gdv-img-box" [style.transform]="'scale(' + (zoom() / 100) + ')'">
+        <img [src]="imageUrl()" [alt]="d.title" class="gdv-img">
         <div class="vw-wm" *ngIf="!d.allowDownload">{{ readerName() }} · {{ d.updatedAt | date:'dd-MM-y':'+0530' }}</div>
       </div>
-      <div class="v-empty vw-nopreview" *ngIf="!canPreview()">
-        <svg lucideFileText size="44"></svg>
-        <p><strong>{{ d.version?.fileName }}</strong></p>
-        <p *ngIf="d.allowDownload">This kind of file can't be shown in the browser. Download it to open it.</p>
-        <p *ngIf="!d.allowDownload">This kind of file can't be shown in the browser, and it is view only. Please ask the Super Admin for a PDF copy.</p>
-        <button type="button" class="v-btn v-btn-primary" *ngIf="d.allowDownload" (click)="download()" [disabled]="downloading()"><svg lucideDownload size="16"></svg> Download</button>
-      </div>
     </div>
-    <p class="vw-foot" *ngIf="!d.allowDownload && canPreview()">This document is view only. Your name and today's date are printed on it.</p>
-  </ng-container>
+
+    <!-- Word (.docx) Dark-Backdrop Paper View -->
+    <div class="gdv-doc-stage" *ngIf="!loadingFile() && officePreview()?.kind === 'docx'">
+      <article class="gdv-doc-paper" [style.zoom]="zoom() + '%'" [innerHTML]="docxHtml()"></article>
+      <div class="vw-wm" *ngIf="!d.allowDownload">{{ readerName() }} · {{ d.updatedAt | date:'dd-MM-y':'+0530' }}</div>
+    </div>
+
+    <!-- Excel (.xlsx / .xls) Google Drive-style Grid (Dark A/B/C & Row Headers + Crisp Sheet) -->
+    <div class="gdv-sheet-stage" *ngIf="!loadingFile() && officePreview()?.kind === 'xlsx'">
+      <div class="gdv-sheet-scroll" *ngIf="currentSheet() as sh">
+        <div class="gdv-sheet-trunc" *ngIf="sh.truncated">
+          Showing first 500 of {{ sh.totalRows }} rows. <span *ngIf="d.allowDownload">Download the workbook to inspect all rows.</span>
+        </div>
+        <div class="gdv-center-msg" *ngIf="!sh.rows.length"><p>This sheet is empty.</p></div>
+        <table class="gdv-sheet-table" *ngIf="sh.rows.length" [style.zoom]="zoom() + '%'">
+          <thead>
+            <tr class="gdv-sheet-letters">
+              <th class="gdv-sheet-corner"></th>
+              <th *ngFor="let cell of sh.rows[0]; let ci = index">{{ colLetter(ci) }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of sh.rows; let ri = index" [class.gdv-sheet-first]="ri === 0">
+              <td class="gdv-sheet-rn">{{ ri + 1 }}</td>
+              <td *ngFor="let cell of row">{{ cell }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="gdv-sheet-tabs" *ngIf="(officePreview()?.sheets?.length || 0) > 1">
+        <button type="button"
+                *ngFor="let sh of officePreview()!.sheets; let i = index"
+                [class.on]="activeSheet() === i"
+                (click)="activeSheet.set(i)">
+          {{ sh.name }}
+        </button>
+      </div>
+      <div class="vw-wm" *ngIf="!d.allowDownload">{{ readerName() }} · {{ d.updatedAt | date:'dd-MM-y':'+0530' }}</div>
+    </div>
+
+    <!-- PowerPoint (.pptx) Slide Deck -->
+    <div class="gdv-ppt-stage" *ngIf="!loadingFile() && officePreview()?.kind === 'pptx'">
+      <div class="gdv-center-msg" *ngIf="!officePreview()?.slides?.length"><p>No readable text slides found in this presentation.</p></div>
+      <div class="gdv-ppt-deck" *ngIf="officePreview()?.slides?.length" [style.zoom]="zoom() + '%'">
+        <section class="gdv-ppt-slide" *ngFor="let s of officePreview()!.slides">
+          <div class="vw-ppt-slide-no">Slide {{ s.index }}</div>
+          <h2 class="vw-ppt-slide-title">{{ s.title }}</h2>
+          <ul class="vw-ppt-slide-lines" *ngIf="s.lines.length">
+            <li *ngFor="let line of s.lines">{{ line }}</li>
+          </ul>
+        </section>
+      </div>
+      <div class="vw-wm" *ngIf="!d.allowDownload">{{ readerName() }} · {{ d.updatedAt | date:'dd-MM-y':'+0530' }}</div>
+    </div>
+
+    <!-- Unsupported fallback -->
+    <div class="gdv-center-msg" *ngIf="!loadingFile() && (!canPreview() || officePreview()?.kind === 'unsupported')">
+      <svg lucideFileText size="44"></svg>
+      <p><strong>{{ d.version?.fileName }}</strong></p>
+      <p class="gdv-muted-msg" *ngIf="officePreview()?.message">{{ officePreview()?.message }}</p>
+      <p class="gdv-muted-msg" *ngIf="!officePreview()?.message && d.allowDownload">This file format can't be previewed inline. Download it to open.</p>
+      <p class="gdv-muted-msg" *ngIf="!officePreview()?.message && !d.allowDownload">This file format can't be previewed inline and is view only.</p>
+      <button type="button" class="gdv-pill-btn gdv-pill-primary" *ngIf="d.allowDownload" (click)="download()" [disabled]="downloading()">
+        <svg lucideDownload size="15"></svg> Download
+      </button>
+    </div>
+  </div>
 </div>

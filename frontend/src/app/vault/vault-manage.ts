@@ -44,25 +44,67 @@ export class VaultManageComponent {
 
   search = signal('');
   folderFilter = signal<number | null>(null);
+  typeFilter = signal<string | null>(null);
   statusFilter = signal<string>('');
   manageFolderOptions = computed(() => this.folders().map((f: any) => ({ id: f.id, name: f.name })));
+  readonly fileTypeOptions = [
+    { id: 'pdf', name: 'PDF' },
+    { id: 'excel', name: 'Excel / Sheets' },
+    { id: 'word', name: 'Word / Docs' },
+    { id: 'ppt', name: 'PowerPoint / Slides' },
+    { id: 'image', name: 'Images' },
+    { id: 'file', name: 'Other files' },
+  ];
   readonly statusOptions = [
     { id: 'PUBLISHED', name: 'Published' }, { id: 'DRAFT', name: 'Draft' },
     { id: 'UNPUBLISHED', name: 'Unpublished' }, { id: 'EXPIRED', name: 'Expired' },
   ];
   kpiFilter = signal<'' | 'PUBLISHED' | 'REVIEW' | 'EXPIRED'>('');
+  sortBy = signal<'title' | 'folder' | 'status' | 'opens' | 'updatedAt'>('updatedAt');
+  sortDir = signal<'asc' | 'desc'>('desc');
+  hasFilters = computed(() => !!(this.search() || this.folderFilter() !== null || this.typeFilter() !== null || this.statusFilter() || this.kpiFilter()));
 
+  clearAllFilters() {
+    this.search.set('');
+    this.folderFilter.set(null);
+    this.typeFilter.set(null);
+    this.statusFilter.set('');
+    this.kpiFilter.set('');
+  }
+
+  toggleSort(col: 'title' | 'folder' | 'status' | 'opens' | 'updatedAt') {
+    if (this.sortBy() === col) {
+      this.sortDir.set(this.sortDir() === 'asc' ? 'desc' : 'asc');
+    } else {
+      this.sortBy.set(col);
+      this.sortDir.set(col === 'title' || col === 'folder' || col === 'status' ? 'asc' : 'desc');
+    }
+  }
 
   filtered = computed(() => {
     const q = this.search().trim().toLowerCase();
     const f = this.folderFilter();
+    const t = this.typeFilter();
     const s = this.statusFilter();
     const k = this.kpiFilter();
-    return this.rows().filter((r) =>
-      (!q || `${r.title} ${r.version?.fileName || ''} ${r.audienceLabel}`.toLowerCase().includes(q)) &&
-      (!f || r.folderId === f) &&
-      (!s || r.status === s) &&
-      (!k || (k === 'REVIEW' ? r.reviewDue && r.status !== 'UNPUBLISHED' : r.status === k)));
+    const col = this.sortBy();
+    const dir = this.sortDir() === 'asc' ? 1 : -1;
+    return this.rows()
+      .filter((r) =>
+        (!q || `${r.title} ${r.version?.fileName || ''} ${r.audienceLabel}`.toLowerCase().includes(q)) &&
+        (!f || r.folderId === f) &&
+        (!t || r.fileType === t) &&
+        (!s || r.status === s) &&
+        (!k || (k === 'REVIEW' ? r.reviewDue && r.status !== 'UNPUBLISHED' : r.status === k)))
+      .sort((a, b) => {
+        let cmp = 0;
+        if (col === 'title') cmp = a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+        else if (col === 'folder') cmp = (a.folder?.name || '').localeCompare(b.folder?.name || '', undefined, { sensitivity: 'base' });
+        else if (col === 'status') cmp = a.status.localeCompare(b.status);
+        else if (col === 'opens') cmp = (a.opens || 0) - (b.opens || 0);
+        else cmp = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+        return cmp * dir;
+      });
   });
 
   constructor() {
@@ -126,6 +168,28 @@ export class VaultManageComponent {
       run: () => this.runBulk(list, (id) => this.vault.unpublish(id), 'Unpublished'),
     });
   }
+  bulkMove() {
+    const list = this.selectedRows();
+    if (!list.length) return;
+    this.actions.openMove(list, () => this.clearSelection());
+  }
+  bulkDownloadZip() {
+    const list = this.selectedRows();
+    if (!list.length || this.bulkBusy()) return;
+    this.bulkBusy.set(true);
+    this.vault.downloadZip(list.map((r) => r.id)).subscribe({
+      next: (blob) => {
+        this.bulkBusy.set(false);
+        const dateStr = new Date().toISOString().slice(0, 10);
+        this.vault.saveBlob(blob, `vault-documents-${dateStr}.zip`);
+        this.toast.success(`Downloaded ${this.plural(list.length)} as ZIP`);
+      },
+      error: () => {
+        this.bulkBusy.set(false);
+        this.toast.error('Could not download selected documents as ZIP');
+      },
+    });
+  }
   bulkDelete() {
     const list = this.selectedRows();
     if (!list.length) return;
@@ -161,6 +225,13 @@ export class VaultManageComponent {
   // Folders tab
   newFolder() { this.vault.folderModal.set({}); }
   renameFolder(f: VaultFolder) { this.vault.folderModal.set({ folder: f }); }
+  toggleFolderActive(f: VaultFolder) {
+    const next = f.isActive === false;
+    this.vault.updateFolder(f.id, { isActive: next }).subscribe({
+      next: () => this.done(next ? `"${f.name}" is now active` : `"${f.name}" is now inactive — hidden from users`),
+      error: (e) => this.fail(e),
+    });
+  }
   deleteFolder(f: VaultFolder) {
     this.actions.confirm.set({
       title: 'Delete this folder?', ok: 'Delete', danger: true, kind: 'folder',

@@ -18,12 +18,43 @@ export class VaultController {
     return this.vault.list(req.user, { folderId, view, search });
   }
 
+  /** Dashboard card + header badge: new or updated for me in the last 14 days. */
+  @Get('whats-new')
+  whatsNew(@Req() req) { return this.vault.whatsNew(req.user); }
+
   @Get('documents/:id')
   detail(@Req() req, @Param('id', ParseIntPipe) id: number) { return this.vault.detail(req.user, id); }
 
   @Post('documents/:id/star')
   star(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: { on?: boolean }) {
     return this.vault.star(req.user, id, body?.on !== false);
+  }
+
+  /** In-browser preview payload for Office files (.docx, .xlsx, .pptx). */
+  @Get('documents/:id/preview')
+  officePreview(@Req() req, @Param('id', ParseIntPipe) id: number) {
+    return this.vault.officePreview(req.user, id);
+  }
+
+  /** Lightweight cached thumbnail for Grid cards (passive: does not log OPEN). */
+  @Get('documents/:id/thumbnail')
+  async thumbnail(@Req() req, @Res() res, @Param('id', ParseIntPipe) id: number) {
+    const data = await this.vault.thumbnail(req.user, id);
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.json(data);
+  }
+
+  /** Page-1-only PDF bytes for visual Grid card thumbnails (passive: does not log OPEN). */
+  @Get('documents/:id/pdf-thumb')
+  async pdfThumb(@Req() req, @Res() res, @Param('id', ParseIntPipe) id: number) {
+    const bytes = await this.vault.pdfThumb(req.user, id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': 'inline; filename="thumb.pdf"',
+      'Content-Length': bytes.length,
+      'Cache-Control': 'private, max-age=3600',
+    });
+    res.end(bytes);
   }
 
   /** The file: stamped when view only, logged every time. `?download=1` for a copy. */
@@ -62,6 +93,24 @@ export class VaultController {
   @Delete('folders/:id')
   deleteFolder(@Req() req, @Param('id', ParseIntPipe) id: number) { return this.vault.deleteFolder(req.user.companyId, req.user.role, id); }
 
+  @Post('documents/download-zip')
+  async downloadZip(@Req() req, @Res() res, @Body() body: { documentIds?: number[] }) {
+    const z = await this.vault.downloadZip(req.user, body?.documentIds || []);
+    res.set({
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${z.fileName}"`,
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+      'Content-Length': z.bytes.length,
+      'Cache-Control': 'no-store',
+    });
+    res.end(z.bytes);
+  }
+
+  @Post('documents/move')
+  moveDocuments(@Req() req, @Body() body: { documentIds?: number[]; folderId?: number }) {
+    return this.vault.moveDocuments(req, body?.documentIds || [], Number(body?.folderId));
+  }
+
   @Post('documents')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: VAULT_MAX_BYTES } }))
   create(@Req() req, @UploadedFile() file: Express.Multer.File, @Body() body: any) { return this.vault.create(req, file, body || {}); }
@@ -81,6 +130,11 @@ export class VaultController {
   @Get('documents/:id/log')
   log(@Req() req, @Param('id', ParseIntPipe) id: number) { return this.vault.accessLog(req.user.companyId, req.user.role, id); }
 
+  @Get('documents/:id/audience')
+  audienceMembers(@Req() req, @Param('id', ParseIntPipe) id: number) {
+    return this.vault.audienceMembers(req.user.companyId, req.user.role, id);
+  }
+
   @Patch('documents/:id/publish')
   publish(@Req() req, @Param('id', ParseIntPipe) id: number) {
     return this.vault.setStatus(req.user.companyId, req.user.role, req.user.employeeId ?? null, id, 'PUBLISHED');
@@ -89,6 +143,11 @@ export class VaultController {
   @Patch('documents/:id/unpublish')
   unpublish(@Req() req, @Param('id', ParseIntPipe) id: number) {
     return this.vault.setStatus(req.user.companyId, req.user.role, req.user.employeeId ?? null, id, 'UNPUBLISHED');
+  }
+
+  @Patch('documents/:id/pin')
+  pin(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: { pinned?: boolean }) {
+    return this.vault.setPinned(req.user.companyId, req.user.role, id, body?.pinned !== false);
   }
 
   @Delete('documents/:id')

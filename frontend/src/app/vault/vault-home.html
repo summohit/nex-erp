@@ -1,4 +1,6 @@
 <div class="v-page v-drive-page">
+  <div class="v-drive-split" [class.has-panel]="detailsOpen()">
+  <div class="v-drive-split-main">
   <!-- Google Drive Header Row: Interactive Breadcrumb Title + Segmented List/Grid Toggle -->
   <div class="v-drive-header">
     <div class="v-drive-heading-wrap">
@@ -37,6 +39,9 @@
           <svg lucideLayoutGrid size="16"></svg>
         </button>
       </div>
+      <button type="button" class="v-icon-btn v-info-toggle" [class.on]="detailsOpen()" (click)="toggleDetailsPanel()" title="View details" [attr.aria-pressed]="detailsOpen()" aria-label="View details">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+      </button>
     </div>
   </div>
 
@@ -53,13 +58,18 @@
         (valueChange)="folderFilter.set($event ?? null); page.set(1)"></app-searchable-select>
     </div>
 
+    <div class="v-ss-chip v-ss-chip-sm">
+      <app-searchable-select [options]="fileTypeOptions" [value]="typeFilter()" placeholder="All types" [clearable]="true"
+        (valueChange)="typeFilter.set($event ?? null); page.set(1)"></app-searchable-select>
+    </div>
+
     <app-date-preset-filter label="Updated" [preset]="datePreset()"
       (presetChange)="datePreset.set($event)" (rangeChange)="dateRange.set($event); page.set(1)"></app-date-preset-filter>
 
     <button type="button"
             class="v-drive-clear-chips"
-            *ngIf="search() || folderFilter() !== null || onlyNew()"
-            (click)="setSearch(''); folderFilter.set(null); clearDate(); page.set(1)">
+            *ngIf="hasFilters()"
+            (click)="clearAllFilters()">
       Clear filters
     </button>
 
@@ -68,17 +78,62 @@
     </span>
   </div>
 
+  <!-- Pinned / Featured Documents Strip (My Vault home) -->
+  <section class="v-drive-section v-pin-section" *ngIf="view() === 'all' && pinnedDocs().length && !hasFilters()">
+    <h2 class="v-drive-sec-title v-pin-heading">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
+      <span>Pinned</span>
+      <span class="v-pin-count">{{ pinnedDocs().length }}</span>
+    </h2>
+    <div class="v-pin-cards">
+      <div class="v-pcard" *ngFor="let p of pinnedDocs()" (click)="open(p)" (contextmenu)="onDocContextMenu(p, $event)" [title]="'Open ' + p.title">
+        <div class="v-pcard-head">
+          <span class="v-pcard-ico" aria-hidden="true">
+            <app-vault-file-icon [type]="p.fileType" [size]="24"></app-vault-file-icon>
+          </span>
+          <div class="v-pcard-copy">
+            <strong class="v-pcard-title">{{ p.title }}</strong>
+            <span class="v-pcard-meta">
+              {{ p.updatedAt | date:'d MMM y':'+0530' }} &middot; v{{ p.version?.no || 1 }}
+            </span>
+          </div>
+          <div class="v-pcard-corner" [class.has-unpin]="isSuper()">
+            <span class="v-pcard-pinmark" aria-hidden="true" title="Pinned">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/></svg>
+            </span>
+            <button *ngIf="isSuper()" type="button" class="v-pcard-unpin" (click)="unpin(p, $event)" title="Unpin from My Vault" aria-label="Unpin">✕</button>
+          </div>
+        </div>
+        <div class="v-pcard-foot">
+          <span class="v-pcard-folder" *ngIf="p.folder">
+            <svg lucideFolder size="13" [style.color]="colors[p.folder.color]?.fg || '#5f6368'" [style.fill]="colors[p.folder.color]?.fg || '#5f6368'"></svg>
+            <span>{{ p.folder.name }}</span>
+          </span>
+          <div class="v-pcard-badges">
+            <span class="v-new-pill" *ngIf="p.isNew">New</span>
+            <span class="v-pcard-open" aria-hidden="true">Open ↗</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Google Drive Folders Section -->
-  <section class="v-drive-section" *ngIf="view() === 'all' && folders().length && !search() && !onlyNew() && folderFilter() === null">
+  <section class="v-drive-section" *ngIf="view() === 'all' && folders().length && !hasFilters()">
     <h2 class="v-drive-sec-title">Folders</h2>
     <div class="v-folder-cards">
-      <a class="v-fcard" *ngFor="let f of folders()" [routerLink]="['/vault/folder', f.id]">
+      <a class="v-fcard" *ngFor="let f of folders()" [routerLink]="['/vault/folder', f.id]"
+         [class.is-inactive]="f.isActive === false"
+         [class.v-drop-target]="dragOverFolderId() === f.id"
+         (dragover)="onFolderDragOver(f, $event)"
+         (dragleave)="onFolderDragLeave(f)"
+         (drop)="onFolderDrop(f, $event)">
         <svg lucideFolder size="22"
              class="v-fcard-folder-svg"
              [style.color]="colors[f.color]?.fg || '#5f6368'"
              [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
         <span class="v-fcard-text">
-          <strong>{{ f.name }}</strong>
+          <strong>{{ f.name }} <span class="v-inactive-tag" *ngIf="f.isActive === false">Inactive</span></strong>
           <small>{{ f.count }} {{ f.count === 1 ? 'file' : 'files' }}</small>
         </span>
       </a>
@@ -132,10 +187,27 @@
     </div>
     <button type="button"
             class="v-btn v-drive-reset-btn"
-            *ngIf="docs().length && (search() || folderFilter() !== null || onlyNew())"
-            (click)="setSearch(''); folderFilter.set(null); clearDate(); page.set(1)">
+            *ngIf="docs().length && hasFilters()"
+            (click)="clearAllFilters()">
       Clear filters
     </button>
+  </div>
+
+  <!-- Bulk selection bar (Download ZIP / Move) -->
+  <div class="v-bulk-bar" *ngIf="selectedIds().size">
+    <strong>{{ selectedIds().size }} selected</strong>
+    <button type="button" class="v-bulk-btn" (click)="bulkDownloadZip()"
+            [disabled]="bulkZipBusy() || !downloadableSelected().length"
+            [title]="downloadableSelected().length ? 'Download selected files as a .zip archive' : 'Selected documents are view-only'">
+      <svg lucideDownload size="14"></svg>
+      {{ bulkZipBusy() ? 'Preparing ZIP…' : 'Download ZIP' }}
+      <span *ngIf="downloadableSelected().length && downloadableSelected().length !== selectedIds().size">({{ downloadableSelected().length }})</span>
+    </button>
+    <button type="button" class="v-bulk-btn" *ngIf="isSuper()" (click)="bulkMoveSelected()" [disabled]="bulkZipBusy()">
+      <svg lucideFolder size="14"></svg> Move to folder
+    </button>
+    <span class="v-bulk-spacer"></span>
+    <button type="button" class="v-bulk-clear" (click)="clearSelection()" [disabled]="bulkZipBusy()">Clear selection</button>
   </div>
 
   <!-- Google Drive List View -->
@@ -143,21 +215,58 @@
     <table class="v-table v-drive-table">
       <thead>
         <tr>
-          <th>Name</th>
-          <th *ngIf="view() !== 'folder'">Location</th>
-          <th>Version</th>
-          <th>Last modified</th>
+          <th class="v-check-cell">
+            <input type="checkbox" class="v-check" [checked]="allShownSelected()" [indeterminate]="someShownSelected()" (change)="toggleAllShown()" aria-label="Select all shown documents">
+          </th>
+          <th [attr.aria-sort]="sortBy() === 'title' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'title'" (click)="toggleSort('title')">
+              <span>Name</span>
+              <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'title' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+            </button>
+          </th>
+          <th *ngIf="view() !== 'folder'" [attr.aria-sort]="sortBy() === 'folder' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'folder'" (click)="toggleSort('folder')">
+              <span>Location</span>
+              <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'folder' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+            </button>
+          </th>
+          <th *ngIf="isSuper()">Audience</th>
+          <th [attr.aria-sort]="sortBy() === 'version' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'version'" (click)="toggleSort('version')">
+              <span>Version</span>
+              <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'version' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+            </button>
+          </th>
+          <th [attr.aria-sort]="sortBy() === 'updatedAt' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'updatedAt'" (click)="toggleSort('updatedAt')">
+              <span>Last modified</span>
+              <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'updatedAt' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+            </button>
+          </th>
           <th class="v-th-actions"></th>
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let d of shown()" (click)="open(d)" class="v-row-click">
+        <tr *ngFor="let d of shown(); let i = index" (click)="open(d)" class="v-row-click"
+            [class.is-kb-focus]="selectedIndex() === i"
+            [class.is-inspected]="detailsOpen() && inspectedDocId() === d.id"
+            [class.v-row-selected]="isSelected(d)"
+            [attr.data-kb-idx]="i"
+            (contextmenu)="onDocContextMenu(d, $event)"
+            [attr.draggable]="isSuper() ? 'true' : null"
+            [class.is-dragging]="vault.draggingDoc()?.id === d.id"
+            (dragstart)="onDocDragStart(d, $event)"
+            (dragend)="onDocDragEnd()">
+          <td class="v-check-cell" (click)="$event.stopPropagation()">
+            <input type="checkbox" class="v-check" [checked]="isSelected(d)" (change)="toggleSelect(d, $event)" [attr.aria-label]="'Select ' + d.title">
+          </td>
           <td class="v-td-name">
             <div class="v-name">
               <app-vault-file-icon [type]="d.fileType" [size]="24"></app-vault-file-icon>
               <div class="v-name-texts">
                 <div class="v-name-primary">
                   <strong>{{ d.title }}</strong>
+                  <span class="v-pinned-pill" *ngIf="d.isPinned" title="Pinned to My Vault">Pinned</span>
                   <span class="v-new-pill" *ngIf="d.isNew">New</span>
                 </div>
                 <small *ngIf="d.version?.fileName && d.version?.fileName !== d.title">{{ d.version?.fileName }}</small>
@@ -170,6 +279,32 @@
               <span>{{ d.folder.name }}</span>
             </span>
           </td>
+          <td *ngIf="isSuper()" (click)="$event.stopPropagation()">
+            <div class="v-aud-cell" *ngIf="adminRows().get(d.id) as r; else audLoading">
+              <div class="v-aud-top">
+                <span class="v-aud-type" [ngClass]="'is-' + actions.audTone(r.audienceType)">{{ r.audienceType || 'Everyone' }}</span>
+                <span class="v-aud-name" *ngIf="r.audienceLabel && r.audienceLabel !== (r.audienceType || 'Everyone')" [title]="r.audienceLabel">
+                  {{ r.audienceLabel }}
+                </span>
+              </div>
+              <div class="v-aud-people">
+                <div class="v-aud-stack" *ngIf="r.audiencePreview?.length">
+                  <ng-container *ngFor="let p of r.audiencePreview">
+                    <img *ngIf="p.avatarUrl; else audAvIni" [src]="p.avatarUrl" [alt]="p.name" [title]="p.name" class="v-aud-av">
+                    <ng-template #audAvIni>
+                      <span class="v-aud-av v-aud-av-ini" [title]="p.name">{{ actions.initials(p.name) }}</span>
+                    </ng-template>
+                  </ng-container>
+                  <span class="v-aud-more" *ngIf="r.audienceCount > (r.audiencePreview?.length || 0)">+{{ r.audienceCount - (r.audiencePreview?.length || 0) }}</span>
+                </div>
+                <button type="button" class="v-aud-viewall" (click)="actions.showAudience(r, $event)" *ngIf="r.audienceCount > 0"
+                        [title]="'View all ' + r.audienceCount + ' people with access'">
+                  View all ({{ r.audienceCount }})
+                </button>
+              </div>
+            </div>
+            <ng-template #audLoading><span class="v-muted">—</span></ng-template>
+          </td>
           <td><span class="v-ver">v{{ d.version?.no || 1 }}</span></td>
           <td class="v-muted v-nowrap">{{ d.updatedAt | date:'MMM d, y':'+0530' }}</td>
           <td class="v-actions" (click)="$event.stopPropagation()">
@@ -179,6 +314,12 @@
               </button>
               <button type="button" class="v-icon-btn" *ngIf="d.allowDownload" (click)="download(d, $event)" [disabled]="busyId() === d.id" title="Download" aria-label="Download">
                 <svg lucideDownload size="17"></svg>
+              </button>
+              <button type="button" class="v-icon-btn" (click)="copyLink(d, $event)" title="Copy link" aria-label="Copy link">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+              </button>
+              <button type="button" class="v-icon-btn" [class.on]="detailsOpen() && inspectedDocId() === d.id" (click)="inspectDoc(d, $event)" title="File details" aria-label="File details">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
               </button>
               <button type="button" class="v-icon-btn v-star-btn" [class.starred]="d.starred" (click)="toggleStar(d, $event)" [title]="d.starred ? 'Remove from Starred' : 'Add to Starred'" [attr.aria-label]="d.starred ? 'Remove from Starred' : 'Add to Starred'">
                 <svg lucideStar size="17"></svg>
@@ -195,7 +336,15 @@
 
   <!-- Google Drive Grid View (Preview Cards) -->
   <div class="v-grid v-drive-grid" *ngIf="!loading() && filtered().length && layout() === 'grid'">
-    <div class="v-gcard" *ngFor="let d of shown()" (click)="open(d)">
+    <div class="v-gcard" *ngFor="let d of shown(); let i = index; trackBy: trackByDoc" (click)="open(d)"
+         [class.is-kb-focus]="selectedIndex() === i"
+         [class.is-inspected]="detailsOpen() && inspectedDocId() === d.id"
+         [attr.data-kb-idx]="i"
+         (contextmenu)="onDocContextMenu(d, $event)"
+         [attr.draggable]="isSuper() ? 'true' : null"
+         [class.is-dragging]="vault.draggingDoc()?.id === d.id"
+         (dragstart)="onDocDragStart(d, $event)"
+         (dragend)="onDocDragEnd()">
       <!-- Card Header: File Type Icon + Title + Star -->
       <div class="v-gcard-head">
         <app-vault-file-icon [type]="d.fileType" [size]="20"></app-vault-file-icon>
@@ -209,20 +358,19 @@
         </button>
       </div>
 
-      <!-- Inner White Document Sheet Preview Thumbnail -->
+      <!-- Real Viewport-Lazy Document Preview Thumbnail -->
       <div class="v-gcard-preview">
-        <div class="v-gcard-sheet">
-          <app-vault-file-icon [type]="d.fileType" [size]="42"></app-vault-file-icon>
-          <div class="v-gcard-lines" aria-hidden="true">
-            <span></span>
-            <span></span>
-            <span class="short"></span>
-          </div>
-        </div>
+        <app-vault-card-thumb [doc]="d"></app-vault-card-thumb>
         <span class="v-new-pill v-gcard-new" *ngIf="d.isNew">New</span>
         <div class="v-gcard-quick" (click)="$event.stopPropagation()">
           <button type="button" class="v-icon-btn" (click)="open(d)" title="Preview"><svg lucideEye size="16"></svg></button>
           <button type="button" class="v-icon-btn" *ngIf="d.allowDownload" (click)="download(d, $event)" [disabled]="busyId() === d.id" title="Download"><svg lucideDownload size="16"></svg></button>
+          <button type="button" class="v-icon-btn" (click)="copyLink(d, $event)" title="Copy link" aria-label="Copy link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+          </button>
+          <button type="button" class="v-icon-btn" [class.on]="detailsOpen() && inspectedDocId() === d.id" (click)="inspectDoc(d, $event)" title="File details" aria-label="File details">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+          </button>
           <button type="button" class="v-icon-btn" *ngIf="isSuper() && adminRows().get(d.id) as r" (click)="actions.open(r, $event)" title="More actions"><svg lucideEllipsisVertical size="16"></svg></button>
         </div>
       </div>
@@ -250,6 +398,19 @@
       <button type="button" class="v-pg" *ngFor="let p of pageNumbers()" [class.on]="p === page()" [disabled]="p === '…'" (click)="goPage(p)">{{ p }}</button>
       <button type="button" class="v-pg" [disabled]="page() >= pages()" (click)="page.set(page() + 1)"><svg lucideChevronRight size="16"></svg></button>
     </div>
+  </div>
+  </div>
+  <app-vault-details-panel
+    *ngIf="detailsOpen()"
+    [doc]="inspectedDoc()"
+    [adminRow]="inspectedAdminRow()"
+    [isSuper]="isSuper()"
+    (close)="detailsOpen.set(false)"
+    (openDoc)="open($event)"
+    (downloadDoc)="download($event)"
+    (copyLinkDoc)="copyLink($event)"
+    (viewAudience)="actions.showAudience($event)">
+  </app-vault-details-panel>
   </div>
 </div>
 

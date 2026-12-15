@@ -1303,6 +1303,22 @@ button.menu-link {
 /* Arrange my menu (16 Nov 2026) */
 .btn-arrange-menu { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; margin-left: 8px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #334155; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .btn-arrange-menu:hover { background: #f8fafc; border-color: #cbd5e1; }
+.vault-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.vault-count-badge-menu { margin-left: auto; }
 @media (max-width: 1024px) { .btn-arrange-menu { display: none; } }
 
 /* Clock-out timer prompt: scrollable list, compact rows & footer (26 Nov 2026). */

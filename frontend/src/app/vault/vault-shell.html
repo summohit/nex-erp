@@ -57,14 +57,83 @@
       </span>
     </a>
 
-    <search class="v-search-shell">
+    <search class="v-search-shell" [class.is-focused]="searchFocused()" [class.is-open]="showDropdown()" (click)="$event.stopPropagation()">
       <form class="v-search" (submit)="$event.preventDefault(); doSearch()">
         <button type="submit" class="v-search-ico-btn" aria-label="Search">
           <svg lucideSearch size="19"></svg>
         </button>
-        <input type="text" name="q" [(ngModel)]="search" placeholder="Search in Vault" autocomplete="off">
-        <button *ngIf="search" type="button" class="v-search-clear" (click)="search = ''; doSearch()" aria-label="Clear search">✕</button>
+        <input #vaultSearchInput
+               type="text"
+               name="q"
+               [ngModel]="searchQuery()"
+               (ngModelChange)="onSearchInput($event)"
+               (focus)="onSearchFocus()"
+               (keydown)="onSearchKeydown($event)"
+               placeholder="Search in Vault"
+               autocomplete="off"
+               role="combobox"
+               [attr.aria-expanded]="showDropdown()">
+        <kbd class="v-search-slash" *ngIf="!searchQuery() && !searchFocused()" title="Press / to search">/</kbd>
+        <button *ngIf="searchQuery()" type="button" class="v-search-clear" (click)="clearSearch()" aria-label="Clear search">✕</button>
       </form>
+
+      <div class="v-search-drop" *ngIf="showDropdown()" role="listbox">
+        <div class="v-search-loading" *ngIf="suggestLoading() && !matchingFolders().length && !suggestDocs().length">
+          <span class="v-search-spin" aria-hidden="true"></span>
+          <span>Searching Vault...</span>
+        </div>
+
+        <div class="v-search-sec" *ngIf="matchingFolders().length">
+          <div class="v-search-sec-title">Folders</div>
+          <button type="button"
+                  class="v-search-item"
+                  *ngFor="let f of matchingFolders(); let i = index"
+                  [class.is-active]="activeIndex() === i"
+                  (mouseenter)="activeIndex.set(i)"
+                  (click)="pickFolder(f)"
+                  role="option"
+                  [attr.aria-selected]="activeIndex() === i">
+            <svg lucideFolder size="19"
+                 [style.color]="colors[f.color]?.fg || '#5f6368'"
+                 [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
+            <div class="v-search-item-main">
+              <strong class="v-search-item-title">{{ f.name }}</strong>
+              <span class="v-search-item-meta">Folder</span>
+            </div>
+            <span class="v-search-item-count">{{ f.count }} {{ f.count === 1 ? 'file' : 'files' }}</span>
+          </button>
+        </div>
+
+        <div class="v-search-sec" *ngIf="suggestDocs().length">
+          <div class="v-search-sec-title">Documents</div>
+          <button type="button"
+                  class="v-search-item"
+                  *ngFor="let d of suggestDocs(); let i = index"
+                  [class.is-active]="activeIndex() === matchingFolders().length + i"
+                  (mouseenter)="activeIndex.set(matchingFolders().length + i)"
+                  (click)="pickDoc(d)"
+                  role="option"
+                  [attr.aria-selected]="activeIndex() === matchingFolders().length + i">
+            <app-vault-file-icon [type]="d.fileType" [size]="20"></app-vault-file-icon>
+            <div class="v-search-item-main">
+              <strong class="v-search-item-title">{{ d.title }}</strong>
+              <span class="v-search-item-meta">
+                {{ d.folder?.name || 'My Vault' }} &middot; v{{ d.version?.no || 1 }} &middot; {{ d.updatedAt | date:'d MMM y':'+0530' }}
+              </span>
+            </div>
+          </button>
+        </div>
+
+        <div class="v-search-empty" *ngIf="!suggestLoading() && !matchingFolders().length && !suggestDocs().length">
+          No matching folders or documents
+        </div>
+
+        <button type="button" class="v-search-drop-all" (click)="doSearch()">
+          <svg lucideSearch size="15"></svg>
+          <span>Search all files for "{{ searchQuery().trim() }}"</span>
+          <kbd class="v-search-kbd">Enter</kbd>
+        </button>
+      </div>
     </search>
 
     <div class="v-top-right">
@@ -129,11 +198,19 @@
       <div class="v-side-section" *ngIf="folders().length">
         <div class="v-side-title">Folders</div>
         <nav class="v-nav v-folders" aria-label="Folders">
-          <a *ngFor="let f of folders()" [routerLink]="['/vault/folder', f.id]" routerLinkActive="on">
+          <a *ngFor="let f of folders()"
+             [routerLink]="['/vault/folder', f.id]"
+             routerLinkActive="on"
+             [class.is-inactive]="f.isActive === false"
+             [class.v-drop-target]="dragOverFolderId() === f.id"
+             (dragover)="onFolderDragOver(f, $event)"
+             (dragleave)="onFolderDragLeave(f)"
+             (drop)="onFolderDrop(f, $event)">
             <svg lucideFolder size="18"
                  [style.color]="colors[f.color]?.fg || '#5f6368'"
                  [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
             <span class="v-folder-name">{{ f.name }}</span>
+            <span class="v-inactive-tag" *ngIf="f.isActive === false">Off</span>
             <span class="v-count" *ngIf="f.count > 0">{{ f.count }}</span>
           </a>
         </nav>

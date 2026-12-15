@@ -364,6 +364,8 @@
       <!-- Who is on a PIP or serving notice: HR, super admin and reporting
            managers (the card hides itself for everyone else). -->
       <app-people-watch-card></app-people-watch-card>
+      <!-- New in Document Vault (15 Dec 2026): audience-scoped last 14 days; auto-hides when empty -->
+      <app-vault-new-card></app-vault-new-card>
       <!-- Priority Tasks Table (7-col) + Support Tickets Table (5-col) -->
       <section class="grid-12" *ngIf="dashboard()?.common as c">
         <!-- Priority Tasks Table (Sortable, Overdue Xd badge in red, colored dot + label, max 5 rows) -->

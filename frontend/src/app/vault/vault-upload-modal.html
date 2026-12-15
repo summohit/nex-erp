@@ -18,31 +18,31 @@
       <label *ngIf="mode !== 'edit'"
              class="v-drop"
              [class.drag]="dragging()"
-             [class.has]="file()"
+             [class.has]="files().length > 0"
              (dragover)="$event.preventDefault(); dragging.set(true)"
              (dragleave)="dragging.set(false)"
              (drop)="onDrop($event)">
-        <input type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp" (change)="onFile($event)">
+        <input type="file" hidden [attr.multiple]="mode === 'new' ? '' : null" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp" (change)="onFile($event)">
 
-        <ng-container *ngIf="!file(); else chosen">
+        <ng-container *ngIf="!files().length; else chosen">
           <span class="v-drop-medallion" aria-hidden="true">
             <svg lucideCloudUpload size="24"></svg>
           </span>
           <div class="v-drop-copy">
-            <strong>Drag &amp; drop a file here, or <span class="v-drop-browse">browse computer</span></strong>
+            <strong>Drag &amp; drop {{ mode === 'new' ? 'one or more files' : 'a file' }} here, or <span class="v-drop-browse">browse computer</span></strong>
             <div class="v-drop-formats">
               <span>PDF</span>
               <span>DOCX</span>
               <span>XLSX</span>
               <span>PPTX</span>
               <span>PNG / JPG</span>
-              <em class="v-drop-max">Max 25 MB</em>
+              <em class="v-drop-max">Max 25 MB each</em>
             </div>
           </div>
         </ng-container>
 
         <ng-template #chosen>
-          <div class="v-drop-chosen-row">
+          <div class="v-drop-chosen-row" *ngIf="files().length === 1; else multiChosen">
             <span class="v-drop-chosen-ico" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
             </span>
@@ -50,8 +50,23 @@
               <strong>{{ file()!.name }}</strong>
               <span>{{ fileSize(file()!.size) }} · Ready to upload</span>
             </div>
-            <span class="v-drop-replace-pill">Replace file</span>
+            <span class="v-drop-replace-pill">{{ mode === 'new' ? 'Add / replace' : 'Replace file' }}</span>
           </div>
+          <ng-template #multiChosen>
+            <div class="v-multi-wrap">
+              <div class="v-multi-head">
+                <strong>{{ files().length }} files ready to upload</strong>
+                <span class="v-drop-replace-pill">+ Add more</span>
+              </div>
+              <div class="v-multi-list">
+                <div class="v-multi-item" *ngFor="let f of files(); let idx = index">
+                  <span class="v-multi-name" [title]="f.name">{{ f.name }}</span>
+                  <span class="v-multi-size">{{ fileSize(f.size) }}</span>
+                  <button type="button" class="v-multi-rm" (click)="removeFile(idx, $event)" aria-label="Remove file">✕</button>
+                </div>
+              </div>
+            </div>
+          </ng-template>
         </ng-template>
       </label>
 
@@ -67,10 +82,16 @@
       <ng-container *ngIf="mode !== 'version'">
         <!-- 2. Title & Folder 2-Column Row -->
         <div class="v-up-row2">
-          <div class="v-up-field">
+          <div class="v-up-field" *ngIf="!isMulti(); else multiTitleNote">
             <label class="v-label" for="v-up-title">Document title <span class="req" aria-hidden="true">*</span></label>
             <input id="v-up-title" class="v-input" [(ngModel)]="title" maxlength="200" placeholder="Enter document title" required>
           </div>
+          <ng-template #multiTitleNote>
+            <div class="v-up-field">
+              <label class="v-label">Document titles</label>
+              <div class="v-multi-note">Each of the {{ files().length }} files will automatically use its filename as its title.</div>
+            </div>
+          </ng-template>
 
           <div class="v-up-field">
             <label class="v-label" for="v-up-folder">Folder <span class="req" aria-hidden="true">*</span></label>
@@ -132,7 +153,7 @@
             <div class="v-pick-head">
               <div class="v-pick-search">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                <input [(ngModel)]="filterText" placeholder="Filter options…">
+                <input [ngModel]="filterText()" (ngModelChange)="filterText.set($event)" placeholder="Filter options…">
               </div>
               <button type="button" class="v-link" *ngIf="kindCount(k)" (click)="clearKind(k)">Clear selection</button>
             </div>
@@ -142,7 +163,7 @@
             </label>
             <div class="v-pick-hint" *ngIf="k === 'pms'">Or pick specific Project Managers:</div>
             <div class="v-pick-list">
-              <label class="v-pick-row" *ngFor="let r of list(k)" [class.is-checked]="isOn(k, r.id)">
+              <label class="v-pick-row" *ngFor="let r of visibleList(); trackBy: trackByRow" [class.is-checked]="isOn(k, r.id)">
                 <input type="checkbox" [checked]="isOn(k, r.id)" (change)="toggle(k, r.id)">
                 <ng-container *ngIf="r.person">
                   <img *ngIf="r.avatarUrl; else pickIni" [src]="r.avatarUrl" alt="" class="v-pick-avatar">
@@ -150,7 +171,7 @@
                 </ng-container>
                 <span>{{ r.name }}<small *ngIf="r.sub">{{ r.sub }}</small></span>
               </label>
-              <div class="v-pick-empty" *ngIf="!list(k).length">{{ opts() ? 'Nothing matches your search.' : 'Loading options…' }}</div>
+              <div class="v-pick-empty" *ngIf="!visibleList().length">{{ opts() ? 'Nothing matches your search.' : 'Loading options…' }}</div>
             </div>
           </div>
         </div>
@@ -210,8 +231,12 @@
       </ng-container>
       <ng-container *ngIf="mode !== 'version'">
         <button type="button" class="v-btn v-btn-ghost v-mr-auto" (click)="close()" [disabled]="busy()">Cancel</button>
-        <button type="button" class="v-btn" (click)="save(false)" [disabled]="busy()">{{ mode === 'edit' ? 'Save changes' : 'Save as draft' }}</button>
-        <button type="button" class="v-btn v-btn-primary v-up-publish-btn" (click)="save(true)" [disabled]="busy()" *ngIf="mode === 'new' || doc?.status !== 'PUBLISHED'">{{ busy() ? 'Saving…' : 'Publish' }}</button>
+        <button type="button" class="v-btn" (click)="save(false)" [disabled]="busy()">
+          {{ uploadProgress() ? ('Uploading ' + uploadProgress()!.done + '/' + uploadProgress()!.total + '…') : (mode === 'edit' ? 'Save changes' : isMulti() ? ('Save ' + files().length + ' as drafts') : 'Save as draft') }}
+        </button>
+        <button type="button" class="v-btn v-btn-primary v-up-publish-btn" (click)="save(true)" [disabled]="busy()" *ngIf="mode === 'new' || doc?.status !== 'PUBLISHED'">
+          {{ uploadProgress() ? ('Publishing ' + uploadProgress()!.done + '/' + uploadProgress()!.total + '…') : busy() ? 'Saving…' : isMulti() ? ('Publish ' + files().length + ' files') : 'Publish' }}
+        </button>
       </ng-container>
     </div>
   </div>

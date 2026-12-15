@@ -54,10 +54,17 @@
         <app-searchable-select [options]="manageFolderOptions()" [value]="folderFilter()" placeholder="All folders" [clearable]="true"
           (valueChange)="folderFilter.set($event ?? null)"></app-searchable-select>
       </div>
+      <div class="v-ss-chip v-ss-chip-sm">
+        <app-searchable-select [options]="fileTypeOptions" [value]="typeFilter()" placeholder="All types" [clearable]="true"
+          (valueChange)="typeFilter.set($event ?? null)"></app-searchable-select>
+      </div>
       <div class="v-ss-chip">
         <app-searchable-select [options]="statusOptions" [value]="statusFilter() || null" placeholder="All statuses" [clearable]="true"
           (valueChange)="statusFilter.set($event || ''); kpiFilter.set('')"></app-searchable-select>
       </div>
+      <button type="button" class="v-drive-clear-chips" *ngIf="hasFilters()" (click)="clearAllFilters()">
+        Clear filters
+      </button>
     </div>
 
     <!-- 15 Dec 2026: actions for the ticked documents -->
@@ -68,6 +75,12 @@
       </button>
       <button type="button" class="v-bulk-btn" (click)="bulkUnpublish()" [disabled]="bulkBusy() || !toUnpublish().length" [title]="toUnpublish().length ? '' : 'None of the ticked documents is published'">
         <svg lucideEyeOff size="14"></svg> Unpublish<span *ngIf="toUnpublish().length && toUnpublish().length !== selected().size"> ({{ toUnpublish().length }})</span>
+      </button>
+      <button type="button" class="v-bulk-btn" (click)="bulkMove()" [disabled]="bulkBusy()">
+        <svg lucideFolder size="14"></svg> Move to folder
+      </button>
+      <button type="button" class="v-bulk-btn" (click)="bulkDownloadZip()" [disabled]="bulkBusy()">
+        <svg lucideDownload size="14"></svg> Download ZIP
       </button>
       <button type="button" class="v-bulk-btn danger" (click)="bulkDelete()" [disabled]="bulkBusy()">
         <svg lucideTrash2 size="14"></svg> Delete
@@ -82,17 +95,51 @@
         <thead>
           <tr>
             <th class="v-check-cell"><input type="checkbox" class="v-check" [checked]="allShownSelected()" [indeterminate]="someShownSelected()" (change)="toggleAllShown()" [disabled]="!filtered().length" aria-label="Select all shown documents"></th>
-            <th>Name</th><th>Folder</th><th>Audience</th><th>Access</th><th>Status</th><th>Review / Expiry</th><th class="num">Opens</th><th>Updated</th><th></th>
+            <th [attr.aria-sort]="sortBy() === 'title' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+              <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'title'" (click)="toggleSort('title')">
+                <span>Name</span>
+                <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'title' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+              </button>
+            </th>
+            <th [attr.aria-sort]="sortBy() === 'folder' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+              <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'folder'" (click)="toggleSort('folder')">
+                <span>Folder</span>
+                <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'folder' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+              </button>
+            </th>
+            <th>Audience</th>
+            <th>Access</th>
+            <th [attr.aria-sort]="sortBy() === 'status' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+              <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'status'" (click)="toggleSort('status')">
+                <span>Status</span>
+                <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'status' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+              </button>
+            </th>
+            <th>Review / Expiry</th>
+            <th class="num" [attr.aria-sort]="sortBy() === 'opens' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+              <button type="button" class="v-th-sort is-num" [class.is-active]="sortBy() === 'opens'" (click)="toggleSort('opens')">
+                <span>Opens</span>
+                <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'opens' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+              </button>
+            </th>
+            <th [attr.aria-sort]="sortBy() === 'updatedAt' ? (sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'">
+              <button type="button" class="v-th-sort" [class.is-active]="sortBy() === 'updatedAt'" (click)="toggleSort('updatedAt')">
+                <span>Updated</span>
+                <span class="v-sort-ico" aria-hidden="true">{{ sortBy() === 'updatedAt' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+              </button>
+            </th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of filtered()" [class.v-row-selected]="isSelected(r)">
+          <tr *ngFor="let r of filtered()" [class.v-row-selected]="isSelected(r)" (contextmenu)="actions.openContextMenu($event, { adminRow: r })">
             <td class="v-check-cell"><input type="checkbox" class="v-check" [checked]="isSelected(r)" (change)="toggleRow(r)" [attr.aria-label]="'Select ' + r.title"></td>
             <td>
               <div class="v-name">
                 <app-vault-file-icon [type]="r.fileType"></app-vault-file-icon>
                 <div>
                   <strong class="v-link-text" (click)="actions.view(r)">{{ r.title }}</strong>
+                  <span class="v-pinned-pill" *ngIf="r.isPinned" title="Pinned to My Vault" style="margin-left: 6px;">Pinned</span>
                   <small>{{ r.version?.fileName }} · v{{ r.version?.no || 1 }}</small>
                 </div>
               </div>
@@ -103,8 +150,29 @@
               </span>
             </td>
             <td>
-              <div class="v-aud">{{ r.audienceLabel }}</div>
-              <small class="v-muted">{{ r.audienceCount }} {{ r.audienceCount === 1 ? 'person' : 'people' }}</small>
+              <div class="v-aud-cell">
+                <div class="v-aud-top">
+                  <span class="v-aud-type" [ngClass]="'is-' + actions.audTone(r.audienceType)">{{ r.audienceType || 'Everyone' }}</span>
+                  <span class="v-aud-name" *ngIf="r.audienceLabel && r.audienceLabel !== (r.audienceType || 'Everyone')" [title]="r.audienceLabel">
+                    {{ r.audienceLabel }}
+                  </span>
+                </div>
+                <div class="v-aud-people">
+                  <div class="v-aud-stack" *ngIf="r.audiencePreview?.length">
+                    <ng-container *ngFor="let p of r.audiencePreview">
+                      <img *ngIf="p.avatarUrl; else mAudIni" [src]="p.avatarUrl" [alt]="p.name" [title]="p.name" class="v-aud-av">
+                      <ng-template #mAudIni>
+                        <span class="v-aud-av v-aud-av-ini" [title]="p.name">{{ actions.initials(p.name) }}</span>
+                      </ng-template>
+                    </ng-container>
+                    <span class="v-aud-more" *ngIf="r.audienceCount > (r.audiencePreview?.length || 0)">+{{ r.audienceCount - (r.audiencePreview?.length || 0) }}</span>
+                  </div>
+                  <button type="button" class="v-aud-viewall" (click)="actions.showAudience(r, $event)" *ngIf="r.audienceCount > 0"
+                          [title]="'View all ' + r.audienceCount + ' people with access'">
+                    View all ({{ r.audienceCount }})
+                  </button>
+                </div>
+              </div>
             </td>
             <td>
               <span class="v-access-pill" [class.dl]="r.allowDownload">
@@ -140,9 +208,9 @@
   <!-- Folders tab -->
   <div class="v-card" *ngIf="tab() === 'folders'">
     <table class="v-table">
-      <thead><tr><th>Order</th><th>Folder</th><th class="num">Documents</th><th></th></tr></thead>
+      <thead><tr><th>Order</th><th>Folder</th><th>Status</th><th class="num">Documents</th><th></th></tr></thead>
       <tbody>
-        <tr *ngFor="let f of folders(); let i = index; let last = last">
+        <tr *ngFor="let f of folders(); let i = index; let last = last" [class.v-folder-inactive]="f.isActive === false">
           <td class="v-order">
             <button type="button" class="v-icon-btn" [disabled]="i === 0" (click)="moveFolder(f, -1)" title="Move up">▲</button>
             <button type="button" class="v-icon-btn" [disabled]="last" (click)="moveFolder(f, 1)" title="Move down">▼</button>
@@ -153,10 +221,21 @@
               <strong>{{ f.name }}</strong>
             </span>
           </td>
+          <td>
+            <span class="v-status" [ngClass]="f.isActive === false ? 's-unpublished' : 's-published'">
+              {{ f.isActive === false ? 'Inactive' : 'Active' }}
+            </span>
+          </td>
           <td class="num">{{ f.count }}</td>
-          <td class="v-actions">
-            <button type="button" class="v-btn v-btn-sm" (click)="renameFolder(f)"><svg lucidePencil size="14"></svg> Rename</button>
-            <button type="button" class="v-btn v-btn-sm v-btn-danger" (click)="deleteFolder(f)"><svg lucideTrash2 size="14"></svg> Delete</button>
+          <td class="v-actions v-folder-actions">
+            <button type="button" class="v-btn v-fbtn" [ngClass]="f.isActive === false ? 'v-fbtn-activate' : 'v-fbtn-deactivate'" (click)="toggleFolderActive(f)"
+                    [title]="f.isActive === false ? 'Activate folder so its audience can see it again' : 'Deactivate folder to hide it and its documents from all users'">
+              <svg *ngIf="f.isActive !== false" lucideEyeOff size="14"></svg>
+              <svg *ngIf="f.isActive === false" lucideEye size="14"></svg>
+              {{ f.isActive === false ? 'Activate' : 'Deactivate' }}
+            </button>
+            <button type="button" class="v-btn v-fbtn v-fbtn-rename" (click)="renameFolder(f)"><svg lucidePencil size="14"></svg> Rename</button>
+            <button type="button" class="v-btn v-fbtn v-fbtn-delete" (click)="deleteFolder(f)"><svg lucideTrash2 size="14"></svg> Delete</button>
           </td>
         </tr>
       </tbody>

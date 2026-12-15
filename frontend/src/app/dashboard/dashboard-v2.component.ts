@@ -1,6 +1,7 @@
 import { MyPipCardComponent } from './my-pip-card/my-pip-card';
 import { MyProbationCardComponent } from './my-probation-card/my-probation-card';
 import { ProbationWatchCardComponent } from './probation-watch-card/probation-watch-card';
+import { VaultNewCardComponent } from './vault-new-card/vault-new-card';
 import { TaskHoursRequestsTabComponent } from '../projects/task-hours-requests/task-hours-requests-tab';
 import {
   ChangeDetectionStrategy,
@@ -90,6 +91,7 @@ export type TaskSortColumn = 'title' | 'priority' | 'status' | 'dueDate';
     MyPipCardComponent,
     MyProbationCardComponent,
     ProbationWatchCardComponent,
+    VaultNewCardComponent,
     TaskHoursRequestsTabComponent,
     ApexChartCardComponent,
     LucideCheckCircle2,

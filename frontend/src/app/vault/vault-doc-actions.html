@@ -1,7 +1,24 @@
 <!-- Row menu -->
 <div class="v-rowmenu" *ngIf="menuRow() as r" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left" (click)="$event.stopPropagation()">
   <button type="button" (click)="view(r)"><svg lucideEye size="16"></svg> View</button>
+  <button type="button" *ngIf="r.allowDownload" (click)="runContextDownload(r)"><svg lucideDownload size="16"></svg> Download</button>
+  <button type="button" *ngIf="docExtras()?.onDetails" (click)="runContextDetails()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+    File details
+  </button>
+  <button type="button" (click)="copyLink(r.id)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+    Copy link
+  </button>
+  <button type="button" *ngIf="docExtras()?.onStar" (click)="runContextStar()">
+    <svg lucideStar size="16"></svg> {{ docExtras()?.doc?.starred ? 'Remove from Starred' : 'Add to Starred' }}
+  </button>
   <button type="button" (click)="edit(r)"><svg lucidePencil size="16"></svg> Edit details &amp; audience</button>
+  <button type="button" (click)="openMove([r])"><svg lucideFolder size="16"></svg> Move to folder</button>
+  <button type="button" (click)="togglePin(r)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
+    {{ r.isPinned ? 'Unpin from My Vault' : 'Pin to My Vault' }}
+  </button>
   <button type="button" (click)="newVersion(r)"><svg lucideUpload size="16"></svg> Upload new version</button>
   <button type="button" (click)="showVersions(r)"><svg lucideHistory size="16"></svg> Version history</button>
   <button type="button" (click)="showLog(r)"><svg lucideUsers size="16"></svg> Who opened it</button>
@@ -9,6 +26,23 @@
   <button type="button" *ngIf="r.status !== 'PUBLISHED' && r.status !== 'EXPIRED'" (click)="publish(r)"><svg lucideSend size="16"></svg> Publish</button>
   <button type="button" *ngIf="r.status === 'PUBLISHED' || r.status === 'EXPIRED'" (click)="unpublish(r)"><svg lucideEyeOff size="16"></svg> Unpublish</button>
   <button type="button" class="danger" (click)="remove(r)"><svg lucideTrash2 size="16"></svg> Delete</button>
+</div>
+
+<!-- User right-click context menu -->
+<div class="v-rowmenu" *ngIf="userMenu() as u" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left" (click)="$event.stopPropagation()">
+  <button type="button" (click)="openDoc(u.doc.id)"><svg lucideEye size="16"></svg> Open preview</button>
+  <button type="button" *ngIf="u.doc.allowDownload" (click)="runContextDownload()"><svg lucideDownload size="16"></svg> Download</button>
+  <button type="button" *ngIf="u.onDetails" (click)="runContextDetails()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+    File details
+  </button>
+  <button type="button" (click)="copyLink(u.doc.id)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+    Copy link
+  </button>
+  <button type="button" *ngIf="u.onStar" (click)="runContextStar()">
+    <svg lucideStar size="16"></svg> {{ u.doc.starred ? 'Remove from Starred' : 'Add to Starred' }}
+  </button>
 </div>
 
 <!-- Drawer: versions / who opened -->
@@ -103,6 +137,110 @@
       <button type="button" class="v-btn" [ngClass]="c.danger ? 'v-btn-danger-solid' : 'v-btn-primary'" (click)="runConfirm()">
         <svg *ngIf="c.danger" lucideTrash2 size="15"></svg>
         {{ c.ok }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Audience Users Pop-up ("View all") -->
+<div class="v-overlay" *ngIf="audienceModal() as am" (click)="audienceModal.set(null)">
+  <div class="v-modal v-modal-sm v-aud-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="v-modal-head">
+      <span class="v-aud-modal-ico" aria-hidden="true">
+        <svg lucideUsers size="20"></svg>
+      </span>
+      <div>
+        <h3>Who can view this document</h3>
+        <p class="v-aud-modal-sub" [title]="am.row.title">{{ am.row.title }}</p>
+      </div>
+      <button type="button" class="v-x" (click)="audienceModal.set(null)" aria-label="Close">✕</button>
+    </div>
+
+    <div class="v-aud-modal-meta">
+      <span class="v-aud-type" [ngClass]="'is-' + audTone(am.data?.audienceType || am.row.audienceType)">
+        {{ am.data?.audienceType || am.row.audienceType || 'Everyone' }}
+      </span>
+      <span class="v-aud-meta-label" *ngIf="(am.data?.audienceLabel || am.row.audienceLabel) !== (am.data?.audienceType || am.row.audienceType || 'Everyone')">
+        {{ am.data?.audienceLabel || am.row.audienceLabel }}
+      </span>
+      <span class="v-aud-meta-count">{{ am.data ? am.data.count : am.row.audienceCount }} {{ (am.data ? am.data.count : am.row.audienceCount) === 1 ? 'person' : 'people' }}</span>
+    </div>
+
+    <div class="v-aud-modal-search" *ngIf="!am.loading && (am.data?.users?.length || 0) > 4">
+      <svg lucideSearch size="14"></svg>
+      <input type="text" [ngModel]="audienceSearch()" (ngModelChange)="audienceSearch.set($event)" placeholder="Search by name, department or role…">
+      <button type="button" *ngIf="audienceSearch()" (click)="audienceSearch.set('')" aria-label="Clear search">✕</button>
+    </div>
+
+    <div class="v-modal-body v-aud-modal-body">
+      <div class="v-empty v-aud-empty" *ngIf="am.loading"><p>Loading people…</p></div>
+      <div class="v-empty v-aud-empty" *ngIf="!am.loading && !filteredAudienceUsers().length">
+        <p>{{ audienceSearch() ? 'No users match your search.' : 'No active employees match this audience.' }}</p>
+      </div>
+      <div class="v-aud-user-list" *ngIf="!am.loading && filteredAudienceUsers().length">
+        <div class="v-aud-user-row" *ngFor="let u of filteredAudienceUsers()">
+          <img *ngIf="u.avatarUrl; else audIni" [src]="u.avatarUrl" alt="" class="v-avatar v-avatar-sm">
+          <ng-template #audIni><span class="v-avatar v-avatar-sm v-avatar-ini">{{ initials(u.name) }}</span></ng-template>
+          <div class="v-aud-user-copy">
+            <div class="v-aud-user-name">
+              <strong>{{ u.name }}</strong>
+              <span class="v-aud-user-code" *ngIf="u.code">{{ u.code }}</span>
+            </div>
+            <small *ngIf="u.designation || u.department">
+              {{ u.designation }}<ng-container *ngIf="u.designation && u.department"> · </ng-container>{{ u.department }}
+            </small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="v-modal-foot">
+      <button type="button" class="v-btn v-btn-primary" (click)="audienceModal.set(null)">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Move to Folder Pop-up -->
+<div class="v-overlay" *ngIf="moveModal() as mm" (click)="!mm.busy && moveModal.set(null)">
+  <div class="v-modal v-modal-sm v-move-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="v-modal-head">
+      <span class="v-aud-modal-ico" aria-hidden="true">
+        <svg lucideFolder size="20"></svg>
+      </span>
+      <div>
+        <h3>{{ mm.docs.length === 1 ? 'Move document' : 'Move ' + mm.docs.length + ' documents' }}</h3>
+        <p class="v-aud-modal-sub" [title]="mm.docs.length === 1 ? mm.docs[0].title : ''">
+          {{ mm.docs.length === 1 ? mm.docs[0].title : 'Choose a destination folder for the selected files.' }}
+        </p>
+      </div>
+      <button type="button" class="v-x" (click)="!mm.busy && moveModal.set(null)" aria-label="Close">✕</button>
+    </div>
+
+    <div class="v-modal-body v-move-body">
+      <div class="v-empty v-aud-empty" *ngIf="mm.loading"><p>Loading folders…</p></div>
+      <div class="v-move-list" *ngIf="!mm.loading">
+        <button type="button"
+                class="v-move-row"
+                *ngFor="let f of mm.folders"
+                [class.is-selected]="mm.targetId === f.id"
+                [class.is-current]="isCurrentFolder(f.id)"
+                [disabled]="isCurrentFolder(f.id) || mm.busy"
+                (click)="pickMoveFolder(f.id)">
+          <svg lucideFolder size="18" [style.color]="colors[f.color]?.fg || '#5f6368'" [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
+          <span class="v-move-name">
+            {{ f.name }}
+            <span class="v-inactive-tag" *ngIf="f.isActive === false">Inactive</span>
+          </span>
+          <span class="v-move-badge" *ngIf="isCurrentFolder(f.id)">Current</span>
+          <small class="v-move-count" *ngIf="!isCurrentFolder(f.id)">{{ f.count }} {{ f.count === 1 ? 'file' : 'files' }}</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="v-modal-foot">
+      <button type="button" class="v-btn v-btn-ghost" (click)="moveModal.set(null)" [disabled]="mm.busy">Cancel</button>
+      <button type="button" class="v-btn v-btn-primary" (click)="confirmMove()" [disabled]="!mm.targetId || mm.busy">
+        {{ mm.busy ? 'Moving…' : 'Move here' }}
       </button>
     </div>
   </div>

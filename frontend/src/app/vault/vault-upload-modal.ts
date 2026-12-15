@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
-import { Subject, debounceTime, switchMap, catchError, of } from 'rxjs';
+import { Subject, debounceTime, switchMap, catchError, of, from, concatMap, map, toArray } from 'rxjs';
 import {
   LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo,
 } from '@lucide/angular';
@@ -31,7 +31,10 @@ export class VaultUploadModalComponent {
   folders = signal<VaultFolder[]>([]);
   opts = signal<VaultAudienceOptions | null>(null);
 
-  file = signal<File | null>(null);
+  files = signal<File[]>([]);
+  file = computed(() => this.files()[0] || null);
+  isMulti = computed(() => this.mode === 'new' && this.files().length > 1);
+  uploadProgress = signal<{ done: number; total: number } | null>(null);
   dragging = signal(false);
   title = this.doc?.title || '';
   folderPickOptions = computed(() => this.folders().map((f: any) => ({ id: f.id, name: f.name })));
@@ -53,7 +56,8 @@ export class VaultUploadModalComponent {
   };
   allPMs = signal(!!this.doc?.audience?.allPMs);
   openKind = signal<Kind | null>(null);
-  filterText = '';
+  private pinnedIds = signal<Set<any>>(new Set());
+  filterText = signal('');
   count = signal<{ count: number; total: number } | null>(null);
   busy = signal(false);
   private countReq = new Subject<VaultAudience>();
@@ -72,6 +76,18 @@ export class VaultUploadModalComponent {
     if (this.mode !== 'version') this.vault.audienceOptions().subscribe((o) => this.opts.set(o));
     this.countReq.pipe(debounceTime(250), switchMap((a) => this.vault.audienceCount(a).pipe(catchError(() => of(null))))).subscribe((c) => this.count.set(c));
     if (this.mode !== 'version') this.refreshCount();
+    // When editing a document with a specific audience, open its active tab immediately with selected items pinned on top.
+    if (this.mode === 'edit' && !this.everyone()) {
+      const initial: Kind | null =
+        this.sel.people().length ? 'people'
+        : this.sel.departments().length ? 'departments'
+        : (this.allPMs() || this.sel.pms().length) ? 'pms'
+        : null;
+      if (initial) {
+        this.pinnedIds.set(new Set(this.selFor(initial)()));
+        this.openKind.set(initial);
+      }
+    }
   }
 
   heading() { return this.mode === 'new' ? 'Add Document to Vault' : this.mode === 'edit' ? 'Edit document' : 'Upload new version'; }
@@ -102,23 +118,35 @@ export class VaultUploadModalComponent {
   pickEveryone() { this.everyone.set(true); this.openKind.set(null); this.refreshCount(); }
   pickKind(k: Kind) {
     this.everyone.set(false);
-    this.filterText = '';
-    this.openKind.set(this.openKind() === k ? null : k);
+    this.filterText.set('');
+    const next = this.openKind() === k ? null : k;
+    this.pinnedIds.set(next ? new Set(this.selFor(next)()) : new Set());
+    this.openKind.set(next);
     this.refreshCount();
   }
 
-  list(k: Kind): PickRow[] {
-    const o = this.opts(); if (!o) return [];
-    const t = this.filterText.trim().toLowerCase();
+  /** Memoised rows for the open audience picker so Angular never recreates DOM nodes mid-click.
+   *  Selected items are pinned to the top when the picker opens so they are immediately visible during edit. */
+  visibleList = computed<PickRow[]>(() => {
+    const k = this.openKind();
+    const o = this.opts();
+    if (!k || !o) return [];
+    const t = this.filterText().trim().toLowerCase();
+    const pinned = this.pinnedIds();
     const person = (p: VaultAudienceOptions['people'][number]): PickRow =>
       ({ id: p.id, name: p.name, sub: [p.designation, p.department].filter(Boolean).join(' · ') || p.code, avatarUrl: p.avatarUrl, person: true });
     let rows: PickRow[] =
-      k === 'departments' ? o.departments
+      k === 'departments' ? [...o.departments]
       : k === 'pms' ? o.people.filter((p) => p.isPM).map(person)
       : o.people.map(person);
     if (t) rows = rows.filter((r) => `${r.name} ${r.sub || ''}`.toLowerCase().includes(t));
+    if (pinned.size) {
+      rows = [...rows].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)));
+    }
     return rows;
-  }
+  });
+
+  trackByRow = (_: number, r: PickRow) => r.id;
   private selFor(k: Kind) {
     return (this.sel as any)[k];
   }
@@ -134,34 +162,71 @@ export class VaultUploadModalComponent {
   toggleAllPMs() { this.allPMs.set(!this.allPMs()); this.refreshCount(); }
   clearKind(k: Kind) { this.selFor(k).set([]); if (k === 'pms') this.allPMs.set(false); this.refreshCount(); }
 
-  // File
+  // File(s)
   onFile(ev: Event) {
-    const f = (ev.target as HTMLInputElement).files?.[0];
-    if (f) this.setFile(f);
+    const input = ev.target as HTMLInputElement;
+    const list = input.files ? Array.from(input.files) : [];
+    if (list.length) this.addFiles(list);
+    input.value = '';
   }
   onDrop(ev: DragEvent) {
     ev.preventDefault(); this.dragging.set(false);
-    const f = ev.dataTransfer?.files?.[0];
-    if (f) this.setFile(f);
+    const list = ev.dataTransfer?.files ? Array.from(ev.dataTransfer.files) : [];
+    if (list.length) this.addFiles(list);
   }
-  private setFile(f: File) {
-    if (f.size > 25 * 1024 * 1024) { this.toast.error('The file is larger than 25 MB.'); return; }
-    this.file.set(f);
-    if (!this.title.trim()) this.title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+  private addFiles(list: File[]) {
+    const valid: File[] = [];
+    let oversized = 0;
+    for (const f of list) {
+      if (f.size > 25 * 1024 * 1024) oversized++;
+      else valid.push(f);
+    }
+    if (oversized) this.toast.error(`${oversized} file(s) skipped — max 25 MB per file.`);
+    if (!valid.length) return;
+
+    if (this.mode !== 'new') {
+      this.files.set([valid[0]]);
+      return;
+    }
+
+    const existing = this.files();
+    const seen = new Set(existing.map((f) => `${f.name}::${f.size}`));
+    const merged = [...existing];
+    for (const f of valid) {
+      const key = `${f.name}::${f.size}`;
+      if (!seen.has(key) && merged.length < 20) {
+        seen.add(key);
+        merged.push(f);
+      }
+    }
+    if (existing.length + valid.length > 20) {
+      this.toast.error('You can upload up to 20 files at once.');
+    }
+    this.files.set(merged);
+    if (merged.length === 1 && !this.title.trim()) {
+      this.title = merged[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+    }
+  }
+  removeFile(idx: number, ev: Event) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    this.files.update((xs) => xs.filter((_, i) => i !== idx));
   }
   fileSize = fileSize;
   viewOnlyNotPdf() {
-    const n = this.file()?.name || this.doc?.version?.fileName || '';
-    return !this.allowDownload && /\.(docx?|xlsx?|pptx?)$/i.test(n);
+    if (this.allowDownload) return false;
+    if (this.files().length) return this.files().some((f) => /\.(doc|ppt)$/i.test(f.name));
+    const n = this.doc?.version?.fileName || '';
+    return /\.(doc|ppt)$/i.test(n);
   }
 
   close() { if (!this.busy()) this.vault.uploadModal.set(null); }
 
   save(publish: boolean) {
     if (this.busy()) return;
-    if (this.mode !== 'edit' && !this.file()) { this.toast.error('Choose a file to upload.'); return; }
+    if (this.mode !== 'edit' && !this.files().length) { this.toast.error('Choose at least one file to upload.'); return; }
     if (this.mode !== 'version') {
-      if (!this.title.trim()) { this.toast.error('Give the document a title.'); return; }
+      if (!this.isMulti() && !this.title.trim()) { this.toast.error('Give the document a title.'); return; }
       if (!this.folderId) { this.toast.error('Choose a folder.'); return; }
       if (!this.everyone() && !this.hasPicks()) { this.toast.error('Choose who can see this document, or pick Everyone.'); return; }
     }
@@ -171,7 +236,7 @@ export class VaultUploadModalComponent {
       this.vault.changed.update((n) => n + 1);
       this.vault.uploadModal.set(null);
     };
-    const fail = (e: any) => { this.busy.set(false); this.toast.error(e?.error?.message || 'Could not save'); };
+    const fail = (e: any) => { this.busy.set(false); this.uploadProgress.set(null); this.toast.error(e?.error?.message || 'Could not save'); };
 
     if (this.mode === 'version') {
       const fd = new FormData();
@@ -188,16 +253,58 @@ export class VaultUploadModalComponent {
       }).subscribe({ next: () => done(publish ? 'Saved and published' : 'Changes saved'), error: fail });
       return;
     }
-    const fd = new FormData();
-    fd.append('file', this.file()!);
-    fd.append('title', this.title.trim());
-    fd.append('folderId', String(this.folderId));
-    fd.append('description', this.description.trim());
-    fd.append('allowDownload', String(this.allowDownload));
-    fd.append('audience', JSON.stringify(this.audience()));
-    if (this.reviewDate) fd.append('reviewDate', this.reviewDate);
-    if (this.expiryDate) fd.append('expiryDate', this.expiryDate);
-    fd.append('publish', String(publish));
-    this.vault.create(fd).subscribe({ next: () => done(publish ? 'Published — the audience has been notified' : 'Saved as draft'), error: fail });
+
+    const buildForm = (f: File, docTitle: string) => {
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('title', docTitle);
+      fd.append('folderId', String(this.folderId));
+      fd.append('description', this.description.trim());
+      fd.append('allowDownload', String(this.allowDownload));
+      fd.append('audience', JSON.stringify(this.audience()));
+      if (this.reviewDate) fd.append('reviewDate', this.reviewDate);
+      if (this.expiryDate) fd.append('expiryDate', this.expiryDate);
+      fd.append('publish', String(publish));
+      return fd;
+    };
+
+    const chosen = this.files();
+    if (chosen.length === 1) {
+      this.vault.create(buildForm(chosen[0], this.title.trim())).subscribe({
+        next: () => done(publish ? 'Published — the audience has been notified' : 'Saved as draft'),
+        error: fail,
+      });
+      return;
+    }
+
+    // Multi-file sequential upload with live progress counter
+    this.uploadProgress.set({ done: 0, total: chosen.length });
+    from(chosen).pipe(
+      concatMap((f) => {
+        const autoTitle = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || f.name;
+        return this.vault.create(buildForm(f, autoTitle)).pipe(
+          map(() => ({ ok: true, name: f.name })),
+          catchError((e) => of({ ok: false, name: f.name, err: e?.error?.message || 'failed' })),
+          map((res) => {
+            this.uploadProgress.update((p) => (p ? { ...p, done: p.done + 1 } : p));
+            return res;
+          }),
+        );
+      }),
+      toArray(),
+    ).subscribe((results) => {
+      this.busy.set(false);
+      this.uploadProgress.set(null);
+      const okCount = results.filter((r) => r.ok).length;
+      const failed = results.filter((r) => !r.ok);
+      if (okCount) {
+        this.vault.changed.update((n) => n + 1);
+        this.toast.success(publish ? `Uploaded & published ${okCount} documents` : `Saved ${okCount} documents as drafts`);
+      }
+      if (failed.length) {
+        this.toast.error(`${failed.length} file(s) failed: ${failed.map((f) => f.name).join(', ')}`, { duration: 7000 });
+      }
+      if (!failed.length) this.vault.uploadModal.set(null);
+    });
   }
 }

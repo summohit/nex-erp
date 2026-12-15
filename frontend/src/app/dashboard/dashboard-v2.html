@@ -258,6 +258,9 @@
       </article>
     </section>
 
+    <!-- New in Document Vault (15 Dec 2026): audience-scoped last 14 days; auto-hides when empty -->
+    <app-vault-new-card></app-vault-new-card>
+
     <!-- Notice Modal -->
     <div class="nb-backdrop" *ngIf="activeNotice() as n" (click)="dismissNotice(n)">
       <div class="nb-modal" [class.high]="n.priority === 'HIGH'" (click)="$event.stopPropagation()">

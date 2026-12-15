@@ -1,11 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Observable, of } from 'rxjs';
+import { tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 
 /** Document Vault (14 Dec 2026). See docs/Document-Vault-Design.md. */
 export type VaultFileType = 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'file';
 
-export interface VaultFolder { id: number; name: string; color: string; sortOrder: number; count: number; }
+export interface VaultFolder { id: number; name: string; color: string; sortOrder: number; count: number; isActive?: boolean; }
 
 export interface VaultAudience {
   everyone?: boolean;
@@ -23,7 +25,7 @@ export interface VaultDoc {
   title: string;
   description?: string | null;
   folderId: number;
-  folder: { id: number; name: string; color: string } | null;
+  folder: { id: number; name: string; color: string; isActive?: boolean } | null;
   allowDownload: boolean;
   version: { no: number; fileName: string; mimeType?: string; sizeBytes: number; uploadedAt: string; uploadedByName?: string | null } | null;
   fileType: VaultFileType;
@@ -31,13 +33,39 @@ export interface VaultDoc {
   updatedByName?: string | null;
   isNew: boolean;
   starred: boolean;
+  isPinned?: boolean;
+  pinnedAt?: string | null;
+}
+
+export interface VaultAudiencePreview {
+  id: number;
+  name: string;
+  avatarUrl?: string | null;
+}
+
+export interface VaultAudienceDetail {
+  id: number;
+  title: string;
+  audienceType: string;
+  audienceLabel: string;
+  count: number;
+  users: {
+    id: number;
+    name: string;
+    code?: string | null;
+    avatarUrl?: string | null;
+    designation?: string | null;
+    department?: string | null;
+  }[];
 }
 
 export interface VaultManageRow extends VaultDoc {
   status: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'EXPIRED';
   audience: VaultAudience;
+  audienceType?: string;
   audienceLabel: string;
   audienceCount: number;
+  audiencePreview?: VaultAudiencePreview[];
   reviewDate?: string | null;
   expiryDate?: string | null;
   reviewDue: boolean;
@@ -52,16 +80,49 @@ export interface VaultAudienceOptions {
   people: { id: number; name: string; code?: string | null; avatarUrl?: string | null; designation?: string | null; department?: string | null; isPM?: boolean }[];
 }
 
+export interface VaultWhatsNewItem {
+  id: number; title: string;
+  folder: { id: number; name: string; color: string; isActive?: boolean } | null;
+  fileType: 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'file';
+  versionNo: number; kind: 'NEW' | 'UPDATED'; at: string; opened: boolean;
+  /** Super Admin only: unique openers since publish/update vs total audience. */
+  openedByCount?: number;
+  audienceCount?: number;
+}
+export interface VaultWhatsNew { items: VaultWhatsNewItem[]; total?: number; unopened: number; }
+
+export interface VaultOfficePreview {
+  kind: 'docx' | 'xlsx' | 'pptx' | 'unsupported';
+  html?: string;
+  sheets?: { name: string; rows: string[][]; totalRows: number; truncated: boolean }[];
+  slides?: { index: number; title: string; lines: string[] }[];
+  message?: string;
+}
+
+export interface VaultThumb {
+  kind: 'image' | 'xlsx' | 'docx' | 'pptx' | 'pdf' | 'pdf-blob' | 'icon';
+  dataUrl?: string;
+  blobUrl?: string;
+  sheetName?: string;
+  rows?: string[][];
+  title?: string;
+  lines?: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class VaultService {
   private http = inject(HttpClient);
   private api = `${environment.apiUrl}/vault`;
   /** Bumped after an upload/edit so the shell's folder counts refresh. */
   changed = signal(0);
+  /** Shared unread count for the header Document Vault badge and dashboard card. */
+  unopenedCount = signal(0);
   /** The Add / Edit / New version pop-up, opened from anywhere in the vault. */
   uploadModal = signal<null | { mode: 'new' | 'edit' | 'version'; doc?: VaultManageRow; folderId?: number }>(null);
   /** The New folder / Rename folder pop-up. */
   folderModal = signal<null | { folder?: VaultFolder }>(null);
+  /** Active dragged document for drag-and-drop onto folders. */
+  draggingDoc = signal<null | { id: number; title: string; folderId: number }>(null);
 
   folders() { return this.http.get<VaultFolder[]>(`${this.api}/folders`); }
   documents(q: { folderId?: number | null; view?: 'recent' | 'starred' | null; search?: string } = {}) {
@@ -79,21 +140,125 @@ export class VaultService {
     if (versionId) p.versionId = versionId;
     return this.http.get(`${this.api}/documents/${id}/file`, { params: p, responseType: 'blob' });
   }
+  downloadZip(documentIds: number[]) {
+    return this.http.post(`${this.api}/documents/download-zip`, { documentIds }, { responseType: 'blob' });
+  }
+  officePreview(id: number) {
+    return this.http.get<VaultOfficePreview>(`${this.api}/documents/${id}/preview`);
+  }
+
+  // Concurrency-limited (max 3 in-flight) + in-memory cached grid thumbnail loader
+  private thumbCache = new Map<string, VaultThumb>();
+  private thumbActive = 0;
+  private readonly MAX_THUMB_CONCURRENCY = 3;
+  private thumbQueue: { run: () => void; cancel: () => void }[] = [];
+
+  loadThumbnail(docId: number, versionNo: number, fileType?: string): Observable<VaultThumb> {
+    const key = `${docId}:${versionNo}`;
+    const cached = this.thumbCache.get(key);
+    if (cached) return of(cached);
+
+    return new Observable<VaultThumb>((subscriber) => {
+      let httpSub: any = null;
+      let started = false;
+
+      const finish = () => {
+        if (started) {
+          this.thumbActive = Math.max(0, this.thumbActive - 1);
+          this.pumpThumbQueue();
+        }
+      };
+
+      const storeAndEmit = (val: VaultThumb) => {
+        if (this.thumbCache.size >= 300) {
+          const oldest = this.thumbCache.keys().next().value;
+          if (oldest !== undefined) {
+            const old = this.thumbCache.get(oldest);
+            if (old?.blobUrl) URL.revokeObjectURL(old.blobUrl);
+            this.thumbCache.delete(oldest);
+          }
+        }
+        this.thumbCache.set(key, val);
+        subscriber.next(val);
+        subscriber.complete();
+        finish();
+      };
+
+      const entry = {
+        run: () => {
+          started = true;
+          this.thumbActive++;
+          if (fileType === 'pdf') {
+            httpSub = this.http.get(`${this.api}/documents/${docId}/pdf-thumb`, {
+              params: { v: String(versionNo) },
+              responseType: 'blob',
+            }).subscribe({
+              next: (blob) => {
+                const blobUrl = URL.createObjectURL(blob);
+                storeAndEmit({ kind: 'pdf-blob', blobUrl });
+              },
+              error: () => storeAndEmit({ kind: 'icon' }),
+            });
+          } else {
+            httpSub = this.http.get<VaultThumb>(`${this.api}/documents/${docId}/thumbnail`, { params: { v: String(versionNo) } }).subscribe({
+              next: (res) => storeAndEmit(res || { kind: 'icon' }),
+              error: () => storeAndEmit({ kind: 'icon' }),
+            });
+          }
+        },
+        cancel: () => {
+          if (httpSub) httpSub.unsubscribe();
+        },
+      };
+
+      if (this.thumbActive < this.MAX_THUMB_CONCURRENCY) {
+        entry.run();
+      } else {
+        this.thumbQueue.push(entry);
+      }
+
+      return () => {
+        const idx = this.thumbQueue.indexOf(entry);
+        if (idx >= 0) this.thumbQueue.splice(idx, 1);
+        entry.cancel();
+        if (started && httpSub && !httpSub.closed) finish();
+      };
+    });
+  }
+
+  private pumpThumbQueue() {
+    while (this.thumbActive < this.MAX_THUMB_CONCURRENCY && this.thumbQueue.length > 0) {
+      const next = this.thumbQueue.shift();
+      next?.run();
+    }
+  }
+
+  /** Dashboard card + header badge (15 Dec 2026): new or updated for me in the last 14 days. */
+  whatsNew() {
+    return this.http.get<VaultWhatsNew>(`${this.api}/whats-new`).pipe(
+      tap((r) => this.unopenedCount.set(r?.unopened || 0)),
+    );
+  }
 
   // Super Admin
   manage() { return this.http.get<{ rows: VaultManageRow[]; kpi: { total: number; published: number; reviewDue: number; expired: number; draft: number } }>(`${this.api}/manage`); }
   audienceOptions() { return this.http.get<VaultAudienceOptions>(`${this.api}/audience-options`); }
   audienceCount(audience: VaultAudience) { return this.http.post<{ count: number; total: number }>(`${this.api}/audience-count`, { audience }); }
   createFolder(name: string, color: string) { return this.http.post<VaultFolder>(`${this.api}/folders`, { name, color }); }
-  updateFolder(id: number, body: { name?: string; color?: string; sortOrder?: number }) { return this.http.put(`${this.api}/folders/${id}`, body); }
+  updateFolder(id: number, body: { name?: string; color?: string; sortOrder?: number; isActive?: boolean }) { return this.http.put(`${this.api}/folders/${id}`, body); }
   deleteFolder(id: number) { return this.http.delete(`${this.api}/folders/${id}`); }
   create(form: FormData) { return this.http.post<{ id: number; status: string }>(`${this.api}/documents`, form); }
   update(id: number, body: any) { return this.http.put<{ id: number; status: string }>(`${this.api}/documents/${id}`, body); }
   newVersion(id: number, form: FormData) { return this.http.post<{ id: number; versionNo: number }>(`${this.api}/documents/${id}/versions`, form); }
   versions(id: number) { return this.http.get<any[]>(`${this.api}/documents/${id}/versions`); }
   log(id: number) { return this.http.get<any[]>(`${this.api}/documents/${id}/log`); }
+  audienceMembers(id: number) { return this.http.get<VaultAudienceDetail>(`${this.api}/documents/${id}/audience`); }
+  moveDocuments(documentIds: number[], folderId: number) {
+    return this.http.post<{ moved: number; folderId: number; folderName: string }>(`${this.api}/documents/move`, { documentIds, folderId });
+  }
   publish(id: number) { return this.http.patch(`${this.api}/documents/${id}/publish`, {}); }
   unpublish(id: number) { return this.http.patch(`${this.api}/documents/${id}/unpublish`, {}); }
+  pin(id: number, pinned: boolean) { return this.http.patch<{ id: number; isPinned: boolean }>(`${this.api}/documents/${id}/pin`, { pinned }); }
   remove(id: number) { return this.http.delete(`${this.api}/documents/${id}`); }
 
   /** Save a blob with a file name. */
@@ -102,6 +267,30 @@ export class VaultService {
     const a = document.createElement('a');
     a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  /** Copy direct link to a Vault document (enforces audience permissions when opened). */
+  async copyDocLink(id: number): Promise<boolean> {
+    const url = `${window.location.origin}/vault/doc/${id}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
   }
 }
 

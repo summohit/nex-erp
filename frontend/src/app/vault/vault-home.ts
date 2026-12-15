@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -14,6 +14,8 @@ import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/comp
 import { VaultService, VaultManageRow, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
 import { VaultFileIconComponent } from './vault-file-icon';
 import { VaultDocActionsComponent } from './vault-doc-actions';
+import { VaultDetailsPanelComponent } from './vault-details-panel';
+import { VaultCardThumbComponent } from './vault-card-thumb';
 
 /** Document Vault home, a folder, Recent and Starred — one page, four views. */
 @Component({
@@ -23,7 +25,7 @@ import { VaultDocActionsComponent } from './vault-doc-actions';
     CommonModule, FormsModule, RouterLink, VaultFileIconComponent,
     LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
     LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus,
-    SearchableSelectComponent, DatePresetFilterComponent, VaultDocActionsComponent, LucideEllipsisVertical,
+    SearchableSelectComponent, DatePresetFilterComponent, VaultDocActionsComponent, VaultDetailsPanelComponent, VaultCardThumbComponent, LucideEllipsisVertical,
   ],
   templateUrl: './vault-home.html',
   styleUrls: ['./vault.css'],
@@ -32,7 +34,9 @@ export class VaultHomeComponent {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private toast = inject(HotToastService);
+  private el = inject(ElementRef);
   vault = inject(VaultService);
+  @ViewChild('actions') actions!: VaultDocActionsComponent;
   private auth = inject(AuthService);
   /** Super Admins add files and folders (14 Dec 2026: buttons on empty folders and next to the breadcrumb). */
   isSuper = computed(() => ['SUPERADMIN', 'SUPER_ADMIN'].includes(String(this.auth.currentUser()?.role || '').toUpperCase()));
@@ -48,19 +52,114 @@ export class VaultHomeComponent {
   loading = signal(true);
   search = signal('');
   folderFilter = signal<number | null>(null);
+  typeFilter = signal<string | null>(null);
+  readonly fileTypeOptions = [
+    { id: 'pdf', name: 'PDF' },
+    { id: 'excel', name: 'Excel / Sheets' },
+    { id: 'word', name: 'Word / Docs' },
+    { id: 'ppt', name: 'PowerPoint / Slides' },
+    { id: 'image', name: 'Images' },
+    { id: 'file', name: 'Other files' },
+  ];
+  sortBy = signal<'title' | 'folder' | 'version' | 'updatedAt'>('updatedAt');
+  sortDir = signal<'asc' | 'desc'>('desc');
   /** Date filter (14 Dec 2026): the shared Any time / Today / … / Custom range dropdown, on the last update date. */
   datePreset = signal<DatePreset>('ALL');
   dateRange = signal<DateRange>(null);
   onlyNew = computed(() => this.dateRange() !== null);
+  hasFilters = computed(() => !!(this.search() || this.folderFilter() !== null || this.typeFilter() !== null || this.onlyNew()));
   folderOptions = computed(() => this.folders().map((f) => ({ id: f.id, name: f.name })));
   readonly pageSizeOptions = [10, 25, 50].map((n) => ({ id: n, name: String(n) }));
   clearDate() { this.datePreset.set('ALL'); this.dateRange.set(null); }
+  clearAllFilters() {
+    this.setSearch('');
+    this.folderFilter.set(null);
+    this.typeFilter.set(null);
+    this.clearDate();
+    this.page.set(1);
+    this.selectedIndex.set(-1);
+  }
+  toggleSort(col: 'title' | 'folder' | 'version' | 'updatedAt') {
+    if (this.sortBy() === col) {
+      this.sortDir.set(this.sortDir() === 'asc' ? 'desc' : 'asc');
+    } else {
+      this.sortBy.set(col);
+      this.sortDir.set(col === 'title' || col === 'folder' ? 'asc' : 'desc');
+    }
+    this.page.set(1);
+    this.selectedIndex.set(-1);
+  }
   layout = signal<'list' | 'grid'>((localStorage.getItem('vault_layout') as any) || 'list');
   page = signal(1);
   pageSize = signal(10);
   busyId = signal<number | null>(null);
+  selectedIndex = signal(-1);
+  detailsOpen = signal(false);
+  inspectedDocId = signal<number | null>(null);
+  inspectedDoc = computed(() => {
+    const id = this.inspectedDocId();
+    return id ? (this.docs().find((d) => d.id === id) || null) : null;
+  });
+  inspectedAdminRow = computed(() => {
+    const id = this.inspectedDocId();
+    return id ? (this.adminRows().get(id) || null) : null;
+  });
+
+  // Multi-select for bulk ZIP download & Super Admin bulk move
+  selectedIds = signal<Set<number>>(new Set());
+  bulkZipBusy = signal(false);
+  selectedDocs = computed(() => this.docs().filter((d) => this.selectedIds().has(d.id)));
+  downloadableSelected = computed(() => this.selectedDocs().filter((d) => this.isSuper() || d.allowDownload));
+  allShownSelected = computed(() => {
+    const s = this.shown();
+    return s.length > 0 && s.every((d) => this.selectedIds().has(d.id));
+  });
+  someShownSelected = computed(() => !this.allShownSelected() && this.shown().some((d) => this.selectedIds().has(d.id)));
+
+  isSelected(d: VaultDoc) { return this.selectedIds().has(d.id); }
+  toggleSelect(d: VaultDoc, ev?: Event) {
+    ev?.stopPropagation();
+    const s = new Set(this.selectedIds());
+    s.has(d.id) ? s.delete(d.id) : s.add(d.id);
+    this.selectedIds.set(s);
+  }
+  toggleAllShown() {
+    const s = new Set(this.selectedIds());
+    if (this.allShownSelected()) this.shown().forEach((d) => s.delete(d.id));
+    else this.shown().forEach((d) => s.add(d.id));
+    this.selectedIds.set(s);
+  }
+  clearSelection() { this.selectedIds.set(new Set()); }
+
+  bulkDownloadZip() {
+    const list = this.downloadableSelected();
+    if (!list.length || this.bulkZipBusy()) return;
+    this.bulkZipBusy.set(true);
+    this.vault.downloadZip(list.map((d) => d.id)).subscribe({
+      next: (blob) => {
+        this.bulkZipBusy.set(false);
+        const dateStr = new Date().toISOString().slice(0, 10);
+        this.vault.saveBlob(blob, `vault-documents-${dateStr}.zip`);
+        this.toast.success(`Downloaded ${list.length} ${list.length === 1 ? 'document' : 'documents'} as ZIP`);
+      },
+      error: () => {
+        this.bulkZipBusy.set(false);
+        this.toast.error('Could not download selected documents as ZIP');
+      },
+    });
+  }
+
+  bulkMoveSelected() {
+    const list = this.selectedDocs();
+    if (!this.isSuper() || !list.length) return;
+    this.actions.openMove(list.map((d) => ({ id: d.id, title: d.title, folderId: d.folderId })), () => this.clearSelection());
+  }
 
   folder = computed(() => this.folders().find((f) => f.id === this.folderId()) || null);
+  pinnedDocs = computed(() =>
+    this.docs()
+      .filter((d) => d.isPinned)
+      .sort((a, b) => new Date(b.pinnedAt || b.updatedAt).getTime() - new Date(a.pinnedAt || a.updatedAt).getTime()));
   title = computed(() => {
     const v = this.view();
     if (v === 'recent') return 'Recent';
@@ -79,10 +178,23 @@ export class VaultHomeComponent {
   filtered = computed(() => {
     const q = this.search().trim().toLowerCase();
     const f = this.folderFilter();
-    return this.docs().filter((d) =>
-      (!q || `${d.title} ${d.description || ''} ${d.version?.fileName || ''}`.toLowerCase().includes(q)) &&
-      (!f || d.folderId === f) &&
-      (!this.dateRange() || this.inRange(d.updatedAt)));
+    const t = this.typeFilter();
+    const col = this.sortBy();
+    const dir = this.sortDir() === 'asc' ? 1 : -1;
+    return this.docs()
+      .filter((d) =>
+        (!q || `${d.title} ${d.description || ''} ${d.version?.fileName || ''}`.toLowerCase().includes(q)) &&
+        (!f || d.folderId === f) &&
+        (!t || d.fileType === t) &&
+        (!this.dateRange() || this.inRange(d.updatedAt)))
+      .sort((a, b) => {
+        let cmp = 0;
+        if (col === 'title') cmp = a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+        else if (col === 'folder') cmp = (a.folder?.name || '').localeCompare(b.folder?.name || '', undefined, { sensitivity: 'base' });
+        else if (col === 'version') cmp = (a.version?.no || 1) - (b.version?.no || 1);
+        else cmp = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+        return cmp * dir;
+      });
   });
   private inRange(iso: string): boolean {
     const r = this.dateRange();
@@ -112,11 +224,26 @@ export class VaultHomeComponent {
       this.view.set(id ? 'folder' : (data['view'] || 'all'));
       this.folderId.set(id ? Number(id) : null);
       this.folderFilter.set(null);
+      this.typeFilter.set(null);
       this.search.set(qp.get('q') || '');
       this.page.set(1);
+      this.selectedIndex.set(-1);
+      this.clearSelection();
       this.load();
     });
     effect(() => { if (this.vault.changed()) this.load(); });
+    // Ensure adminRows loads even when auth.currentUser() resolves after initial route init.
+    effect(() => {
+      this.vault.changed();
+      if (this.isSuper()) this.loadAdminRows();
+    });
+  }
+
+  private loadAdminRows() {
+    this.vault.manage().subscribe({
+      next: (r) => this.adminRows.set(new Map((r.rows || []).map((x) => [x.id, x]))),
+      error: () => {},
+    });
   }
 
   load() {
@@ -127,18 +254,78 @@ export class VaultHomeComponent {
       next: (d) => { this.docs.set(d || []); this.loading.set(false); },
       error: () => { this.docs.set([]); this.loading.set(false); },
     });
-    // Super Admins get the document menu here too (14 Dec 2026): it needs the full admin row.
-    if (this.isSuper()) {
-      this.vault.manage().subscribe({ next: (r) => this.adminRows.set(new Map((r.rows || []).map((x) => [x.id, x]))), error: () => {} });
-    }
   }
   adminRows = signal<Map<number, VaultManageRow>>(new Map());
 
   setLayout(l: 'list' | 'grid') { this.layout.set(l); localStorage.setItem('vault_layout', l); }
-  setSearch(v: string) { this.search.set(v); this.page.set(1); }
-  goPage(p: number | '…') { if (typeof p === 'number') this.page.set(p); }
+  setSearch(v: string) { this.search.set(v); this.page.set(1); this.selectedIndex.set(-1); }
+  goPage(p: number | '…') { if (typeof p === 'number') { this.page.set(p); this.selectedIndex.set(-1); } }
+
+  onDocContextMenu(d: VaultDoc, ev: MouseEvent) {
+    this.actions.openContextMenu(ev, {
+      adminRow: this.isSuper() ? (this.adminRows().get(d.id) || null) : null,
+      doc: d,
+      onStar: () => this.toggleStar(d),
+      onDownload: d.allowDownload ? () => this.download(d) : undefined,
+      onDetails: () => this.inspectDoc(d),
+    });
+  }
+
+  toggleDetailsPanel() {
+    if (!this.detailsOpen() && !this.inspectedDocId()) {
+      const target = this.shown()[this.selectedIndex()] || this.shown()[0] || null;
+      if (target) this.inspectedDocId.set(target.id);
+    }
+    this.detailsOpen.set(!this.detailsOpen());
+  }
+
+  inspectDoc(d: VaultDoc, ev?: Event) {
+    ev?.stopPropagation();
+    this.inspectedDocId.set(d.id);
+    this.detailsOpen.set(true);
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onListKeydown(ev: KeyboardEvent) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (this.vault.uploadModal() || this.vault.folderModal()) return;
+    if (this.actions?.confirm() || this.actions?.moveModal() || this.actions?.audienceModal() || this.actions?.drawer()) return;
+    const target = ev.target as HTMLElement | null;
+    if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+
+    const items = this.shown();
+    if (!items.length) return;
+
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      const next = this.selectedIndex() < 0 ? 0 : Math.min(items.length - 1, this.selectedIndex() + 1);
+      this.selectedIndex.set(next);
+      this.scrollKbItem(next);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      const next = this.selectedIndex() <= 0 ? 0 : this.selectedIndex() - 1;
+      this.selectedIndex.set(next);
+      this.scrollKbItem(next);
+    } else if (ev.key === 'Enter' && this.selectedIndex() >= 0 && items[this.selectedIndex()]) {
+      ev.preventDefault();
+      this.open(items[this.selectedIndex()]);
+    } else if (ev.key === 'Escape' && this.selectedIndex() >= 0) {
+      this.selectedIndex.set(-1);
+    }
+  }
+
+  private scrollKbItem(idx: number) {
+    setTimeout(() => this.el.nativeElement.querySelector(`[data-kb-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }
 
   open(d: VaultDoc) { this.router.navigate(['/vault/doc', d.id]); }
+  trackByDoc = (_: number, d: VaultDoc) => `${d.id}:${d.version?.no || 1}`;
+  async copyLink(d: VaultDoc, ev?: Event) {
+    ev?.stopPropagation();
+    const ok = await this.vault.copyDocLink(d.id);
+    if (ok) this.toast.success(`Link copied for "${d.title}"`);
+    else this.toast.error('Could not copy link');
+  }
   download(d: VaultDoc, ev?: Event) {
     ev?.stopPropagation();
     this.busyId.set(d.id);
@@ -154,6 +341,61 @@ export class VaultHomeComponent {
         this.docs.update((xs) => xs.map((x) => (x.id === d.id ? { ...x, starred: r.starred } : x)).filter((x) => this.view() !== 'starred' || x.starred));
       },
       error: () => this.toast.error('Could not update the star'),
+    });
+  }
+
+  unpin(d: VaultDoc, ev: Event) {
+    ev.stopPropagation();
+    this.vault.pin(d.id, false).subscribe({
+      next: () => {
+        this.toast.success(`Unpinned "${d.title}"`);
+        this.vault.changed.update((n) => n + 1);
+      },
+      error: () => this.toast.error('Could not unpin document'),
+    });
+  }
+
+  // Drag-and-drop onto folder cards / sidebar (Super Admin only)
+  dragOverFolderId = signal<number | null>(null);
+
+  onDocDragStart(d: VaultDoc, ev: DragEvent) {
+    if (!this.isSuper()) return;
+    this.vault.draggingDoc.set({ id: d.id, title: d.title, folderId: d.folderId });
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', String(d.id));
+    }
+  }
+
+  onDocDragEnd() {
+    this.vault.draggingDoc.set(null);
+    this.dragOverFolderId.set(null);
+  }
+
+  onFolderDragOver(f: VaultFolder, ev: DragEvent) {
+    const doc = this.vault.draggingDoc();
+    if (!this.isSuper() || !doc || doc.folderId === f.id) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+    if (this.dragOverFolderId() !== f.id) this.dragOverFolderId.set(f.id);
+  }
+
+  onFolderDragLeave(f: VaultFolder) {
+    if (this.dragOverFolderId() === f.id) this.dragOverFolderId.set(null);
+  }
+
+  onFolderDrop(f: VaultFolder, ev: DragEvent) {
+    const doc = this.vault.draggingDoc();
+    this.dragOverFolderId.set(null);
+    this.vault.draggingDoc.set(null);
+    if (!this.isSuper() || !doc || doc.folderId === f.id) return;
+    ev.preventDefault();
+    this.vault.moveDocuments([doc.id], f.id).subscribe({
+      next: () => {
+        this.toast.success(`Moved "${doc.title}" to ${f.name}`);
+        this.vault.changed.update((n) => n + 1);
+      },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not move that document'),
     });
   }
 }

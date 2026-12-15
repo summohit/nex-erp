@@ -1,22 +1,23 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
-  LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload,
+  LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload, LucideSearch, LucideFolder, LucideStar,
 } from '@lucide/angular';
-import { VaultService, VaultManageRow, fileSize } from '../services/vault.service';
+import { VaultService, VaultDoc, VaultManageRow, VaultAudienceDetail, VaultFolder, FOLDER_COLORS, fileSize } from '../services/vault.service';
 
 /**
  * The Super Admin's document menu (View, Edit details & audience, Upload new
  * version, Version history, Who opened it, Publish/Unpublish, Delete) with its
- * drawer and confirm pop-up. Shared by Manage Documents and the My Vault lists
- * (14 Dec 2026), so admins don't have to go to Manage Documents for these.
+ * drawer, confirm pop-up, Move to folder pop-up, and Audience pop-up. Shared by
+ * Manage Documents and the My Vault lists (14 Dec 2026).
  */
 @Component({
   selector: 'app-vault-doc-actions',
   standalone: true,
-  imports: [CommonModule, LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload],
+  imports: [CommonModule, FormsModule, LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload, LucideSearch, LucideFolder, LucideStar],
   templateUrl: './vault-doc-actions.html',
   styleUrls: ['./vault.css'],
 })
@@ -25,6 +26,7 @@ export class VaultDocActionsComponent {
   private toast = inject(HotToastService);
   vault = inject(VaultService);
   fileSize = fileSize;
+  colors = FOLDER_COLORS;
 
   private row = signal<VaultManageRow | null>(null);
   menuPos = signal<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -40,23 +42,194 @@ export class VaultDocActionsComponent {
   }>(null);
   busyDownload = signal<number | null>(null);
   menuRow = computed(() => this.row());
+  docExtras = signal<null | { doc?: VaultDoc | null; onStar?: () => void; onDownload?: () => void; onDetails?: () => void }>(null);
+  userMenu = signal<null | { doc: VaultDoc; onStar?: () => void; onDownload?: () => void; onDetails?: () => void }>(null);
+
+  // "View all users" audience modal
+  audienceModal = signal<null | { row: VaultManageRow; loading: boolean; data: VaultAudienceDetail | null }>(null);
+  audienceSearch = signal('');
+  filteredAudienceUsers = computed(() => {
+    const m = this.audienceModal();
+    const users = m?.data?.users || [];
+    const q = this.audienceSearch().trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) =>
+      `${u.name} ${u.code || ''} ${u.designation || ''} ${u.department || ''}`.toLowerCase().includes(q));
+  });
+
+  initials(name: string) {
+    return String(name || '?').split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+  }
+
+  audTone(type?: string | null) {
+    const t = String(type || '').toLowerCase();
+    if (t.includes('department')) return 'dept';
+    if (t.includes('manager') || t === 'pms') return 'pm';
+    if (t.includes('named') || t.includes('people')) return 'people';
+    if (t.includes('custom')) return 'custom';
+    return 'all';
+  }
+
+  showAudience(r: VaultManageRow, ev?: MouseEvent) {
+    ev?.stopPropagation();
+    this.row.set(null);
+    this.audienceSearch.set('');
+    this.audienceModal.set({ row: r, loading: true, data: null });
+    this.vault.audienceMembers(r.id).subscribe({
+      next: (data) => this.audienceModal.update((m) => (m && m.row.id === r.id ? { ...m, loading: false, data } : m)),
+      error: (e) => {
+        this.audienceModal.set(null);
+        this.fail(e);
+      },
+    });
+  }
 
   /** Opens the menu under the clicked button (fixed position, so tables don't clip it). */
   open(r: VaultManageRow | null | undefined, ev: MouseEvent) {
     ev.stopPropagation();
     if (!r) return;
-    if (this.row()?.id === r.id) { this.row.set(null); return; }
+    if (this.row()?.id === r.id) { this.closeMenu(); return; }
+    this.userMenu.set(null);
+    this.docExtras.set(null);
     const b = (ev.currentTarget as HTMLElement).getBoundingClientRect();
     const h = 330;
     const top = b.bottom + h > window.innerHeight ? Math.max(8, b.top - h) : b.bottom + 4;
     this.menuPos.set({ top, left: Math.max(8, b.right - 230) });
     this.row.set(r);
   }
-  @HostListener('document:click') closeMenu() { this.row.set(null); }
+
+  /** Opens a viewport-clamped context menu on right-click (Super Admin or regular user). */
+  openContextMenu(ev: MouseEvent, opts: { adminRow?: VaultManageRow | null; doc?: VaultDoc | null; onStar?: () => void; onDownload?: () => void; onDetails?: () => void }) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const menuW = 236;
+    const estH = opts.adminRow ? 420 : 175;
+    const left = Math.max(8, Math.min(ev.clientX, window.innerWidth - menuW - 8));
+    const top = Math.max(8, Math.min(ev.clientY, window.innerHeight - estH - 8));
+    this.menuPos.set({ top, left });
+    if (opts.adminRow) {
+      this.userMenu.set(null);
+      this.docExtras.set({ doc: opts.doc ?? null, onStar: opts.onStar, onDownload: opts.onDownload, onDetails: opts.onDetails });
+      this.row.set(opts.adminRow);
+    } else if (opts.doc) {
+      this.row.set(null);
+      this.docExtras.set(null);
+      this.userMenu.set({ doc: opts.doc, onStar: opts.onStar, onDownload: opts.onDownload, onDetails: opts.onDetails });
+    }
+  }
+
+  openDoc(id: number) {
+    this.closeMenu();
+    this.router.navigate(['/vault/doc', id]);
+  }
+
+  runContextDownload(r?: VaultManageRow | null) {
+    const ex = this.docExtras();
+    const u = this.userMenu();
+    this.closeMenu();
+    if (ex?.onDownload) ex.onDownload();
+    else if (u?.onDownload) u.onDownload();
+    else if (r) this.download(r);
+  }
+
+  runContextStar() {
+    const ex = this.docExtras();
+    const u = this.userMenu();
+    this.closeMenu();
+    if (ex?.onStar) ex.onStar();
+    else if (u?.onStar) u.onStar();
+  }
+
+  runContextDetails() {
+    const ex = this.docExtras();
+    const u = this.userMenu();
+    this.closeMenu();
+    if (ex?.onDetails) ex.onDetails();
+    else if (u?.onDetails) u.onDetails();
+  }
+
+  async copyLink(id: number) {
+    this.closeMenu();
+    const ok = await this.vault.copyDocLink(id);
+    if (ok) this.toast.success('Document link copied');
+    else this.toast.error('Could not copy link');
+  }
+
+  @HostListener('document:click') closeMenu() {
+    this.row.set(null);
+    this.userMenu.set(null);
+    this.docExtras.set(null);
+  }
+
+  @HostListener('document:keydown.escape') onEsc() {
+    this.closeMenu();
+  }
+
+  // Move to folder modal
+  moveModal = signal<null | {
+    docs: { id: number; title: string; folderId: number }[];
+    folders: VaultFolder[];
+    targetId: number | null;
+    loading: boolean;
+    busy: boolean;
+    onDone?: () => void;
+  }>(null);
+
+  openMove(docs: { id: number; title: string; folderId: number }[], onDone?: () => void) {
+    this.row.set(null);
+    if (!docs.length) return;
+    this.moveModal.set({ docs, folders: [], targetId: null, loading: true, busy: false, onDone });
+    this.vault.folders().subscribe({
+      next: (folders) => this.moveModal.update((m) => (m ? { ...m, folders: folders || [], loading: false } : m)),
+      error: (e) => {
+        this.moveModal.set(null);
+        this.fail(e);
+      },
+    });
+  }
+
+  isCurrentFolder(folderId: number): boolean {
+    const m = this.moveModal();
+    return !!m && m.docs.length > 0 && m.docs.every((d) => d.folderId === folderId);
+  }
+
+  pickMoveFolder(folderId: number) {
+    if (this.isCurrentFolder(folderId)) return;
+    this.moveModal.update((m) => (m ? { ...m, targetId: folderId } : m));
+  }
+
+  confirmMove() {
+    const m = this.moveModal();
+    if (!m || !m.targetId || m.busy) return;
+    this.moveModal.set({ ...m, busy: true });
+    this.vault.moveDocuments(m.docs.map((d) => d.id), m.targetId).subscribe({
+      next: (res) => {
+        const msg = m.docs.length === 1
+          ? `Moved "${m.docs[0].title}" to ${res.folderName}`
+          : `Moved ${res.moved} document${res.moved === 1 ? '' : 's'} to ${res.folderName}`;
+        this.moveModal.set(null);
+        m.onDone?.();
+        this.done(msg);
+      },
+      error: (e) => {
+        this.moveModal.update((cur) => (cur ? { ...cur, busy: false } : cur));
+        this.fail(e);
+      },
+    });
+  }
 
   view(r: VaultManageRow) { this.row.set(null); this.router.navigate(['/vault/doc', r.id]); }
   edit(r: VaultManageRow) { this.row.set(null); this.vault.uploadModal.set({ mode: 'edit', doc: r }); }
   newVersion(r: VaultManageRow) { this.row.set(null); this.vault.uploadModal.set({ mode: 'version', doc: r }); }
+
+  togglePin(r: VaultManageRow) {
+    this.row.set(null);
+    const next = !r.isPinned;
+    this.vault.pin(r.id, next).subscribe({
+      next: () => this.done(next ? 'Pinned to My Vault' : 'Unpinned from My Vault'),
+      error: (e) => this.fail(e),
+    });
+  }
 
   download(r: VaultManageRow, versionId?: number, name?: string) {
     this.busyDownload.set(versionId || r.id);

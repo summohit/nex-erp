@@ -41,6 +41,7 @@ import { OutsideOfficeAnswer, OutsideOfficeService } from '../../shared/services
 import { UploadService } from '../../services/upload.service';
 import { PushNotificationsService } from '../../services/push-notifications.service';
 import { ProjectsService } from '../../services/projects';
+import { VaultService } from '../../services/vault.service';
 
 @Component({
   selector: 'app-header-v2',
@@ -160,6 +161,11 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
   canSeeTicketAlerts = signal<boolean>(false);
   openTicketCount = signal<number>(0);
 
+  // Document Vault unread count badge (15 Dec 2026)
+  private vaultService = inject(VaultService);
+  vaultUnopened = this.vaultService.unopenedCount;
+  private onWindowFocus = () => this.refreshVaultCount();
+
   /**
    * Ticket events now produce real notifications, so an arriving notification is
    * the cue that the open count may have moved. This replaces the old 60-second
@@ -169,7 +175,10 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
   private seenNotificationCount = 0;
   private notificationWatcher = effect(() => {
     const count = this.notificationsService.notifications().length;
-    if (count > this.seenNotificationCount) this.refreshTicketCount();
+    if (count > this.seenNotificationCount) {
+      this.refreshTicketCount();
+      this.refreshVaultCount();
+    }
     this.seenNotificationCount = count;
   });
 
@@ -185,6 +194,8 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
 
     this.checkTodayAttendance();
     this.initTicketAlerts();
+    this.refreshVaultCount();
+    window.addEventListener('focus', this.onWindowFocus);
 
     // Silent: only re-registers a browser that has already said yes. Not
     // redundant — FCM rotates registration tokens on its own schedule, so a
@@ -217,6 +228,11 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     if (this.timerInterval) clearInterval(this.timerInterval);
+    window.removeEventListener('focus', this.onWindowFocus);
+  }
+
+  private refreshVaultCount() {
+    this.vaultService.whatsNew().subscribe({ error: () => { /* keep last known count */ } });
   }
 
   // ─── Ticket alerts ─────────────────────────────────────────────────────────
