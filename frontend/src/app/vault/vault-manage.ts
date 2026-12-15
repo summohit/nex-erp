@@ -108,8 +108,10 @@ export class VaultManageComponent {
     if (!list.length) return;
     const people = list.reduce((a, r) => a + (r.audienceCount || 0), 0);
     this.actions.confirm.set({
-      title: `Publish ${this.plural(list.length)}?`, ok: 'Publish',
+      title: `Publish ${this.plural(list.length)}?`, ok: 'Publish', kind: 'publish',
       text: `${list.map((r) => `"${r.title}"`).join(', ')} will be visible to their audiences (${people} people in total), and they will get a notification.`,
+      lead: `They will be visible to their audiences (${people} ${people === 1 ? 'person' : 'people'} in total), and they will get a notification.`,
+      items: list.map((r) => r.title),
       run: () => this.runBulk(list, (id) => this.vault.publish(id), 'Published'),
     });
   }
@@ -117,8 +119,10 @@ export class VaultManageComponent {
     const list = this.toUnpublish();
     if (!list.length) return;
     this.actions.confirm.set({
-      title: `Unpublish ${this.plural(list.length)}?`, ok: 'Unpublish',
+      title: `Unpublish ${this.plural(list.length)}?`, ok: 'Unpublish', kind: 'unpublish',
       text: `${list.map((r) => `"${r.title}"`).join(', ')} will be hidden from everyone until published again. Nothing is deleted.`,
+      lead: 'They will be hidden from everyone until published again.',
+      items: list.map((r) => r.title), tip: 'Nothing is deleted — versions and history are kept.',
       run: () => this.runBulk(list, (id) => this.vault.unpublish(id), 'Unpublished'),
     });
   }
@@ -126,8 +130,10 @@ export class VaultManageComponent {
     const list = this.selectedRows();
     if (!list.length) return;
     this.actions.confirm.set({
-      title: `Delete ${this.plural(list.length)}?`, ok: `Delete ${list.length}`, danger: true,
+      title: `Delete ${this.plural(list.length)}?`, ok: `Delete ${list.length}`, danger: true, kind: 'delete',
       text: `${list.map((r) => `"${r.title}"`).join(', ')} and all their versions will be deleted. This cannot be undone. (To only hide them, use Unpublish.)`,
+      lead: `These ${list.length === 1 ? 'document' : list.length + ' documents'} and all their versions will be permanently deleted.`,
+      items: list.map((r) => r.title), warn: 'This cannot be undone.', tip: 'To only hide them, use Unpublish instead.',
       run: () => this.runBulk(list, (id) => this.vault.remove(id), 'Deleted'),
     });
   }
@@ -157,7 +163,7 @@ export class VaultManageComponent {
   renameFolder(f: VaultFolder) { this.vault.folderModal.set({ folder: f }); }
   deleteFolder(f: VaultFolder) {
     this.actions.confirm.set({
-      title: 'Delete this folder?', ok: 'Delete', danger: true,
+      title: 'Delete this folder?', ok: 'Delete', danger: true, kind: 'folder',
       text: f.count ? `"${f.name}" still has ${f.count} document(s). Move or delete them first.` : `"${f.name}" is empty and will be deleted.`,
       run: () => this.vault.deleteFolder(f.id).subscribe({ next: () => this.done('Folder deleted'), error: (e) => this.fail(e) }),
     });

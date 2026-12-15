@@ -55,12 +55,55 @@
 
 <!-- Confirm -->
 <div class="v-overlay" *ngIf="confirm() as c" (click)="confirm.set(null)">
-  <div class="v-modal v-modal-sm" (click)="$event.stopPropagation()">
-    <div class="v-modal-head"><h3>{{ c.title }}</h3><button type="button" class="v-x" (click)="confirm.set(null)">✕</button></div>
-    <div class="v-modal-body"><p>{{ c.text }}</p></div>
+  <div class="v-modal v-modal-sm v-confirm" role="alertdialog" aria-modal="true"
+       [ngClass]="'is-' + (c.kind || (c.danger ? 'delete' : 'publish'))"
+       (click)="$event.stopPropagation()">
+    <div class="v-confirm-head">
+      <span class="v-confirm-icon" aria-hidden="true">
+        <ng-container [ngSwitch]="c.kind || (c.danger ? 'delete' : 'publish')">
+          <svg *ngSwitchCase="'publish'" lucideSend size="20"></svg>
+          <svg *ngSwitchCase="'unpublish'" lucideEyeOff size="20"></svg>
+          <svg *ngSwitchDefault lucideTrash2 size="20"></svg>
+        </ng-container>
+      </span>
+      <div class="v-confirm-titles">
+        <h3>{{ c.title }}</h3>
+        <p>{{ c.lead || c.text }}</p>
+      </div>
+      <button type="button" class="v-x" (click)="confirm.set(null)" aria-label="Close">✕</button>
+    </div>
+
+    <div class="v-confirm-body" *ngIf="c.items?.length || c.warn || c.tip">
+      <div class="v-confirm-list" *ngIf="c.items?.length">
+        <div class="v-confirm-list-head">
+          <span>{{ c.items!.length === 1 ? 'Document' : 'Documents' }}</span>
+          <span class="v-confirm-count">{{ c.items!.length }}</span>
+        </div>
+        <ul>
+          <li *ngFor="let name of c.items">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            <span [title]="name">{{ name }}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="v-confirm-warn" *ngIf="c.warn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <span>{{ c.warn }}</span>
+      </div>
+
+      <p class="v-confirm-tip" *ngIf="c.tip">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        <span>{{ c.tip }}</span>
+      </p>
+    </div>
+
     <div class="v-modal-foot">
-      <button type="button" class="v-btn" (click)="confirm.set(null)">Cancel</button>
-      <button type="button" class="v-btn" [ngClass]="c.danger ? 'v-btn-danger-solid' : 'v-btn-primary'" (click)="runConfirm()">{{ c.ok }}</button>
+      <button type="button" class="v-btn v-btn-ghost" (click)="confirm.set(null)">Cancel</button>
+      <button type="button" class="v-btn" [ngClass]="c.danger ? 'v-btn-danger-solid' : 'v-btn-primary'" (click)="runConfirm()">
+        <svg *ngIf="c.danger" lucideTrash2 size="15"></svg>
+        {{ c.ok }}
+      </button>
     </div>
   </div>
 </div>
