@@ -835,10 +835,12 @@ export class EmployeesService {
       const cur = await this.prisma.employee.findFirst({ where: { id, companyId }, select: { firstName: true, lastName: true, bankName: true, bankAccountNumber: true, ifscCode: true } });
       const norm = (v: any) => (v === null || v === undefined ? '' : String(v).trim());
       const curAcc = norm(decryptValue(cur?.bankAccountNumber)).replace(/\s+/g, '');
-      const diff = (k: string, now: string) => data[k] !== undefined && norm(data[k]) !== now;
+      // 16 Dec 2026: filling an EMPTY field (a new joiner's first bank details) is not a change; only replacing a saved value is.
+      const diff = (k: string, now: string) => now !== '' && data[k] !== undefined && norm(data[k]) !== now;
+      const curIfsc = norm(cur?.ifscCode).toUpperCase();
       if (cur && (diff('firstName', norm(cur.firstName)) || diff('lastName', norm(cur.lastName)) || diff('bankName', norm(cur.bankName))
-        || (data.bankAccountNumber !== undefined && norm(data.bankAccountNumber).replace(/\s+/g, '') !== curAcc)
-        || (data.ifscCode !== undefined && norm(data.ifscCode).toUpperCase() !== norm(cur.ifscCode).toUpperCase()))) {
+        || (curAcc !== '' && data.bankAccountNumber !== undefined && norm(data.bankAccountNumber).replace(/\s+/g, '') !== curAcc)
+        || (curIfsc !== '' && data.ifscCode !== undefined && norm(data.ifscCode).toUpperCase() !== curIfsc))) {
         throw new BadRequestException('Name and bank details are used for salary payments, so they change only through a request the Super Admin verifies. Use "Request change" in Bank details.');
       }
     }
