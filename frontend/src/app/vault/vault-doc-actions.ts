@@ -1,3 +1,4 @@
+import { VaultVersionPanelComponent } from './vault-version-panel';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,7 +19,7 @@ import { VaultFileIconComponent } from './vault-file-icon';
 @Component({
   selector: 'app-vault-doc-actions',
   standalone: true,
-  imports: [CommonModule, FormsModule, VaultFileIconComponent, LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload, LucideSearch, LucideFolder, LucideStar],
+  imports: [CommonModule, FormsModule, VaultFileIconComponent, VaultVersionPanelComponent, LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload, LucideSearch, LucideFolder, LucideStar],
   templateUrl: './vault-doc-actions.html',
   styleUrls: ['./vault.css'],
 })
@@ -334,13 +335,15 @@ export class VaultDocActionsComponent {
     });
   }
 
+  /** Version history (16 Dec 2026): the Google Drive-style panel; picking a version opens it in the viewer. */
+  versionsFor = signal<VaultManageRow | null>(null);
   showVersions(r: VaultManageRow) {
     this.row.set(null);
-    this.drawer.set({ kind: 'versions', row: r, items: [], loading: true });
-    this.vault.versions(r.id).subscribe({
-      next: (v) => this.drawer.update((d) => (d ? { ...d, items: v, loading: false } : d)),
-      error: () => this.drawer.update((d) => (d ? { ...d, loading: false } : d)),
-    });
+    this.versionsFor.set(r);
+  }
+  openVersion(r: VaultManageRow, versionId: number | null) {
+    this.versionsFor.set(null);
+    window.location.href = `/vault/doc/${r.id}${versionId ? `?v=${versionId}` : ''}`;
   }
   showLog(r: VaultManageRow) {
     this.row.set(null);

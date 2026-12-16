@@ -1,4 +1,6 @@
 import { VaultAiSummaryComponent } from './vault-ai-summary';
+import { combineLatest } from 'rxjs';
+import { VaultVersionPanelComponent } from './vault-version-panel';
 import { Component, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -19,7 +21,7 @@ import { VaultFileIconComponent } from './vault-file-icon';
   selector: 'app-vault-viewer',
   standalone: true,
   imports: [
-    CommonModule, RouterLink, VaultFileIconComponent, VaultAiSummaryComponent,
+    CommonModule, RouterLink, VaultFileIconComponent, VaultAiSummaryComponent, VaultVersionPanelComponent,
     LucideDownload, LucideStar, LucideLock, LucideMaximize, LucideFileText, LucideChevronLeft, LucideChevronRight, LucideFolder,
   ],
   templateUrl: './vault-viewer.html',
@@ -49,6 +51,13 @@ export class VaultViewerComponent implements OnDestroy {
   copied = signal(false);
   /** AI summary side card (16 Dec 2026). */
   aiOpen = signal(false);
+  /** OnlyOffice (16 Dec 2026): Super Admin can edit Office and text files. */
+  canEdit = computed(() => {
+    const role = String(this.auth.currentUser()?.role || '').toUpperCase();
+    const ext = (this.doc()?.version?.fileName || '').toLowerCase().split('.').pop() || '';
+    return ['SUPERADMIN', 'SUPER_ADMIN'].includes(role) && ['docx', 'xlsx', 'pptx', 'doc', 'xls', 'ppt', 'odt', 'ods', 'odp', 'csv', 'txt', 'rtf'].includes(ext);
+  });
+  openEditor() { window.open(`/vault/edit/${this.doc()!.id}`, '_blank'); }
   private blobUrl: string | null = null;
   private copyTimer: any = null;
   private loadedFolderId: number | null = null;
@@ -82,7 +91,28 @@ export class VaultViewerComponent implements OnDestroy {
   });
 
   constructor() {
-    this.route.paramMap.subscribe((p) => this.load(Number(p.get('id'))));
+    // ?v=<versionId> shows an older version (Super Admin, version history).
+    combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(([p, q]) => {
+      this.viewVersion.set(q.get('v') ? Number(q.get('v')) : null);
+      this.load(Number(p.get('id')));
+    });
+  }
+
+  // ── Version history (16 Dec 2026) ──
+  isSuper = computed(() => ['SUPERADMIN', 'SUPER_ADMIN'].includes(String(this.auth.currentUser()?.role || '').toUpperCase()));
+  viewVersion = signal<number | null>(null);
+  versionsOpen = signal(false);
+  oldVersion = signal<{ versionNo: number; uploadedAt: string; uploadedByName: string | null; label: string | null } | null>(null);
+  showVersion(versionId: number | null) {
+    this.router.navigate([], { relativeTo: this.route, queryParams: { v: versionId || null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+  restoreShown() {
+    const v = this.viewVersion(); const d = this.doc();
+    if (!v || !d || !confirm(`Restore v${this.oldVersion()?.versionNo}? It becomes the newest version; nothing is deleted.`)) return;
+    this.vault.restoreVersion(d.id, v).subscribe({
+      next: (r) => { this.toast.success(`Restored as v${r.versionNo}`); this.showVersion(null); },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not restore this version.'),
+    });
   }
 
   load(id: number) {
@@ -100,6 +130,12 @@ export class VaultViewerComponent implements OnDestroy {
             error: () => this.siblings.set([]),
           });
         }
+        const v = this.viewVersion();
+        this.oldVersion.set(null);
+        if (v) this.vault.versions(d.id).subscribe((rows) => {
+          const r = (rows || []).find((x: any) => x.id === v);
+          if (r && !r.current) this.oldVersion.set(r);
+        });
         if (this.isOffice()) this.loadOfficePreview(d);
         else if (this.canPreview()) this.loadFile(d);
       },
@@ -109,7 +145,7 @@ export class VaultViewerComponent implements OnDestroy {
 
   private loadOfficePreview(d: VaultDoc) {
     this.loadingFile.set(true);
-    this.vault.officePreview(d.id).subscribe({
+    this.vault.officePreview(d.id, this.viewVersion()).subscribe({
       next: (p) => {
         this.loadingFile.set(false);
         this.officePreview.set(p);
@@ -127,7 +163,7 @@ export class VaultViewerComponent implements OnDestroy {
 
   private loadFile(d: VaultDoc) {
     this.loadingFile.set(true);
-    this.vault.file(d.id).subscribe({
+    this.vault.file(d.id, false, this.viewVersion() || undefined).subscribe({
       next: (blob) => {
         this.loadingFile.set(false);
         this.blobUrl = URL.createObjectURL(blob);

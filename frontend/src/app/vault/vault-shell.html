@@ -195,6 +195,16 @@
             <svg lucideUpload size="18"></svg>
             <span>File upload</span>
           </button>
+          <div class="v-new-sep"></div>
+          <button type="button" (click)="createBlank('document')">
+            <span class="v-new-doc is-doc" aria-hidden="true">W</span><span>Document</span>
+          </button>
+          <button type="button" (click)="createBlank('spreadsheet')">
+            <span class="v-new-doc is-sheet" aria-hidden="true">X</span><span>Spreadsheet</span>
+          </button>
+          <button type="button" (click)="createBlank('presentation')">
+            <span class="v-new-doc is-slide" aria-hidden="true">P</span><span>Presentation</span>
+          </button>
         </div>
       </div>
 
@@ -311,6 +321,9 @@
           <span class="v-fab-ico is-upload"><svg lucideUpload size="22"></svg></span>
           <span>Upload file</span>
         </button>
+        <button type="button" class="v-fab-action" (click)="createBlank('document')"><span class="v-fab-ico"><span class="v-new-doc is-doc">W</span></span><span>Document</span></button>
+        <button type="button" class="v-fab-action" (click)="createBlank('spreadsheet')"><span class="v-fab-ico"><span class="v-new-doc is-sheet">X</span></span><span>Spreadsheet</span></button>
+        <button type="button" class="v-fab-action" (click)="createBlank('presentation')"><span class="v-fab-ico"><span class="v-new-doc is-slide">P</span></span><span>Presentation</span></button>
       </div>
     </div>
   </div>

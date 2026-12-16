@@ -30,6 +30,14 @@
       <span class="gdv-viewonly-pill" *ngIf="!d.allowDownload">
         <svg lucideLock size="13"></svg> View only
       </span>
+      <button type="button" class="gdv-pill-btn gdv-pill-outline" *ngIf="isSuper()" [class.on]="versionsOpen()" (click)="versionsOpen.set(true)" title="Version history">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
+        <span>Versions</span>
+      </button>
+      <button type="button" class="gdv-pill-btn gdv-pill-outline" *ngIf="canEdit() && !viewVersion()" (click)="openEditor()" title="Edit this file in MIRA (saves as a new version)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>Edit</span>
+      </button>
       <button type="button" class="gdv-pill-btn gdv-pill-outline gdv-ai-btn" [class.on]="aiOpen()" (click)="aiOpen.set(!aiOpen())" title="Summarize this file with AI">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9z"/></svg>
         <span>Summary</span>
@@ -90,6 +98,13 @@
     <button type="button" class="gdv-ai-x" (click)="aiOpen.set(false)" title="Close">×</button>
     <app-vault-ai-summary [docId]="d.id" [dark]="true"></app-vault-ai-summary>
   </aside>
+  <!-- Viewing an older version (16 Dec 2026) -->
+  <div class="gdv-oldver" [class.with-panel]="versionsOpen()" *ngIf="viewVersion() && oldVersion() as ov">
+    <span class="gdv-oldver-txt">You're viewing <b>v{{ ov.versionNo }}</b><ng-container *ngIf="ov.label"> “{{ ov.label }}”</ng-container> · {{ ov.uploadedAt | date:'d MMM y, h:mm a' }}{{ ov.uploadedByName ? ' · ' + ov.uploadedByName : '' }}</span>
+    <button type="button" class="gdv-oldver-btn is-primary" (click)="restoreShown()">Restore this version</button>
+    <button type="button" class="gdv-oldver-btn" (click)="showVersion(null)">Back to current</button>
+  </div>
+  <app-vault-version-panel *ngIf="versionsOpen() && doc() as d" [docId]="d.id" [title]="d.title" [viewing]="viewVersion()" (view)="showVersion($event)" (restored)="showVersion(null)" (closed)="versionsOpen.set(false)"></app-vault-version-panel>
   <div class="gdv-stage" *ngIf="doc() as d">
     <!-- Prev / Next Sibling Navigation Arrows -->
     <button type="button" class="gdv-nav-arrow is-prev" *ngIf="prevDoc() as prev" (click)="goSibling(prev)" [title]="'Previous: ' + prev.title" aria-label="Previous document">

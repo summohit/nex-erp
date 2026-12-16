@@ -52,8 +52,8 @@ export class VaultController {
   }
 
   @Get('documents/:id/preview')
-  officePreview(@Req() req, @Param('id', ParseIntPipe) id: number) {
-    return this.vault.officePreview(req.user, id);
+  officePreview(@Req() req, @Param('id', ParseIntPipe) id: number, @Query('versionId') versionId?: string) {
+    return this.vault.officePreview(req.user, id, versionId ? Number(versionId) : undefined);
   }
 
   /** Lightweight cached thumbnail for Grid cards (passive: does not log OPEN). */
@@ -153,6 +153,16 @@ export class VaultController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: VAULT_MAX_BYTES } }))
   newVersion(@Req() req, @Param('id', ParseIntPipe) id: number, @UploadedFile() file: Express.Multer.File, @Body() body: any) {
     return this.vault.newVersion(req, id, file, body?.note);
+  }
+
+  /** Version history (16 Dec 2026): restore an old version as the newest; name a version. */
+  @Post('documents/:id/versions/:versionId/restore')
+  restoreVersion(@Req() req, @Param('id', ParseIntPipe) id: number, @Param('versionId', ParseIntPipe) versionId: number) {
+    return this.vault.restoreVersion(req, id, versionId);
+  }
+  @Patch('documents/:id/versions/:versionId')
+  nameVersion(@Req() req, @Param('id', ParseIntPipe) id: number, @Param('versionId', ParseIntPipe) versionId: number, @Body() body: any) {
+    return this.vault.nameVersion(req, id, versionId, body?.label);
   }
 
   @Get('documents/:id/versions')

@@ -209,6 +209,15 @@ export class VaultService {
     return this.http.post(`${this.api}/documents/download-zip`, { documentIds }, { responseType: 'blob' });
   }
   /** AI summary (16 Dec 2026): the saved one (summary null if none yet), or make it. */
+  /** New blank Document / Spreadsheet / Presentation (16 Dec 2026): a Draft for "Only me". */
+  createBlank(kind: 'document' | 'spreadsheet' | 'presentation', folderId?: number | null) {
+    return this.http.post<{ id: number }>(`${this.api}/oo/new`, { kind, folderId: folderId ?? undefined });
+  }
+  ooForceSave(id: number) { return this.http.post<{ saved: boolean; message?: string }>(`${this.api}/oo/forcesave/${id}`, {}); }
+  /** OnlyOffice editor config (16 Dec 2026). */
+  ooConfig(id: number, mode: 'edit' | 'view') {
+    return this.http.get<{ url: string; config: any; watermark: string | null }>(`${this.api}/oo/config/${id}`, { params: { mode } });
+  }
   /** "Suggested for you" on Vault Home (16 Dec 2026). */
   suggested() {
     return this.http.get<VaultSuggestion[]>(`${this.api}/suggested`);
@@ -219,8 +228,8 @@ export class VaultService {
   summarize(id: number, refresh = false) {
     return this.http.post<{ summary: VaultAiSummary; versionNo: number }>(`${this.api}/documents/${id}/summary`, {}, { params: refresh ? { refresh: '1' } : {} });
   }
-  officePreview(id: number) {
-    return this.http.get<VaultOfficePreview>(`${this.api}/documents/${id}/preview`);
+  officePreview(id: number, versionId?: number | null) {
+    return this.http.get<VaultOfficePreview>(`${this.api}/documents/${id}/preview`, { params: versionId ? { versionId } : {} });
   }
 
   // Concurrency-limited (max 3 in-flight) + in-memory cached grid thumbnail loader
@@ -439,6 +448,9 @@ export class VaultService {
   }
   update(id: number, body: any) { return this.http.put<{ id: number; status: string }>(`${this.api}/documents/${id}`, body); }
   newVersion(id: number, form: FormData) { return this.http.post<{ id: number; versionNo: number }>(`${this.api}/documents/${id}/versions`, form); }
+  /** Version history (16 Dec 2026). */
+  restoreVersion(id: number, versionId: number) { return this.http.post<{ versionNo: number; versionId: number }>(`${this.api}/documents/${id}/versions/${versionId}/restore`, {}); }
+  nameVersion(id: number, versionId: number, label: string) { return this.http.patch(`${this.api}/documents/${id}/versions/${versionId}`, { label }); }
   versions(id: number) { return this.http.get<any[]>(`${this.api}/documents/${id}/versions`); }
   log(id: number) { return this.http.get<any[]>(`${this.api}/documents/${id}/log`); }
   audienceMembers(id: number) { return this.http.get<VaultAudienceDetail>(`${this.api}/documents/${id}/audience`); }

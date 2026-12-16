@@ -283,6 +283,18 @@ export class VaultShellComponent implements OnDestroy {
     }
   }
 
+  /** New → Document / Spreadsheet / Presentation (16 Dec 2026): make it, then open the editor in a new tab. */
+  createBlank(kind: 'document' | 'spreadsheet' | 'presentation') {
+    this.newOpen.set(false); this.fabOpen.set(false); this.drawerOpen.set(false);
+    const tab = window.open('', '_blank'); // opened now so the popup blocker allows it
+    this.vault.createBlank(kind, this.currentFolderId()).subscribe({
+      next: (r) => {
+        this.vault.changed.update((n) => n + 1);
+        if (tab) tab.location.href = `/vault/edit/${r.id}`; else window.location.href = `/vault/edit/${r.id}`;
+      },
+      error: (e) => { tab?.close(); alert(e?.error?.message || 'Could not create the file.'); },
+    });
+  }
   openUpload() {
     this.newOpen.set(false);
     this.fabOpen.set(false);

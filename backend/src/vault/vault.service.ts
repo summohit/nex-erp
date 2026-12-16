@@ -80,6 +80,9 @@ const VAULT_STD_BYTES = 25 * 1024 * 1024;
 const VAULT_VIEWABLE_EXT = ['pdf', 'docx', 'xlsx', 'xls', 'csv', 'pptx', 'png', 'jpg', 'jpeg', 'webp', 'gif', ...VAULT_TEXT_EXT];
 const DAY = 86400000;
 
+/** Note on versions saved with Ctrl+S while the editor is still open. */
+const OO_FORCE_NOTE = '(saved while editing)';
+
 @Injectable()
 export class VaultService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(VaultService.name);
@@ -1179,6 +1182,230 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     return { id, versionNo: ver.versionNo };
   }
 
+  // ── OnlyOffice editor (16 Dec 2026) ─────────────────────────────────────
+  // The editor (OnlyOffice Docs, our own container) gets a signed config from
+  // MIRA, downloads the file through a 15-minute signed link, and sends the
+  // edited file back to the callback; it becomes the next version.
+  // Env: ONLYOFFICE_URL, ONLYOFFICE_JWT_SECRET, ONLYOFFICE_BACKEND_URL (how the
+  // editor reaches this backend, e.g. https://mira.ces-pl.com/api).
+  static readonly OO_EDIT = ['docx', 'xlsx', 'pptx', 'doc', 'xls', 'ppt', 'odt', 'ods', 'odp', 'csv', 'txt', 'rtf'];
+  static readonly OO_VIEW = [...VaultService.OO_EDIT, 'pdf'];
+  private ooSecret() {
+    const s = process.env.ONLYOFFICE_JWT_SECRET || '';
+    if (!s || !process.env.ONLYOFFICE_URL) throw new BadRequestException('The document editor is not set up on this server yet.');
+    return s;
+  }
+  private ooDocType(ext: string) {
+    if (['xlsx', 'xls', 'ods', 'csv'].includes(ext)) return 'cell';
+    if (['pptx', 'ppt', 'odp'].includes(ext)) return 'slide';
+    if (ext === 'pdf') return 'pdf';
+    return 'word';
+  }
+
+  private async ooKey(docId: number) {
+    const base = await this.prisma.vaultDocumentVersion.findFirst({
+      where: { documentId: docId, NOT: { note: { endsWith: OO_FORCE_NOTE } } },
+      orderBy: { versionNo: 'desc' }, select: { id: true, versionNo: true },
+    });
+    return `mira-vault-${docId}-${base?.id || 0}-v${base?.versionNo || 0}`;
+  }
+
+  /** Signed editor config. mode 'edit' = Super Admin only. */
+  async ooConfig(user: any, id: number, mode: 'edit' | 'view') {
+    const secret = this.ooSecret();
+    const jwt = require('jsonwebtoken');
+    const v = await this.viewer(user);
+    const sup = this.isSuper(v.role);
+    if (mode === 'edit' && !sup) throw new ForbiddenException('Only Super Admin can edit documents.');
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: v.companyId } });
+    if (!d) throw new NotFoundException('Document not found');
+    if (!sup && !(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
+    const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId || -1, documentId: id } });
+    if (!ver) throw new NotFoundException('File not found');
+    const ext = (ver.fileName.toLowerCase().split('.').pop() || '');
+    if (!(mode === 'edit' ? VaultService.OO_EDIT : VaultService.OO_VIEW).includes(ext)) throw new BadRequestException(`.${ext} files can't be ${mode === 'edit' ? 'edited' : 'opened'} in the editor.`);
+    const base = (process.env.ONLYOFFICE_BACKEND_URL || '').replace(/\/$/, '');
+    const fileTok = jwt.sign({ p: 'oo-file', ver: ver.id }, secret, { expiresIn: '15m' });
+    const cbTok = jwt.sign({ p: 'oo-cb', doc: id, ver: ver.id, c: v.companyId }, secret, { expiresIn: '7d' });
+    const view = mode === 'view';
+    const noCopy = view && !sup && !d.allowDownload;
+    const config: any = {
+      documentType: this.ooDocType(ext),
+      document: {
+        fileType: ext, title: ver.fileName,
+        // One editing session per key. Ctrl+S saves (notes ending "(saved while editing)")
+        // keep the key so people still editing stay together; a closed-session save,
+        // an upload or a restore starts a new key, as OnlyOffice requires.
+        key: await this.ooKey(id),
+        url: `${base}/vault/oo/file/${ver.id}?t=${fileTok}`,
+        permissions: { edit: !view, download: !noCopy, print: !noCopy, copy: !noCopy, comment: !view, review: !view },
+      },
+      editorConfig: {
+        mode, lang: 'en', region: 'en-IN',
+        user: { id: String(v.employeeId ?? v.userId), name: v.name },
+        customization: { autosave: true, forcesave: true, compactHeader: true, hideRightMenu: false, feedback: false, help: false, uiTheme: 'theme-light' },
+        ...(view ? {} : { callbackUrl: `${base}/vault/oo/callback/${id}?t=${cbTok}` }),
+      },
+    };
+    if (noCopy) config.document.permissions.chat = false;
+    config.token = jwt.sign(config, secret);
+    if (view) this.prisma.vaultAccessLog.create({ data: { companyId: v.companyId, documentId: id, versionId: ver.id, employeeId: v.employeeId, action: 'OPEN' } as any }).catch(() => undefined);
+    return { url: process.env.ONLYOFFICE_URL, config, watermark: noCopy ? this.stampText(v) : null };
+  }
+
+  /**
+   * New blank Document / Spreadsheet / Presentation (16 Dec 2026), Super Admin.
+   * Made from OnlyOffice's empty templates (backend/assets/vault-templates), saved
+   * as a Draft with the usual title, folder and audience; the browser then opens it in the editor.
+   */
+  async createBlank(req: any, body: any) {
+    this.assertSuper(req.user.role);
+    const kinds: Record<string, { ext: string; mime: string }> = {
+      document: { ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+      spreadsheet: { ext: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      presentation: { ext: 'pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+    };
+    const k = kinds[String(body?.kind || '')];
+    if (!k) throw new BadRequestException('Choose Document, Spreadsheet or Presentation.');
+    const fs = require('fs'); const path = require('path');
+    const where = [path.join(process.cwd(), 'assets/vault-templates'), path.join(__dirname, '../../assets/vault-templates'), path.join(__dirname, '../../../assets/vault-templates')]
+      .map((d: string) => path.join(d, `new.${k.ext}`)).find((p: string) => fs.existsSync(p));
+    if (!where) throw new BadRequestException('Blank templates are missing on the server.');
+    const bytes: Buffer = fs.readFileSync(where);
+    // Like Drive: "Untitled document", or "Untitled document (2)" if that name is taken.
+    const folderId = Number(body?.folderId) || (await this.prisma.vaultFolder.findFirst({ where: { companyId: req.user.companyId, isActive: true }, orderBy: [{ parentId: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }], select: { id: true } }))?.id;
+    if (!folderId) throw new BadRequestException('Create a folder first.');
+    const wanted = String(body?.title || '').trim() || `Untitled ${body.kind}`;
+    let title = wanted;
+    for (let n = 2; n < 50; n++) {
+      const taken = await this.prisma.vaultDocument.findFirst({ where: { companyId: req.user.companyId, folderId, title: { equals: title, mode: 'insensitive' } }, select: { id: true } });
+      if (!taken) break;
+      title = `${wanted} (${n})`;
+    }
+    const stem = (title || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'Untitled';
+    const file = { buffer: bytes, size: bytes.length, originalname: `${stem}.${k.ext}`, mimetype: k.mime } as Express.Multer.File;
+    return this.create(req, file, { ...body, folderId, title, publish: 'false', audience: body?.audience ?? { onlyMe: true } });
+  }
+
+  /** "Save version" button: tell the editor to save now (same as Ctrl+S). */
+  async ooForceSave(user: any, id: number) {
+    const secret = this.ooSecret();
+    this.assertSuper(String(user.role || '').toUpperCase());
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: user.companyId }, select: { id: true } });
+    if (!d) throw new NotFoundException('Document not found');
+    const payload = { c: 'forcesave', key: await this.ooKey(id) };
+    const token = require('jsonwebtoken').sign(payload, secret);
+    const res = await fetch(`${String(process.env.ONLYOFFICE_URL).replace(/\/$/, '')}/coauthoring/CommandService.ashx`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...payload, token }),
+    }).then((r) => r.json()).catch(() => null);
+    // error 0 = saving; 4 = nothing changed since the last save.
+    const err = Number(res?.error ?? -1);
+    if (err === 4) return { saved: false, message: 'No changes since the last version.' };
+    if (err !== 0) throw new BadRequestException('Could not save right now. Press Ctrl+S in the editor.');
+    return { saved: true };
+  }
+
+  /** The file, for the editor only (signed link, 15 minutes). */
+  async ooFile(verId: number, token: string) {
+    const jwt = require('jsonwebtoken');
+    let t: any;
+    try { t = jwt.verify(String(token || ''), this.ooSecret()); } catch { throw new ForbiddenException('Link expired'); }
+    if (t?.p !== 'oo-file' || t.ver !== verId) throw new ForbiddenException('Link not valid');
+    const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: verId } });
+    if (!ver) throw new NotFoundException('File not found');
+    return { bytes: await this.readFile(ver.fileUrl), fileName: ver.fileName, mime: ver.mimeType || 'application/octet-stream' };
+  }
+
+  /**
+   * OnlyOffice save callback. status 2 = everyone closed the file (final save),
+   * 6 = force-save while editing. Both become the next version. Always answers {error:0}
+   * unless the request is not genuine.
+   */
+  async ooCallback(docId: number, token: string, body: any, authHeader?: string) {
+    const jwt = require('jsonwebtoken');
+    const secret = this.ooSecret();
+    let t: any;
+    try { t = jwt.verify(String(token || ''), secret); } catch (e: any) { this.logger.warn(`OnlyOffice callback doc ${docId}: bad link token (${e?.message})`); return { error: 1 }; }
+    if (t?.p !== 'oo-cb' || t.doc !== docId) return { error: 1 };
+    // OnlyOffice also signs the body: trust only the signed copy.
+    let data = body || {};
+    const signed = body?.token || String(authHeader || '').replace(/^Bearer\s+/i, '');
+    if (signed) { try { const x = jwt.verify(signed, secret); data = x.payload || x; } catch (e: any) { this.logger.warn(`OnlyOffice callback doc ${docId}: bad body token (${e?.message})`); return { error: 1 }; } }
+    else { this.logger.warn(`OnlyOffice callback doc ${docId}: unsigned`); return { error: 1 }; }
+    const status = Number(data.status);
+    this.logger.log(`OnlyOffice callback doc ${docId}: status ${status}${data.url ? ' (file ready)' : ''}`);
+    if (![2, 6].includes(status) || !data.url) return { error: 0 };
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id: docId, companyId: t.c } });
+    if (!d) return { error: 0 };
+    const res = await fetch(String(data.url));
+    if (!res.ok) { this.logger.warn(`OnlyOffice save for doc ${docId}: download ${res.status}`); return { error: 1 }; }
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const base = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: t.ver } });
+    // Closing right after Ctrl+S sends the file again. OnlyOffice tells us when the last
+    // edit happened (lastsave): if it is before the Ctrl+S version was stored, nothing
+    // changed since, so mark that version as final instead of making a copy.
+    const cur = d.currentVersionId ? await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId } }) : null;
+    const lastEdit = data.lastsave ? new Date(data.lastsave).getTime() : NaN;
+    if (cur && String(cur.note || '').startsWith('Edited in MIRA') && Number.isFinite(lastEdit) && lastEdit <= new Date(cur.uploadedAt).getTime()) {
+      if (status === 2 && String(cur.note).endsWith(OO_FORCE_NOTE)) {
+        await this.prisma.vaultDocumentVersion.update({ where: { id: cur.id }, data: { note: String(cur.note).replace(` ${OO_FORCE_NOTE}`, '') } });
+      }
+      this.logger.log(`OnlyOffice doc ${docId}: closed with no edits since v${cur.versionNo}, no new version`);
+      return { error: 0 };
+    }
+    const ext = String(data.filetype || base?.fileName.split('.').pop() || 'docx').toLowerCase();
+    const stem = String(base?.fileName || d.title).replace(/\.[^.]+$/, '');
+    const editorId = Number(Array.isArray(data.users) ? data.users[0] : NaN);
+    const emp = Number.isFinite(editorId) ? await this.prisma.employee.findFirst({ where: { id: editorId }, select: { id: true, firstName: true, lastName: true } }) : null;
+    const actor = emp ? `${emp.firstName} ${emp.lastName || ''}`.trim() : 'Document editor';
+    const last = await this.prisma.vaultDocumentVersion.findFirst({ where: { documentId: docId }, orderBy: { versionNo: 'desc' } });
+    const mimeByExt: Record<string, string> = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+    const file = { buffer: bytes, size: bytes.length, originalname: `${stem}.${ext}`, mimetype: mimeByExt[ext] || 'application/octet-stream' } as Express.Multer.File;
+    const fakeReq: any = { user: { companyId: d.companyId, employeeId: emp?.id ?? null, role: 'SUPERADMIN' }, protocol: 'https', get: () => '' };
+    const ver = await this.storeVersion(file, fakeReq, docId, (last?.versionNo || 0) + 1, actor, `Edited in MIRA${status === 6 ? ` ${OO_FORCE_NOTE}` : ''}`);
+    const saved = await this.prisma.vaultDocument.update({ where: { id: docId }, data: { currentVersionId: ver.id, updatedByName: actor } });
+    if (saved.status === 'PUBLISHED' && status === 2) this.notifyAudience(saved, 'version', emp?.id ?? null).catch(() => undefined);
+    this.audit({ companyId: d.companyId, employeeId: emp?.id ?? null, sub: null, role: 'SUPERADMIN' }, { action: 'NEW_VERSION', targetType: 'DOCUMENT', targetId: docId, targetName: saved.title, folderId: saved.folderId, details: `v${ver.versionNo} · edited in MIRA by ${actor}` });
+    return { error: 0 };
+  }
+
+  /**
+   * Version history (16 Dec 2026), Super Admin. Restore = copy the old file as the
+   * newest version (nothing is deleted), like Google Drive.
+   */
+  async restoreVersion(req: any, id: number, versionId: number) {
+    const u = req.user;
+    this.assertSuper(u.role);
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: u.companyId } });
+    if (!d) throw new NotFoundException('Document not found');
+    const old = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: versionId, documentId: id } });
+    if (!old) throw new NotFoundException('Version not found');
+    if (old.id === d.currentVersionId) throw new BadRequestException('This is already the current version.');
+    const bytes = await this.readFile(old.fileUrl);
+    const file = { buffer: bytes, size: bytes.length, originalname: old.fileName, mimetype: old.mimeType || 'application/octet-stream' } as Express.Multer.File;
+    const last = await this.prisma.vaultDocumentVersion.findFirst({ where: { documentId: id }, orderBy: { versionNo: 'desc' } });
+    const actor = (await this.viewer(u)).name;
+    const ver = await this.storeVersion(file, req, id, (last?.versionNo || 0) + 1, actor, `Restored from v${old.versionNo}${(old as any).label ? ` "${(old as any).label}"` : ''}`);
+    const saved = await this.prisma.vaultDocument.update({ where: { id }, data: { currentVersionId: ver.id, updatedByName: actor } });
+    if (saved.status === 'PUBLISHED') this.notifyAudience(saved, 'version', u.employeeId).catch(() => undefined);
+    this.audit(u, { action: 'NEW_VERSION', targetType: 'DOCUMENT', targetId: id, targetName: saved.title, folderId: saved.folderId, details: `v${ver.versionNo} · restored from v${old.versionNo}` });
+    return { id, versionNo: ver.versionNo, versionId: ver.id };
+  }
+
+  /** Name (or un-name, with '') a version. */
+  async nameVersion(req: any, id: number, versionId: number, label: string) {
+    const u = req.user;
+    this.assertSuper(u.role);
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: u.companyId }, select: { id: true, title: true, folderId: true } });
+    if (!d) throw new NotFoundException('Document not found');
+    const v = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: versionId, documentId: id } });
+    if (!v) throw new NotFoundException('Version not found');
+    const name = String(label || '').trim().slice(0, 80) || null;
+    await this.prisma.vaultDocumentVersion.update({ where: { id: versionId }, data: { label: name } as any });
+    this.audit(u, { action: 'EDIT', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: name ? `Named v${v.versionNo} "${name}"` : `Removed the name of v${v.versionNo}` });
+    return { versionId, label: name };
+  }
+
   /** Atomic move of one or many documents to another folder (Super Admin only). */
   async moveDocuments(req: any, documentIds: number[], folderId: number) {
     const u = req.user;
@@ -1464,7 +1691,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** In-browser preview payload for Office files (.docx, .xlsx/.xls, .pptx). */
-  async officePreview(user: any, id: number) {
+  async officePreview(user: any, id: number, versionId?: number) {
     const v = await this.viewer(user);
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: v.companyId } });
     if (!d) throw new NotFoundException('Document not found');
@@ -1472,7 +1699,9 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     if (!sup) {
       if (!(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
     }
-    const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId || -1, documentId: id } });
+    // An older version (version history): Super Admin only.
+    if (versionId && !sup) throw new NotFoundException('Document not found');
+    const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: versionId || d.currentVersionId || -1, documentId: id } });
     if (!ver) throw new NotFoundException('File not found');
 
     const bytes = await this.readFile(ver.fileUrl);

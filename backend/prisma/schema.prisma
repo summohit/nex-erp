@@ -6020,6 +6020,8 @@ model VaultDocumentVersion {
   /// AI summary (16 Dec 2026): {points, actions, partial, fromImage}, made once per version.
   aiSummary      Json?
   aiSummaryAt    DateTime?
+  /// Version history (16 Dec 2026): a name like "Final for audit"; named versions are listed first.
+  label          String?
 
   @@index([documentId])
 }
