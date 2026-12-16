@@ -5945,10 +5945,17 @@ model VaultFolder {
   color     String   @default("blue") // blue | purple | green | yellow | red | teal
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
+  /// Sub-folders (16 Dec 2026): up to 3 levels. Null = top level.
+  parentId  Int?
+  /// Who sees this folder (same shape as VaultDocument.audience). Null = same
+  /// as the parent folder (Everyone at the top). A person must match every
+  /// level above a document, and the document itself, to see it.
+  audience  Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([companyId])
+  @@index([parentId])
 }
 
 model VaultDocument {
@@ -5990,6 +5997,9 @@ model VaultDocumentVersion {
   uploadedById   Int?
   uploadedByName String?
   uploadedAt     DateTime @default(now())
+  /// Search inside files (16 Dec 2026): the file's text (PDF, Word, Excel,
+  /// PowerPoint, CSV, TXT), read once on upload. '' = nothing readable.
+  contentText    String?  @db.Text
 
   @@index([documentId])
 }
@@ -6005,6 +6015,30 @@ model VaultAccessLog {
 
   @@index([documentId])
   @@index([companyId, employeeId, at])
+}
+
+/// Vault audit (16 Dec 2026): who opened, downloaded, shared, changed, moved
+/// or deleted which document or folder. Super Admin only; kept 30 days.
+model VaultAuditLog {
+  id         Int      @id @default(autoincrement())
+  companyId  Int
+  at         DateTime @default(now())
+  actorId    Int?
+  actorName  String?
+  /// OPEN | DOWNLOAD | ZIP_DOWNLOAD | UPLOAD | NEW_VERSION | EDIT | AUDIENCE | ACCESS | PUBLISH | UNPUBLISH | MOVE | PIN | UNPIN | DELETE
+  /// FOLDER_CREATE | FOLDER_RENAME | FOLDER_MOVE | FOLDER_AUDIENCE | FOLDER_ACTIVE | FOLDER_INACTIVE | FOLDER_DELETE
+  action     String
+  targetType String // DOCUMENT | FOLDER
+  targetId   Int?
+  targetName String?
+  /// Folder path at the time, e.g. "HR Policy › Leave"
+  path       String?
+  /// Human-readable change, e.g. "Everyone → HR + 2 people"
+  details    String?  @db.Text
+
+  @@index([companyId, at])
+  @@index([companyId, action])
+  @@index([actorId])
 }
 
 model VaultStar {

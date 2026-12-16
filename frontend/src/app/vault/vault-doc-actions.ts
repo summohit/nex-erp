@@ -22,6 +22,8 @@ import { VaultService, VaultDoc, VaultManageRow, VaultAudienceDetail, VaultFolde
   styleUrls: ['./vault.css'],
 })
 export class VaultDocActionsComponent {
+  /** Move dialog: show a sub-folder's full path (16 Dec 2026). */
+  pathName = (p: { name: string }) => p.name;
   private router = inject(Router);
   private toast = inject(HotToastService);
   vault = inject(VaultService);

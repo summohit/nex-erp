@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import * as fs from 'fs';
 import { join } from 'path';
 import axios from 'axios';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { storeUploadedFile } from '../upload/store-uploaded-file';
@@ -32,6 +33,9 @@ export interface VaultAudience {
   /** Chosen Project Managers by name (14 Dec 2026). */
   pmIds?: number[];
   employeeIds?: number[];
+  /** "Only me" (16 Dec 2026): private to the person who set it (ownerId); nobody else in the audience. */
+  onlyMe?: boolean;
+  ownerId?: number | null;
 }
 
 type Viewer = {
@@ -104,6 +108,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
 
   /** ANY match. Everyone, or one of the picked groups, or named. */
   matches(a: VaultAudience | null | undefined, v: Viewer): boolean {
+    if (a?.onlyMe) return !!v.employeeId && v.employeeId === a.ownerId;
     if (!a || a.everyone) return true;
     if (v.departmentId && a.departmentIds?.includes(v.departmentId)) return true;
     if (v.designationId && a.designationIds?.includes(v.designationId)) return true;
@@ -119,6 +124,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     let a = raw;
     if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = {}; } }
     a = a || {};
+    if (a.onlyMe) return { onlyMe: true, ownerId: Number(a.ownerId) || null };
     const ints = (xs: any) => [...new Set((Array.isArray(xs) ? xs : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
     const out: VaultAudience = {
       everyone: !!a.everyone,
@@ -167,11 +173,15 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
-  async audienceCount(companyId: number, role: string, raw: any) {
+  async audienceCount(companyId: number, role: string, raw: any, folderId?: number) {
     this.assertSuper(role);
     const a = this.normaliseAudience(raw);
     const all = await this.everyoneShaped(companyId);
-    return { count: all.filter((v) => this.matches(a, v)).length, total: all.length };
+    if (a.onlyMe) return { count: 1, total: all.length, folderCount: 1 }; // just you
+    const fm = folderId ? await this.folderMap(companyId) : null;
+    // With a folder: only people that folder (and its parents) reaches can see it.
+    const inFolder = fm && fm.has(folderId!) ? all.filter((v) => this.folderReaches(folderId!, v, fm)) : all;
+    return { count: inFolder.filter((v) => this.matches(a, v)).length, total: all.length, folderCount: inFolder.length };
   }
 
   async audienceOptions(companyId: number, role: string) {
@@ -198,7 +208,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Audience type, summary label, headcount, and avatar preview for the Vault tables. */
-  private async audienceSummaries(companyId: number, docs: { id: number; audience: any }[], preloadedEveryone?: Viewer[]) {
+  private async audienceSummaries(companyId: number, docs: { id: number; audience: any; folderId?: number }[], preloadedEveryone?: Viewer[], fm?: Map<number, any>) {
     const [deps, des, projs] = await Promise.all([
       this.prisma.department.findMany({ where: { companyId }, select: { id: true, name: true } }),
       this.prisma.designation.findMany({ where: { companyId }, select: { id: true, name: true } }),
@@ -212,13 +222,17 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const title = (r: string) => r.charAt(0) + r.slice(1).toLowerCase().replace(/_/g, ' ');
     for (const d of docs) {
       const a = this.normaliseAudience(d.audience);
+      // A document reaches only people its folders reach too (16 Dec 2026).
       const matched = everyone
-        .filter((v) => this.matches(a, v))
+        .filter((v) => this.matches(a, v) && (!fm || d.folderId == null || this.folderReaches(d.folderId, v, fm)))
         .sort((x, y) => x.name.localeCompare(y.name));
 
       let type = 'Everyone';
       const parts: string[] = [];
-      if (a.everyone) {
+      if (a.onlyMe) {
+        type = 'Only me';
+        parts.push('Only me');
+      } else if (a.everyone) {
         parts.push('Everyone');
       } else {
         const hasDept = !!a.departmentIds?.length;
@@ -277,42 +291,290 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   async folders(user: any) {
     await this.ensureFolders(user.companyId);
     const sup = this.isSuper(user.role);
-    const folders = await this.prisma.vaultFolder.findMany({
-      where: sup ? { companyId: user.companyId } : { companyId: user.companyId, isActive: true },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-    });
+    const v = await this.viewer(user);
+    const fm = await this.folderMap(user.companyId);
+    const all = [...fm.values()].sort((a, b) => (a.sortOrder - b.sortOrder) || (a.id - b.id));
+    // Readers see only folders whose whole chain is open to them (16 Dec 2026).
+    const folders = sup ? all : all.filter((f) => this.folderOpen(f.id, v, fm));
     const docs = sup
       ? await this.prisma.vaultDocument.findMany({ where: { companyId: user.companyId }, select: { id: true, folderId: true } })
-      : await this.visibleDocs(await this.viewer(user));
-    return folders.map((f) => ({ ...f, count: docs.filter((d) => d.folderId === f.id).length }));
+      : await this.visibleDocs(v);
+    const shown = new Set(folders.map((f) => f.id));
+    let sums = new Map<number, any>();
+    if (sup) {
+      // A folder's audience label/count is what it effectively reaches (its whole chain).
+      const everyone = await this.everyoneShaped(user.companyId);
+      const base = await this.audienceSummaries(user.companyId, folders.map((f) => ({ id: f.id, audience: f.audience ?? { everyone: true } })), everyone);
+      for (const f of folders) {
+        const b = base.get(f.id)!;
+        const reach = everyone.filter((p) => this.folderReaches(f.id, p, fm));
+        sums.set(f.id, { ...b, label: f.audience == null ? (f.parentId ? 'Same as parent folder' : 'Everyone') : b.label, count: reach.length, preview: reach.slice(0, 3).map((p) => ({ id: p.employeeId, name: p.name, avatarUrl: p.avatarUrl || null })), inherited: f.audience == null });
+      }
+    }
+    return folders.map((f) => {
+      const sub = [f.id, ...this.descendants(f.id, fm)].filter((id) => shown.has(id));
+      return {
+        ...f,
+        parentId: f.parentId && shown.has(f.parentId) ? f.parentId : (sup ? f.parentId : null),
+        depth: this.depthOf(f.id, fm),
+        path: this.chain(f.id, fm).reverse().map((x) => ({ id: x.id, name: x.name })),
+        count: docs.filter((d) => d.folderId === f.id).length,
+        totalCount: docs.filter((d) => sub.includes(d.folderId)).length,
+        subfolderCount: folders.filter((x) => x.parentId === f.id).length,
+        audience: sup ? f.audience : undefined,
+        audienceSummary: sup ? sums.get(f.id) : undefined,
+      };
+    });
   }
 
-  async createFolder(companyId: number, role: string, body: { name?: string; color?: string }) {
+  /** Folder audience from a request: null / 'inherit' = same as parent. */
+  private folderAudienceIn(raw: any, user?: any, before?: any): any {
+    if (raw === undefined) return undefined;
+    if (raw === null || raw === 'inherit' || raw?.inherit) return null;
+    return this.withOwner(this.normaliseAudience(raw), user, before);
+  }
+
+  /** No two folders with the same name side by side (same parent), ignoring case (16 Dec 2026). */
+  private async assertUniqueFolderName(companyId: number, name: string, parentId: number | null, exceptId?: number) {
+    const clash = await this.prisma.vaultFolder.findFirst({
+      where: { companyId, parentId: parentId ?? null, name: { equals: name.trim(), mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      select: { id: true },
+    });
+    if (clash) throw new BadRequestException(`A folder called "${name.trim()}" already exists here. Pick another name.`);
+  }
+
+  /** "Only me": the owner is whoever set it (kept when someone else re-saves it). */
+  private withOwner(a: VaultAudience, user?: any, before?: any): VaultAudience {
+    if (!a.onlyMe) return a;
+    const prev = this.normaliseAudience(before);
+    return { onlyMe: true, ownerId: prev.onlyMe && prev.ownerId ? prev.ownerId : (user?.employeeId ?? a.ownerId ?? null) };
+  }
+
+  async createFolder(companyId: number, role: string, body: { name?: string; color?: string; parentId?: number | null; audience?: any }, actor?: any) {
     this.assertSuper(role);
     const name = String(body?.name || '').trim().slice(0, 80);
     if (!name) throw new BadRequestException('Give the folder a name.');
+    const parentId = body?.parentId ? Number(body.parentId) : null;
+    if (parentId) {
+      const fm = await this.folderMap(companyId);
+      if (!fm.has(parentId)) throw new BadRequestException('Choose a valid parent folder.');
+      if (this.depthOf(parentId, fm) >= 3) throw new BadRequestException('Folders can go 3 levels deep at most.');
+    }
+    await this.assertUniqueFolderName(companyId, name, parentId);
+    const audience = this.folderAudienceIn(body?.audience, actor);
     const last = await this.prisma.vaultFolder.findFirst({ where: { companyId }, orderBy: { sortOrder: 'desc' } });
-    return this.prisma.vaultFolder.create({ data: { companyId, name, color: body?.color || 'blue', sortOrder: (last?.sortOrder || 0) + 1 } });
+    const created = await this.prisma.vaultFolder.create({
+      data: { companyId, name, color: body?.color || 'blue', sortOrder: (last?.sortOrder || 0) + 1, parentId, audience: audience ?? undefined },
+    });
+    if (actor) this.audienceText(companyId, created.audience, true).then((aud) => this.audit(actor, { action: 'FOLDER_CREATE', targetType: 'FOLDER', targetId: created.id, targetName: created.name, folderId: created.id, details: `Audience: ${aud}` })).catch(() => undefined);
+    return created;
   }
 
-  async updateFolder(companyId: number, role: string, id: number, body: { name?: string; color?: string; sortOrder?: number; isActive?: boolean }) {
+  async updateFolder(companyId: number, role: string, id: number, body: { name?: string; color?: string; sortOrder?: number; isActive?: boolean; parentId?: number | null; audience?: any }, actor?: any) {
     this.assertSuper(role);
     const f = await this.prisma.vaultFolder.findFirst({ where: { id, companyId } });
     if (!f) throw new NotFoundException('Folder not found');
     const name = body.name !== undefined ? String(body.name).trim().slice(0, 80) : f.name;
     if (!name) throw new BadRequestException('Give the folder a name.');
     const isActive = body.isActive !== undefined ? !!body.isActive : f.isActive;
-    return this.prisma.vaultFolder.update({ where: { id }, data: { name, color: body.color ?? f.color, sortOrder: body.sortOrder ?? f.sortOrder, isActive } });
+    const data: any = { name, color: body.color ?? f.color, sortOrder: body.sortOrder ?? f.sortOrder, isActive };
+    if (body.parentId !== undefined) {
+      const parentId = body.parentId ? Number(body.parentId) : null;
+      if (parentId) {
+        const fm = await this.folderMap(companyId);
+        if (!fm.has(parentId)) throw new BadRequestException('Choose a valid parent folder.');
+        if (parentId === id || this.descendants(id, fm).has(parentId)) throw new BadRequestException('A folder cannot go inside itself or its own sub-folder.');
+        if (this.depthOf(parentId, fm) + this.subtreeHeight(id, fm) > 3) throw new BadRequestException('Folders can go 3 levels deep at most.');
+      }
+      data.parentId = parentId;
+    }
+    if (name.toLowerCase() !== f.name.toLowerCase() || data.parentId !== undefined) {
+      await this.assertUniqueFolderName(companyId, name, data.parentId !== undefined ? data.parentId : f.parentId, id);
+    }
+    const aud = this.folderAudienceIn(body.audience, actor, f.audience);
+    if (aud !== undefined) data.audience = aud === null ? Prisma.DbNull : aud;
+    const fmBefore = actor ? await this.folderMap(companyId) : null;
+    const saved = await this.prisma.vaultFolder.update({ where: { id }, data });
+    if (actor) this.auditFolderChanges(actor, f, saved, fmBefore!).catch(() => undefined);
+    return saved;
   }
 
-  async deleteFolder(companyId: number, role: string, id: number) {
+  private async auditFolderChanges(actor: any, before: any, after: any, fmBefore: Map<number, any>) {
+    const base = { targetType: 'FOLDER' as const, targetId: after.id, targetName: after.name, folderId: after.id };
+    if (before.name !== after.name) this.audit(actor, { ...base, action: 'FOLDER_RENAME', details: `"${before.name}" → "${after.name}"` });
+    if ((before.parentId ?? null) !== (after.parentId ?? null)) {
+      const fmAfter = await this.folderMap(actor.companyId);
+      const p = (fid: number | null, fm: Map<number, any>) => (fid ? this.chain(fid, fm).reverse().map((f) => f.name).join(' › ') : 'Top level');
+      this.audit(actor, { ...base, action: 'FOLDER_MOVE', details: `${p(before.parentId, fmBefore)} → ${p(after.parentId, fmAfter)}` });
+    }
+    if (JSON.stringify(before.audience ?? null) !== JSON.stringify(after.audience ?? null)) {
+      const [from, to] = await Promise.all([this.audienceText(actor.companyId, before.audience, true), this.audienceText(actor.companyId, after.audience, true)]);
+      this.audit(actor, { ...base, action: 'FOLDER_AUDIENCE', details: `${from} → ${to}` });
+    }
+    if (before.isActive !== after.isActive) this.audit(actor, { ...base, action: after.isActive ? 'FOLDER_ACTIVE' : 'FOLDER_INACTIVE', details: after.isActive ? 'Visible to its audience again' : 'Hidden from everyone but the Super Admin' });
+  }
+
+  async deleteFolder(companyId: number, role: string, id: number, actor?: any) {
     this.assertSuper(role);
     const f = await this.prisma.vaultFolder.findFirst({ where: { id, companyId } });
     if (!f) throw new NotFoundException('Folder not found');
+    const kids = await this.prisma.vaultFolder.count({ where: { companyId, parentId: id } });
+    if (kids) throw new BadRequestException(`Move or delete the ${kids} sub-folder${kids === 1 ? '' : 's'} in "${f.name}" first.`);
     const n = await this.prisma.vaultDocument.count({ where: { folderId: id } });
     if (n) throw new BadRequestException(`Move or delete the ${n} document${n === 1 ? '' : 's'} in "${f.name}" first.`);
+    const fmDel = actor ? await this.folderMap(companyId) : null;
+    const where = fmDel ? this.chain(id, fmDel).reverse().map((x) => x.name).join(' › ') : null;
     await this.prisma.vaultFolder.delete({ where: { id } });
+    if (actor) this.audit(actor, { action: 'FOLDER_DELETE', targetType: 'FOLDER', targetId: id, targetName: f.name, path: where });
     return { deleted: true };
+  }
+
+  // ── Sub-folders and folder audience (16 Dec 2026) ───────────────────────
+  private async folderMap(companyId: number) {
+    const all = await this.prisma.vaultFolder.findMany({ where: { companyId } });
+    return new Map(all.map((f) => [f.id, f]));
+  }
+
+  /** The folder and every folder above it, nearest first (cycle-safe). */
+  private chain(id: number, fm: Map<number, any>) {
+    const out: any[] = [];
+    const seen = new Set<number>();
+    let cur = fm.get(id);
+    while (cur && !seen.has(cur.id) && out.length < 10) {
+      out.push(cur); seen.add(cur.id);
+      cur = cur.parentId ? fm.get(cur.parentId) : null;
+    }
+    return out;
+  }
+
+  /** Open to this person: every level active, and they match every level's audience. */
+  private folderOpen(id: number, v: Viewer, fm: Map<number, any>) {
+    const c = this.chain(id, fm);
+    if (!c.length) return false;
+    return c.every((f) => f.isActive && (f.audience == null || this.matches(this.normaliseAudience(f.audience), v)));
+  }
+
+  /** Audience only (ignores Active): who the folder is meant for, through its chain. */
+  private folderReaches(id: number, v: Viewer, fm: Map<number, any>) {
+    return this.chain(id, fm).every((f) => f.audience == null || this.matches(this.normaliseAudience(f.audience), v));
+  }
+
+  private depthOf(id: number, fm: Map<number, any>) { return this.chain(id, fm).length; }
+
+  /** How many levels the folder's own subtree goes down (1 = no sub-folders). */
+  private subtreeHeight(id: number, fm: Map<number, any>, guard = 0): number {
+    if (guard > 10) return 1;
+    const kids = [...fm.values()].filter((f) => f.parentId === id);
+    return 1 + (kids.length ? Math.max(...kids.map((k) => this.subtreeHeight(k.id, fm, guard + 1))) : 0);
+  }
+
+  private descendants(id: number, fm: Map<number, any>) {
+    const out = new Set<number>();
+    const walk = (pid: number) => { for (const f of fm.values()) if (f.parentId === pid && !out.has(f.id)) { out.add(f.id); walk(f.id); } };
+    walk(id);
+    return out;
+  }
+
+  /** A reader may open this document: live, their folder chain is open, and they match it. */
+  private async docOpenTo(d: any, v: Viewer) {
+    if (!(this.live(d) && this.matches(d.audience as any, v))) return false;
+    return this.folderOpen(d.folderId, v, await this.folderMap(v.companyId));
+  }
+
+  /** Everyone who can see a folder (Super Admin: "Who can see this folder"). */
+  async folderAudienceMembers(companyId: number, role: string, id: number) {
+    this.assertSuper(role);
+    const fm = await this.folderMap(companyId);
+    const f = fm.get(id);
+    if (!f) throw new NotFoundException('Folder not found');
+    const everyone = await this.everyoneShaped(companyId);
+    const users = everyone.filter((v) => v.employeeId != null && this.folderOpen(id, v, fm)).sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      id, name: f.name,
+      path: this.chain(id, fm).reverse().map((x) => x.name),
+      count: users.length,
+      users: users.map((v) => ({ id: v.employeeId!, name: v.name, code: v.code || null, avatarUrl: v.avatarUrl || null, designation: v.designation || null, department: v.department || null })),
+    };
+  }
+
+  // ── Audit (16 Dec 2026) ─────────────────────────────────────────────────
+  static readonly AUDIT_DAYS = 30;
+
+  /** Record one Vault action. Never blocks or breaks the action itself. */
+  private audit(user: any, e: { action: string; targetType: 'DOCUMENT' | 'FOLDER'; targetId?: number | null; targetName?: string | null; folderId?: number | null; path?: string | null; details?: string | null }) {
+    (async () => {
+      const companyId = user?.companyId;
+      if (!companyId) return;
+      let actorId: number | null = user?.employeeId ?? null;
+      let actorName: string | null = null;
+      const emp = await this.prisma.employee.findFirst({
+        where: actorId ? { id: actorId } : { userId: user?.sub ?? -1 },
+        select: { id: true, firstName: true, lastName: true },
+      });
+      if (emp) { actorId = emp.id; actorName = `${emp.firstName} ${emp.lastName || ''}`.trim(); }
+      else actorName = user?.email || null;
+      let path = e.path ?? null;
+      if (path == null && e.folderId) {
+        const fm = await this.folderMap(companyId);
+        path = this.chain(e.folderId, fm).reverse().map((f) => f.name).join(' › ') || null;
+      }
+      await this.prisma.vaultAuditLog.create({
+        data: {
+          companyId, actorId, actorName, action: e.action, targetType: e.targetType,
+          targetId: e.targetId ?? null, targetName: e.targetName ? String(e.targetName).slice(0, 250) : null,
+          path, details: e.details ? String(e.details).slice(0, 2000) : null,
+        },
+      });
+    })().catch((err) => this.logger.warn(`Vault audit (${e.action}): ${err?.message}`));
+  }
+
+  /** "Everyone", "HR + 2 people", … for audit details. */
+  private async audienceText(companyId: number, raw: any, isFolder = false) {
+    if (isFolder && raw == null) return 'Same as parent folder';
+    const sums = await this.audienceSummaries(companyId, [{ id: 1, audience: raw ?? { everyone: true } }]);
+    return sums.get(1)?.label || 'Everyone';
+  }
+
+  /** Super Admin: the audit list, newest first, with filters (30 days kept). */
+  async auditList(user: any, q: { from?: string; to?: string; actorId?: string; action?: string; type?: string; search?: string; page?: string; size?: string }) {
+    this.assertSuper(user.role);
+    const where: any = { companyId: user.companyId };
+    const at: any = {};
+    if (q.from && !isNaN(Date.parse(q.from))) at.gte = new Date(q.from);
+    if (q.to && !isNaN(Date.parse(q.to))) at.lte = new Date(q.to);
+    if (Object.keys(at).length) where.at = at;
+    if (q.actorId) where.actorId = Number(q.actorId);
+    if (q.action) where.action = { in: String(q.action).split(',').map((a) => a.trim().toUpperCase()).filter(Boolean) };
+    if (q.type) where.targetType = String(q.type).toUpperCase();
+    const sq = String(q.search || '').trim();
+    if (sq) where.OR = [
+      { targetName: { contains: sq, mode: 'insensitive' } },
+      { actorName: { contains: sq, mode: 'insensitive' } },
+      { path: { contains: sq, mode: 'insensitive' } },
+      { details: { contains: sq, mode: 'insensitive' } },
+    ];
+    const size = Math.min(5000, Math.max(1, Number(q.size) || 50));
+    const page = Math.max(1, Number(q.page) || 1);
+    const [total, rows, actors] = await Promise.all([
+      this.prisma.vaultAuditLog.count({ where }),
+      this.prisma.vaultAuditLog.findMany({ where, orderBy: { at: 'desc' }, skip: (page - 1) * size, take: size }),
+      this.prisma.vaultAuditLog.findMany({ where: { companyId: user.companyId }, distinct: ['actorId'], select: { actorId: true, actorName: true } }),
+    ]);
+    const ids = [...new Set(rows.map((r) => r.actorId).filter(Boolean))] as number[];
+    const avatars = ids.length ? await this.prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true, avatarUrl: true } }) : [];
+    const am = new Map(avatars.map((a) => [a.id, a.avatarUrl]));
+    return {
+      total, page, size, keptDays: VaultService.AUDIT_DAYS,
+      rows: rows.map((r) => ({ ...r, actorAvatarUrl: r.actorId ? am.get(r.actorId) || null : null })),
+      people: actors.filter((a) => a.actorId).map((a) => ({ id: a.actorId!, name: a.actorName || `#${a.actorId}` })).sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  }
+
+  /** Delete audit rows older than 30 days (runs hourly with the review sweep). */
+  private async auditCleanup() {
+    const cut = new Date(Date.now() - VaultService.AUDIT_DAYS * DAY);
+    const r = await this.prisma.vaultAuditLog.deleteMany({ where: { at: { lt: cut } } });
+    if (r.count) this.logger.log(`Vault audit: removed ${r.count} entries older than ${VaultService.AUDIT_DAYS} days`);
   }
 
   // ── What a reader sees ──────────────────────────────────────────────────
@@ -321,11 +583,8 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async visibleDocs(v: Viewer) {
-    const activeFolders = await this.prisma.vaultFolder.findMany({
-      where: { companyId: v.companyId, isActive: true },
-      select: { id: true },
-    });
-    const activeIds = activeFolders.map((f) => f.id);
+    const fm = await this.folderMap(v.companyId);
+    const activeIds = [...fm.keys()].filter((id) => this.folderOpen(id, v, fm));
     if (!activeIds.length) return [];
     const docs = await this.prisma.vaultDocument.findMany({
       where: { companyId: v.companyId, status: 'PUBLISHED', folderId: { in: activeIds } },
@@ -398,8 +657,27 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     }
     if (q.folderId) docs = docs.filter((d) => d.folderId === Number(q.folderId));
     const s = String(q.search || '').trim().toLowerCase();
-    if (s) docs = docs.filter((d) => `${d.title} ${d.description || ''}`.toLowerCase().includes(s));
-    return this.shape(docs, v.employeeId);
+    if (!s) return this.shape(docs, v.employeeId);
+    // Title / description, or the text inside the current version of the file (16 Dec 2026).
+    const inFile = new Map<number, string>();
+    if (s.length >= 2) {
+      const verIds = docs.map((d) => d.currentVersionId).filter(Boolean) as number[];
+      const hits = verIds.length ? await this.prisma.vaultDocumentVersion.findMany({
+        where: { id: { in: verIds }, contentText: { contains: s, mode: 'insensitive' } },
+        select: { id: true, contentText: true },
+      }) : [];
+      for (const h of hits) inFile.set(h.id, this.snippet(h.contentText || '', s) || '');
+    }
+    const byTitle = (d: any) => `${d.title} ${d.description || ''}`.toLowerCase().includes(s);
+    docs = docs.filter((d) => byTitle(d) || (d.currentVersionId && inFile.has(d.currentVersionId)));
+    // Title matches first, then matches inside the file.
+    docs.sort((a, b) => Number(byTitle(b)) - Number(byTitle(a)));
+    const shaped = await this.shape(docs, v.employeeId);
+    return shaped.map((x: any, i: number) => {
+      const d = docs[i];
+      const snip = !byTitle(d) && d.currentVersionId ? inFile.get(d.currentVersionId) : null;
+      return snip != null ? { ...x, matchIn: 'content', matchSnippet: snip } : { ...x, matchIn: 'title' };
+    });
   }
 
   /**
@@ -483,11 +761,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: v.companyId } });
     if (!d) throw new NotFoundException('Document not found');
     if (!this.isSuper(v.role)) {
-      const folder = await this.prisma.vaultFolder.findFirst({
-        where: { id: d.folderId, companyId: v.companyId, isActive: true },
-        select: { id: true },
-      });
-      if (!folder || !(this.live(d) && this.matches(d.audience as any, v))) throw new NotFoundException('Document not found');
+      if (!(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
     }
     return (await this.shape([d], v.employeeId))[0];
   }
@@ -507,7 +781,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     await this.ensureFolders(companyId);
     const docs = await this.prisma.vaultDocument.findMany({ where: { companyId }, orderBy: { updatedAt: 'desc' } });
     const shaped = await this.shape(docs, null);
-    const sums = await this.audienceSummaries(companyId, docs);
+    const sums = await this.audienceSummaries(companyId, docs, undefined, await this.folderMap(companyId));
     const opens = await this.prisma.vaultAccessLog.groupBy({ by: ['documentId'], where: { companyId, action: 'OPEN' }, _count: { _all: true } });
     const om = new Map(opens.map((o) => [o.documentId, o._count._all]));
     const now = Date.now();
@@ -545,11 +819,12 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId } });
     if (!d) throw new NotFoundException('Document not found');
     const everyone = await this.everyoneShaped(companyId);
-    const sums = await this.audienceSummaries(companyId, [d], everyone);
+    const fm = await this.folderMap(companyId);
+    const sums = await this.audienceSummaries(companyId, [d], everyone, fm);
     const sum = sums.get(d.id) || { type: 'Everyone', label: 'Everyone', count: 0, preview: [] };
     const a = this.normaliseAudience(d.audience);
     const matched = everyone
-      .filter((v) => this.matches(a, v))
+      .filter((v) => this.matches(a, v) && this.folderReaches(d.folderId, v, fm))
       .sort((x, y) => x.name.localeCompare(y.name));
     return {
       id: d.id,
@@ -586,12 +861,91 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
 
   private async storeVersion(file: Express.Multer.File, req: any, documentId: number, versionNo: number, actor: string, note?: string) {
     const { url } = await storeUploadedFile(file, '/document_vault', req, { private: true });
-    return this.prisma.vaultDocumentVersion.create({
+    const ver = await this.prisma.vaultDocumentVersion.create({
       data: {
         documentId, versionNo, fileUrl: url, fileName: String(file.originalname).slice(0, 200), mimeType: file.mimetype,
         sizeBytes: file.size, note: note ? String(note).slice(0, 500) : null, uploadedById: req.user.employeeId ?? null, uploadedByName: actor,
       },
     });
+    // Read the file's text for search in the background; the upload doesn't wait.
+    const bytes = file.buffer;
+    if (bytes?.length) {
+      this.extractText(bytes, ver.fileName)
+        .then((t) => this.prisma.vaultDocumentVersion.update({ where: { id: ver.id }, data: { contentText: t } }))
+        .catch((e) => this.logger.warn(`Vault text for version ${ver.id}: ${e?.message}`));
+    }
+    return ver;
+  }
+
+  // ── Search inside files (16 Dec 2026) ───────────────────────────────────
+  private static readonly TEXT_CAP = 300_000;
+
+  /** Plain text of a file, for search. '' when there is nothing readable (images, scans). */
+  async extractText(bytes: Buffer, fileName: string): Promise<string> {
+    const ext = (String(fileName).toLowerCase().split('.').pop() || '').trim();
+    let text = '';
+    try {
+      if (ext === 'pdf') {
+        text = await this.pdfText(bytes);
+      } else if (ext === 'docx') {
+        const mammoth = require('mammoth');
+        text = String((await mammoth.extractRawText({ buffer: bytes }))?.value || '');
+      } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
+        const XLSX = require('xlsx');
+        const wb = XLSX.read(bytes, { type: 'buffer', sheetRows: 5000 });
+        text = (wb.SheetNames || []).slice(0, 10).map((n: string) => `${n}\n${XLSX.utils.sheet_to_csv(wb.Sheets[n])}`).join('\n');
+      } else if (ext === 'pptx') {
+        const JSZip = require('jszip');
+        const zip = await JSZip.loadAsync(bytes);
+        const slides = Object.keys(zip.files).filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+          .sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
+        for (const k of slides) {
+          const xml = await zip.files[k].async('string');
+          text += (xml.match(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g) || []).map((r: string) => r.replace(/<[^>]+>/g, '')).join(' ') + '\n';
+        }
+        text = text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+      } else if (['txt', 'md'].includes(ext)) {
+        text = bytes.toString('utf8');
+      }
+    } catch (e: any) {
+      this.logger.warn(`Vault text extract (${fileName}): ${e?.message}`);
+      text = '';
+    }
+    // Postgres text can't hold NUL; squeeze whitespace so snippets read well.
+    return text.replace(/\u0000/g, '').replace(/[ \t\r\f\v]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, VaultService.TEXT_CAP);
+  }
+
+  /** PDF text with pdf-parse v2 (`new PDFParse(...).getText()`); `pages` = first N only. */
+  private async pdfText(bytes: Buffer, pages?: number): Promise<string> {
+    const { PDFParse } = require('pdf-parse');
+    const parser = new PDFParse({ data: new Uint8Array(bytes) });
+    try {
+      const r = await parser.getText(pages ? { first: pages } : undefined);
+      return String(r?.text || '').replace(/^\s*-- \d+ of \d+ --\s*$/gm, '');
+    } finally {
+      await parser.destroy().catch(() => undefined);
+    }
+  }
+
+  /** Short piece of text around the first match, for the search results. */
+  private snippet(text: string, q: string) {
+    const i = text.toLowerCase().indexOf(q);
+    if (i < 0) return null;
+    const start = Math.max(0, i - 60), end = Math.min(text.length, i + q.length + 80);
+    return `${start > 0 ? '…' : ''}${text.slice(start, end).replace(/\s+/g, ' ').trim()}${end < text.length ? '…' : ''}`;
+  }
+
+  /** Older documents (uploaded before search existed): read their text once, a few at a time. */
+  private async backfillText() {
+    for (let round = 0; round < 50; round++) {
+      const todo = await this.prisma.vaultDocumentVersion.findMany({ where: { contentText: null }, select: { id: true, fileUrl: true, fileName: true }, take: 5, orderBy: { id: 'desc' } });
+      if (!todo.length) return;
+      for (const v of todo) {
+        let t = '';
+        try { t = await this.extractText(await this.readFile(v.fileUrl), v.fileName); } catch (e: any) { this.logger.warn(`Vault backfill ${v.id}: ${e?.message}`); }
+        await this.prisma.vaultDocumentVersion.update({ where: { id: v.id }, data: { contentText: t } });
+      }
+    }
   }
 
   async create(req: any, file: Express.Multer.File | undefined, body: any) {
@@ -608,7 +962,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       data: {
         companyId: u.companyId, folderId: folder.id, title, description: body.description ? String(body.description).slice(0, 500) : null,
         status: publish ? 'PUBLISHED' : 'DRAFT', allowDownload: String(body.allowDownload) === 'true',
-        audience: this.normaliseAudience(body.audience) as any,
+        audience: this.withOwner(this.normaliseAudience(body.audience), u) as any,
         reviewDate: this.parseDate(body.reviewDate), expiryDate: this.parseDate(body.expiryDate),
         publishedAt: publish ? new Date() : null, createdById: u.employeeId ?? null, createdByName: actor, updatedByName: actor,
       },
@@ -616,6 +970,10 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const ver = await this.storeVersion(file!, req, doc.id, 1, actor);
     const saved = await this.prisma.vaultDocument.update({ where: { id: doc.id }, data: { currentVersionId: ver.id } });
     if (publish) this.notifyAudience(saved, 'new', u.employeeId).catch(() => undefined);
+    this.audienceText(u.companyId, saved.audience).then((aud) => this.audit(u, {
+      action: 'UPLOAD', targetType: 'DOCUMENT', targetId: saved.id, targetName: saved.title, folderId: saved.folderId,
+      details: `${ver.fileName} · ${publish ? 'Published' : 'Draft'} · ${saved.allowDownload ? 'View & download' : 'View only'} · Audience: ${aud}`,
+    })).catch(() => undefined);
     return { id: saved.id, status: saved.status };
   }
 
@@ -633,14 +991,42 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       data.folderId = f.id;
     }
     if (body.allowDownload !== undefined) data.allowDownload = body.allowDownload === true || String(body.allowDownload) === 'true';
-    if (body.audience !== undefined) data.audience = this.normaliseAudience(body.audience) as any;
+    if (body.audience !== undefined) data.audience = this.withOwner(this.normaliseAudience(body.audience), u, d.audience) as any;
     if (body.reviewDate !== undefined) { data.reviewDate = this.parseDate(body.reviewDate); data.reviewNotifiedAt = null; }
     if (body.expiryDate !== undefined) data.expiryDate = this.parseDate(body.expiryDate);
     const publishNow = (body.publish === true || String(body.publish) === 'true') && d.status !== 'PUBLISHED';
     if (publishNow) { data.status = 'PUBLISHED'; data.publishedAt = d.publishedAt || new Date(); }
     const saved = await this.prisma.vaultDocument.update({ where: { id }, data });
     if (publishNow) this.notifyAudience(saved, 'new', u.employeeId).catch(() => undefined);
+    this.auditDocChanges(u, d, saved, publishNow).catch(() => undefined);
     return { id: saved.id, status: saved.status };
+  }
+
+  /** Audit rows for what an edit changed: audience, access, folder, details, publish. */
+  private async auditDocChanges(u: any, before: any, after: any, published: boolean) {
+    const base = { targetType: 'DOCUMENT' as const, targetId: after.id, targetName: after.title, folderId: after.folderId };
+    const a1 = JSON.stringify(this.normaliseAudience(before.audience)), a2 = JSON.stringify(this.normaliseAudience(after.audience));
+    if (a1 !== a2) {
+      const [from, to] = await Promise.all([this.audienceText(u.companyId, before.audience), this.audienceText(u.companyId, after.audience)]);
+      this.audit(u, { ...base, action: 'AUDIENCE', details: `${from} → ${to}` });
+    }
+    if (before.allowDownload !== after.allowDownload) {
+      const t = (x: boolean) => (x ? 'View & download' : 'View only');
+      this.audit(u, { ...base, action: 'ACCESS', details: `${t(before.allowDownload)} → ${t(after.allowDownload)}` });
+    }
+    if (before.folderId !== after.folderId) {
+      const fm = await this.folderMap(u.companyId);
+      const p = (id: number) => this.chain(id, fm).reverse().map((f) => f.name).join(' › ');
+      this.audit(u, { ...base, action: 'MOVE', details: `${p(before.folderId)} → ${p(after.folderId)}` });
+    }
+    const changed: string[] = [];
+    if (before.title !== after.title) changed.push(`title "${before.title}" → "${after.title}"`);
+    if ((before.description || '') !== (after.description || '')) changed.push('description');
+    const day = (x: any) => (x ? new Date(x).toISOString().slice(0, 10) : 'none');
+    if (day(before.reviewDate) !== day(after.reviewDate)) changed.push(`review date ${day(before.reviewDate)} → ${day(after.reviewDate)}`);
+    if (day(before.expiryDate) !== day(after.expiryDate)) changed.push(`expiry ${day(before.expiryDate)} → ${day(after.expiryDate)}`);
+    if (changed.length) this.audit(u, { ...base, action: 'EDIT', details: changed.join('; ') });
+    if (published) this.audit(u, { ...base, action: 'PUBLISH', details: 'Shared with its audience' });
   }
 
   async newVersion(req: any, id: number, file: Express.Multer.File | undefined, note?: string) {
@@ -654,6 +1040,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const ver = await this.storeVersion(file!, req, id, (last?.versionNo || 0) + 1, actor, note);
     const saved = await this.prisma.vaultDocument.update({ where: { id }, data: { currentVersionId: ver.id, updatedByName: actor } });
     if (saved.status === 'PUBLISHED') this.notifyAudience(saved, 'version', u.employeeId).catch(() => undefined);
+    this.audit(u, { action: 'NEW_VERSION', targetType: 'DOCUMENT', targetId: id, targetName: saved.title, folderId: saved.folderId, details: `v${ver.versionNo} · ${ver.fileName}${note ? ` · "${String(note).slice(0, 200)}"` : ''}` });
     return { id, versionNo: ver.versionNo };
   }
 
@@ -666,14 +1053,18 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const folder = await this.prisma.vaultFolder.findFirst({ where: { id: Number(folderId), companyId: u.companyId } });
     if (!folder) throw new BadRequestException('Choose a valid folder.');
     const actor = (await this.viewer(u)).name;
+    const beforeDocs = await this.prisma.vaultDocument.findMany({ where: { companyId: u.companyId, id: { in: ids } }, select: { id: true, title: true, folderId: true } });
     const res = await this.prisma.vaultDocument.updateMany({
       where: { companyId: u.companyId, id: { in: ids } },
       data: { folderId: folder.id, updatedByName: actor },
     });
+    const fmA = await this.folderMap(u.companyId);
+    const pth = (fid: number) => this.chain(fid, fmA).reverse().map((f) => f.name).join(' › ');
+    for (const b of beforeDocs) if (b.folderId !== folder.id) this.audit(u, { action: 'MOVE', targetType: 'DOCUMENT', targetId: b.id, targetName: b.title, folderId: folder.id, details: `${pth(b.folderId)} → ${pth(folder.id)}` });
     return { moved: res.count, folderId: folder.id, folderName: folder.name };
   }
 
-  async setStatus(companyId: number, role: string, actorEmployeeId: number | null, id: number, status: 'PUBLISHED' | 'UNPUBLISHED') {
+  async setStatus(companyId: number, role: string, actorEmployeeId: number | null, id: number, status: 'PUBLISHED' | 'UNPUBLISHED', actor?: any) {
     this.assertSuper(role);
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId } });
     if (!d) throw new NotFoundException('Document not found');
@@ -682,11 +1073,12 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       data: { status, ...(status === 'PUBLISHED' && !d.publishedAt ? { publishedAt: new Date() } : {}) },
     });
     if (status === 'PUBLISHED' && d.status !== 'PUBLISHED') this.notifyAudience(saved, 'new', actorEmployeeId).catch(() => undefined);
+    if (actor && d.status !== status) this.audit(actor, { action: status === 'PUBLISHED' ? 'PUBLISH' : 'UNPUBLISH', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: status === 'PUBLISHED' ? 'Shared with its audience' : 'Hidden from readers' });
     return { id, status };
   }
 
   /** Pin or unpin a document on My Vault (Super Admin only). */
-  async setPinned(companyId: number, role: string, id: number, pinned: boolean) {
+  async setPinned(companyId: number, role: string, id: number, pinned: boolean, actor?: any) {
     this.assertSuper(role);
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId } });
     if (!d) throw new NotFoundException('Document not found');
@@ -694,10 +1086,11 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       where: { id },
       data: { isPinned: pinned, pinnedAt: pinned ? new Date() : null },
     });
+    if (actor && !!d.isPinned !== pinned) this.audit(actor, { action: pinned ? 'PIN' : 'UNPIN', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId });
     return { id, isPinned: pinned };
   }
 
-  async remove(companyId: number, role: string, id: number) {
+  async remove(companyId: number, role: string, id: number, actor?: any) {
     this.assertSuper(role);
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId } });
     if (!d) throw new NotFoundException('Document not found');
@@ -707,6 +1100,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       this.prisma.vaultDocumentVersion.deleteMany({ where: { documentId: id } }),
       this.prisma.vaultDocument.delete({ where: { id } }),
     ]);
+    if (actor) this.audit(actor, { action: 'DELETE', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: `Was ${d.status.toLowerCase()}` });
     return { deleted: true };
   }
 
@@ -735,17 +1129,13 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ── The file itself ─────────────────────────────────────────────────────
-  async file(user: any, id: number, opts: { download?: boolean; versionId?: number }) {
+  async file(user: any, id: number, opts: { download?: boolean; versionId?: number; inZip?: boolean }) {
     const v = await this.viewer(user);
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: v.companyId } });
     if (!d) throw new NotFoundException('Document not found');
     const sup = this.isSuper(v.role);
     if (!sup) {
-      const folder = await this.prisma.vaultFolder.findFirst({
-        where: { id: d.folderId, companyId: v.companyId, isActive: true },
-        select: { id: true },
-      });
-      if (!folder || !(this.live(d) && this.matches(d.audience as any, v))) throw new NotFoundException('Document not found');
+      if (!(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
     }
     if (opts.download && !sup && !d.allowDownload) throw new ForbiddenException('This document is view only.');
     if (opts.versionId && !sup) throw new NotFoundException('Document not found');
@@ -758,11 +1148,11 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     // View-only documents are stamped for everyone but the Super Admin.
     const stamp = !d.allowDownload && !sup;
     if (stamp && (kind === 'pdf' || kind === 'image')) {
-      const text = `${v.name} · ${new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10).split('-').reverse().join('-')}`;
-      const out = await this.watermark(bytes, kind, ver.fileName, text);
+      const out = await this.watermark(bytes, kind, ver.fileName, this.stampText(v));
       if (out) { bytes = out; type = 'application/pdf'; }
     }
     await this.prisma.vaultAccessLog.create({ data: { companyId: v.companyId, documentId: id, versionId: ver.id, employeeId: v.employeeId, action: opts.download ? 'DOWNLOAD' : 'OPEN' } });
+    if (!opts.inZip) this.audit(user, { action: opts.download ? 'DOWNLOAD' : 'OPEN', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: `v${ver.versionNo} · ${ver.fileName}${opts.versionId ? ' (older version)' : ''}` });
     const name = type === 'application/pdf' && kind === 'image' ? ver.fileName.replace(/\.[^.]+$/, '.pdf') : ver.fileName;
     return { bytes, type, fileName: name.replace(/[^\w.\- ]+/g, '_') };
   }
@@ -776,11 +1166,13 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const JSZip = require('jszip');
     const zip = new JSZip();
     const usedNames = new Set<string>();
+    const zipped: string[] = [];
     let added = 0;
 
     for (const id of ids) {
       try {
-        const f = await this.file(user, id, { download: true });
+        const f = await this.file(user, id, { download: true, inZip: true });
+        zipped.push(f.fileName);
         let entryName = f.fileName || `document-${id}`;
         if (usedNames.has(entryName.toLowerCase())) {
           const dot = entryName.lastIndexOf('.');
@@ -801,6 +1193,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     if (!added) throw new BadRequestException('None of the selected documents can be downloaded.');
     const bytes: Buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
     const dateStr = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    this.audit(user, { action: 'ZIP_DOWNLOAD', targetType: 'DOCUMENT', targetName: `${added} document${added === 1 ? '' : 's'} as ZIP`, details: zipped.join(', ') });
     return { bytes, fileName: `vault-documents-${dateStr}.zip`, count: added };
   }
 
@@ -811,11 +1204,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     if (!d) throw new NotFoundException('Document not found');
     const sup = this.isSuper(v.role);
     if (!sup) {
-      const folder = await this.prisma.vaultFolder.findFirst({
-        where: { id: d.folderId, companyId: v.companyId, isActive: true },
-        select: { id: true },
-      });
-      if (!folder || !(this.live(d) && this.matches(d.audience as any, v))) throw new NotFoundException('Document not found');
+      if (!(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
     }
     const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId || -1, documentId: id } });
     if (!ver) throw new NotFoundException('File not found');
@@ -824,6 +1213,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.vaultAccessLog.create({
       data: { companyId: v.companyId, documentId: id, versionId: ver.id, employeeId: v.employeeId, action: 'OPEN' },
     });
+    this.audit(user, { action: 'OPEN', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: `v${ver.versionNo} · ${ver.fileName} (preview)` });
 
     const ext = (ver.fileName.toLowerCase().split('.').pop() || '').trim();
 
@@ -900,8 +1290,15 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private thumbCache = new Map<number, any>();
-  private pdfThumbCache = new Map<number, Buffer>();
+  // Keyed by version id, or `version:employee` for view-only documents, whose
+  // thumbnails carry that person's name like the file itself (16 Dec 2026).
+  private thumbCache = new Map<number | string, any>();
+  private pdfThumbCache = new Map<number | string, Buffer>();
+
+  /** The view-only stamp: the reader's name and today's date (IST), as on the file. */
+  private stampText(v: Viewer) {
+    return `${v.name} · ${new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10).split('-').reverse().join('-')}`;
+  }
 
   /** Passive Page-1-only PDF buffer for visual Grid card thumbnails (does not log OPEN). */
   async pdfThumb(user: any, id: number): Promise<Buffer> {
@@ -910,16 +1307,14 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     if (!d) throw new NotFoundException('Document not found');
     const sup = this.isSuper(v.role);
     if (!sup) {
-      const folder = await this.prisma.vaultFolder.findFirst({
-        where: { id: d.folderId, companyId: v.companyId, isActive: true },
-        select: { id: true },
-      });
-      if (!folder || !(this.live(d) && this.matches(d.audience as any, v))) throw new NotFoundException('Document not found');
+      if (!(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
     }
     const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId || -1, documentId: id } });
     if (!ver) throw new NotFoundException('File not found');
 
-    const cached = this.pdfThumbCache.get(ver.id);
+    const stamp = !d.allowDownload && !sup;
+    const cacheKey: number | string = stamp ? `${ver.id}:${v.employeeId}` : ver.id;
+    const cached = this.pdfThumbCache.get(cacheKey);
     if (cached) return cached;
 
     let bytes = await this.readFile(ver.fileUrl);
@@ -935,12 +1330,18 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     } catch {
       // If encrypted or special PDF, fall back to returning the original bytes.
     }
+    // View-only (16 Dec 2026): never hand out a clean copy, not even page 1.
+    if (stamp) {
+      const out = await this.watermark(bytes, 'pdf', ver.fileName, this.stampText(v));
+      if (!out) throw new NotFoundException('Preview not available');
+      bytes = out;
+    }
 
     if (this.pdfThumbCache.size >= 80) {
       const oldest = this.pdfThumbCache.keys().next().value;
       if (oldest !== undefined) this.pdfThumbCache.delete(oldest);
     }
-    this.pdfThumbCache.set(ver.id, bytes);
+    this.pdfThumbCache.set(cacheKey, bytes);
     return bytes;
   }
 
@@ -951,16 +1352,15 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     if (!d) throw new NotFoundException('Document not found');
     const sup = this.isSuper(v.role);
     if (!sup) {
-      const folder = await this.prisma.vaultFolder.findFirst({
-        where: { id: d.folderId, companyId: v.companyId, isActive: true },
-        select: { id: true },
-      });
-      if (!folder || !(this.live(d) && this.matches(d.audience as any, v))) throw new NotFoundException('Document not found');
+      if (!(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
     }
     const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId || -1, documentId: id } });
     if (!ver) return { kind: 'icon' as const };
 
-    const cached = this.thumbCache.get(ver.id);
+    // View-only: the picture must carry the reader's name, like opening it does.
+    const stamp = !d.allowDownload && !sup;
+    const cacheKey: number | string = stamp ? `${ver.id}:${v.employeeId}` : ver.id;
+    const cached = this.thumbCache.get(cacheKey);
     if (cached) return cached;
 
     const ext = (ver.fileName.toLowerCase().split('.').pop() || '').trim();
@@ -970,7 +1370,12 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       const bytes = await this.readFile(ver.fileUrl);
 
       if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
-        if (bytes.length <= 2 * 1024 * 1024) {
+        if (stamp) {
+          // No image library here, so a view-only image is sent as the same
+          // stamped PDF the viewer gets; the card draws it like a PDF thumbnail.
+          const out = bytes.length <= 2 * 1024 * 1024 ? await this.watermark(bytes, 'image', ver.fileName, this.stampText(v)) : null;
+          if (out) result = { kind: 'stamped-pdf' as const, dataUrl: `data:application/pdf;base64,${out.toString('base64')}` };
+        } else if (bytes.length <= 2 * 1024 * 1024) {
           const mime = ver.mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
           result = { kind: 'image' as const, dataUrl: `data:${mime};base64,${bytes.toString('base64')}` };
         }
@@ -1017,9 +1422,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
           if (lines.length) result = { kind: 'pptx' as const, title: lines[0], lines: lines.slice(1) };
         }
       } else if (ext === 'pdf') {
-        const pdfParse = require('pdf-parse');
-        const parsed = await pdfParse(bytes, { max: 1 });
-        const lines = String(parsed?.text || '')
+        const lines = String(await this.pdfText(bytes, 1))
           .split(/\r?\n/)
           .map((l) => l.trim())
           .filter(Boolean)
@@ -1036,7 +1439,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       const oldestKey = this.thumbCache.keys().next().value;
       if (oldestKey !== undefined) this.thumbCache.delete(oldestKey);
     }
-    this.thumbCache.set(ver.id, result);
+    this.thumbCache.set(cacheKey, result);
     return result;
   }
 
@@ -1093,9 +1496,13 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ── Notifications ───────────────────────────────────────────────────────
-  private async notifyAudience(d: { id: number; companyId: number; title: string; audience: any }, why: 'new' | 'version', actorEmployeeId: number | null) {
+  private async notifyAudience(d: { id: number; companyId: number; title: string; audience: any; folderId?: number }, why: 'new' | 'version', actorEmployeeId: number | null) {
     const a = this.normaliseAudience(d.audience);
-    const people = (await this.everyoneShaped(d.companyId)).filter((v) => this.matches(a, v)).map((v) => v.employeeId);
+    const fm = await this.folderMap(d.companyId);
+    // Only people who can actually open it: the document's audience and every folder above it.
+    const people = (await this.everyoneShaped(d.companyId))
+      .filter((v) => this.matches(a, v) && (d.folderId == null || this.folderOpen(d.folderId, v, fm)))
+      .map((v) => v.employeeId);
     if (!people.length) return;
     await this.notifications.notifyEmployees(people, {
       companyId: d.companyId,
@@ -1109,7 +1516,12 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
 
   /** Hourly: remind the Super Admin once when a document's review date arrives. */
   onModuleInit() {
-    this.timer = setInterval(() => this.reviewSweep().catch((e) => this.logger.warn(`Review sweep: ${e?.message}`)), 60 * 60 * 1000);
+    // Read the text of files uploaded before search inside files existed (16 Dec 2026).
+    setTimeout(() => this.backfillText().catch((e) => this.logger.warn(`Vault text backfill: ${e?.message}`)), 20_000);
+    this.timer = setInterval(() => {
+      this.reviewSweep().catch((e) => this.logger.warn(`Review sweep: ${e?.message}`));
+      this.auditCleanup().catch((e) => this.logger.warn(`Vault audit cleanup: ${e?.message}`));
+    }, 60 * 60 * 1000);
   }
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);

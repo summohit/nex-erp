@@ -65,6 +65,7 @@ export const routes: Routes = [
       { path: 'folder/:id', loadComponent: () => import('./vault/vault-home').then(m => m.VaultHomeComponent) },
       { path: 'doc/:id', loadComponent: () => import('./vault/vault-viewer').then(m => m.VaultViewerComponent) },
       { path: 'manage', canActivate: [superAdminGuard], loadComponent: () => import('./vault/vault-manage').then(m => m.VaultManageComponent) },
+      { path: 'audit', canActivate: [superAdminGuard], loadComponent: () => import('./vault/vault-audit').then(m => m.VaultAuditComponent) },
       { path: '**', redirectTo: '' },
     ],
   },

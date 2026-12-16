@@ -96,7 +96,7 @@
           <div class="v-up-field">
             <label class="v-label" for="v-up-folder">Folder <span class="req" aria-hidden="true">*</span></label>
             <app-searchable-select [options]="folderPickOptions()" [value]="folderId" placeholder="Choose a folder" [fullWidth]="true"
-              (valueChange)="folderId = $event ?? null"></app-searchable-select>
+              (valueChange)="folderId = $event ?? null; refreshCount()"></app-searchable-select>
           </div>
         </div>
 
@@ -115,6 +115,9 @@
             <div>
               <div class="v-label v-mb-0">Audience <span class="req" aria-hidden="true">*</span></div>
               <small class="v-up-sec-sub">Choose who can view this document in their Vault.</small>
+              <small class="v-up-sec-sub v-up-folder-limit" *ngIf="count() as c">
+                <ng-container *ngIf="c.folderCount != null && c.folderCount < c.total">Its folder is seen by {{ c.folderCount }} {{ c.folderCount === 1 ? 'person' : 'people' }}, so only they can see it, even with Everyone.</ng-container>
+              </small>
             </div>
             <div class="v-count-pill" [title]="'Worked out live: someone who joins a department later sees its documents too.'">
               <svg lucideUsers size="14"></svg>
@@ -126,27 +129,46 @@
             </div>
           </div>
 
-          <div class="v-tiles">
-            <button type="button" class="v-tile" [class.on]="everyone()" (click)="pickEveryone()">
-              <span class="v-tile-ico"><svg lucideUsers size="18"></svg></span>
-              <span class="v-tile-lbl">Everyone</span>
-            </button>
-            <button type="button"
-                    *ngFor="let t of tiles"
-                    class="v-tile"
-                    [class.on]="!everyone() && (openKind() === t.kind || kindCount(t.kind) > 0)"
-                    (click)="pickKind(t.kind)">
-              <span class="v-tile-ico">
-                <ng-container [ngSwitch]="t.icon">
-                  <svg *ngSwitchCase="'dept'" lucideBuilding2 size="18"></svg>
-                  <svg *ngSwitchCase="'pm'" lucideBriefcase size="18"></svg>
-                  <svg *ngSwitchCase="'person'" lucideUser size="18"></svg>
-                </ng-container>
+          <!-- Audience as a dropdown (16 Dec 2026) -->
+          <div class="v-aud-dd" [class.open]="audOpen()">
+            <button type="button" class="v-aud-btn" (click)="toggleAud($event)" aria-haspopup="listbox" [attr.aria-expanded]="audOpen()">
+              <span class="v-aud-ico" [ngClass]="'ic-' + audMode()">
+                <ng-container [ngTemplateOutlet]="audIcon" [ngTemplateOutletContext]="{ m: audMode() }"></ng-container>
               </span>
-              <span class="v-tile-lbl">{{ t.label }}</span>
-              <em class="v-tile-n" *ngIf="!everyone() && kindCount(t.kind)">{{ kindCount(t.kind) }}</em>
+              <span class="v-aud-txt">
+                <strong>{{ audLabel(audMode()) }}</strong>
+                <small>{{ audDesc(audMode()) }}</small>
+              </span>
+              <svg class="v-aud-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
+            <div class="v-aud-backdrop" *ngIf="audOpen()" (click)="audOpen.set(false)"></div>
+            <div class="v-aud-menu" *ngIf="audOpen()" role="listbox" [style.top.px]="audPos()?.top" [style.bottom.px]="audPos()?.bottom" [style.left.px]="audPos()?.left" [style.width.px]="audPos()?.width" [style.max-height.px]="audPos()?.maxH">
+              <button type="button" class="v-aud-opt" *ngFor="let m of audModes" role="option"
+                      [class.on]="audMode() === m" [attr.aria-selected]="audMode() === m"
+                      (click)="setAudMode(m); audOpen.set(false)">
+                <span class="v-aud-ico" [ngClass]="'ic-' + m">
+                  <ng-container [ngTemplateOutlet]="audIcon" [ngTemplateOutletContext]="{ m: m }"></ng-container>
+                </span>
+                <span class="v-aud-txt">
+                  <strong>{{ audLabel(m) }}</strong>
+                  <small>{{ audDesc(m) }}</small>
+                </span>
+                <em class="v-aud-n" *ngIf="m !== 'onlyMe' && m !== 'everyone' && kindCount($any(m))">{{ kindCount($any(m)) }} selected</em>
+                <svg *ngIf="audMode() === m" class="v-aud-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </button>
+            </div>
           </div>
+          <ng-template #audIcon let-m="m">
+            <ng-container [ngSwitch]="m">
+              <svg *ngSwitchCase="'onlyMe'" lucideLock size="17"></svg>
+              <svg *ngSwitchCase="'everyone'" lucideUsers size="17"></svg>
+              <svg *ngSwitchCase="'departments'" lucideBuilding2 size="17"></svg>
+              <svg *ngSwitchCase="'pms'" lucideBriefcase size="17"></svg>
+              <svg *ngSwitchCase="'people'" lucideUser size="17"></svg>
+            </ng-container>
+          </ng-template>
+          <p class="v-aud-hint" *ngIf="audMode() === 'onlyMe'">Private: only you can see this document.</p>
+          <p class="v-aud-hint" *ngIf="!everyone() && !onlyMe() && hasPicks()">Shared with: {{ picksSummary() }}</p>
 
           <!-- Expandable Audience Picker Drawer -->
           <div class="v-pick" *ngIf="openKind() as k">

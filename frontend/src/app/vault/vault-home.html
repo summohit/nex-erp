@@ -11,11 +11,25 @@
         <ng-template #subViewCrumb>
           <a routerLink="/vault" class="v-drive-crumb-link">My Vault</a>
           <svg lucideChevronRight size="18" class="v-drive-crumb-sep"></svg>
+          <ng-container *ngIf="view() === 'folder'">
+            <ng-container *ngFor="let c of crumbs()">
+              <a [routerLink]="['/vault/folder', c.id]" class="v-drive-crumb-link v-drive-crumb-folder-link">
+                <svg lucideFolder size="17"
+                     class="v-drive-crumb-folder-ico"
+                     [style.color]="folderColor(c.id)"
+                     [style.fill]="folderColor(c.id)"
+                     aria-hidden="true"></svg>
+                <span>{{ c.name }}</span>
+              </a>
+              <svg lucideChevronRight size="18" class="v-drive-crumb-sep" aria-hidden="true"></svg>
+            </ng-container>
+          </ng-container>
           <h1 class="v-drive-crumb-current">
             <svg *ngIf="view() === 'folder'" lucideFolder size="20"
                  class="v-drive-crumb-folder-ico"
                  [style.color]="colors[folder()?.color || '']?.fg || '#5f6368'"
-                 [style.fill]="colors[folder()?.color || '']?.fg || '#5f6368'"></svg>
+                 [style.fill]="colors[folder()?.color || '']?.fg || '#5f6368'"
+                 aria-hidden="true"></svg>
             <span>{{ title() }}</span>
           </h1>
         </ng-template>
@@ -25,7 +39,9 @@
 
     <div class="v-drive-header-actions">
       <ng-container *ngIf="canAdd()">
-        <button type="button" class="v-btn" (click)="openNewFolder()"><svg lucideFolderPlus size="16"></svg>New folder</button>
+        <button type="button" class="v-btn" *ngIf="view() !== 'folder' || canAddSubfolder()" (click)="openNewFolder()">
+          <svg lucideFolderPlus size="16"></svg>{{ view() === 'folder' ? 'New subfolder' : 'New folder' }}
+        </button>
         <button type="button" class="v-btn v-btn-primary" (click)="openUpload()"><svg lucideUpload size="16"></svg>Upload file</button>
       </ng-container>
       <!-- Material 3 Google Drive Segmented View Switcher -->
@@ -73,8 +89,8 @@
       Clear filters
     </button>
 
-    <span class="v-drive-count-meta" *ngIf="!loading() && filtered().length">
-      {{ filtered().length }} {{ filtered().length === 1 ? 'item' : 'items' }}
+    <span class="v-drive-count-meta" *ngIf="!loading() && itemSummary()">
+      {{ itemSummary() }}
     </span>
   </div>
 
@@ -118,30 +134,79 @@
     </div>
   </section>
 
-  <!-- Google Drive Folders Section -->
-  <section class="v-drive-section" *ngIf="view() === 'all' && folders().length && !hasFilters()">
-    <h2 class="v-drive-sec-title">Folders</h2>
+  <!-- Google Drive Folders / Subfolders Section -->
+  <section class="v-drive-section" *ngIf="shownFolders().length && !hasFilters()">
+    <div class="v-drive-sec-head">
+      <h2 class="v-drive-sec-title">
+        <span>{{ view() === 'folder' ? 'Subfolders' : 'Folders' }}</span>
+        <span class="v-sec-count">{{ shownFolders().length }}</span>
+      </h2>
+    </div>
     <div class="v-folder-cards">
-      <a class="v-fcard" *ngFor="let f of folders()" [routerLink]="['/vault/folder', f.id]"
-         [class.is-inactive]="f.isActive === false"
-         [class.v-drop-target]="dragOverFolderId() === f.id"
-         (dragover)="onFolderDragOver(f, $event)"
-         (dragleave)="onFolderDragLeave(f)"
-         (drop)="onFolderDrop(f, $event)">
-        <svg lucideFolder size="22"
-             class="v-fcard-folder-svg"
-             [style.color]="colors[f.color]?.fg || '#5f6368'"
-             [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
-        <span class="v-fcard-text">
-          <strong>{{ f.name }} <span class="v-inactive-tag" *ngIf="f.isActive === false">Inactive</span></strong>
-          <small>{{ f.count }} {{ f.count === 1 ? 'file' : 'files' }}</small>
+      <div class="v-fcard" *ngFor="let f of shownFolders()"
+           [class.is-inactive]="f.isActive === false"
+           [class.is-inspected]="detailsOpen() && !inspectedDocId() && inspectedFolder()?.id === f.id"
+           [class.is-menu-open]="folderMenu()?.folder?.id === f.id"
+           [class.v-drop-target]="dragOverFolderId() === f.id"
+           (contextmenu)="openFolderMenu(f, $event)"
+           (dragover)="onFolderDragOver(f, $event)"
+           (dragleave)="onFolderDragLeave(f)"
+           (drop)="onFolderDrop(f, $event)">
+        <span class="v-fcard-ico"
+              [title]="hasCustomAudience(f) ? 'Shared with specific audience' : ''"
+              aria-hidden="true">
+          <!-- Google Drive-style shared folder icon (person cutout inside folder) when custom audience is set -->
+          <svg *ngIf="hasCustomAudience(f); else plainFolderIco"
+               width="22" height="22" viewBox="0 0 24 24" class="v-fcard-folder-svg">
+            <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"
+                  [attr.fill]="colors[f.color]?.fg || '#5f6368'"/>
+            <circle cx="14.5" cy="11.5" r="2.1" fill="#ffffff"/>
+            <path d="M10.8 17.5c0-1.9 1.66-3.1 3.7-3.1s3.7 1.2 3.7 3.1v.5h-7.4v-.5z" fill="#ffffff"/>
+          </svg>
+          <ng-template #plainFolderIco>
+            <svg lucideFolder size="22"
+                 class="v-fcard-folder-svg"
+                 [style.color]="colors[f.color]?.fg || '#5f6368'"
+                 [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
+          </ng-template>
         </span>
-      </a>
+
+        <div class="v-fcard-body">
+          <div class="v-fcard-top">
+            <a class="v-fcard-link" [routerLink]="['/vault/folder', f.id]">
+              <span class="v-fcard-name">{{ f.name }}</span>
+            </a>
+            <span class="v-inactive-tag" *ngIf="f.isActive === false">Inactive</span>
+          </div>
+
+          <div class="v-fcard-meta">
+            <span>{{ folderFileCount(f) }} {{ folderFileCount(f) === 1 ? 'file' : 'files' }}</span>
+            <ng-container *ngIf="f.subfolderCount">
+              <span class="v-fcard-dot" aria-hidden="true">·</span>
+              <span>{{ f.subfolderCount }} {{ f.subfolderCount === 1 ? 'subfolder' : 'subfolders' }}</span>
+            </ng-container>
+          </div>
+        </div>
+
+        <button type="button"
+                class="v-fcard-more"
+                (click)="openFolderMenu(f, $event)"
+                [attr.aria-expanded]="folderMenu()?.folder?.id === f.id"
+                [attr.aria-label]="'More actions for ' + f.name"
+                title="More actions">
+          <svg lucideEllipsisVertical size="16" aria-hidden="true"></svg>
+        </button>
+      </div>
     </div>
   </section>
 
   <!-- Google Drive Files Section Label (when folders are visible above) -->
-  <h2 class="v-drive-sec-title" *ngIf="view() === 'all' && folders().length && (filtered().length || loading())">Files</h2>
+  <div class="v-drive-sec-head" *ngIf="shownFolders().length && !hasFilters() && (filtered().length || loading())">
+    <h2 class="v-drive-sec-title">
+      <span>Files</span>
+      <span class="v-sec-count" *ngIf="!loading()">{{ filtered().length }}</span>
+    </h2>
+  </div>
 
   <!-- Loading Shimmer -->
   <div class="v-drive-loading" *ngIf="loading()">
@@ -154,7 +219,7 @@
   </div>
 
   <!-- Google Drive Empty State (Shared by List & Grid) -->
-  <div class="v-drive-empty" *ngIf="!loading() && !filtered().length">
+  <div class="v-drive-empty" *ngIf="!loading() && !filtered().length && !(shownFolders().length && !hasFilters())">
     <div class="v-drive-empty-art" aria-hidden="true">
       <svg width="156" height="126" viewBox="0 0 156 126" fill="none">
         <circle cx="78" cy="64" r="52" fill="#F0F4F9"/>
@@ -403,15 +468,52 @@
   <app-vault-details-panel
     *ngIf="detailsOpen()"
     [doc]="inspectedDoc()"
+    [folder]="inspectedFolder()"
     [adminRow]="inspectedAdminRow()"
     [isSuper]="isSuper()"
     (close)="detailsOpen.set(false)"
     (openDoc)="open($event)"
     (downloadDoc)="download($event)"
     (copyLinkDoc)="copyLink($event)"
-    (viewAudience)="actions.showAudience($event)">
+    (viewAudience)="actions.showAudience($event)"
+    (openFolder)="openFolderRoute($event)"
+    (viewFolderMembers)="openFolderMembers($event)"
+    (editFolder)="editFolder($event)">
   </app-vault-details-panel>
   </div>
+</div>
+
+<!-- Google Drive-style Folder 3-dot / Context Menu -->
+<div class="v-fmenu"
+     *ngIf="folderMenu() as fm"
+     [style.top.px]="fm.top"
+     [style.left.px]="fm.left"
+     role="menu"
+     (click)="$event.stopPropagation()">
+  <button type="button" role="menuitem" (click)="openFolderRoute(fm.folder, $event)">
+    <svg lucideFolderOpen size="16" aria-hidden="true"></svg>
+    <span>Open folder</span>
+  </button>
+  <button type="button" role="menuitem" (click)="inspectFolder(fm.folder, $event)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+    <span>Folder details</span>
+  </button>
+  <ng-container *ngIf="isSuper()">
+    <div class="v-fmenu-sep" role="separator"></div>
+    <button type="button" role="menuitem" *ngIf="fm.folder.audienceSummary as a" (click)="openFolderMembers(fm.folder, $event)">
+      <svg lucideUsers size="16" aria-hidden="true"></svg>
+      <span class="v-fmenu-grow">Who has access</span>
+      <span class="v-fmenu-badge">{{ a.count }}</span>
+    </button>
+    <button type="button" role="menuitem" (click)="editFolder(fm.folder, $event)">
+      <svg lucidePencil size="16" aria-hidden="true"></svg>
+      <span>Edit folder</span>
+    </button>
+    <button type="button" role="menuitem" *ngIf="(fm.folder.depth || 1) < 3" (click)="newSubfolderIn(fm.folder, $event)">
+      <svg lucideFolderPlus size="16" aria-hidden="true"></svg>
+      <span>New subfolder</span>
+    </button>
+  </ng-container>
 </div>
 
 <app-vault-doc-actions #actions></app-vault-doc-actions>

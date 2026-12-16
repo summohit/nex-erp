@@ -46,7 +46,21 @@ export class VaultManageComponent {
   folderFilter = signal<number | null>(null);
   typeFilter = signal<string | null>(null);
   statusFilter = signal<string>('');
-  manageFolderOptions = computed(() => this.folders().map((f: any) => ({ id: f.id, name: f.name })));
+  manageFolderOptions = computed(() => this.folderRows().map(({ f }) => ({ id: f.id, name: (f.path || [{ name: f.name }]).map((p: any) => p.name).join(' › ') })));
+  /** Folders tab (16 Dec 2026): tree order, each folder then its sub-folders. */
+  folderRows = computed(() => {
+    const all = this.folders();
+    const ids = new Set(all.map((f) => f.id));
+    const out: { f: VaultFolder; level: number }[] = [];
+    const add = (f: VaultFolder, level: number) => { if (out.length < 500) { out.push({ f, level }); all.filter((c) => c.parentId === f.id).forEach((c) => add(c, level + 1)); } };
+    all.filter((f) => !f.parentId || !ids.has(f.parentId)).forEach((f) => add(f, 0));
+    return out;
+  });
+  isFirstSibling(f: VaultFolder) { return this.siblings(f)[0]?.id === f.id; }
+  isLastSibling(f: VaultFolder) { const s = this.siblings(f); return s[s.length - 1]?.id === f.id; }
+  private siblings(f: VaultFolder) { return this.folders().filter((x) => (x.parentId || null) === (f.parentId || null)); }
+  newSubFolder(f: VaultFolder) { this.vault.folderModal.set({ parentId: f.id }); }
+  whoCanSee(f: VaultFolder) { this.vault.folderMembersFor.set(f); }
   readonly fileTypeOptions = [
     { id: 'pdf', name: 'PDF' },
     { id: 'excel', name: 'Excel / Sheets' },
@@ -224,7 +238,7 @@ export class VaultManageComponent {
   newDoc() { this.vault.uploadModal.set({ mode: 'new', folderId: this.folderFilter() || undefined }); }
   // Folders tab
   newFolder() { this.vault.folderModal.set({}); }
-  renameFolder(f: VaultFolder) { this.vault.folderModal.set({ folder: f }); }
+  editFolder(f: VaultFolder) { this.vault.folderModal.set({ folder: f }); }
   toggleFolderActive(f: VaultFolder) {
     const next = f.isActive === false;
     this.vault.updateFolder(f.id, { isActive: next }).subscribe({
@@ -235,17 +249,21 @@ export class VaultManageComponent {
   deleteFolder(f: VaultFolder) {
     this.actions.confirm.set({
       title: 'Delete this folder?', ok: 'Delete', danger: true, kind: 'folder',
-      text: f.count ? `"${f.name}" still has ${f.count} document(s). Move or delete them first.` : `"${f.name}" is empty and will be deleted.`,
+      text: f.subfolderCount ? `"${f.name}" has ${f.subfolderCount} sub-folder(s). Move or delete them first.` : f.count ? `"${f.name}" still has ${f.count} document(s). Move or delete them first.` : `"${f.name}" is empty and will be deleted.`,
       run: () => this.vault.deleteFolder(f.id).subscribe({ next: () => this.done('Folder deleted'), error: (e) => this.fail(e) }),
     });
   }
+  /** Up / down among the folders at the same level. */
   moveFolder(f: VaultFolder, dir: -1 | 1) {
-    const list = [...this.folders()];
-    const i = list.findIndex((x) => x.id === f.id), j = i + dir;
-    if (j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    this.folders.set(list);
-    list.forEach((x, n) => { if (x.sortOrder !== n + 1) this.vault.updateFolder(x.id, { sortOrder: n + 1 }).subscribe(); });
+    const sib = this.siblings(f);
+    const i = sib.findIndex((x) => x.id === f.id), j = i + dir;
+    if (j < 0 || j >= sib.length) return;
+    const a = sib[i], b = sib[j];
+    const all = [...this.folders()];
+    const ia = all.findIndex((x) => x.id === a.id), ib = all.findIndex((x) => x.id === b.id);
+    [all[ia], all[ib]] = [all[ib], all[ia]];
+    this.folders.set(all);
+    all.forEach((x, n) => { if (x.sortOrder !== n + 1) this.vault.updateFolder(x.id, { sortOrder: n + 1 }).subscribe(); });
     setTimeout(() => this.vault.changed.update((n) => n + 1), 400);
   }
 

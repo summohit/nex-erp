@@ -228,7 +228,7 @@
                 (click)="pickMoveFolder(f.id)">
           <svg lucideFolder size="18" [style.color]="colors[f.color]?.fg || '#5f6368'" [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
           <span class="v-move-name">
-            {{ f.name }}
+            {{ (f.path?.length ? f.path : [{ name: f.name }]).map(pathName).join(" › ") }}
             <span class="v-inactive-tag" *ngIf="f.isActive === false">Inactive</span>
           </span>
           <span class="v-move-badge" *ngIf="isCurrentFolder(f.id)">Current</span>

@@ -6,26 +6,30 @@ import { catchError, debounceTime, distinctUntilChanged, filter, of, Subject, sw
 import { HotToastService } from '@ngneat/hot-toast';
 import {
   LucideFolderLock, LucideClock, LucideStar, LucideFolder, LucidePlus, LucideUpload, LucideFolderPlus,
-  LucideSettings2, LucideSearch, LucideArrowLeft, LucideChevronDown,
+  LucideSettings2, LucideHistory, LucideSearch, LucideArrowLeft, LucideChevronDown, LucideChevronRight,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { VaultService, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
 import { VaultUploadModalComponent } from './vault-upload-modal';
 import { VaultFolderModalComponent } from './vault-folder-modal';
+import { VaultFolderMembersComponent } from './vault-folder-members';
 import { VaultFileIconComponent } from './vault-file-icon';
 
 /**
  * Document Vault (14 Dec 2026): its own app in its own browser tab, with a
  * Drive-style top bar and sidebar (the user's mockups). Same login as MIRA.
  */
+/** Vault tab icon: white folder with a padlock on MIRA blue. */
+const VAULT_ICON = `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"%3E %3Crect width="64" height="64" rx="14" fill="%231d4ed8"/%3E %3Cpath d="M12 22a4 4 0 0 1 4-4h10l5 5h17a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="%23fff"/%3E %3Crect x="25" y="33" width="14" height="11" rx="2" fill="%231d4ed8"/%3E %3Cpath d="M28 33v-3a4 4 0 0 1 8 0v3" fill="none" stroke="%231d4ed8" stroke-width="2.6" stroke-linecap="round"/%3E%3C/svg%3E`;
+
 @Component({
   selector: 'app-vault-shell',
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterOutlet, RouterLink, RouterLinkActive,
     LucideFolderLock, LucideClock, LucideStar, LucideFolder, LucidePlus, LucideUpload, LucideFolderPlus,
-    LucideSettings2, LucideSearch, LucideArrowLeft, LucideChevronDown,
-    VaultUploadModalComponent, VaultFolderModalComponent, VaultFileIconComponent,
+    LucideSettings2, LucideHistory, LucideSearch, LucideArrowLeft, LucideChevronDown, LucideChevronRight,
+    VaultUploadModalComponent, VaultFolderModalComponent, VaultFolderMembersComponent, VaultFileIconComponent,
   ],
   templateUrl: './vault-shell.html',
   styleUrls: ['./vault.css'],
@@ -46,6 +50,59 @@ export class VaultShellComponent implements OnDestroy {
   });
   roleLabel = computed(() => (this.isSuper() ? 'Super Admin' : String(this.user()?.employee?.designation?.name || this.user()?.role || '').replace(/_/g, ' ')));
   folders = signal<VaultFolder[]>([]);
+  collapsedIds = signal<Set<number>>(new Set());
+  /** Sidebar tree (16 Dec 2026): collapsible hierarchy with depth, children flag, and branch guides. */
+  folderTree = computed(() => {
+    const all = this.folders();
+    const collapsed = this.collapsedIds();
+    const ids = new Set(all.map((f) => f.id));
+    const childMap = new Map<number, VaultFolder[]>();
+    for (const f of all) {
+      if (f.parentId && ids.has(f.parentId)) {
+        const list = childMap.get(f.parentId) || [];
+        list.push(f);
+        childMap.set(f.parentId, list);
+      }
+    }
+    const out: { f: VaultFolder; level: number; hasChildren: boolean; expanded: boolean; isLast: boolean }[] = [];
+    const add = (f: VaultFolder, level: number, isLast: boolean) => {
+      if (out.length > 500) return;
+      const children = childMap.get(f.id) || [];
+      const hasChildren = children.length > 0;
+      const expanded = hasChildren && !collapsed.has(f.id);
+      out.push({ f, level, hasChildren, expanded, isLast });
+      if (expanded) {
+        children.forEach((c, idx) => add(c, level + 1, idx === children.length - 1));
+      }
+    };
+    const roots = all.filter((f) => !f.parentId || !ids.has(f.parentId));
+    roots.forEach((f, idx) => add(f, 0, idx === roots.length - 1));
+    return out;
+  });
+
+  toggleFolderExpand(id: number, ev: Event) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const next = new Set(this.collapsedIds());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.collapsedIds.set(next);
+  }
+
+  private expandAncestorsForUrl(url: string) {
+    const m = url.match(/\/vault\/folder\/(\d+)/);
+    if (!m) return;
+    const activeId = Number(m[1]);
+    const active = this.folders().find((f) => f.id === activeId);
+    if (!active?.path?.length) return;
+    const collapsed = this.collapsedIds();
+    const ancestorIds = active.path.slice(0, -1).map((p) => p.id);
+    if (ancestorIds.some((aid) => collapsed.has(aid))) {
+      const next = new Set(collapsed);
+      ancestorIds.forEach((aid) => next.delete(aid));
+      this.collapsedIds.set(next);
+    }
+  }
   newOpen = signal(false);
   searchQuery = signal('');
   searchFocused = signal(false);
@@ -73,12 +130,16 @@ export class VaultShellComponent implements OnDestroy {
 
   constructor() {
     document.title = 'Document Vault · MIRA';
+    // Vault's own tab icon (16 Dec 2026); MIRA's icons come back on leaving the Vault.
+    this.savedIcons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')).map((l) => [l, l.href] as [HTMLLinkElement, string]);
+    this.savedIcons.forEach(([l]) => { l.href = VAULT_ICON; l.type = 'image/svg+xml'; });
     if (!this.user()) this.auth.getMe().subscribe({ error: () => this.router.navigate(['/login'], { queryParams: { returnUrl: '/vault' } }) });
     effect(() => { this.vault.changed(); this.loadFolders(); });
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd), takeUntil(this.destroy$)).subscribe(() => {
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd), takeUntil(this.destroy$)).subscribe((e: any) => {
       this.newOpen.set(false);
       this.suggestOpen.set(false);
       this.activeIndex.set(-1);
+      this.expandAncestorsForUrl(e?.urlAfterRedirects || this.router.url);
     });
     this.searchInput$.pipe(
       debounceTime(180),
@@ -100,7 +161,10 @@ export class VaultShellComponent implements OnDestroy {
     });
   }
 
+  private savedIcons: [HTMLLinkElement, string][] = [];
+
   ngOnDestroy() {
+    this.savedIcons.forEach(([l, href]) => { l.href = href; l.type = 'image/png'; });
     this.destroy$.next();
     this.destroy$.complete();
   }

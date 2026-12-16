@@ -1,14 +1,14 @@
 import { Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LucideFolder, LucideEye, LucideDownload, LucideLock, LucideUsers } from '@lucide/angular';
-import { VaultService, VaultDoc, VaultManageRow, FOLDER_COLORS, fileSize } from '../services/vault.service';
+import { LucideFolder, LucideEye, LucideDownload, LucideLock, LucideUsers, LucidePencil, LucideFolderOpen } from '@lucide/angular';
+import { VaultService, VaultDoc, VaultFolder, VaultManageRow, FOLDER_COLORS, fileSize } from '../services/vault.service';
 import { VaultFileIconComponent } from './vault-file-icon';
 
-/** Collapsible Google Drive-style File Details (ⓘ) side inspector panel. */
+/** Collapsible Google Drive-style File & Folder Details (ⓘ) side inspector panel. */
 @Component({
   selector: 'app-vault-details-panel',
   standalone: true,
-  imports: [CommonModule, VaultFileIconComponent, LucideFolder, LucideEye, LucideDownload, LucideLock, LucideUsers],
+  imports: [CommonModule, VaultFileIconComponent, LucideFolder, LucideEye, LucideDownload, LucideLock, LucideUsers, LucidePencil, LucideFolderOpen],
   templateUrl: './vault-details-panel.html',
   styleUrls: ['./vault.css'],
 })
@@ -18,6 +18,7 @@ export class VaultDetailsPanelComponent {
   colors = FOLDER_COLORS;
 
   docSig = signal<VaultDoc | null>(null);
+  folderSig = signal<VaultFolder | null>(null);
   adminRowSig = signal<VaultManageRow | null>(null);
   isSuperSig = signal(false);
 
@@ -32,6 +33,7 @@ export class VaultDetailsPanelComponent {
       }
     }
   }
+  @Input() set folder(v: VaultFolder | null) { this.folderSig.set(v); }
   @Input() set adminRow(v: VaultManageRow | null) { this.adminRowSig.set(v); }
   @Input() set isSuper(v: boolean) { this.isSuperSig.set(!!v); }
 
@@ -40,6 +42,9 @@ export class VaultDetailsPanelComponent {
   @Output() downloadDoc = new EventEmitter<VaultDoc>();
   @Output() copyLinkDoc = new EventEmitter<VaultDoc>();
   @Output() viewAudience = new EventEmitter<VaultManageRow>();
+  @Output() openFolder = new EventEmitter<VaultFolder>();
+  @Output() viewFolderMembers = new EventEmitter<VaultFolder>();
+  @Output() editFolder = new EventEmitter<VaultFolder>();
 
   tab = signal<'details' | 'activity'>('details');
   activity = signal<any[]>([]);
@@ -104,5 +109,14 @@ export class VaultDetailsPanelComponent {
     if (t.includes('named') || t.includes('people')) return 'people';
     if (t.includes('custom')) return 'custom';
     return 'all';
+  }
+
+  cleanLabel(label?: string | null) {
+    return String(label || '').replace(/\s*\.\s*$/, '').trim() || 'Everyone';
+  }
+
+  folderPathLabel(f: VaultFolder): string {
+    const parents = (f.path || []).slice(0, -1).map((p) => p.name);
+    return parents.length ? `My Vault › ${parents.join(' › ')}` : 'My Vault';
   }
 }

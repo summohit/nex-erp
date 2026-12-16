@@ -4,19 +4,40 @@
     {
       "name": "backend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "backend", "run", "start:dev"],
-      "port": 3000
+      "runtimeArgs": [
+        "--prefix",
+        "backend",
+        "run",
+        "start:dev"
+      ],
+      "port": 3000,
+      "env": {
+        "NODE_OPTIONS": "--max-old-space-size=6144"
+      }
     },
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "start"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "start"
+      ],
       "port": 4200
     },
     {
       "name": "ces-website",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "../CES-website-ng", "run", "start", "--", "--port", "4300"],
+      "runtimeArgs": [
+        "--prefix",
+        "../CES-website-ng",
+        "run",
+        "start",
+        "--",
+        "--port",
+        "4300"
+      ],
       "port": 4300
     }
   ]

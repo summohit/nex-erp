@@ -10,6 +10,10 @@ export class VaultController {
   constructor(private readonly vault: VaultService) {}
 
   // ── Everyone ──
+  /** Vault audit (Super Admin, 16 Dec 2026): last 30 days of opens, downloads, sharing and changes. */
+  @Get('audit')
+  audit(@Req() req, @Query() q: any) { return this.vault.auditList(req.user, q || {}); }
+
   @Get('folders')
   folders(@Req() req) { return this.vault.folders(req.user); }
 
@@ -80,18 +84,24 @@ export class VaultController {
   audienceOptions(@Req() req) { return this.vault.audienceOptions(req.user.companyId, req.user.role); }
 
   @Post('audience-count')
-  audienceCount(@Req() req, @Body() body: any) { return this.vault.audienceCount(req.user.companyId, req.user.role, body?.audience); }
+  audienceCount(@Req() req, @Body() body: any) { return this.vault.audienceCount(req.user.companyId, req.user.role, body?.audience, body?.folderId ? Number(body.folderId) : undefined); }
 
   @Post('folders')
-  createFolder(@Req() req, @Body() body: any) { return this.vault.createFolder(req.user.companyId, req.user.role, body || {}); }
+  createFolder(@Req() req, @Body() body: any) { return this.vault.createFolder(req.user.companyId, req.user.role, body || {}, req.user); }
 
   @Put('folders/:id')
   updateFolder(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
-    return this.vault.updateFolder(req.user.companyId, req.user.role, id, body || {});
+    return this.vault.updateFolder(req.user.companyId, req.user.role, id, body || {}, req.user);
+  }
+
+  /** Who can see a folder (its audience through every parent). Super Admin. */
+  @Get('folders/:id/audience')
+  folderAudience(@Req() req, @Param('id', ParseIntPipe) id: number) {
+    return this.vault.folderAudienceMembers(req.user.companyId, req.user.role, id);
   }
 
   @Delete('folders/:id')
-  deleteFolder(@Req() req, @Param('id', ParseIntPipe) id: number) { return this.vault.deleteFolder(req.user.companyId, req.user.role, id); }
+  deleteFolder(@Req() req, @Param('id', ParseIntPipe) id: number) { return this.vault.deleteFolder(req.user.companyId, req.user.role, id, req.user); }
 
   @Post('documents/download-zip')
   async downloadZip(@Req() req, @Res() res, @Body() body: { documentIds?: number[] }) {
@@ -137,19 +147,19 @@ export class VaultController {
 
   @Patch('documents/:id/publish')
   publish(@Req() req, @Param('id', ParseIntPipe) id: number) {
-    return this.vault.setStatus(req.user.companyId, req.user.role, req.user.employeeId ?? null, id, 'PUBLISHED');
+    return this.vault.setStatus(req.user.companyId, req.user.role, req.user.employeeId ?? null, id, 'PUBLISHED', req.user);
   }
 
   @Patch('documents/:id/unpublish')
   unpublish(@Req() req, @Param('id', ParseIntPipe) id: number) {
-    return this.vault.setStatus(req.user.companyId, req.user.role, req.user.employeeId ?? null, id, 'UNPUBLISHED');
+    return this.vault.setStatus(req.user.companyId, req.user.role, req.user.employeeId ?? null, id, 'UNPUBLISHED', req.user);
   }
 
   @Patch('documents/:id/pin')
   pin(@Req() req, @Param('id', ParseIntPipe) id: number, @Body() body: { pinned?: boolean }) {
-    return this.vault.setPinned(req.user.companyId, req.user.role, id, body?.pinned !== false);
+    return this.vault.setPinned(req.user.companyId, req.user.role, id, body?.pinned !== false, req.user);
   }
 
   @Delete('documents/:id')
-  remove(@Req() req, @Param('id', ParseIntPipe) id: number) { return this.vault.remove(req.user.companyId, req.user.role, id); }
+  remove(@Req() req, @Param('id', ParseIntPipe) id: number) { return this.vault.remove(req.user.companyId, req.user.role, id, req.user); }
 }

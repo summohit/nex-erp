@@ -8806,6 +8806,239 @@ input[type=text], input[type=email], input[type=password] {
   .bsw-tags-row { display: none; }
 }
 
+/* ── Jira-style Board Switcher Polish (.bsw-jira*) ───────────────────── */
+.bsw-jira {
+  max-width: 600px;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(9, 30, 66, 0.28), 0 0 1px rgba(9, 30, 66, 0.31);
+}
+.bsw-jira-top {
+  background: #ffffff;
+  border-bottom: 1px solid #ebecf0;
+  flex-shrink: 0;
+}
+.bsw-jira-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 10px 16px;
+}
+.bsw-jira-search-ico {
+  color: #6b778c;
+  flex-shrink: 0;
+}
+.bsw-jira-search input,
+.bsw-jira-search input:focus {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  font: 400 14.5px 'Inter', sans-serif;
+  color: #172b4d;
+}
+.bsw-jira-search input::placeholder {
+  color: #7a869a;
+}
+
+.bsw-jira-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 16px;
+}
+.bsw-jira-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px 9px;
+  font: 600 13px 'Inter', sans-serif;
+  color: #5e6c84;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+.bsw-jira-tabs button:hover { color: #172b4d; }
+.bsw-jira-tabs button.active {
+  color: #0052cc;
+  border-bottom-color: #0052cc;
+}
+.bsw-jira-tabs button em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f4f5f7;
+  color: #5e6c84;
+}
+.bsw-jira-tabs button.active em {
+  background: #deebff;
+  color: #0052cc;
+}
+
+.bsw-jira-list {
+  padding: 8px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+.bsw-jira-sec {
+  padding: 4px 0 8px;
+}
+.bsw-jira-sec + .bsw-jira-sec {
+  border-top: 1px solid #f4f5f7;
+  padding-top: 10px;
+}
+.bsw-jira-sec-title {
+  padding: 4px 18px 6px;
+  font: 700 11px/1.2 'Inter', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6b778c;
+}
+
+.bsw-jira-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.bsw-jira-row:hover {
+  background: #f4f5f7;
+}
+.bsw-jira-row.is-active {
+  background: #deebff;
+  border-left-color: #0052cc;
+}
+.bsw-jira-row.is-current {
+  background: #f0f6ff;
+  border-left-color: #0052cc;
+}
+.bsw-jira-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font: 700 12px/1 'Inter', sans-serif;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+}
+.bsw-jira-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bsw-jira-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bsw-jira-name {
+  font: 600 13.5px/1.3 'Inter', sans-serif;
+  color: #172b4d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bsw-jira-key {
+  font: 600 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #5e6c84;
+  background: #f4f5f7;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.bsw-jira-row.is-current .bsw-jira-key,
+.bsw-jira-row.is-active .bsw-jira-key {
+  background: #ffffff;
+  color: #0052cc;
+}
+.bsw-jira-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 400 12px/1.3 'Inter', sans-serif;
+  color: #6b778c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bsw-dot { color: #b3bac5; }
+
+.bsw-jira-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.bsw-jira-current {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #deebff;
+  color: #0052cc;
+  font: 700 11px/1.4 'Inter', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.bsw-jira-star {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: #97a0af;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+.bsw-jira-row:hover .bsw-jira-star,
+.bsw-jira-star.is-starred {
+  opacity: 1;
+}
+.bsw-jira-star:hover {
+  background: rgba(9, 30, 66, 0.08);
+  color: #ffab00;
+}
+.bsw-jira-star.is-starred {
+  color: #ffab00;
+}
+
+.bsw-jira-footer {
+  background: #f4f5f7;
+  border-top: 1px solid #ebecf0;
+  padding: 10px 18px;
+}
+.bsw-jira-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: #0052cc;
+  font: 600 12.5px 'Inter', sans-serif;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background-color 0.14s ease;
+}
+.bsw-jira-all-link:hover {
+  background: #deebff;
+}
+
 
 /* §3: the hours field on the board's inline add-card form. */
 .inline-card-hours-card {

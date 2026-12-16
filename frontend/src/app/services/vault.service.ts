@@ -7,7 +7,16 @@ import { environment } from '../../environments/environment';
 /** Document Vault (14 Dec 2026). See docs/Document-Vault-Design.md. */
 export type VaultFileType = 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'file';
 
-export interface VaultFolder { id: number; name: string; color: string; sortOrder: number; count: number; isActive?: boolean; }
+export interface VaultFolder {
+  id: number; name: string; color: string; sortOrder: number; count: number; isActive?: boolean;
+  /** Sub-folders (16 Dec 2026) */
+  parentId?: number | null; depth?: number; path?: { id: number; name: string }[];
+  totalCount?: number; subfolderCount?: number;
+  /** Super Admin only: own audience (null = same as parent) and what it reaches. */
+  audience?: VaultAudience | null;
+  audienceSummary?: { type: string; label: string; count: number; preview: { id: number; name: string; avatarUrl: string | null }[]; inherited: boolean };
+}
+export interface VaultFolderMembers { id: number; name: string; path: string[]; count: number; users: { id: number; name: string; code: string | null; avatarUrl: string | null; designation: string | null; department: string | null }[]; }
 
 export interface VaultAudience {
   everyone?: boolean;
@@ -18,11 +27,17 @@ export interface VaultAudience {
   projectIds?: number[];
   pmIds?: number[];
   employeeIds?: number[];
+  /** Only me (16 Dec 2026): private to its owner. */
+  onlyMe?: boolean;
+  ownerId?: number | null;
 }
 
 export interface VaultDoc {
   id: number;
   title: string;
+  /** Search results (16 Dec 2026): where it matched, and the text around a match inside the file. */
+  matchIn?: 'title' | 'content';
+  matchSnippet?: string | null;
   description?: string | null;
   folderId: number;
   folder: { id: number; name: string; color: string; isActive?: boolean } | null;
@@ -100,7 +115,8 @@ export interface VaultOfficePreview {
 }
 
 export interface VaultThumb {
-  kind: 'image' | 'xlsx' | 'docx' | 'pptx' | 'pdf' | 'pdf-blob' | 'icon';
+  /** 'stamped-pdf' (server only): a view-only image, sent as its watermarked PDF; drawn as 'pdf-blob'. */
+  kind: 'image' | 'xlsx' | 'docx' | 'pptx' | 'pdf' | 'pdf-blob' | 'stamped-pdf' | 'icon';
   dataUrl?: string;
   blobUrl?: string;
   sheetName?: string;
@@ -108,6 +124,12 @@ export interface VaultThumb {
   title?: string;
   lines?: string[];
 }
+
+export interface VaultAuditRow {
+  id: number; at: string; actorId: number | null; actorName: string | null; actorAvatarUrl: string | null;
+  action: string; targetType: 'DOCUMENT' | 'FOLDER'; targetId: number | null; targetName: string | null; path: string | null; details: string | null;
+}
+export interface VaultAuditResult { total: number; page: number; size: number; keptDays: number; rows: VaultAuditRow[]; people: { id: number; name: string }[]; }
 
 @Injectable({ providedIn: 'root' })
 export class VaultService {
@@ -120,7 +142,9 @@ export class VaultService {
   /** The Add / Edit / New version pop-up, opened from anywhere in the vault. */
   uploadModal = signal<null | { mode: 'new' | 'edit' | 'version'; doc?: VaultManageRow; folderId?: number }>(null);
   /** The New folder / Rename folder pop-up. */
-  folderModal = signal<null | { folder?: VaultFolder }>(null);
+  folderModal = signal<null | { folder?: VaultFolder; parentId?: number | null }>(null);
+  /** "Who can see this folder" pop-up (Super Admin). */
+  folderMembersFor = signal<VaultFolder | null>(null);
   /** Active dragged document for drag-and-drop onto folders. */
   draggingDoc = signal<null | { id: number; title: string; folderId: number }>(null);
 
@@ -201,7 +225,19 @@ export class VaultService {
             });
           } else {
             httpSub = this.http.get<VaultThumb>(`${this.api}/documents/${docId}/thumbnail`, { params: { v: String(versionNo) } }).subscribe({
-              next: (res) => storeAndEmit(res || { kind: 'icon' }),
+              next: (res) => {
+                // View-only image (16 Dec 2026): the server sends the stamped PDF instead.
+                if (res?.kind === 'stamped-pdf' && res.dataUrl) {
+                  try {
+                    const bin = atob(res.dataUrl.split(',')[1] || '');
+                    const buf = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+                    storeAndEmit({ kind: 'pdf-blob', blobUrl: URL.createObjectURL(new Blob([buf], { type: 'application/pdf' })) });
+                  } catch { storeAndEmit({ kind: 'icon' }); }
+                  return;
+                }
+                storeAndEmit(res || { kind: 'icon' });
+              },
               error: () => storeAndEmit({ kind: 'icon' }),
             });
           }
@@ -233,6 +269,13 @@ export class VaultService {
     }
   }
 
+  /** Vault audit (Super Admin, 16 Dec 2026). */
+  audit(q: { from?: string; to?: string; actorId?: number | null; action?: string; type?: string; search?: string; page?: number; size?: number }) {
+    const p: any = {};
+    Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') p[k] = String(v); });
+    return this.http.get<VaultAuditResult>(`${this.api}/audit`, { params: p });
+  }
+
   /** Dashboard card + header badge (15 Dec 2026): new or updated for me in the last 14 days. */
   whatsNew() {
     return this.http.get<VaultWhatsNew>(`${this.api}/whats-new`).pipe(
@@ -243,9 +286,10 @@ export class VaultService {
   // Super Admin
   manage() { return this.http.get<{ rows: VaultManageRow[]; kpi: { total: number; published: number; reviewDue: number; expired: number; draft: number } }>(`${this.api}/manage`); }
   audienceOptions() { return this.http.get<VaultAudienceOptions>(`${this.api}/audience-options`); }
-  audienceCount(audience: VaultAudience) { return this.http.post<{ count: number; total: number }>(`${this.api}/audience-count`, { audience }); }
-  createFolder(name: string, color: string) { return this.http.post<VaultFolder>(`${this.api}/folders`, { name, color }); }
-  updateFolder(id: number, body: { name?: string; color?: string; sortOrder?: number; isActive?: boolean }) { return this.http.put(`${this.api}/folders/${id}`, body); }
+  audienceCount(audience: VaultAudience, folderId?: number | null) { return this.http.post<{ count: number; total: number; folderCount?: number }>(`${this.api}/audience-count`, { audience, folderId: folderId || undefined }); }
+  folderMembers(id: number) { return this.http.get<VaultFolderMembers>(`${this.api}/folders/${id}/audience`); }
+  createFolder(name: string, color: string, extra: { parentId?: number | null; audience?: VaultAudience | null } = {}) { return this.http.post<VaultFolder>(`${this.api}/folders`, { name, color, ...extra }); }
+  updateFolder(id: number, body: { name?: string; color?: string; sortOrder?: number; isActive?: boolean; parentId?: number | null; audience?: VaultAudience | null | 'inherit' }) { return this.http.put(`${this.api}/folders/${id}`, body); }
   deleteFolder(id: number) { return this.http.delete(`${this.api}/folders/${id}`); }
   create(form: FormData) { return this.http.post<{ id: number; status: string }>(`${this.api}/documents`, form); }
   update(id: number, body: any) { return this.http.put<{ id: number; status: string }>(`${this.api}/documents/${id}`, body); }

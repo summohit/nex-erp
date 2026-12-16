@@ -7835,31 +7835,144 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
 
   boardSwitcherOpen = signal(false);
   boardSearch = signal('');
+  boardTab = signal<'all' | 'starred' | 'recent'>('all');
   switchableBoards = signal<any[]>([]);
   boardsLoading = signal(false);
+  bswActiveIndex = signal(-1);
+
+  private readStoredIds(key: string): number[] {
+    try {
+      const raw = localStorage.getItem(key);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  starredBoardIds = signal<Set<number>>(new Set(this.readStoredIds('mira_starred_boards')));
+  recentBoardIds = signal<number[]>(this.readStoredIds('mira_recent_boards'));
+
+  private recordRecentBoard(id: number) {
+    if (!id) return;
+    const next = [id, ...this.recentBoardIds().filter((x) => x !== id)].slice(0, 6);
+    this.recentBoardIds.set(next);
+    try { localStorage.setItem('mira_recent_boards', JSON.stringify(next)); } catch {}
+  }
+
+  isBoardStarred(id: number): boolean {
+    return this.starredBoardIds().has(id);
+  }
+
+  toggleBoardStar(p: any, ev: Event) {
+    ev.stopPropagation();
+    const s = new Set(this.starredBoardIds());
+    if (s.has(p.id)) s.delete(p.id);
+    else s.add(p.id);
+    this.starredBoardIds.set(s);
+    try { localStorage.setItem('mira_starred_boards', JSON.stringify([...s])); } catch {}
+  }
+
+  private readonly jiraPalette = [
+    { bg: '#0052cc', fg: '#ffffff' },
+    { bg: '#00875a', fg: '#ffffff' },
+    { bg: '#6554c0', fg: '#ffffff' },
+    { bg: '#de350b', fg: '#ffffff' },
+    { bg: '#00a3bf', fg: '#ffffff' },
+    { bg: '#ff991f', fg: '#172b4d' },
+    { bg: '#403294', fg: '#ffffff' },
+    { bg: '#0747a6', fg: '#ffffff' },
+  ];
+
+  boardAvatarStyle(p: any) {
+    const seed = Number(p?.id || 0) + String(p?.name || '').charCodeAt(0);
+    const c = this.jiraPalette[Math.abs(seed) % this.jiraPalette.length];
+    return { background: c.bg, color: c.fg };
+  }
+
+  boardInitials(p: any): string {
+    const words = String(p?.name || 'P').replace(/[^a-zA-Z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+    return (words[0] || 'P').slice(0, 2).toUpperCase();
+  }
 
   filteredBoards = computed(() => {
     const q = this.boardSearch().trim().toLowerCase();
-    const list = this.switchableBoards();
+    const tab = this.boardTab();
+    const starred = this.starredBoardIds();
+    const recent = this.recentBoardIds();
+    let list = this.switchableBoards();
+
+    if (tab === 'starred') {
+      list = list.filter((p: any) => starred.has(p.id));
+    } else if (tab === 'recent') {
+      const idx = new Map(recent.map((id, i) => [id, i]));
+      list = list.filter((p: any) => idx.has(p.id)).sort((a: any, b: any) => (idx.get(a.id) ?? 99) - (idx.get(b.id) ?? 99));
+    }
+
     if (!q) return list;
     return list.filter((p: any) =>
       (p.name || '').toLowerCase().includes(q) ||
       (p.key || '').toLowerCase().includes(q) ||
-      (p.client?.name || '').toLowerCase().includes(q),
+      (p.client?.name || '').toLowerCase().includes(q) ||
+      (p.department?.name || '').toLowerCase().includes(q),
     );
   });
 
+  showBoardSections = computed(() => this.boardTab() === 'all' && !this.boardSearch().trim());
+
+  starredSectionBoards = computed(() => {
+    if (!this.showBoardSections()) return [];
+    const s = this.starredBoardIds();
+    return this.filteredBoards().filter((p: any) => s.has(p.id));
+  });
+
+  recentSectionBoards = computed(() => {
+    if (!this.showBoardSections()) return [];
+    const s = this.starredBoardIds();
+    const recent = this.recentBoardIds();
+    const idx = new Map(recent.map((id, i) => [id, i]));
+    return this.filteredBoards()
+      .filter((p: any) => !s.has(p.id) && idx.has(p.id))
+      .sort((a: any, b: any) => (idx.get(a.id) ?? 99) - (idx.get(b.id) ?? 99))
+      .slice(0, 4);
+  });
+
+  otherSectionBoards = computed(() => {
+    if (!this.showBoardSections()) return this.filteredBoards();
+    const used = new Set([
+      ...this.starredSectionBoards().map((p: any) => p.id),
+      ...this.recentSectionBoards().map((p: any) => p.id),
+    ]);
+    return this.filteredBoards().filter((p: any) => !used.has(p.id));
+  });
+
+  flatSwitcherBoards = computed(() => {
+    if (!this.showBoardSections()) return this.filteredBoards();
+    return [...this.starredSectionBoards(), ...this.recentSectionBoards(), ...this.otherSectionBoards()];
+  });
+
+  starredCount = computed(() => {
+    const s = this.starredBoardIds();
+    return this.switchableBoards().filter((p: any) => s.has(p.id)).length;
+  });
+
+  recentCount = computed(() => {
+    const r = new Set(this.recentBoardIds());
+    return this.switchableBoards().filter((p: any) => r.has(p.id)).length;
+  });
+
   openBoardSwitcher() {
+    if (this.projectId) this.recordRecentBoard(this.projectId);
     this.boardSwitcherOpen.set(true);
     this.boardSearch.set('');
+    this.boardTab.set('all');
+    this.bswActiveIndex.set(-1);
     setTimeout(() => {
       const el = document.getElementById('bsw-search-input') as HTMLInputElement;
       el?.focus();
     }, 60);
 
-    // Fetched once and kept: the list rarely changes inside a session, and a
-    // spinner on every open makes a switcher feel heavier than the navigation
-    // it replaced.
     if (this.switchableBoards().length) return;
 
     this.boardsLoading.set(true);
@@ -7878,10 +7991,47 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   closeBoardSwitcher() {
     this.boardSwitcherOpen.set(false);
     this.boardSearch.set('');
+    this.bswActiveIndex.set(-1);
+  }
+
+  onBoardSearchKeydown(ev: KeyboardEvent) {
+    if (ev.key === 'Escape') {
+      this.closeBoardSwitcher();
+      return;
+    }
+    const items = this.flatSwitcherBoards();
+    if (!items.length) return;
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      const next = (this.bswActiveIndex() + 1) % items.length;
+      this.bswActiveIndex.set(next);
+      this.scrollBswActive(items[next]?.id);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      const cur = this.bswActiveIndex();
+      const next = cur <= 0 ? items.length - 1 : cur - 1;
+      this.bswActiveIndex.set(next);
+      this.scrollBswActive(items[next]?.id);
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const idx = this.bswActiveIndex();
+      const target = idx >= 0 && items[idx] ? items[idx] : (items.find((b: any) => b.id !== this.projectId) || items[0]);
+      if (target) this.switchToBoard(target);
+    }
+  }
+
+  private scrollBswActive(id: number | undefined) {
+    if (!id) return;
+    setTimeout(() => document.querySelector(`[data-bsw-id="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }
+
+  isBswActive(id: number): boolean {
+    const idx = this.bswActiveIndex();
+    return idx >= 0 && this.flatSwitcherBoards()[idx]?.id === id;
   }
 
   onBoardSearchEnter() {
-    const list = this.filteredBoards();
+    const list = this.flatSwitcherBoards();
     if (!list.length) return;
     const target = list.find((b: any) => b.id !== this.projectId) || list[0];
     if (target) {
@@ -7890,8 +8040,14 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   }
 
   switchToBoard(project: any) {
+    if (project?.id) this.recordRecentBoard(project.id);
     this.closeBoardSwitcher();
     if (!project?.id || project.id === this.projectId) return;
     this.router.navigate(['/projects', project.id]);
+  }
+
+  goAllProjects() {
+    this.closeBoardSwitcher();
+    this.router.navigate(['/projects']);
   }
 }

@@ -198,21 +198,42 @@
       <div class="v-side-section" *ngIf="folders().length">
         <div class="v-side-title">Folders</div>
         <nav class="v-nav v-folders" aria-label="Folders">
-          <a *ngFor="let f of folders()"
-             [routerLink]="['/vault/folder', f.id]"
-             routerLinkActive="on"
-             [class.is-inactive]="f.isActive === false"
-             [class.v-drop-target]="dragOverFolderId() === f.id"
-             (dragover)="onFolderDragOver(f, $event)"
-             (dragleave)="onFolderDragLeave(f)"
-             (drop)="onFolderDrop(f, $event)">
-            <svg lucideFolder size="18"
-                 [style.color]="colors[f.color]?.fg || '#5f6368'"
-                 [style.fill]="colors[f.color]?.fg || '#5f6368'"></svg>
-            <span class="v-folder-name">{{ f.name }}</span>
-            <span class="v-inactive-tag" *ngIf="f.isActive === false">Off</span>
-            <span class="v-count" *ngIf="f.count > 0">{{ f.count }}</span>
-          </a>
+          <div *ngFor="let t of folderTree()"
+               class="v-tree-row"
+               [class.is-sub]="t.level === 1"
+               [class.is-sub2]="t.level >= 2"
+               [class.is-last]="t.isLast"
+               [class.has-children]="t.hasChildren">
+            <button *ngIf="t.hasChildren; else noTwisty"
+                    type="button"
+                    class="v-tree-toggle"
+                    [class.is-open]="t.expanded"
+                    (click)="toggleFolderExpand(t.f.id, $event)"
+                    [attr.aria-expanded]="t.expanded"
+                    [attr.aria-label]="(t.expanded ? 'Collapse ' : 'Expand ') + t.f.name">
+              <svg lucideChevronRight size="13" aria-hidden="true"></svg>
+            </button>
+            <ng-template #noTwisty>
+              <span class="v-tree-spacer" aria-hidden="true"></span>
+            </ng-template>
+            <a [routerLink]="['/vault/folder', t.f.id]"
+               routerLinkActive="on"
+               class="v-tree-link"
+               [class.is-inactive]="t.f.isActive === false"
+               [class.v-drop-target]="dragOverFolderId() === t.f.id"
+               (dragover)="onFolderDragOver(t.f, $event)"
+               (dragleave)="onFolderDragLeave(t.f)"
+               (drop)="onFolderDrop(t.f, $event)">
+              <svg lucideFolder [size]="t.level === 0 ? 17 : 15"
+                   class="v-tree-folder-ico"
+                   [style.color]="colors[t.f.color]?.fg || '#5f6368'"
+                   [style.fill]="colors[t.f.color]?.fg || '#5f6368'"
+                   aria-hidden="true"></svg>
+              <span class="v-folder-name">{{ t.f.name }}</span>
+              <span class="v-inactive-tag" *ngIf="t.f.isActive === false">Off</span>
+              <span class="v-count" *ngIf="(t.f.totalCount ?? t.f.count) > 0">{{ t.f.totalCount ?? t.f.count }}</span>
+            </a>
+          </div>
         </nav>
       </div>
 
@@ -222,6 +243,10 @@
           <a routerLink="/vault/manage" routerLinkActive="on">
             <svg lucideSettings2 size="18"></svg>
             <span>Manage Documents</span>
+          </a>
+          <a routerLink="/vault/audit" routerLinkActive="on">
+            <svg lucideHistory size="18"></svg>
+            <span>Audit</span>
           </a>
         </nav>
       </div>
@@ -235,4 +260,5 @@
 
   <app-vault-upload-modal *ngIf="vault.uploadModal()"></app-vault-upload-modal>
   <app-vault-folder-modal *ngIf="vault.folderModal()"></app-vault-folder-modal>
+  <app-vault-folder-members *ngIf="vault.folderMembersFor()"></app-vault-folder-members>
 </div>

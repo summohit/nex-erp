@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import { Subject, debounceTime, switchMap, catchError, of, from, concatMap, map, toArray } from 'rxjs';
 import {
-  LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo,
+  LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo, LucideLock,
 } from '@lucide/angular';
 import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 import { VaultService, VaultAudience, VaultAudienceOptions, VaultFolder, fileSize } from '../services/vault.service';
@@ -17,7 +17,7 @@ type PickRow = { id: any; name: string; sub?: string | null; avatarUrl?: string 
 @Component({
   selector: 'app-vault-upload-modal',
   standalone: true,
-  imports: [SearchableSelectComponent, CommonModule, FormsModule, LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo],
+  imports: [SearchableSelectComponent, CommonModule, FormsModule, LucideCloudUpload, LucideUsers, LucideBuilding2, LucideLayers, LucideUserCog, LucideBriefcase, LucideUser, LucideInfo, LucideLock],
   templateUrl: './vault-upload-modal.html',
   styleUrls: ['./vault.css'],
 })
@@ -37,7 +37,7 @@ export class VaultUploadModalComponent {
   uploadProgress = signal<{ done: number; total: number } | null>(null);
   dragging = signal(false);
   title = this.doc?.title || '';
-  folderPickOptions = computed(() => this.folders().map((f: any) => ({ id: f.id, name: f.name })));
+  folderPickOptions = computed(() => this.folders().map((f: any) => ({ id: f.id, name: (f.path || [{ name: f.name }]).map((p: any) => p.name).join(' › ') })));
   folderId: number | null = this.doc?.folderId || this.state.folderId || null;
   description = this.doc?.description || '';
   allowDownload = this.doc?.allowDownload ?? false;
@@ -46,7 +46,9 @@ export class VaultUploadModalComponent {
   note = '';
 
   // Audience
-  everyone = signal(this.doc ? !!this.doc.audience?.everyone : true);
+  everyone = signal(this.doc ? !!this.doc.audience?.everyone : false);
+  /** Only me (16 Dec 2026): nobody else sees it. */
+  onlyMe = signal(this.doc ? !!this.doc.audience?.onlyMe : true); // new documents start private (16 Dec 2026)
   sel = {
     departments: signal<number[]>(this.doc?.audience?.departmentIds || []),
     designations: signal<number[]>(this.doc?.audience?.designationIds || []),
@@ -58,7 +60,7 @@ export class VaultUploadModalComponent {
   openKind = signal<Kind | null>(null);
   private pinnedIds = signal<Set<any>>(new Set());
   filterText = signal('');
-  count = signal<{ count: number; total: number } | null>(null);
+  count = signal<{ count: number; total: number; folderCount?: number } | null>(null);
   busy = signal(false);
   private countReq = new Subject<VaultAudience>();
 
@@ -74,10 +76,10 @@ export class VaultUploadModalComponent {
       if (!this.folderId && f?.length) this.folderId = f[0].id;
     });
     if (this.mode !== 'version') this.vault.audienceOptions().subscribe((o) => this.opts.set(o));
-    this.countReq.pipe(debounceTime(250), switchMap((a) => this.vault.audienceCount(a).pipe(catchError(() => of(null))))).subscribe((c) => this.count.set(c));
+    this.countReq.pipe(debounceTime(250), switchMap((a) => this.vault.audienceCount(a, this.folderId).pipe(catchError(() => of(null))))).subscribe((c) => this.count.set(c));
     if (this.mode !== 'version') this.refreshCount();
     // When editing a document with a specific audience, open its active tab immediately with selected items pinned on top.
-    if (this.mode === 'edit' && !this.everyone()) {
+    if (this.mode === 'edit' && !this.everyone() && !this.onlyMe()) {
       const initial: Kind | null =
         this.sel.people().length ? 'people'
         : this.sel.departments().length ? 'departments'
@@ -98,6 +100,7 @@ export class VaultUploadModalComponent {
   }
 
   audience(): VaultAudience {
+    if (this.onlyMe()) return { onlyMe: true };
     if (this.everyone()) return { everyone: true };
     return {
       // Designations / roles / projects aren't offered any more; an older
@@ -115,8 +118,51 @@ export class VaultUploadModalComponent {
   hasPicks = computed(() =>
     this.sel.departments().length + this.sel.designations().length + this.sel.roles().length + this.sel.pms().length + this.sel.people().length + (this.doc?.audience?.projectIds?.length || 0) + (this.allPMs() ? 1 : 0) > 0);
 
-  pickEveryone() { this.everyone.set(true); this.openKind.set(null); this.refreshCount(); }
+  /** The dropdown's current choice. Groups can still be combined: pick each in turn. */
+  audMode = computed<'onlyMe' | 'everyone' | Kind>(() =>
+    this.onlyMe() ? 'onlyMe' : this.everyone() ? 'everyone' : (this.openKind() || this.firstPickedKind() || 'departments'));
+  private firstPickedKind(): Kind | null {
+    return (['departments', 'pms', 'people'] as Kind[]).find((k) => this.kindCount(k) > 0) || null;
+  }
+  audOpen = signal(false);
+  /** Menu floats above the pop-up (not clipped by its scroll area); opens upward when there is no room below. */
+  audPos = signal<{ top?: number; bottom?: number; left: number; width: number; maxH: number } | null>(null);
+  toggleAud(ev: MouseEvent) {
+    if (this.audOpen()) { this.audOpen.set(false); return; }
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    const up = below < 300 && above > below;
+    this.audPos.set(up
+      ? { bottom: window.innerHeight - r.top + 6, left: r.left, width: r.width, maxH: Math.min(420, above) }
+      : { top: r.bottom + 6, left: r.left, width: r.width, maxH: Math.min(420, below) });
+    this.audOpen.set(true);
+  }
+  audModes: ('onlyMe' | 'everyone' | Kind)[] = ['onlyMe', 'everyone', 'departments', 'pms', 'people'];
+  audLabel(m: string) {
+    return ({ onlyMe: 'Only me', everyone: 'Everyone', departments: 'Departments', pms: 'Project Managers', people: 'Named people' } as any)[m] || m;
+  }
+  audDesc(m: string) {
+    return ({
+      onlyMe: 'Private. Nobody else can see it',
+      everyone: 'All active employees',
+      departments: 'Everyone in the departments you pick',
+      pms: 'All PMs, or the ones you pick',
+      people: 'Only the people you pick',
+    } as any)[m] || '';
+  }
+  setAudMode(m: string) {
+    if (m === 'onlyMe') return this.pickOnlyMe();
+    if (m === 'everyone') return this.pickEveryone();
+    const k = m as Kind;
+    if (this.openKind() !== k) this.pickKind(k); else { this.onlyMe.set(false); this.everyone.set(false); }
+  }
+  picksSummary() {
+    return this.tiles.filter((t) => this.kindCount(t.kind)).map((t) => `${t.label} (${this.kindCount(t.kind)})`).join(', ');
+  }
+  pickOnlyMe() { this.onlyMe.set(true); this.everyone.set(false); this.openKind.set(null); this.refreshCount(); }
+  pickEveryone() { this.onlyMe.set(false); this.everyone.set(true); this.openKind.set(null); this.refreshCount(); }
   pickKind(k: Kind) {
+    this.onlyMe.set(false);
     this.everyone.set(false);
     this.filterText.set('');
     const next = this.openKind() === k ? null : k;
@@ -228,7 +274,7 @@ export class VaultUploadModalComponent {
     if (this.mode !== 'version') {
       if (!this.isMulti() && !this.title.trim()) { this.toast.error('Give the document a title.'); return; }
       if (!this.folderId) { this.toast.error('Choose a folder.'); return; }
-      if (!this.everyone() && !this.hasPicks()) { this.toast.error('Choose who can see this document, or pick Everyone.'); return; }
+      if (!this.onlyMe() && !this.everyone() && !this.hasPicks()) { this.toast.error('Choose who can see this document, or pick Everyone.'); return; }
     }
     this.busy.set(true);
     const done = (msg: string) => {

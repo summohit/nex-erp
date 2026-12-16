@@ -6,7 +6,7 @@ import { HotToastService } from '@ngneat/hot-toast';
 import { combineLatest } from 'rxjs';
 import {
   LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
-  LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus, LucideEllipsisVertical,
+  LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus, LucideEllipsisVertical, LucideUsers, LucidePencil,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
@@ -25,7 +25,7 @@ import { VaultCardThumbComponent } from './vault-card-thumb';
     CommonModule, FormsModule, RouterLink, VaultFileIconComponent,
     LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
     LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus,
-    SearchableSelectComponent, DatePresetFilterComponent, VaultDocActionsComponent, VaultDetailsPanelComponent, VaultCardThumbComponent, LucideEllipsisVertical,
+    SearchableSelectComponent, DatePresetFilterComponent, VaultDocActionsComponent, VaultDetailsPanelComponent, VaultCardThumbComponent, LucideEllipsisVertical, LucideUsers, LucidePencil,
   ],
   templateUrl: './vault-home.html',
   styleUrls: ['./vault.css'],
@@ -44,8 +44,26 @@ export class VaultHomeComponent {
 
   view = signal<'all' | 'recent' | 'starred' | 'folder'>('all');
   canAdd = computed(() => this.isSuper() && (this.view() === 'all' || this.view() === 'folder'));
+  canAddSubfolder = computed(() => this.canAdd() && this.view() === 'folder' && (this.folder()?.depth || 1) < 3);
   openUpload() { this.vault.uploadModal.set({ mode: 'new', folderId: this.folderId() ?? undefined }); }
-  openNewFolder() { this.vault.folderModal.set({}); }
+  /** In a folder, "New folder" makes a sub-folder there (while there is room: 3 levels). */
+  openNewFolder() { const f = this.folder(); this.vault.folderModal.set({ parentId: f && (f.depth || 1) < 3 ? f.id : null }); }
+  openFolderMembers(f: VaultFolder, ev?: Event) { ev?.preventDefault(); ev?.stopPropagation(); this.folderMenu.set(null); this.vault.folderMembersFor.set(f); }
+  editFolder(f: VaultFolder, ev?: Event) { ev?.preventDefault(); ev?.stopPropagation(); this.folderMenu.set(null); this.vault.folderModal.set({ folder: f }); }
+  newSubfolderIn(f: VaultFolder, ev?: Event) { ev?.preventDefault(); ev?.stopPropagation(); this.folderMenu.set(null); this.vault.folderModal.set({ parentId: f.id }); }
+  openFolderRoute(f: VaultFolder, ev?: Event) { ev?.preventDefault(); ev?.stopPropagation(); this.folderMenu.set(null); this.router.navigate(['/vault/folder', f.id]); }
+  hasCustomAudience(f: VaultFolder): boolean {
+    const a = f.audienceSummary;
+    if (!a) return false;
+    return !a.inherited && String(a.type || '').toLowerCase() !== 'everyone';
+  }
+  folderColor(id: number): string {
+    const f = this.folders().find((x) => x.id === id);
+    return (f && this.colors[f.color]?.fg) || '#5f6368';
+  }
+  cleanAudienceLabel(label?: string | null): string {
+    return String(label || '').replace(/\s*\.\s*$/, '').trim() || 'Everyone';
+  }
   folderId = signal<number | null>(null);
   folders = signal<VaultFolder[]>([]);
   docs = signal<VaultDoc[]>([]);
@@ -96,9 +114,17 @@ export class VaultHomeComponent {
   selectedIndex = signal(-1);
   detailsOpen = signal(false);
   inspectedDocId = signal<number | null>(null);
+  inspectedFolderId = signal<number | null>(null);
+  folderMenu = signal<{ folder: VaultFolder; top: number; left: number } | null>(null);
   inspectedDoc = computed(() => {
     const id = this.inspectedDocId();
     return id ? (this.docs().find((d) => d.id === id) || null) : null;
+  });
+  inspectedFolder = computed(() => {
+    const id = this.inspectedFolderId();
+    if (id) return this.folders().find((f) => f.id === id) || null;
+    if (!this.inspectedDocId() && this.view() === 'folder') return this.folder();
+    return null;
   });
   inspectedAdminRow = computed(() => {
     const id = this.inspectedDocId();
@@ -156,6 +182,29 @@ export class VaultHomeComponent {
   }
 
   folder = computed(() => this.folders().find((f) => f.id === this.folderId()) || null);
+  /** Folder cards: top-level folders on the home page, sub-folders inside a folder (16 Dec 2026). */
+  shownFolders = computed(() => {
+    const v = this.view();
+    if (v === 'all') return this.folders().filter((f) => !f.parentId);
+    if (v === 'folder') return this.folders().filter((f) => f.parentId === this.folderId());
+    return [];
+  });
+  /** Breadcrumb above the current folder (without the folder itself). */
+  crumbs = computed(() => (this.folder()?.path || []).slice(0, -1));
+  folderFileCount(f: VaultFolder) { return f.totalCount ?? f.count; }
+  itemSummary = computed(() => {
+    const foldersCount = !this.hasFilters() ? this.shownFolders().length : 0;
+    const filesCount = this.filtered().length;
+    const parts: string[] = [];
+    if (foldersCount > 0) {
+      const word = this.view() === 'folder' ? (foldersCount === 1 ? 'subfolder' : 'subfolders') : (foldersCount === 1 ? 'folder' : 'folders');
+      parts.push(`${foldersCount} ${word}`);
+    }
+    if (filesCount > 0) {
+      parts.push(`${filesCount} ${filesCount === 1 ? 'file' : 'files'}`);
+    }
+    return parts.join(' · ');
+  });
   pinnedDocs = computed(() =>
     this.docs()
       .filter((d) => d.isPinned)
@@ -228,6 +277,9 @@ export class VaultHomeComponent {
       this.search.set(qp.get('q') || '');
       this.page.set(1);
       this.selectedIndex.set(-1);
+      this.folderMenu.set(null);
+      this.inspectedFolderId.set(null);
+      this.inspectedDocId.set(null);
       this.clearSelection();
       this.load();
     });
@@ -271,22 +323,68 @@ export class VaultHomeComponent {
     });
   }
 
+  openFolderMenu(f: VaultFolder, ev: MouseEvent) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const menuW = 220;
+    const menuH = this.isSuper() ? 220 : 100;
+    let left: number;
+    let top: number;
+    if (ev.type === 'contextmenu') {
+      left = Math.min(ev.clientX, window.innerWidth - menuW - 12);
+      top = Math.min(ev.clientY, window.innerHeight - menuH - 12);
+    } else {
+      const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+      left = Math.max(12, Math.min(rect.right - menuW, window.innerWidth - menuW - 12));
+      top = rect.bottom + 6 + menuH > window.innerHeight ? Math.max(12, rect.top - menuH - 6) : rect.bottom + 6;
+    }
+    this.folderMenu.set({ folder: f, top, left });
+  }
+
+  closeFolderMenu() {
+    this.folderMenu.set(null);
+  }
+
   toggleDetailsPanel() {
-    if (!this.detailsOpen() && !this.inspectedDocId()) {
-      const target = this.shown()[this.selectedIndex()] || this.shown()[0] || null;
-      if (target) this.inspectedDocId.set(target.id);
+    if (!this.detailsOpen() && !this.inspectedDocId() && !this.inspectedFolderId()) {
+      if (this.view() === 'folder' && this.folder()) {
+        this.inspectedFolderId.set(this.folder()!.id);
+      } else {
+        const target = this.shown()[this.selectedIndex()] || this.shown()[0] || null;
+        if (target) this.inspectedDocId.set(target.id);
+      }
     }
     this.detailsOpen.set(!this.detailsOpen());
   }
 
   inspectDoc(d: VaultDoc, ev?: Event) {
     ev?.stopPropagation();
+    this.folderMenu.set(null);
+    this.inspectedFolderId.set(null);
     this.inspectedDocId.set(d.id);
     this.detailsOpen.set(true);
   }
 
+  inspectFolder(f: VaultFolder, ev?: Event) {
+    ev?.preventDefault();
+    ev?.stopPropagation();
+    this.folderMenu.set(null);
+    this.inspectedDocId.set(null);
+    this.inspectedFolderId.set(f.id);
+    this.detailsOpen.set(true);
+  }
+
+  @HostListener('document:click')
+  onDocClickCloseFolderMenu() {
+    if (this.folderMenu()) this.folderMenu.set(null);
+  }
+
   @HostListener('document:keydown', ['$event'])
   onListKeydown(ev: KeyboardEvent) {
+    if (ev.key === 'Escape' && this.folderMenu()) {
+      this.folderMenu.set(null);
+      return;
+    }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (this.vault.uploadModal() || this.vault.folderModal()) return;
     if (this.actions?.confirm() || this.actions?.moveModal() || this.actions?.audienceModal() || this.actions?.drawer()) return;
