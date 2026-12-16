@@ -710,6 +710,43 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
    * were published or got a new version in the last 14 days, newest first,
    * each marked opened / not opened (by me, since that version went up).
    */
+  /**
+   * "Suggested for you" on Vault Home (16 Dec 2026), at most 6:
+   *  1. notices waiting for my acknowledgment (current version not acknowledged);
+   *  2. docs new or updated in the last 14 days that are shared with my department
+   *     and that I haven't opened since.
+   */
+  async suggested(user: any) {
+    const v = await this.viewer(user);
+    if (v.employeeId == null) return [];
+    const docs = (await this.visibleDocs(v)).filter((d) => d.publishedAt);
+    if (!docs.length) return [];
+    const ids = docs.map((d) => d.id);
+    const [versions, acks, opens] = await Promise.all([
+      this.prisma.vaultDocumentVersion.findMany({ where: { id: { in: docs.map((d) => d.currentVersionId).filter(Boolean) as number[] } }, select: { id: true, versionNo: true, uploadedAt: true } }),
+      this.prisma.vaultAcknowledgment.findMany({ where: { employeeId: v.employeeId, documentId: { in: ids } }, select: { documentId: true, versionNo: true } }),
+      this.prisma.vaultAccessLog.findMany({ where: { companyId: v.companyId, employeeId: v.employeeId, documentId: { in: ids } }, select: { documentId: true, at: true } }),
+    ]);
+    const vm = new Map(versions.map((x) => [x.id, x]));
+    const acked = new Set(acks.map((a) => `${a.documentId}:${a.versionNo}`));
+    const lastOpen = new Map<number, number>();
+    for (const o of opens) lastOpen.set(o.documentId, Math.max(lastOpen.get(o.documentId) || 0, new Date(o.at).getTime()));
+    const since = Date.now() - 14 * DAY;
+    const out: { d: any; reason: 'ACK' | 'DEPT'; at: number }[] = [];
+    for (const d of docs) {
+      const ver = d.currentVersionId ? vm.get(d.currentVersionId) : undefined;
+      const at = Math.max(new Date(d.publishedAt!).getTime(), ver?.uploadedAt ? new Date(ver.uploadedAt).getTime() : 0);
+      if (d.requireAck && !acked.has(`${d.id}:${ver?.versionNo || 1}`)) { out.push({ d, reason: 'ACK', at }); continue; }
+      const a: any = d.audience || {};
+      const forMyDept = v.departmentId != null && Array.isArray(a.departmentIds) && a.departmentIds.includes(v.departmentId);
+      if (forMyDept && at >= since && (lastOpen.get(d.id) || 0) < at) out.push({ d, reason: 'DEPT', at });
+    }
+    out.sort((x, y) => (x.reason === y.reason ? y.at - x.at : x.reason === 'ACK' ? -1 : 1));
+    const top = out.slice(0, 6);
+    const shaped = await this.shape(top.map((x) => x.d), v.employeeId);
+    return shaped.map((s: any, i: number) => ({ ...s, reason: top[i].reason, reasonAt: new Date(top[i].at), updated: !!top[i].d.publishedAt && top[i].at - new Date(top[i].d.publishedAt).getTime() > 60000 }));
+  }
+
   async whatsNew(user: any) {
     const v = await this.viewer(user);
     const since = Date.now() - 14 * DAY;

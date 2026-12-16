@@ -162,6 +162,8 @@ export interface VaultThumb {
   lines?: string[];
 }
 
+export type VaultSuggestion = VaultDoc & { reason: 'ACK' | 'DEPT'; reasonAt: string; updated: boolean };
+
 export interface VaultAiSummary { points: string[]; actions: string[]; partial?: boolean; fromImage?: boolean; at?: string; }
 
 export interface VaultAuditRow {
@@ -207,6 +209,10 @@ export class VaultService {
     return this.http.post(`${this.api}/documents/download-zip`, { documentIds }, { responseType: 'blob' });
   }
   /** AI summary (16 Dec 2026): the saved one (summary null if none yet), or make it. */
+  /** "Suggested for you" on Vault Home (16 Dec 2026). */
+  suggested() {
+    return this.http.get<VaultSuggestion[]>(`${this.api}/suggested`);
+  }
   aiSummary(id: number) {
     return this.http.get<{ summary: VaultAiSummary | null; versionNo: number }>(`${this.api}/documents/${id}/summary`);
   }

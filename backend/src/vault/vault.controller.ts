@@ -36,6 +36,12 @@ export class VaultController {
 
   /** In-browser preview payload for Office files (.docx, .xlsx, .pptx). */
   /** AI summary (16 Dec 2026): the saved one, or make it (POST; ?refresh=1 to remake). */
+  /** "Suggested for you" strip on Vault Home (16 Dec 2026). */
+  @Get('suggested')
+  suggested(@Req() req) {
+    return this.vault.suggested(req.user);
+  }
+
   @Get('documents/:id/summary')
   getSummary(@Req() req, @Param('id', ParseIntPipe) id: number) {
     return this.vault.getSummary(req.user, id);

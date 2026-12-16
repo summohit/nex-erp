@@ -11,7 +11,7 @@ import {
 import { AuthService } from '../services/auth.service';
 import { SearchableSelectComponent } from '../shared/components/searchable-select/searchable-select.component';
 import { DatePresetFilterComponent, DatePreset, DateRange } from '../shared/components/date-preset-filter/date-preset-filter';
-import { VaultService, VaultManageRow, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
+import { VaultService, VaultManageRow, VaultDoc, VaultFolder, FOLDER_COLORS, VaultSuggestion } from '../services/vault.service';
 import { VaultFileIconComponent } from './vault-file-icon';
 import { VaultDocActionsComponent } from './vault-doc-actions';
 import { VaultDetailsPanelComponent } from './vault-details-panel';
@@ -374,8 +374,27 @@ export class VaultHomeComponent {
     });
   }
 
+  // "Suggested for you" (16 Dec 2026): ack-pending notices + new in my department.
+  // × hides one on this browser until that document changes again.
+  suggestions = signal<VaultSuggestion[]>([]);
+  private hiddenSugg = signal<Record<string, true>>(JSON.parse(localStorage.getItem('vault_sugg_hidden') || '{}'));
+  shownSuggestions = computed(() => this.suggestions().filter((s) => !this.hiddenSugg()[`${s.id}:${s.reasonAt}`]));
+  hideSuggestion(s: VaultSuggestion, ev: Event) {
+    ev.stopPropagation();
+    const next = { ...this.hiddenSugg(), [`${s.id}:${s.reasonAt}`]: true as const };
+    this.hiddenSugg.set(next);
+    localStorage.setItem('vault_sugg_hidden', JSON.stringify(next));
+  }
+  suggestionReason(s: VaultSuggestion) {
+    if (s.reason === 'ACK') return 'Needs your acknowledgment';
+    const days = Math.floor((Date.now() - new Date(s.reasonAt).getTime()) / 86400000);
+    const when = days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+    return `${s.updated ? 'Updated' : 'Added'} ${when} for your department`;
+  }
+
   load() {
     this.loading.set(true);
+    if (this.view() === 'all') this.vault.suggested().subscribe({ next: (s) => this.suggestions.set(s || []), error: () => this.suggestions.set([]) });
     this.vault.folders().subscribe((f) => this.folders.set(f || []));
     const v = this.view();
     this.vault.documents({ folderId: this.folderId(), view: v === 'recent' || v === 'starred' ? v : null }).subscribe({

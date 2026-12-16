@@ -104,6 +104,32 @@
     </span>
   </div>
 
+  <!-- Suggested for you (16 Dec 2026): ack-pending notices + new in my department -->
+  <section class="v-drive-section v-sugg-section" *ngIf="view() === 'all' && shownSuggestions().length && !hasFilters()">
+    <h2 class="v-drive-sec-title v-pin-heading">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9z"/></svg>
+      <span>Suggested for you</span>
+    </h2>
+    <div class="v-sugg-row">
+      <div class="v-sugg-card" *ngFor="let s of shownSuggestions()" (click)="open(s)" [class.is-ack]="s.reason === 'ACK'" [title]="'Open ' + s.title">
+        <div class="v-sugg-thumb">
+          <app-vault-card-thumb [doc]="s"></app-vault-card-thumb>
+          <button type="button" class="v-sugg-x" (click)="hideSuggestion(s, $event)" title="Hide this suggestion" aria-label="Hide suggestion">✕</button>
+        </div>
+        <div class="v-sugg-body">
+          <div class="v-sugg-title">
+            <app-vault-file-icon [type]="s.fileType" [fileName]="s.version?.fileName" [size]="18"></app-vault-file-icon>
+            <strong>{{ s.title }}</strong>
+          </div>
+          <span class="v-sugg-reason" [class.is-ack]="s.reason === 'ACK'">
+            <span class="v-sugg-dot" aria-hidden="true"></span>{{ suggestionReason(s) }}
+          </span>
+          <span class="v-sugg-folder" *ngIf="s.folder">{{ s.folder.name }}</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Pinned / Featured Documents Strip (My Vault home) -->
   <section class="v-drive-section v-pin-section" *ngIf="view() === 'all' && pinnedDocs().length && !hasFilters()">
     <h2 class="v-drive-sec-title v-pin-heading">
