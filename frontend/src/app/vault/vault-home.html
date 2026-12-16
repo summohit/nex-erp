@@ -403,7 +403,7 @@
                       *ngIf="r.audienceCount > 0 && r.audienceType !== 'Only me'"
                       (click)="toggleAudPopover(r, $event)">
                 <div class="v-aud-stack" *ngIf="r.audiencePreview?.length">
-                  <ng-container *ngFor="let p of r.audiencePreview.slice(0, 3)">
+                  <ng-container *ngFor="let p of (r.audiencePreview || []).slice(0, 3)">
                     <img *ngIf="p.avatarUrl; else audAvIni" [src]="p.avatarUrl" [alt]="p.name" [title]="p.name" class="v-aud-av">
                     <ng-template #audAvIni>
                       <span class="v-aud-av v-aud-av-ini" [title]="p.name">{{ actions.initials(p.name) }}</span>
