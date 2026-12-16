@@ -6017,6 +6017,9 @@ model VaultDocumentVersion {
   /// Search inside files (16 Dec 2026): the file's text (PDF, Word, Excel,
   /// PowerPoint, CSV, TXT), read once on upload. '' = nothing readable.
   contentText    String?  @db.Text
+  /// AI summary (16 Dec 2026): {points, actions, partial, fromImage}, made once per version.
+  aiSummary      Json?
+  aiSummaryAt    DateTime?
 
   @@index([documentId])
 }
