@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HotToastService } from '@ngneat/hot-toast';
-import { combineLatest } from 'rxjs';
+import { combineLatest, forkJoin, of } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 import {
   LucideFolder, LucideChevronRight, LucideSearch, LucideEye, LucideDownload, LucideStar, LucideList, LucideLayoutGrid,
   LucideChevronLeft, LucideFolderOpen, LucideUpload, LucideFolderPlus, LucideEllipsisVertical, LucideUsers, LucidePencil,
@@ -221,6 +222,31 @@ export class VaultHomeComponent {
         this.toast.error('Could not download selected documents as ZIP');
       },
     });
+  }
+
+  /** Delete the ticked documents (Super Admin), same confirm as Manage Documents. */
+  bulkDeleteSelected() {
+    const list = this.selectedDocs();
+    if (!this.isSuper() || !list.length) return;
+    const n = list.length, word = n === 1 ? 'document' : 'documents';
+    this.actions.confirm.set({
+      title: `Delete ${n} ${word}?`, ok: `Delete ${n}`, danger: true, kind: 'delete',
+      text: `${list.map((d) => `"${d.title}"`).join(', ')} and all their versions will be deleted. This cannot be undone.`,
+      lead: `${n === 1 ? 'This document' : `These ${n} documents`} and all their versions will be permanently deleted, files included.`,
+      items: list.map((d) => d.title), warn: 'This cannot be undone.', tip: 'To only hide them, use Unpublish in Manage Documents.',
+      run: () => {
+        this.bulkZipBusy.set(true);
+        forkJoin(list.map((d) => this.vault.remove(d.id).pipe(map(() => null), catchError((e: any) => of(`${d.title}: ${e?.error?.message || 'failed'}`)))))
+          .subscribe((res: any[]) => {
+            this.bulkZipBusy.set(false);
+            const failed = res.filter(Boolean), ok = n - failed.length;
+            if (ok) this.toast.success(`Deleted ${ok} ${ok === 1 ? 'document' : 'documents'}`);
+            if (failed.length) this.toast.error(`${failed.length} could not be deleted: ${failed.join('; ')}`, { duration: 8000 });
+            this.clearSelection();
+            this.vault.changed.update((x) => x + 1);
+          });
+      },
+    } as any);
   }
 
   bulkMoveSelected() {
