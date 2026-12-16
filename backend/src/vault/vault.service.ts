@@ -1464,14 +1464,52 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     this.assertSuper(role);
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId } });
     if (!d) throw new NotFoundException('Document not found');
-    // The open/download log is kept as a record; versions and stars go with the document.
+    // The open/download log is kept as a record; versions and stars go with the document,
+    // and every version's file is deleted from storage (ImageKit / local uploads).
+    const files = await this.prisma.vaultDocumentVersion.findMany({ where: { documentId: id }, select: { fileUrl: true } });
     await this.prisma.$transaction([
       this.prisma.vaultStar.deleteMany({ where: { documentId: id } }),
       this.prisma.vaultDocumentVersion.deleteMany({ where: { documentId: id } }),
       this.prisma.vaultDocument.delete({ where: { id } }),
     ]);
-    if (actor) this.audit(actor, { action: 'DELETE', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: `Was ${d.status.toLowerCase()}` });
+    // Files go in the background (ImageKit can take a few seconds), then the audit line.
+    this.deleteStoredFiles(files.map((f) => f.fileUrl)).then((gone) => {
+      if (actor) this.audit(actor, { action: 'DELETE', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: `Was ${d.status.toLowerCase()} · ${gone}/${files.length} file(s) deleted from storage` });
+    }).catch(() => undefined);
     return { deleted: true };
+  }
+
+  /** Delete files from ImageKit (looked up by path) or local uploads. Returns how many were deleted. */
+  async deleteStoredFiles(urls: string[]) {
+    const key = process.env.IMAGEKIT_PRIVATE_KEY;
+    const ep = (process.env.IMAGEKIT_URL_ENDPOINT || '').replace(/\/?$/, '/');
+    const auth = { Authorization: 'Basic ' + Buffer.from((key || '') + ':').toString('base64') };
+    let n = 0;
+    for (const raw of [...new Set(urls.filter(Boolean))]) {
+      const url = String(raw).split('?')[0];
+      try {
+        const local = url.match(/\/uploads\/(.+)$/);
+        if (local && !/^https?:\/\/ik\.imagekit\.io/.test(url)) {
+          const p = join(process.cwd(), 'uploads', decodeURIComponent(local[1]));
+          if (fs.existsSync(p)) { fs.unlinkSync(p); n++; }
+          continue;
+        }
+        if (!key || !ep || !url.startsWith(ep)) continue;
+        const filePath = '/' + url.slice(ep.length);
+        const name = filePath.split('/').pop();
+        const folder = filePath.slice(0, filePath.lastIndexOf('/')) || '/';
+        // A just-uploaded file can take a few seconds to show in ImageKit's search: try up to 3 times.
+        let f: any = null;
+        for (let i = 0; i < 3 && !f; i++) {
+          if (i) await new Promise((ok) => setTimeout(ok, 5000));
+          const r = await axios.get('https://api.imagekit.io/v1/files', { headers: auth, params: { path: folder, searchQuery: `name = "${name}"`, limit: 5 } });
+          f = (r.data || []).find((y: any) => y.filePath === filePath);
+        }
+        if (f) { await axios.delete(`https://api.imagekit.io/v1/files/${f.fileId}`, { headers: auth }); n++; }
+        else this.logger.warn(`Vault: stored file not found in ImageKit: ${filePath}`);
+      } catch (e: any) { this.logger.warn(`Vault: could not delete stored file ${url}: ${e?.message}`); }
+    }
+    return n;
   }
 
   async versions(companyId: number, role: string, id: number) {
