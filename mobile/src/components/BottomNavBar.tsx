@@ -11,6 +11,7 @@ import { useAuthStore } from '../store/authStore';
 import { useDashboardStore } from '../store/dashboardStore';
 import { canSeeTeam } from '../screens/Dashboard/RoleTabs';
 import { Home, FolderKanban, Inbox, ClipboardCheck, UserCircle, Menu } from 'lucide-react-native';
+import VaultLogo from './VaultLogo';
 
 type TabDef = {
   name: string;
@@ -23,6 +24,8 @@ type TabDef = {
 };
 
 const INBOX: TabDef = { name: 'Inbox', label: 'Inbox', Icon: Inbox, stack: 'Notifications', also: ['Notifications', 'Notices', 'Tickets', 'Appreciation'] };
+// Document Vault (16 Dec 2026): the Vault logo from the web header.
+const VAULT: TabDef = { name: 'Vault', label: 'Vault', Icon: VaultLogo, stack: 'Vault', also: ['Vault', 'VaultViewer'] };
 const APPROVALS: TabDef = { name: 'Approvals', label: 'Approvals', Icon: ClipboardCheck, stack: 'Approvals', also: ['Approvals'] };
 
 /**
@@ -35,6 +38,7 @@ export function tabsFor(role?: string, isManager?: boolean): TabDef[] {
     { name: 'Home', label: 'Home', Icon: Home },
     { name: 'Projects', label: 'Projects', Icon: FolderKanban },
     canSeeTeam(role, isManager) ? APPROVALS : INBOX,
+    VAULT,
     { name: 'Profile', label: 'Profile', Icon: UserCircle },
     { name: 'Menu', label: 'Menu', Icon: Menu },
   ];

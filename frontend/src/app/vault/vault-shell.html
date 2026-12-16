@@ -59,6 +59,9 @@
 
     <search class="v-search-shell" [class.is-focused]="searchFocused()" [class.is-open]="showDropdown()" (click)="$event.stopPropagation()">
       <form class="v-search" (submit)="$event.preventDefault(); doSearch()">
+        <button type="button" class="v-mob-menu-btn" (click)="toggleDrawer($event)" aria-label="Open menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
         <button type="submit" class="v-search-ico-btn" aria-label="Search">
           <svg lucideSearch size="19"></svg>
         </button>
@@ -75,6 +78,10 @@
                [attr.aria-expanded]="showDropdown()">
         <kbd class="v-search-slash" *ngIf="!searchQuery() && !searchFocused()" title="Press / to search">/</kbd>
         <button *ngIf="searchQuery()" type="button" class="v-search-clear" (click)="clearSearch()" aria-label="Clear search">✕</button>
+        <span class="v-mob-pill-avatar" [title]="name() + ' · ' + roleLabel()" (click)="toggleDrawer($event)">
+          <img *ngIf="user()?.employee?.avatarUrl; else mobIni" [src]="user()?.employee?.avatarUrl" alt="" class="v-avatar v-mob-av">
+          <ng-template #mobIni><span class="v-avatar v-avatar-ini v-mob-av">{{ initials() }}</span></ng-template>
+        </span>
       </form>
 
       <div class="v-search-drop" *ngIf="showDropdown()" role="listbox">
@@ -153,8 +160,19 @@
   </header>
 
   <div class="v-body">
-    <!-- Google Drive-style Left Navigation Rail -->
-    <aside class="v-side">
+    <!-- Mobile Drawer Backdrop -->
+    <div class="v-drawer-backdrop" *ngIf="drawerOpen()" (click)="closeDrawer()"></div>
+
+    <!-- Google Drive-style Left Navigation Rail (Slide-over Drawer on Mobile) -->
+    <aside class="v-side" [class.is-drawer-open]="drawerOpen()" (click)="$event.stopPropagation()">
+      <div class="v-drawer-head">
+        <a routerLink="/vault" class="v-drawer-brand" (click)="closeDrawer()">
+          <span class="v-drawer-logo">MIRA</span>
+          <span class="v-brand-divider"></span>
+          <span class="v-brand-vault-txt">Vault</span>
+        </a>
+        <button type="button" class="v-x" (click)="closeDrawer()" aria-label="Close navigation menu">✕</button>
+      </div>
       <div class="v-new-wrap" *ngIf="isSuper()" (click)="$event.stopPropagation()">
         <button type="button" class="v-new" [class.is-open]="newOpen()" (click)="newOpen.set(!newOpen())">
           <!-- Google-style colourful Plus mark -->
@@ -221,6 +239,8 @@
                class="v-tree-link"
                [class.is-inactive]="t.f.isActive === false"
                [class.v-drop-target]="dragOverFolderId() === t.f.id"
+               (contextmenu)="openSideFolderMenu(t.f, $event)"
+               (dblclick)="openSideFolderMenu(t.f, $event)"
                (dragover)="onFolderDragOver(t.f, $event)"
                (dragleave)="onFolderDragLeave(t.f)"
                (drop)="onFolderDrop(t.f, $event)">
@@ -250,6 +270,13 @@
           </a>
         </nav>
       </div>
+
+      <div class="v-drawer-foot">
+        <a href="/dashboard" class="v-drawer-back">
+          <svg lucideArrowLeft size="16" aria-hidden="true"></svg>
+          <span>Back to MIRA ERP</span>
+        </a>
+      </div>
     </aside>
 
     <!-- Google Drive Floating Rounded White Workspace Surface -->
@@ -258,6 +285,94 @@
     </main>
   </div>
 
+  <!-- Mobile Google Drive-style Floating Action Button (+) -->
+  <button *ngIf="isSuper()"
+          type="button"
+          class="v-mob-fab"
+          (click)="toggleFab($event)"
+          [attr.aria-expanded]="fabOpen()"
+          aria-label="Create new">
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>
+  </button>
+
+  <!-- Mobile Create-New Bottom Sheet -->
+  <div class="v-fab-backdrop" *ngIf="fabOpen()" (click)="fabOpen.set(false)">
+    <div class="v-fab-sheet" (click)="$event.stopPropagation()" role="dialog" aria-label="Create new">
+      <div class="v-fab-handle" aria-hidden="true"></div>
+      <h4 class="v-fab-title">Create new</h4>
+      <div class="v-fab-grid">
+        <button type="button" class="v-fab-action" (click)="openNewFolder()">
+          <span class="v-fab-ico"><svg lucideFolderPlus size="22"></svg></span>
+          <span>{{ currentFolderId() ? 'New subfolder' : 'New folder' }}</span>
+        </button>
+        <button type="button" class="v-fab-action" (click)="openUpload()">
+          <span class="v-fab-ico is-upload"><svg lucideUpload size="22"></svg></span>
+          <span>Upload file</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Google Drive-style Bottom Navigation Bar -->
+  <nav class="v-bottom-nav" aria-label="Mobile navigation">
+    <a routerLink="/vault" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
+      <span class="v-bn-ico"><svg lucideFolderLock size="20"></svg></span>
+      <span>Home</span>
+    </a>
+    <a routerLink="/vault/recent" routerLinkActive="on">
+      <span class="v-bn-ico"><svg lucideClock size="20"></svg></span>
+      <span>Recent</span>
+    </a>
+    <a routerLink="/vault/starred" routerLinkActive="on">
+      <span class="v-bn-ico"><svg lucideStar size="20"></svg></span>
+      <span>Starred</span>
+    </a>
+    <button type="button" class="v-bn-btn" (click)="toggleDrawer($event)" [class.on]="drawerOpen()">
+      <span class="v-bn-ico"><svg lucideFolder size="20"></svg></span>
+      <span>Folders</span>
+    </button>
+    <a *ngIf="isSuper()" routerLink="/vault/manage" routerLinkActive="on">
+      <span class="v-bn-ico"><svg lucideSettings2 size="20"></svg></span>
+      <span>Manage</span>
+    </a>
+  </nav>
+
+  <!-- Sidebar Folder Right-Click / Double-Click Menu -->
+  <div class="v-fmenu"
+       *ngIf="sideFolderMenu() as fm"
+       [style.top.px]="fm.top"
+       [style.left.px]="fm.left"
+       role="menu"
+       (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem" (click)="sideOpenFolder(fm.folder)">
+      <svg lucideFolderOpen size="16" aria-hidden="true"></svg>
+      <span>Open folder</span>
+    </button>
+    <button type="button" role="menuitem" (click)="sideInspectFolder(fm.folder)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+      <span>Folder details</span>
+    </button>
+    <ng-container *ngIf="isSuper()">
+      <div class="v-fmenu-sep" role="separator"></div>
+      <button type="button" role="menuitem" *ngIf="fm.folder.audienceSummary as a" (click)="sideFolderMembers(fm.folder)">
+        <svg lucideUsers size="16" aria-hidden="true"></svg>
+        <span class="v-fmenu-grow">Who has access</span>
+        <span class="v-fmenu-badge">{{ a.count }}</span>
+      </button>
+      <button type="button" role="menuitem" (click)="sideEditFolder(fm.folder)">
+        <svg lucidePencil size="16" aria-hidden="true"></svg>
+        <span>Edit folder</span>
+      </button>
+      <button type="button" role="menuitem" *ngIf="(fm.folder.depth || 1) < 3" (click)="sideNewSubfolder(fm.folder)">
+        <svg lucideFolderPlus size="16" aria-hidden="true"></svg>
+        <span>New subfolder</span>
+      </button>
+    </ng-container>
+  </div>
+
+  <app-vault-upload-tray></app-vault-upload-tray>
   <app-vault-upload-modal *ngIf="vault.uploadModal()"></app-vault-upload-modal>
   <app-vault-folder-modal *ngIf="vault.folderModal()"></app-vault-folder-modal>
   <app-vault-folder-members *ngIf="vault.folderMembersFor()"></app-vault-folder-members>

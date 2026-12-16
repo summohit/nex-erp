@@ -1,3 +1,4 @@
+import { VaultAiSummaryComponent } from './vault-ai-summary';
 import { Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LucideFolder, LucideEye, LucideDownload, LucideLock, LucideUsers, LucidePencil, LucideFolderOpen } from '@lucide/angular';
@@ -8,7 +9,7 @@ import { VaultFileIconComponent } from './vault-file-icon';
 @Component({
   selector: 'app-vault-details-panel',
   standalone: true,
-  imports: [CommonModule, VaultFileIconComponent, LucideFolder, LucideEye, LucideDownload, LucideLock, LucideUsers, LucidePencil, LucideFolderOpen],
+  imports: [CommonModule, VaultAiSummaryComponent, VaultFileIconComponent, LucideFolder, LucideEye, LucideDownload, LucideLock, LucideUsers, LucidePencil, LucideFolderOpen],
   templateUrl: './vault-details-panel.html',
   styleUrls: ['./vault.css'],
 })
@@ -42,6 +43,7 @@ export class VaultDetailsPanelComponent {
   @Output() downloadDoc = new EventEmitter<VaultDoc>();
   @Output() copyLinkDoc = new EventEmitter<VaultDoc>();
   @Output() viewAudience = new EventEmitter<VaultManageRow>();
+  @Output() viewAcknowledgments = new EventEmitter<VaultManageRow>();
   @Output() openFolder = new EventEmitter<VaultFolder>();
   @Output() viewFolderMembers = new EventEmitter<VaultFolder>();
   @Output() editFolder = new EventEmitter<VaultFolder>();

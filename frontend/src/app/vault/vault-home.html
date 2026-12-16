@@ -1,10 +1,15 @@
-<div class="v-page v-drive-page">
+<div class="v-page v-drive-page"
+     [class.is-file-dragging]="fileDragOver()"
+     (dragenter)="onPageDragEnter($event)"
+     (dragover)="onPageDragOver($event)"
+     (dragleave)="onPageDragLeave($event)"
+     (drop)="onPageDrop($event)">
   <div class="v-drive-split" [class.has-panel]="detailsOpen()">
   <div class="v-drive-split-main">
   <!-- Google Drive Header Row: Interactive Breadcrumb Title + Segmented List/Grid Toggle -->
   <div class="v-drive-header">
     <div class="v-drive-heading-wrap">
-      <div class="v-drive-breadcrumbs">
+      <div class="v-drive-breadcrumbs" [class.is-folder-view]="view() === 'folder'">
         <ng-container *ngIf="view() === 'all'; else subViewCrumb">
           <h1 class="v-drive-crumb-current">My Vault</h1>
         </ng-container>
@@ -79,6 +84,11 @@
         (valueChange)="typeFilter.set($event ?? null); page.set(1)"></app-searchable-select>
     </div>
 
+    <div class="v-ss-chip v-ss-chip-sm v-sort-chip" title="Sort">
+      <app-searchable-select [options]="sortOptions" [value]="sortKey()" placeholder="Sort"
+        (valueChange)="setSort($event)"></app-searchable-select>
+    </div>
+
     <app-date-preset-filter label="Updated" [preset]="datePreset()"
       (presetChange)="datePreset.set($event)" (rangeChange)="dateRange.set($event); page.set(1)"></app-date-preset-filter>
 
@@ -105,7 +115,7 @@
       <div class="v-pcard" *ngFor="let p of pinnedDocs()" (click)="open(p)" (contextmenu)="onDocContextMenu(p, $event)" [title]="'Open ' + p.title">
         <div class="v-pcard-head">
           <span class="v-pcard-ico" aria-hidden="true">
-            <app-vault-file-icon [type]="p.fileType" [size]="24"></app-vault-file-icon>
+            <app-vault-file-icon [type]="p.fileType" [fileName]="p.version?.fileName" [size]="24"></app-vault-file-icon>
           </span>
           <div class="v-pcard-copy">
             <strong class="v-pcard-title">{{ p.title }}</strong>
@@ -325,16 +335,16 @@
           <td class="v-check-cell" (click)="$event.stopPropagation()">
             <input type="checkbox" class="v-check" [checked]="isSelected(d)" (change)="toggleSelect(d, $event)" [attr.aria-label]="'Select ' + d.title">
           </td>
-          <td class="v-td-name">
+          <td class="v-td-name" (mouseenter)="onRowNameEnter(d, $event)" (mouseleave)="onRowNameLeave()">
             <div class="v-name">
-              <app-vault-file-icon [type]="d.fileType" [size]="24"></app-vault-file-icon>
+              <app-vault-file-icon [type]="d.fileType" [fileName]="d.version?.fileName" [size]="24"></app-vault-file-icon>
               <div class="v-name-texts">
                 <div class="v-name-primary">
                   <strong>{{ d.title }}</strong>
                   <span class="v-pinned-pill" *ngIf="d.isPinned" title="Pinned to My Vault">Pinned</span>
                   <span class="v-new-pill" *ngIf="d.isNew">New</span>
                 </div>
-                <small *ngIf="d.version?.fileName && d.version?.fileName !== d.title">{{ d.version?.fileName }}</small>
+                <small *ngIf="d.version?.fileName && cleanFileName(d.version?.fileName) !== d.title">{{ cleanFileName(d.version?.fileName) }}</small>
               </div>
             </div>
           </td>
@@ -345,32 +355,61 @@
             </span>
           </td>
           <td *ngIf="isSuper()" (click)="$event.stopPropagation()">
-            <div class="v-aud-cell" *ngIf="adminRows().get(d.id) as r; else audLoading">
-              <div class="v-aud-top">
-                <span class="v-aud-type" [ngClass]="'is-' + actions.audTone(r.audienceType)">{{ r.audienceType || 'Everyone' }}</span>
-                <span class="v-aud-name" *ngIf="r.audienceLabel && r.audienceLabel !== (r.audienceType || 'Everyone')" [title]="r.audienceLabel">
-                  {{ r.audienceLabel }}
-                </span>
-              </div>
-              <div class="v-aud-people">
+            <div class="v-aud-cell v-aud-cell-v2" *ngIf="adminRows().get(d.id) as r; else audLoading">
+              <span *ngIf="r.audienceType === 'Only me'; else sharedAudTrigger" class="v-aud-onlyme-pill">
+                <svg lucideLock size="12" aria-hidden="true"></svg>
+                <span>Only me</span>
+              </span>
+              <ng-template #sharedAudTrigger>
+                <button type="button"
+                        class="v-aud-trigger"
+                        [ngClass]="'is-' + actions.audTone(r.audienceType)"
+                        [class.is-open]="audPopover()?.row?.id === r.id"
+                        (click)="toggleAudPopover(r, $event)"
+                        [attr.aria-expanded]="audPopover()?.row?.id === r.id">
+                  <svg lucideUsers size="13" aria-hidden="true"></svg>
+                  <span>{{ r.audienceType || 'Everyone' }}</span>
+                  <svg class="v-aud-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+              </ng-template>
+              <button type="button"
+                      class="v-aud-people-btn"
+                      *ngIf="r.audienceCount > 0 && r.audienceType !== 'Only me'"
+                      (click)="toggleAudPopover(r, $event)">
                 <div class="v-aud-stack" *ngIf="r.audiencePreview?.length">
-                  <ng-container *ngFor="let p of r.audiencePreview">
+                  <ng-container *ngFor="let p of r.audiencePreview.slice(0, 3)">
                     <img *ngIf="p.avatarUrl; else audAvIni" [src]="p.avatarUrl" [alt]="p.name" [title]="p.name" class="v-aud-av">
                     <ng-template #audAvIni>
                       <span class="v-aud-av v-aud-av-ini" [title]="p.name">{{ actions.initials(p.name) }}</span>
                     </ng-template>
                   </ng-container>
-                  <span class="v-aud-more" *ngIf="r.audienceCount > (r.audiencePreview?.length || 0)">+{{ r.audienceCount - (r.audiencePreview?.length || 0) }}</span>
+                  <span class="v-aud-more" *ngIf="r.audienceCount > 3">+{{ r.audienceCount - 3 }}</span>
                 </div>
-                <button type="button" class="v-aud-viewall" (click)="actions.showAudience(r, $event)" *ngIf="r.audienceCount > 0"
-                        [title]="'View all ' + r.audienceCount + ' people with access'">
-                  View all ({{ r.audienceCount }})
-                </button>
-              </div>
+                <span class="v-aud-cnt-txt">{{ r.audienceCount }} {{ r.audienceCount === 1 ? 'person' : 'people' }}</span>
+              </button>
             </div>
             <ng-template #audLoading><span class="v-muted">—</span></ng-template>
           </td>
-          <td><span class="v-ver">v{{ d.version?.no || 1 }}</span></td>
+          <td (click)="$event.stopPropagation()">
+            <div class="v-ver-ack-col">
+              <span class="v-ver">v{{ d.version?.no || 1 }}</span>
+              <ng-container *ngIf="isSuper() && adminRows().get(d.id) as r">
+                <button type="button"
+                        class="v-ack-status-pill"
+                        *ngIf="r.requireAck || r.isNotice"
+                        [class.is-all]="(r.ackCount || 0) >= r.audienceCount && r.audienceCount > 0"
+                        (click)="actions.showAcknowledgments(r, $event)"
+                        [title]="(r.ackCount || 0) + ' of ' + r.audienceCount + ' acknowledged — click to view tracker'">
+                  <span class="v-ack-chk" aria-hidden="true">
+                    <svg *ngIf="(r.ackCount || 0) >= r.audienceCount && r.audienceCount > 0; else pendingDot" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    <ng-template #pendingDot><span class="v-ack-dot"></span></ng-template>
+                  </span>
+                  <span *ngIf="(r.ackCount || 0) >= r.audienceCount && r.audienceCount > 0; else partialAckLbl">Acknowledged</span>
+                  <ng-template #partialAckLbl><span>{{ r.ackCount || 0 }}/{{ r.audienceCount }} Ack</span></ng-template>
+                </button>
+              </ng-container>
+            </div>
+          </td>
           <td class="v-muted v-nowrap">{{ d.updatedAt | date:'MMM d, y':'+0530' }}</td>
           <td class="v-actions" (click)="$event.stopPropagation()">
             <div class="v-drive-row-tools">
@@ -412,7 +451,7 @@
          (dragend)="onDocDragEnd()">
       <!-- Card Header: File Type Icon + Title + Star -->
       <div class="v-gcard-head">
-        <app-vault-file-icon [type]="d.fileType" [size]="20"></app-vault-file-icon>
+        <app-vault-file-icon [type]="d.fileType" [fileName]="d.version?.fileName" [size]="20"></app-vault-file-icon>
         <strong class="v-gcard-title" [title]="d.title">{{ d.title }}</strong>
         <button type="button"
                 class="v-icon-btn v-gcard-star"
@@ -447,21 +486,31 @@
           <span>{{ d.folder.name }}</span>
         </span>
         <span class="v-muted">{{ d.updatedAt | date:'d MMM y':'+0530' }} · v{{ d.version?.no || 1 }}</span>
+        <ng-container *ngIf="isSuper() && adminRows().get(d.id) as r">
+          <button type="button"
+                  class="v-ack-table-pill v-gcard-ack"
+                  *ngIf="r.requireAck || r.isNotice"
+                  [class.is-all]="(r.ackCount || 0) >= r.audienceCount && r.audienceCount > 0"
+                  (click)="actions.showAcknowledgments(r, $event)"
+                  title="View read acknowledgments">
+            {{ (r.ackCount || 0) >= r.audienceCount && r.audienceCount > 0 ? '✓ ' : '' }}{{ r.ackCount || 0 }}/{{ r.audienceCount }} Ack
+          </button>
+        </ng-container>
       </div>
     </div>
   </div>
 
   <!-- Paging -->
   <div class="v-paging" *ngIf="!loading() && filtered().length > pageSize()">
-    <span>Showing {{ (page() - 1) * pageSize() + 1 }}–{{ (page() - 1) * pageSize() + shown().length }} of {{ filtered().length }}</span>
-    <div class="v-paging-right">
-      <label>Rows per page
-        <app-searchable-select class="v-ss-small" [options]="pageSizeOptions" [value]="pageSize()"
-          (valueChange)="pageSize.set(+($event || 10)); page.set(1)"></app-searchable-select>
-      </label>
-      <button type="button" class="v-pg" [disabled]="page() <= 1" (click)="page.set(page() - 1)"><svg lucideChevronLeft size="16"></svg></button>
-      <button type="button" class="v-pg" *ngFor="let p of pageNumbers()" [class.on]="p === page()" [disabled]="p === '…'" (click)="goPage(p)">{{ p }}</button>
-      <button type="button" class="v-pg" [disabled]="page() >= pages()" (click)="page.set(page() + 1)"><svg lucideChevronRight size="16"></svg></button>
+    <span class="v-pg-count"><strong>{{ (page() - 1) * pageSize() + 1 }}–{{ (page() - 1) * pageSize() + shown().length }}</strong> of {{ filtered().length }} files</span>
+    <div class="v-pg-bar" role="navigation" aria-label="Pages">
+      <button type="button" class="v-pg v-pg-nav" [disabled]="page() <= 1" (click)="goPage(page() - 1)" aria-label="Previous page"><svg lucideChevronLeft size="16"></svg> Prev</button>
+      <button type="button" class="v-pg" *ngFor="let p of pageNumbers()" [class.on]="p === page()" [class.gap]="p === '…'" [disabled]="p === '…'" (click)="goPage(p)">{{ p }}</button>
+      <button type="button" class="v-pg v-pg-nav" [disabled]="page() >= pages()" (click)="goPage(page() + 1)" aria-label="Next page">Next <svg lucideChevronRight size="16"></svg></button>
+    </div>
+    <div class="v-pg-size" role="group" aria-label="Files per page">
+      <span>Per page</span>
+      <button type="button" *ngFor="let o of pageSizeOptions" [class.on]="pageSize() === o.id" (click)="setPageSize(o.id)">{{ o.name }}</button>
     </div>
   </div>
   </div>
@@ -476,10 +525,21 @@
     (downloadDoc)="download($event)"
     (copyLinkDoc)="copyLink($event)"
     (viewAudience)="actions.showAudience($event)"
+    (viewAcknowledgments)="actions.showAcknowledgments($event)"
     (openFolder)="openFolderRoute($event)"
     (viewFolderMembers)="openFolderMembers($event)"
     (editFolder)="editFolder($event)">
   </app-vault-details-panel>
+  </div>
+  <!-- Google Drive-style Floating Drop-to-Upload Banner -->
+  <div class="v-drop-banner" *ngIf="fileDragOver() && dropTargetFolder() as tf" aria-live="polite">
+    <span class="v-drop-banner-ico" aria-hidden="true">
+      <svg lucideUpload size="20"></svg>
+    </span>
+    <div class="v-drop-banner-copy">
+      <strong>Drop files to upload</strong>
+      <span>Into <em>{{ tf.name }}</em></span>
+    </div>
   </div>
 </div>
 
@@ -514,6 +574,55 @@
       <span>New subfolder</span>
     </button>
   </ng-container>
+</div>
+
+<!-- Floating Audience Preview Popover (matches mockup) -->
+<div class="v-aud-pop"
+     *ngIf="audPopover() as ap"
+     [style.top.px]="ap.top"
+     [style.left.px]="ap.left"
+     role="dialog"
+     aria-label="Audience preview"
+     (click)="$event.stopPropagation()">
+  <div class="v-aud-pop-head">
+    <span>{{ ap.row.audienceType || 'Everyone' }}</span>
+  </div>
+  <div class="v-aud-pop-list">
+    <div class="v-aud-pop-row" *ngFor="let p of (ap.row.audiencePreview || []).slice(0, 4)">
+      <img *ngIf="p.avatarUrl; else popIni" [src]="p.avatarUrl" [alt]="p.name" class="v-aud-pop-av">
+      <ng-template #popIni><span class="v-aud-pop-av v-aud-pop-ini">{{ actions.initials(p.name) }}</span></ng-template>
+      <span class="v-aud-pop-name">{{ p.name }}</span>
+    </div>
+    <div class="v-aud-pop-row is-more" *ngIf="ap.row.audienceCount > (ap.row.audiencePreview?.length || 0)">
+      <span class="v-aud-pop-av v-aud-pop-more-ico" aria-hidden="true"><svg lucideUsers size="14"></svg></span>
+      <span class="v-aud-pop-more-txt">+{{ ap.row.audienceCount - (ap.row.audiencePreview?.length || 0) }} more</span>
+    </div>
+    <div class="v-aud-pop-empty" *ngIf="!(ap.row.audiencePreview?.length)">
+      {{ ap.row.audienceLabel || 'Private' }}
+    </div>
+  </div>
+  <div class="v-aud-pop-foot" *ngIf="ap.row.audienceCount > 0">
+    <button type="button" class="v-aud-pop-all" (click)="openAudModalFromPopover(ap.row, $event)">
+      <span>View all ({{ ap.row.audienceCount }})</span>
+      <svg lucideChevronRight size="14" aria-hidden="true"></svg>
+    </button>
+  </div>
+</div>
+
+<!-- Table-Only Hover Preview Popover -->
+<div class="v-row-hover-preview"
+     *ngIf="hoverPreview() as hp"
+     [style.top.px]="hp.top"
+     [style.left.px]="hp.left"
+     aria-hidden="true">
+  <div class="v-rhp-thumb">
+    <app-vault-card-thumb [doc]="hp.doc"></app-vault-card-thumb>
+  </div>
+  <div class="v-rhp-meta">
+    <strong class="v-rhp-title">{{ hp.doc.title }}</strong>
+    <small class="v-rhp-sub" *ngIf="hp.doc.version?.fileName">{{ cleanFileName(hp.doc.version?.fileName) }}</small>
+    <span class="v-rhp-foot">v{{ hp.doc.version?.no || 1 }} · {{ hp.doc.updatedAt | date:'d MMM y':'+0530' }}</span>
+  </div>
 </div>
 
 <app-vault-doc-actions #actions></app-vault-doc-actions>

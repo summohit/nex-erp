@@ -1,11 +1,25 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpEventType } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 
+export interface VaultUploadTask {
+  uid: string;
+  fileName: string;
+  title: string;
+  folderId: number;
+  folderName: string;
+  progress: number;
+  loadedBytes: number;
+  totalBytes: number;
+  status: 'queued' | 'uploading' | 'saving' | 'done' | 'error';
+  docId?: number;
+  error?: string;
+}
+
 /** Document Vault (14 Dec 2026). See docs/Document-Vault-Design.md. */
-export type VaultFileType = 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'file';
+export type VaultFileType = 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'text' | 'archive' | 'file';
 
 export interface VaultFolder {
   id: number; name: string; color: string; sortOrder: number; count: number; isActive?: boolean;
@@ -50,6 +64,22 @@ export interface VaultDoc {
   starred: boolean;
   isPinned?: boolean;
   pinnedAt?: string | null;
+  isNotice?: boolean;
+  requireAck?: boolean;
+  noticeMessage?: string | null;
+  acknowledged?: boolean;
+  inAudience?: boolean;
+}
+
+export interface VaultAckTracker {
+  id: number;
+  title: string;
+  versionNo: number;
+  total: number;
+  acknowledgedCount: number;
+  pendingCount: number;
+  acknowledged: { id: number; name: string; code?: string | null; avatarUrl?: string | null; designation?: string | null; department?: string | null; at: string }[];
+  pending: { id: number; name: string; code?: string | null; avatarUrl?: string | null; designation?: string | null; department?: string | null }[];
 }
 
 export interface VaultAudiencePreview {
@@ -64,6 +94,9 @@ export interface VaultAudienceDetail {
   audienceType: string;
   audienceLabel: string;
   count: number;
+  requireAck?: boolean;
+  isNotice?: boolean;
+  versionNo?: number;
   users: {
     id: number;
     name: string;
@@ -71,6 +104,7 @@ export interface VaultAudienceDetail {
     avatarUrl?: string | null;
     designation?: string | null;
     department?: string | null;
+    acknowledgedAt?: string | null;
   }[];
 }
 
@@ -85,6 +119,7 @@ export interface VaultManageRow extends VaultDoc {
   expiryDate?: string | null;
   reviewDue: boolean;
   opens: number;
+  ackCount?: number;
 }
 
 export interface VaultAudienceOptions {
@@ -98,7 +133,7 @@ export interface VaultAudienceOptions {
 export interface VaultWhatsNewItem {
   id: number; title: string;
   folder: { id: number; name: string; color: string; isActive?: boolean } | null;
-  fileType: 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'file';
+  fileType: VaultFileType;
   versionNo: number; kind: 'NEW' | 'UPDATED'; at: string; opened: boolean;
   /** Super Admin only: unique openers since publish/update vs total audience. */
   openedByCount?: number;
@@ -107,8 +142,10 @@ export interface VaultWhatsNewItem {
 export interface VaultWhatsNew { items: VaultWhatsNewItem[]; total?: number; unopened: number; }
 
 export interface VaultOfficePreview {
-  kind: 'docx' | 'xlsx' | 'pptx' | 'unsupported';
+  kind: 'docx' | 'xlsx' | 'pptx' | 'text' | 'unsupported';
   html?: string;
+  /** kind 'text': the file's text, its extension, and the reader stamp when view only. */
+  text?: string; lang?: string; truncated?: boolean; stamp?: string | null;
   sheets?: { name: string; rows: string[][]; totalRows: number; truncated: boolean }[];
   slides?: { index: number; title: string; lines: string[] }[];
   message?: string;
@@ -124,6 +161,8 @@ export interface VaultThumb {
   title?: string;
   lines?: string[];
 }
+
+export interface VaultAiSummary { points: string[]; actions: string[]; partial?: boolean; fromImage?: boolean; at?: string; }
 
 export interface VaultAuditRow {
   id: number; at: string; actorId: number | null; actorName: string | null; actorAvatarUrl: string | null;
@@ -166,6 +205,13 @@ export class VaultService {
   }
   downloadZip(documentIds: number[]) {
     return this.http.post(`${this.api}/documents/download-zip`, { documentIds }, { responseType: 'blob' });
+  }
+  /** AI summary (16 Dec 2026): the saved one (summary null if none yet), or make it. */
+  aiSummary(id: number) {
+    return this.http.get<{ summary: VaultAiSummary | null; versionNo: number }>(`${this.api}/documents/${id}/summary`);
+  }
+  summarize(id: number, refresh = false) {
+    return this.http.post<{ summary: VaultAiSummary; versionNo: number }>(`${this.api}/documents/${id}/summary`, {}, { params: refresh ? { refresh: '1' } : {} });
   }
   officePreview(id: number) {
     return this.http.get<VaultOfficePreview>(`${this.api}/documents/${id}/preview`);
@@ -292,11 +338,108 @@ export class VaultService {
   updateFolder(id: number, body: { name?: string; color?: string; sortOrder?: number; isActive?: boolean; parentId?: number | null; audience?: VaultAudience | null | 'inherit' }) { return this.http.put(`${this.api}/folders/${id}`, body); }
   deleteFolder(id: number) { return this.http.delete(`${this.api}/folders/${id}`); }
   create(form: FormData) { return this.http.post<{ id: number; status: string }>(`${this.api}/documents`, form); }
+  createWithProgress(form: FormData) {
+    return this.http.post<{ id: number; status: string }>(`${this.api}/documents`, form, {
+      reportProgress: true,
+      observe: 'events',
+    });
+  }
+
+  // Google Drive-style live drag-and-drop upload queue
+  uploadTasks = signal<VaultUploadTask[]>([]);
+  uploadTrayMinimized = signal(false);
+  private uploadQueue: { task: VaultUploadTask; file: File }[] = [];
+  private uploadWorkerActive = false;
+
+  enqueueDropUpload(files: File[], folder: { id: number; name: string }) {
+    const valid = files.filter((f) => f && f.name);
+    if (!valid.length) return;
+    const now = Date.now();
+    const added: { task: VaultUploadTask; file: File }[] = valid.map((file, idx) => {
+      const title = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || file.name;
+      const task: VaultUploadTask = {
+        uid: `${now}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+        fileName: file.name,
+        title,
+        folderId: folder.id,
+        folderName: folder.name,
+        progress: 0,
+        loadedBytes: 0,
+        totalBytes: file.size || 0,
+        status: 'queued',
+      };
+      return { task, file };
+    });
+    this.uploadTrayMinimized.set(false);
+    this.uploadTasks.update((curr) => [...added.map((a) => a.task), ...curr].slice(0, 30));
+    this.uploadQueue.push(...added);
+    this.pumpUploadQueue();
+  }
+
+  clearUploadTray() {
+    this.uploadTasks.set([]);
+    this.uploadTrayMinimized.set(false);
+  }
+
+  private patchTask(uid: string, patch: Partial<VaultUploadTask>) {
+    this.uploadTasks.update((list) => list.map((t) => (t.uid === uid ? { ...t, ...patch } : t)));
+  }
+
+  private pumpUploadQueue() {
+    if (this.uploadWorkerActive) return;
+    const next = this.uploadQueue.shift();
+    if (!next) return;
+    this.uploadWorkerActive = true;
+    const { task, file } = next;
+    this.patchTask(task.uid, { status: 'uploading', progress: 4 });
+
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('title', task.title);
+    fd.append('folderId', String(task.folderId));
+    fd.append('description', '');
+    fd.append('allowDownload', 'false');
+    // Privacy-first default matching the upload modal: starts private (Only me) so nothing is exposed before review.
+    fd.append('audience', JSON.stringify({ onlyMe: true }));
+    fd.append('publish', 'true');
+
+    this.createWithProgress(fd).subscribe({
+      next: (ev) => {
+        if (ev.type === HttpEventType.UploadProgress) {
+          const total = ev.total || file.size || 0;
+          const loaded = Math.min(ev.loaded, total || ev.loaded);
+          const pct = total ? Math.min(100, Math.round((loaded / total) * 100)) : 50;
+          if (pct >= 100) {
+            this.patchTask(task.uid, { status: 'saving', progress: 100, loadedBytes: total, totalBytes: total });
+          } else {
+            this.patchTask(task.uid, { status: 'uploading', progress: Math.max(2, pct), loadedBytes: loaded, totalBytes: total });
+          }
+        } else if (ev.type === HttpEventType.Response) {
+          this.patchTask(task.uid, { status: 'done', progress: 100, loadedBytes: file.size || 0, totalBytes: file.size || 0, docId: ev.body?.id });
+          this.changed.update((n) => n + 1);
+        }
+      },
+      error: (err) => {
+        const msg = err?.error?.message || 'Upload failed';
+        this.patchTask(task.uid, { status: 'error', error: msg });
+        this.uploadWorkerActive = false;
+        this.pumpUploadQueue();
+      },
+      complete: () => {
+        this.uploadWorkerActive = false;
+        this.pumpUploadQueue();
+      },
+    });
+  }
   update(id: number, body: any) { return this.http.put<{ id: number; status: string }>(`${this.api}/documents/${id}`, body); }
   newVersion(id: number, form: FormData) { return this.http.post<{ id: number; versionNo: number }>(`${this.api}/documents/${id}/versions`, form); }
   versions(id: number) { return this.http.get<any[]>(`${this.api}/documents/${id}/versions`); }
   log(id: number) { return this.http.get<any[]>(`${this.api}/documents/${id}/log`); }
   audienceMembers(id: number) { return this.http.get<VaultAudienceDetail>(`${this.api}/documents/${id}/audience`); }
+  pendingNotices() { return this.http.get<VaultDoc[]>(`${this.api}/notices/pending`); }
+  acknowledge(id: number) { return this.http.post<{ acknowledged: boolean; documentId: number; versionNo: number }>(`${this.api}/documents/${id}/acknowledge`, {}); }
+  acknowledgments(id: number) { return this.http.get<VaultAckTracker>(`${this.api}/documents/${id}/acknowledgments`); }
+  remindUnread(id: number) { return this.http.post<{ reminded: number }>(`${this.api}/documents/${id}/remind-unread`, {}); }
   moveDocuments(documentIds: number[], folderId: number) {
     return this.http.post<{ moved: number; folderId: number; folderName: string }>(`${this.api}/documents/move`, { documentIds, folderId });
   }

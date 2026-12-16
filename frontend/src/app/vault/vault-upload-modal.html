@@ -12,17 +12,33 @@
       <button type="button" class="v-x" (click)="close()" aria-label="Close">✕</button>
     </div>
 
+    <!-- Clean Tabs Strip (Create / Edit mode) -->
+    <div class="v-up-tabs" *ngIf="mode !== 'version'" role="tablist" aria-label="Document settings">
+      <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'details'" [class.on]="activeTab() === 'details'" (click)="activeTab.set('details')">
+        <span>Details</span>
+        <span class="v-up-tab-pill" *ngIf="mode === 'new' && files().length">{{ files().length }}</span>
+      </button>
+      <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'access'" [class.on]="activeTab() === 'access'" (click)="activeTab.set('access')">
+        <span>Audience &amp; Access</span>
+        <span class="v-up-tab-pill" *ngIf="count() as c">{{ c.count }}</span>
+      </button>
+      <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'notice'" [class.on]="activeTab() === 'notice'" (click)="activeTab.set('notice')">
+        <span>Notice &amp; Ack</span>
+        <span class="v-up-tab-dot" *ngIf="isNotice || requireAck" aria-hidden="true"></span>
+      </button>
+    </div>
+
     <!-- Modal Body -->
     <div class="v-modal-body v-up-body">
       <!-- 1. Drag & Drop File Zone -->
-      <label *ngIf="mode !== 'edit'"
+      <label *ngIf="mode === 'version' || (mode === 'new' && activeTab() === 'details')"
              class="v-drop"
              [class.drag]="dragging()"
              [class.has]="files().length > 0"
              (dragover)="$event.preventDefault(); dragging.set(true)"
              (dragleave)="dragging.set(false)"
              (drop)="onDrop($event)">
-        <input type="file" hidden [attr.multiple]="mode === 'new' ? '' : null" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp" (change)="onFile($event)">
+        <input type="file" hidden [attr.multiple]="mode === 'new' ? '' : null" [attr.accept]="acceptList" (change)="onFile($event)">
 
         <ng-container *ngIf="!files().length; else chosen">
           <span class="v-drop-medallion" aria-hidden="true">
@@ -36,7 +52,10 @@
               <span>XLSX</span>
               <span>PPTX</span>
               <span>PNG / JPG</span>
-              <em class="v-drop-max">Max 25 MB each</em>
+              <span>TXT / CFG / CSV</span>
+              <span>ZIP / PCAP</span>
+              <span>VISIO</span>
+              <em class="v-drop-max">25 MB each · 100 MB for ZIP &amp; captures</em>
             </div>
           </div>
         </ng-container>
@@ -80,6 +99,8 @@
 
       <!-- Create / Edit Document Fields -->
       <ng-container *ngIf="mode !== 'version'">
+        <!-- TAB 1: Details + Dates -->
+        <ng-container *ngIf="activeTab() === 'details'">
         <!-- 2. Title & Folder 2-Column Row -->
         <div class="v-up-row2">
           <div class="v-up-field" *ngIf="!isMulti(); else multiTitleNote">
@@ -109,15 +130,27 @@
           <textarea id="v-up-desc" class="v-input v-up-textarea" rows="2" [(ngModel)]="description" maxlength="500" placeholder="Add a short summary to help people find this document"></textarea>
         </div>
 
+        <!-- Lifecycle Dates -->
+        <div class="v-dates v-up-dates">
+          <div class="v-up-field">
+            <label class="v-label" for="v-up-review">Review date <span class="v-opt-tag">Optional</span></label>
+            <input id="v-up-review" type="date" class="v-input" [(ngModel)]="reviewDate">
+          </div>
+          <div class="v-up-field">
+            <label class="v-label" for="v-up-expiry">Expiry date <span class="v-opt-tag">Optional</span></label>
+            <input id="v-up-expiry" type="date" class="v-input" [(ngModel)]="expiryDate">
+          </div>
+        </div>
+        </ng-container>
+
+        <!-- TAB 2: Audience & Access -->
+        <ng-container *ngIf="activeTab() === 'access'">
         <!-- 4. Audience ("Who can access") -->
         <div class="v-up-section">
           <div class="v-up-sec-head">
             <div>
               <div class="v-label v-mb-0">Audience <span class="req" aria-hidden="true">*</span></div>
               <small class="v-up-sec-sub">Choose who can view this document in their Vault.</small>
-              <small class="v-up-sec-sub v-up-folder-limit" *ngIf="count() as c">
-                <ng-container *ngIf="c.folderCount != null && c.folderCount < c.total">Its folder is seen by {{ c.folderCount }} {{ c.folderCount === 1 ? 'person' : 'people' }}, so only they can see it, even with Everyone.</ng-container>
-              </small>
             </div>
             <div class="v-count-pill" [title]="'Worked out live: someone who joins a department later sees its documents too.'">
               <svg lucideUsers size="14"></svg>
@@ -127,6 +160,11 @@
               <ng-template #counting><span>Counting…</span></ng-template>
               <svg lucideInfo size="13" class="v-count-info"></svg>
             </div>
+          </div>
+
+          <div class="v-up-folder-warn" *ngIf="count() as c" [hidden]="!(c.folderCount != null && c.folderCount < c.total)" role="note">
+            <span class="v-up-folder-warn-ico" aria-hidden="true">!</span>
+            <span>This folder is shared with {{ c.folderCount }} {{ c.folderCount === 1 ? 'person' : 'people' }}. Only people included in the audience can access this document.</span>
           </div>
 
           <!-- Audience as a dropdown (16 Dec 2026) -->
@@ -202,8 +240,8 @@
         <div class="v-up-section">
           <div class="v-label">Access permissions <span class="req" aria-hidden="true">*</span></div>
           <div class="v-access">
-            <label class="v-radio" [class.on]="!allowDownload">
-              <input type="radio" name="acc" [checked]="!allowDownload" (change)="allowDownload = false">
+            <label class="v-radio" [class.on]="!allowDownload" [class.v-radio-off]="needsDownload()" [title]="needsDownload() ? 'These files can only be opened by downloading them' : ''">
+              <input type="radio" name="acc" [checked]="!allowDownload" [disabled]="needsDownload()" (change)="allowDownload = false">
               <span class="v-radio-ico" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
               </span>
@@ -230,18 +268,48 @@
             <span>Word, Excel and PowerPoint files can't be previewed in the browser. With <strong>View only</strong>, readers will not be able to open this file. Upload a PDF, or allow download.</span>
           </div>
         </div>
+        </ng-container>
 
-        <!-- 6. Optional Lifecycle Dates -->
-        <div class="v-dates v-up-dates">
-          <div class="v-up-field">
-            <label class="v-label" for="v-up-review">Review date <span class="v-opt-tag">Optional</span></label>
-            <input id="v-up-review" type="date" class="v-input" [(ngModel)]="reviewDate">
+        <!-- TAB 3: Notice Popup & Read Acknowledgment -->
+        <ng-container *ngIf="activeTab() === 'notice'">
+        <!-- 6. Notice Popup & Read Acknowledgment -->
+        <div class="v-up-section">
+          <div class="v-label">Notice &amp; read acknowledgment <span class="v-opt-tag">Optional</span></div>
+          <div class="v-access v-notice-opts">
+            <label class="v-radio" [class.on]="isNotice">
+              <input type="checkbox" [checked]="isNotice" (change)="onNoticeToggle($any($event.target).checked)">
+              <span class="v-radio-ico v-notice-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+              </span>
+              <span class="v-radio-copy">
+                <strong>Show as Notice popup</strong>
+                <small>Pops up a notice modal across MIRA ERP &amp; Vault for the audience until acknowledged.</small>
+              </span>
+            </label>
+
+            <label class="v-radio" [class.on]="requireAck">
+              <input type="checkbox" [(ngModel)]="requireAck">
+              <span class="v-radio-ico v-ack-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+              </span>
+              <span class="v-radio-copy">
+                <strong>Require read acknowledgment</strong>
+                <small>Employees confirm "I have read &amp; understood" with live tracking &amp; reminders.</small>
+              </span>
+            </label>
           </div>
-          <div class="v-up-field">
-            <label class="v-label" for="v-up-expiry">Expiry date <span class="v-opt-tag">Optional</span></label>
-            <input id="v-up-expiry" type="date" class="v-input" [(ngModel)]="expiryDate">
+
+          <div class="v-up-field v-notice-msg-wrap" *ngIf="isNotice || requireAck">
+            <label class="v-label" for="v-up-notice-msg">Notice message <span class="v-opt-tag">Optional</span></label>
+            <textarea id="v-up-notice-msg"
+                      class="v-input v-notice-msg-input"
+                      rows="3"
+                      maxlength="500"
+                      [(ngModel)]="noticeMessage"
+                      placeholder="Short note shown in the notice popup (e.g. Please review the updated leave policy effective Jan 1)…"></textarea>
           </div>
         </div>
+        </ng-container>
       </ng-container>
     </div>
 

@@ -52,6 +52,13 @@ export function routeForLink(linkUrl?: string | null): AppRoute {
   if (seg[0] === 'field-visits' && Number(seg[2]) > 0) {
     return { screen: 'FieldVisitDetail', params: { id: Number(seg[2]) } };
   }
+  // Document Vault (16 Dec 2026): /vault/doc/:id → that document; /vault/folder/:id → that folder
+  if (seg[0] === 'vault') {
+    if (seg[1] === 'doc' && Number(seg[2]) > 0) return { screen: 'VaultViewer', params: { id: Number(seg[2]) } };
+    if (seg[1] === 'folder' && Number(seg[2]) > 0) return { screen: 'Vault', params: { folderId: Number(seg[2]) } };
+    if (seg[1] === 'manage' || seg[1] === 'audit') return { screen: WEB_SCREEN, params: { path: link } };
+    return { screen: 'Vault' };
+  }
   if (path === '/attendance/my') return { screen: 'Attendance' };
   if (path === '/employees/my-profile') return { screen: 'Profile' };
 

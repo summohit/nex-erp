@@ -57,6 +57,41 @@ export class AiService {
     }
   }
 
+  /**
+   * Looks at images (Vault AI summary, 16 Dec 2026) with Groq's vision model.
+   * images = data URLs (Groq: at most 5, about 4 MB each as base64). Returns the
+   * reply text with any <think> block removed, or null on failure.
+   */
+  async visionCompletion(system: string, prompt: string, images: string[], opts: { maxTokens?: number } = {}): Promise<string | null> {
+    const key = this.apiKey;
+    if (!key || !images.length) return null;
+    try {
+      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
+          temperature: 0.2,
+          max_tokens: opts.maxTokens ?? 3000,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: [{ type: 'text', text: prompt }, ...images.slice(0, 5).map((url) => ({ type: 'image_url', image_url: { url } }))] },
+          ],
+        }),
+      });
+      if (!response.ok) {
+        console.error('Groq vision error:', response.status, (await response.text()).slice(0, 400));
+        return null;
+      }
+      const data = await response.json();
+      const out = String(data.choices?.[0]?.message?.content ?? '');
+      return out.replace(/<think>[\s\S]*?<\/think>/g, '').trim() || null;
+    } catch (err: any) {
+      console.error('Groq vision error:', err.message || err);
+      return null;
+    }
+  }
+
   async generateJobDescription(prompt: { title: string; department?: string; location?: string; instructions?: string }): Promise<string> {
     const key = this.apiKey;
     if (!key) {

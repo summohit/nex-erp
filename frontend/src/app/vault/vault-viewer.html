@@ -30,6 +30,10 @@
       <span class="gdv-viewonly-pill" *ngIf="!d.allowDownload">
         <svg lucideLock size="13"></svg> View only
       </span>
+      <button type="button" class="gdv-pill-btn gdv-pill-outline gdv-ai-btn" [class.on]="aiOpen()" (click)="aiOpen.set(!aiOpen())" title="Summarize this file with AI">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9z"/></svg>
+        <span>Summary</span>
+      </button>
       <button type="button" class="gdv-ico-btn" [class.starred]="d.starred" (click)="toggleStar()" [title]="d.starred ? 'Remove from Starred' : 'Add to Starred'">
         <svg lucideStar size="18"></svg>
       </button>
@@ -82,6 +86,10 @@
   </div>
 
   <!-- Immersive Preview Stage -->
+  <aside class="gdv-ai-card" *ngIf="aiOpen() && doc() as d">
+    <button type="button" class="gdv-ai-x" (click)="aiOpen.set(false)" title="Close">×</button>
+    <app-vault-ai-summary [docId]="d.id" [dark]="true"></app-vault-ai-summary>
+  </aside>
   <div class="gdv-stage" *ngIf="doc() as d">
     <!-- Prev / Next Sibling Navigation Arrows -->
     <button type="button" class="gdv-nav-arrow is-prev" *ngIf="prevDoc() as prev" (click)="goSibling(prev)" [title]="'Previous: ' + prev.title" aria-label="Previous document">
@@ -117,6 +125,15 @@
     <div class="gdv-doc-stage" *ngIf="!loadingFile() && officePreview()?.kind === 'docx'">
       <article class="gdv-doc-paper" [style.zoom]="zoom() + '%'" [innerHTML]="docxHtml()"></article>
       <div class="vw-wm" *ngIf="!d.allowDownload">{{ readerName() }} · {{ d.updatedAt | date:'dd-MM-y':'+0530' }}</div>
+    </div>
+
+    <!-- Text, notes and device configs (.txt .log .cfg .json .xml .yaml …) -->
+    <div class="gdv-doc-stage" *ngIf="!loadingFile() && officePreview()?.kind === 'text'">
+      <article class="gdv-doc-paper gdv-text-paper" [style.zoom]="zoom() + '%'">
+        <div class="gdv-text-trunc" *ngIf="officePreview()?.truncated">Showing the first part of a large file.</div>
+        <pre class="gdv-text">{{ officePreview()?.text }}</pre>
+      </article>
+      <div class="vw-wm" *ngIf="officePreview()?.stamp">{{ officePreview()?.stamp }}</div>
     </div>
 
     <!-- Excel (.xlsx / .xls) Google Drive-style Grid (Dark A/B/C & Row Headers + Crisp Sheet) -->
@@ -179,4 +196,26 @@
       </button>
     </div>
   </div>
+
+  <!-- Floating Read-Acknowledgment Bar (only for viewers who are in the document's audience) -->
+  <ng-container *ngIf="doc() as d">
+    <div class="gdv-ack-bar" *ngIf="(d.requireAck || d.isNotice) && d.inAudience" [class.is-done]="d.acknowledged">
+      <ng-container *ngIf="!d.acknowledged; else ackedState">
+        <span class="gdv-ack-text">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span>Please confirm once you have read and understood this document.</span>
+        </span>
+        <button type="button" class="gdv-ack-btn" (click)="acknowledgeDoc()" [disabled]="ackBusy()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span>{{ ackBusy() ? 'Saving…' : 'I have read & understood' }}</span>
+        </button>
+      </ng-container>
+      <ng-template #ackedState>
+        <span class="gdv-ack-done">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span>You acknowledged v{{ d.version?.no || 1 }} of this document</span>
+        </span>
+      </ng-template>
+    </div>
+  </ng-container>
 </div>

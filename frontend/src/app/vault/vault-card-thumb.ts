@@ -69,28 +69,40 @@ import { VaultFileIconComponent } from './vault-file-icon';
           </ul>
         </div>
 
-        <!-- Fallback when kind === 'icon' -->
-        <div class="v-gcard-sheet" *ngIf="t.kind === 'icon'">
-          <app-vault-file-icon [type]="doc.fileType" [size]="42"></app-vault-file-icon>
-          <div class="v-gcard-lines" aria-hidden="true">
-            <span></span><span></span><span class="short"></span>
-          </div>
+        <!-- Fallback when kind === 'icon' (Google Drive-style clean centered file icon) -->
+        <div class="v-thumb-icon-stage" *ngIf="t.kind === 'icon'">
+          <app-vault-file-icon [type]="doc.fileType" [ext]="ext()" [size]="58" class="v-thumb-big-ico"></app-vault-file-icon>
         </div>
       </ng-container>
 
       <ng-template #fallbackSheet>
-        <div class="v-gcard-sheet" *ngIf="!loading()">
-          <app-vault-file-icon [type]="doc.fileType" [size]="42"></app-vault-file-icon>
-          <div class="v-gcard-lines" aria-hidden="true">
-            <span></span><span></span><span class="short"></span>
-          </div>
+        <div class="v-thumb-icon-stage" *ngIf="!loading()">
+          <app-vault-file-icon [type]="doc.fileType" [ext]="ext()" [size]="58" class="v-thumb-big-ico"></app-vault-file-icon>
         </div>
       </ng-template>
     </div>
   `,
   styleUrls: ['./vault.css'],
+  styles: [`
+    .v-thumb-icon-stage {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      background: #ffffff;
+      border-radius: 10px;
+    }
+    .v-thumb-big-ico {
+      transition: transform 0.16s ease;
+    }
+    :host-context(.v-gcard:hover) .v-thumb-big-ico {
+      transform: scale(1.05);
+    }
+  `],
 })
 export class VaultCardThumbComponent implements AfterViewInit, OnDestroy {
+  /** The file's extension, shown on the card when there is no picture of it. */
+  ext() { const n = this.doc?.version?.fileName || ''; return n.includes('.') ? n.split('.').pop()!.toLowerCase() : ''; }
   private vault = inject(VaultService);
   private sanitizer = inject(DomSanitizer);
   private el = inject(ElementRef<HTMLElement>);

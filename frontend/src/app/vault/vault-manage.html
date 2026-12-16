@@ -171,6 +171,19 @@
                           [title]="'View all ' + r.audienceCount + ' people with access'">
                     View all ({{ r.audienceCount }})
                   </button>
+                  <button type="button"
+                          class="v-ack-table-pill"
+                          *ngIf="r.requireAck || r.isNotice"
+                          [class.is-all]="(r.ackCount || 0) >= r.audienceCount && r.audienceCount > 0"
+                          (click)="actions.showAcknowledgments(r, $event)"
+                          title="View read acknowledgments & send reminders">
+                    <ng-container *ngIf="(r.ackCount || 0) >= r.audienceCount && r.audienceCount > 0; else mPartialAck">
+                      ✓ {{ r.ackCount }}/{{ r.audienceCount }} Acknowledged
+                    </ng-container>
+                    <ng-template #mPartialAck>
+                      {{ r.ackCount || 0 }}/{{ r.audienceCount }} Ack
+                    </ng-template>
+                  </button>
                 </div>
               </div>
             </td>

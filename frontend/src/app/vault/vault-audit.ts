@@ -17,6 +17,8 @@ const ACTIONS: Record<string, { label: string; group: 'Reading' | 'Sharing' | 'D
   OPEN: { label: 'Opened', group: 'Reading', tone: 'read' },
   DOWNLOAD: { label: 'Downloaded', group: 'Reading', tone: 'read' },
   ZIP_DOWNLOAD: { label: 'ZIP download', group: 'Reading', tone: 'read' },
+  ACKNOWLEDGE: { label: 'Acknowledged', group: 'Reading', tone: 'doc' },
+  REMIND_UNREAD: { label: 'Reminded unread', group: 'Sharing', tone: 'share' },
   PUBLISH: { label: 'Published', group: 'Sharing', tone: 'share' },
   UNPUBLISH: { label: 'Unpublished', group: 'Sharing', tone: 'warn' },
   AUDIENCE: { label: 'Audience changed', group: 'Sharing', tone: 'share' },
@@ -354,6 +356,21 @@ const ACTIONS: Record<string, { label: string; group: 'Reading' | 'Sharing' | 'D
     .va-pager-info strong { color: #1f1f1f; font-weight: 600; }
     .va-pager-btns { display: flex; align-items: center; gap: 8px; }
     .va-pg-btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
+
+    @media (max-width: 900px) {
+      .va-page { padding: 10px 14px 24px !important; }
+      .va-head { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+      .va-title { font-size: 19px; }
+      .va-sub { display: none; }
+      .va-head-actions { justify-content: flex-end; }
+      .va-kpis { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; max-width: 100%; }
+      .va-kpis::-webkit-scrollbar { display: none; }
+      .va-kpi { flex-shrink: 0; }
+      .va-search-box { max-width: none; min-width: 0; width: 100%; flex: 1 1 100%; }
+      .va-sel { flex: 1 1 140px; width: auto; }
+      .va-pager { flex-direction: column; align-items: stretch; gap: 8px; }
+      .va-pager-btns { justify-content: flex-end; }
+    }
   `],
 })
 export class VaultAuditComponent {

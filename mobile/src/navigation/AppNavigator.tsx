@@ -64,6 +64,11 @@ import SecurityScreen from '../screens/Security/SecurityScreen';
 import TeamLeaveScreen from '../screens/Team/TeamLeaveScreen';
 import MyShiftScreen from '../screens/Team/MyShiftScreen';
 import NoticesScreen from '../screens/Team/NoticesScreen';
+import VaultScreen from '../screens/Vault/VaultScreen';
+import WorkReportScreen from '../screens/Reports/WorkReportScreen';
+import WfhReportScreen from '../screens/Reports/WfhReportScreen';
+import VaultViewerScreen from '../screens/Vault/VaultViewerScreen';
+import VaultUploadScreen from '../screens/Vault/VaultUploadScreen';
 import MyTasksScreen from '../screens/Team/MyTasksScreen';
 import WeeklyTimesheetScreen from '../screens/Team/WeeklyTimesheetScreen';
 import DeliveryReportScreen from '../screens/Projects/DeliveryReportScreen';
@@ -246,6 +251,11 @@ export default function AppNavigator() {
             <Stack.Screen name="TeamLeave" component={TeamLeaveScreen} />
             <Stack.Screen name="MyShift" component={MyShiftScreen} />
             <Stack.Screen name="Notices" component={NoticesScreen} />
+            <Stack.Screen name="Vault" component={VaultScreen} />
+            <Stack.Screen name="WorkReport" component={WorkReportScreen} />
+            <Stack.Screen name="WfhReport" component={WfhReportScreen} />
+            <Stack.Screen name="VaultViewer" component={VaultViewerScreen} />
+            <Stack.Screen name="VaultUpload" component={VaultUploadScreen} />
             <Stack.Screen name="MyTasks" component={MyTasksScreen} />
             <Stack.Screen name="WeeklyTimesheet" component={WeeklyTimesheetScreen} />
             <Stack.Screen name="DeliveryReport" component={DeliveryReportScreen} />

@@ -13,6 +13,10 @@
   <button type="button" *ngIf="docExtras()?.onStar" (click)="runContextStar()">
     <svg lucideStar size="16"></svg> {{ docExtras()?.doc?.starred ? 'Remove from Starred' : 'Add to Starred' }}
   </button>
+  <button type="button" (click)="openRename(r)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+    Rename
+  </button>
   <button type="button" (click)="edit(r)"><svg lucidePencil size="16"></svg> Edit details &amp; audience</button>
   <button type="button" (click)="openMove([r])"><svg lucideFolder size="16"></svg> Move to folder</button>
   <button type="button" (click)="togglePin(r)">
@@ -22,6 +26,10 @@
   <button type="button" (click)="newVersion(r)"><svg lucideUpload size="16"></svg> Upload new version</button>
   <button type="button" (click)="showVersions(r)"><svg lucideHistory size="16"></svg> Version history</button>
   <button type="button" (click)="showLog(r)"><svg lucideUsers size="16"></svg> Who opened it</button>
+  <button type="button" *ngIf="r.requireAck || r.isNotice" (click)="showAcknowledgments(r)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+    Read acknowledgments ({{ r.ackCount || 0 }}/{{ r.audienceCount }})
+  </button>
   <div class="v-rowmenu-sep"></div>
   <button type="button" *ngIf="r.status !== 'PUBLISHED' && r.status !== 'EXPIRED'" (click)="publish(r)"><svg lucideSend size="16"></svg> Publish</button>
   <button type="button" *ngIf="r.status === 'PUBLISHED' || r.status === 'EXPIRED'" (click)="unpublish(r)"><svg lucideEyeOff size="16"></svg> Unpublish</button>
@@ -190,6 +198,14 @@
               {{ u.designation }}<ng-container *ngIf="u.designation && u.department"> · </ng-container>{{ u.department }}
             </small>
           </div>
+          <ng-container *ngIf="am.data?.requireAck || am.data?.isNotice">
+            <span class="v-user-ack-pill is-ack" *ngIf="u.acknowledgedAt; else userAckPending" [title]="'Acknowledged on ' + (u.acknowledgedAt | date:'d MMM y, h:mm a':'+0530')">
+              ✓ Acknowledged
+            </span>
+            <ng-template #userAckPending>
+              <span class="v-user-ack-pill is-pending">Pending</span>
+            </ng-template>
+          </ng-container>
         </div>
       </div>
     </div>
@@ -242,6 +258,118 @@
       <button type="button" class="v-btn v-btn-primary" (click)="confirmMove()" [disabled]="!mm.targetId || mm.busy">
         {{ mm.busy ? 'Moving…' : 'Move here' }}
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Rename Pop-up (Google Drive-style) -->
+<div class="v-overlay" *ngIf="renameModal() as rm" (click)="!rm.busy && renameModal.set(null)">
+  <div class="v-modal v-modal-sm v-rename-modal" role="dialog" aria-modal="true" aria-label="Rename document" (click)="$event.stopPropagation()">
+    <div class="v-modal-head v-rename-head">
+      <div class="v-rename-head-left">
+        <app-vault-file-icon [type]="rm.row.fileType" [fileName]="rm.row.version?.fileName" [size]="28"></app-vault-file-icon>
+        <div>
+          <h3>Rename</h3>
+          <p class="v-aud-modal-sub" *ngIf="rm.row.version?.fileName" [title]="rm.row.version?.fileName">{{ rm.row.version?.fileName }}</p>
+        </div>
+      </div>
+      <button type="button" class="v-x" (click)="!rm.busy && renameModal.set(null)" aria-label="Close">✕</button>
+    </div>
+    <div class="v-modal-body v-rename-body">
+      <label class="v-label" for="v-rename-input">Document name</label>
+      <input id="v-rename-input"
+             type="text"
+             class="v-input v-rename-input"
+             [class.is-error]="!!rm.error"
+             maxlength="200"
+             [ngModel]="rm.title"
+             (ngModelChange)="setRenameTitle($event)"
+             (keydown.enter)="confirmRename()"
+             placeholder="Enter document name">
+      <p class="v-rename-err" *ngIf="rm.error" role="alert">{{ rm.error }}</p>
+    </div>
+    <div class="v-modal-foot">
+      <button type="button" class="v-btn v-btn-ghost" (click)="renameModal.set(null)" [disabled]="rm.busy">Cancel</button>
+      <button type="button" class="v-btn v-btn-primary" (click)="confirmRename()" [disabled]="rm.busy || !rm.title.trim() || rm.title.trim() === rm.row.title.trim()">
+        {{ rm.busy ? 'Saving…' : 'OK' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Read Acknowledgment Tracker Pop-up (Super Admin) -->
+<div class="v-overlay" *ngIf="ackModal() as am" (click)="ackModal.set(null)">
+  <div class="v-modal v-modal-sm v-ack-modal" role="dialog" aria-modal="true" aria-label="Read acknowledgments" (click)="$event.stopPropagation()">
+    <div class="v-modal-head v-rename-head">
+      <div class="v-rename-head-left">
+        <span class="v-ack-modal-ico" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+        </span>
+        <div>
+          <h3>Read acknowledgments</h3>
+          <p class="v-aud-modal-sub" [title]="am.row.title">{{ am.row.title }} · v{{ am.data?.versionNo || am.row.version?.no || 1 }}</p>
+        </div>
+      </div>
+      <button type="button" class="v-x" (click)="ackModal.set(null)" aria-label="Close">✕</button>
+    </div>
+
+    <div class="v-ack-progress" *ngIf="am.data as d">
+      <div class="v-ack-prog-head">
+        <span><strong>{{ d.acknowledgedCount }}</strong> of <strong>{{ d.total }}</strong> acknowledged</span>
+        <span class="v-ack-prog-pct">{{ ackPercent(d) }}%</span>
+      </div>
+      <div class="v-ack-prog-track">
+        <div class="v-ack-prog-fill" [style.width.%]="ackPercent(d)"></div>
+      </div>
+    </div>
+
+    <div class="v-ack-tabs" *ngIf="am.data as d">
+      <button type="button" [class.on]="am.tab === 'pending'" (click)="setAckTab('pending')">
+        Pending <em>{{ d.pendingCount }}</em>
+      </button>
+      <button type="button" [class.on]="am.tab === 'acknowledged'" (click)="setAckTab('acknowledged')">
+        Acknowledged <em>{{ d.acknowledgedCount }}</em>
+      </button>
+    </div>
+
+    <div class="v-aud-modal-search" *ngIf="!am.loading && am.data && ((am.tab === 'pending' ? am.data.pendingCount : am.data.acknowledgedCount) > 4)">
+      <svg lucideSearch size="14"></svg>
+      <input type="text" [ngModel]="ackSearch()" (ngModelChange)="ackSearch.set($event)" placeholder="Search people…">
+      <button type="button" *ngIf="ackSearch()" (click)="ackSearch.set('')" aria-label="Clear search">✕</button>
+    </div>
+
+    <div class="v-modal-body v-aud-modal-body">
+      <div class="v-empty v-aud-empty" *ngIf="am.loading"><p>Loading tracker…</p></div>
+      <div class="v-empty v-aud-empty" *ngIf="!am.loading && !filteredAckList().length">
+        <p>{{ ackSearch() ? 'No matching people.' : (am.tab === 'pending' ? 'Everyone in the audience has acknowledged!' : 'Nobody has acknowledged this version yet.') }}</p>
+      </div>
+      <div class="v-aud-user-list" *ngIf="!am.loading && filteredAckList().length">
+        <div class="v-aud-user-row" *ngFor="let u of filteredAckList()">
+          <img *ngIf="u.avatarUrl; else ackIni" [src]="u.avatarUrl" alt="" class="v-avatar v-avatar-sm">
+          <ng-template #ackIni><span class="v-avatar v-avatar-sm v-avatar-ini">{{ initials(u.name) }}</span></ng-template>
+          <div class="v-aud-user-copy">
+            <div class="v-aud-user-name">
+              <strong>{{ u.name }}</strong>
+              <span class="v-aud-user-code" *ngIf="u.code">{{ u.code }}</span>
+            </div>
+            <small *ngIf="u.designation || u.department">
+              {{ u.designation }}<ng-container *ngIf="u.designation && u.department"> · </ng-container>{{ u.department }}
+            </small>
+          </div>
+          <span class="v-ack-time" *ngIf="$any(u).at">{{ $any(u).at | date:'d MMM, h:mm a':'+0530' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="v-modal-foot v-ack-foot">
+      <button type="button" class="v-btn v-btn-primary"
+              *ngIf="am.data && am.data.pendingCount > 0"
+              (click)="remindUnread()"
+              [disabled]="am.reminding">
+        <svg lucideSend size="14"></svg>
+        {{ am.reminding ? 'Sending reminders…' : ('Remind unread (' + am.data.pendingCount + ')') }}
+      </button>
+      <button type="button" class="v-btn" (click)="ackModal.set(null)">Done</button>
     </div>
   </div>
 </div>

@@ -3,13 +3,15 @@ import { RouterOutlet, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { accountFrozen } from './core/account-frozen';
 import { AuthService } from './services/auth.service';
+import { VaultNoticeModalComponent } from './vault/vault-notice-modal';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, CommonModule],
+  imports: [RouterOutlet, CommonModule, VaultNoticeModalComponent],
   template: `
     <router-outlet></router-outlet>
+    <app-vault-notice-modal></app-vault-notice-modal>
     <!-- 11 Dec 2026: account frozen — blocks everything until they sign out -->
     <div class="frz-overlay" *ngIf="frozen() as f">
       <div class="frz-box" role="alertdialog" aria-modal="true" aria-labelledby="frz-title">

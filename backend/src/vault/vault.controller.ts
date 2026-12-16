@@ -35,6 +35,16 @@ export class VaultController {
   }
 
   /** In-browser preview payload for Office files (.docx, .xlsx, .pptx). */
+  /** AI summary (16 Dec 2026): the saved one, or make it (POST; ?refresh=1 to remake). */
+  @Get('documents/:id/summary')
+  getSummary(@Req() req, @Param('id', ParseIntPipe) id: number) {
+    return this.vault.getSummary(req.user, id);
+  }
+  @Post('documents/:id/summary')
+  summarize(@Req() req, @Param('id', ParseIntPipe) id: number, @Query('refresh') refresh?: string) {
+    return this.vault.summarize(req.user, id, refresh === '1' || refresh === 'true');
+  }
+
   @Get('documents/:id/preview')
   officePreview(@Req() req, @Param('id', ParseIntPipe) id: number) {
     return this.vault.officePreview(req.user, id);
@@ -66,9 +76,14 @@ export class VaultController {
   async file(@Req() req, @Res() res, @Param('id', ParseIntPipe) id: number, @Query('download') download?: string, @Query('versionId') versionId?: string) {
     const dl = download === '1' || download === 'true';
     const f = await this.vault.file(req.user, id, { download: dl, versionId: versionId ? Number(versionId) : undefined });
+    // Only PDFs and pictures open in the browser; anything else (SVG, XML, HTML-like text)
+    // is sent as a plain download so it can never run as a web page.
+    const inlineOk = /^(application\/pdf|image\/(png|jpe?g|webp|gif))$/i.test(f.type);
+    const asFile = dl || !inlineOk;
     res.set({
-      'Content-Type': f.type,
-      'Content-Disposition': `${dl ? 'attachment' : 'inline'}; filename="${f.fileName}"`,
+      'Content-Type': inlineOk ? f.type : 'application/octet-stream',
+      'Content-Disposition': `${asFile ? 'attachment' : 'inline'}; filename="${f.fileName}"`,
+      'X-Content-Type-Options': 'nosniff',
       'Access-Control-Expose-Headers': 'Content-Disposition',
       'Content-Length': f.bytes.length,
       'Cache-Control': 'no-store',
@@ -143,6 +158,30 @@ export class VaultController {
   @Get('documents/:id/audience')
   audienceMembers(@Req() req, @Param('id', ParseIntPipe) id: number) {
     return this.vault.audienceMembers(req.user.companyId, req.user.role, id);
+  }
+
+  /** Pending unread notices / acknowledgment-required docs for the logged-in user (ERP + Vault). */
+  @Get('notices/pending')
+  pendingNotices(@Req() req) {
+    return this.vault.pendingNotices(req.user);
+  }
+
+  /** Record "I have read & understood" for the current version of a document. */
+  @Post('documents/:id/acknowledge')
+  acknowledge(@Req() req, @Param('id', ParseIntPipe) id: number) {
+    return this.vault.acknowledge(req.user, id);
+  }
+
+  /** Super Admin: live read-acknowledgment tracker (acknowledged vs pending employees). */
+  @Get('documents/:id/acknowledgments')
+  acknowledgments(@Req() req, @Param('id', ParseIntPipe) id: number) {
+    return this.vault.acknowledgments(req.user.companyId, req.user.role, id);
+  }
+
+  /** Super Admin: send in-app reminder to everyone in the audience who hasn't acknowledged yet. */
+  @Post('documents/:id/remind-unread')
+  remindUnread(@Req() req, @Param('id', ParseIntPipe) id: number) {
+    return this.vault.remindUnread(req.user, id);
   }
 
   @Patch('documents/:id/publish')

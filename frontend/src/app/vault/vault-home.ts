@@ -77,9 +77,29 @@ export class VaultHomeComponent {
     { id: 'word', name: 'Word / Docs' },
     { id: 'ppt', name: 'PowerPoint / Slides' },
     { id: 'image', name: 'Images' },
+    { id: 'text', name: 'Text & configs' },
+    { id: 'archive', name: 'Archives (ZIP…)' },
     { id: 'file', name: 'Other files' },
   ];
-  sortBy = signal<'title' | 'folder' | 'version' | 'updatedAt'>('updatedAt');
+  /** Drive-style sort choices (16 Dec 2026). */
+  readonly sortOptions = [
+    { id: 'updatedAt:desc', name: 'Newest first' },
+    { id: 'updatedAt:asc', name: 'Oldest first' },
+    { id: 'title:asc', name: 'Name (A to Z)' },
+    { id: 'title:desc', name: 'Name (Z to A)' },
+    { id: 'size:desc', name: 'Largest first' },
+    { id: 'size:asc', name: 'Smallest first' },
+    { id: 'type:asc', name: 'File type' },
+    { id: 'folder:asc', name: 'Folder' },
+  ];
+  sortKey = computed(() => `${this.sortBy()}:${this.sortDir()}`);
+  setSort(v: string | null) {
+    const [col, dir] = String(v || 'updatedAt:desc').split(':') as any;
+    this.sortBy.set(col);
+    this.sortDir.set(dir);
+    this.goPage(1);
+  }
+  sortBy = signal<'title' | 'folder' | 'version' | 'updatedAt' | 'size' | 'type'>('updatedAt');
   sortDir = signal<'asc' | 'desc'>('desc');
   /** Date filter (14 Dec 2026): the shared Any time / Today / … / Custom range dropdown, on the last update date. */
   datePreset = signal<DatePreset>('ALL');
@@ -97,15 +117,14 @@ export class VaultHomeComponent {
     this.page.set(1);
     this.selectedIndex.set(-1);
   }
-  toggleSort(col: 'title' | 'folder' | 'version' | 'updatedAt') {
+  toggleSort(col: 'title' | 'folder' | 'version' | 'updatedAt' | 'size' | 'type') {
     if (this.sortBy() === col) {
       this.sortDir.set(this.sortDir() === 'asc' ? 'desc' : 'asc');
     } else {
       this.sortBy.set(col);
       this.sortDir.set(col === 'title' || col === 'folder' ? 'asc' : 'desc');
     }
-    this.page.set(1);
-    this.selectedIndex.set(-1);
+    this.goPage(1);
   }
   layout = signal<'list' | 'grid'>((localStorage.getItem('vault_layout') as any) || 'list');
   page = signal(1);
@@ -116,6 +135,35 @@ export class VaultHomeComponent {
   inspectedDocId = signal<number | null>(null);
   inspectedFolderId = signal<number | null>(null);
   folderMenu = signal<{ folder: VaultFolder; top: number; left: number } | null>(null);
+  audPopover = signal<{ row: VaultManageRow; top: number; left: number } | null>(null);
+  hoverPreview = signal<{ doc: VaultDoc; top: number; left: number } | null>(null);
+  private hoverTimer: any = null;
+
+  cleanFileName(s?: string | null) {
+    return String(s || '').replace(/\u00e2\u0080\u00af|\u202f/g, ' ');
+  }
+
+  onRowNameEnter(d: VaultDoc, ev: MouseEvent) {
+    clearTimeout(this.hoverTimer);
+    const el = ev.currentTarget as HTMLElement | null;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    this.hoverTimer = setTimeout(() => {
+      const cardW = 244;
+      const cardH = 205;
+      const left = Math.max(12, Math.min(rect.left + 12, window.innerWidth - cardW - 12));
+      const top = rect.bottom + 8 + cardH > window.innerHeight
+        ? Math.max(12, rect.top - cardH - 8)
+        : rect.bottom + 8;
+      this.hoverPreview.set({ doc: d, top, left });
+    }, 220);
+  }
+
+  onRowNameLeave() {
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = null;
+    if (this.hoverPreview()) this.hoverPreview.set(null);
+  }
   inspectedDoc = computed(() => {
     const id = this.inspectedDocId();
     return id ? (this.docs().find((d) => d.id === id) || null) : null;
@@ -241,7 +289,9 @@ export class VaultHomeComponent {
         if (col === 'title') cmp = a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
         else if (col === 'folder') cmp = (a.folder?.name || '').localeCompare(b.folder?.name || '', undefined, { sensitivity: 'base' });
         else if (col === 'version') cmp = (a.version?.no || 1) - (b.version?.no || 1);
-        else cmp = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+        else if (col === 'size') cmp = (a.version?.sizeBytes || 0) - (b.version?.sizeBytes || 0);
+        else if (col === 'type') cmp = (a.version?.fileName?.split('.').pop() || '').localeCompare(b.version?.fileName?.split('.').pop() || '') || a.title.localeCompare(b.title);
+        else cmp = (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime()) || (a.id - b.id);
         return cmp * dir;
       });
   });
@@ -267,21 +317,47 @@ export class VaultHomeComponent {
     return out;
   });
 
+  private lastLoadKey = '';
+
   constructor() {
     combineLatest([this.route.data, this.route.paramMap, this.route.queryParamMap]).subscribe(([data, params, qp]) => {
       const id = params.get('id');
-      this.view.set(id ? 'folder' : (data['view'] || 'all'));
-      this.folderId.set(id ? Number(id) : null);
-      this.folderFilter.set(null);
-      this.typeFilter.set(null);
-      this.search.set(qp.get('q') || '');
-      this.page.set(1);
-      this.selectedIndex.set(-1);
-      this.folderMenu.set(null);
-      this.inspectedFolderId.set(null);
-      this.inspectedDocId.set(null);
-      this.clearSelection();
-      this.load();
+      const nextView = id ? 'folder' : (data['view'] || 'all');
+      const nextFolderId = id ? Number(id) : null;
+      const nextQ = qp.get('q') || '';
+      const qpPage = Math.max(1, Number(qp.get('page')) || 1);
+      const qpSize = Number(qp.get('size'));
+      if ([10, 25, 50].includes(qpSize)) this.pageSize.set(qpSize);
+
+      const loadKey = `${nextView}:${nextFolderId ?? ''}:${nextQ}`;
+      const routeChanged = loadKey !== this.lastLoadKey;
+      this.lastLoadKey = loadKey;
+
+      this.view.set(nextView);
+      this.folderId.set(nextFolderId);
+      this.search.set(nextQ);
+      this.page.set(qpPage);
+
+      if (id && qp.get('details') === '1') {
+        this.inspectedFolderId.set(Number(id));
+        this.inspectedDocId.set(null);
+        this.detailsOpen.set(true);
+      }
+
+      if (routeChanged) {
+        this.folderFilter.set(null);
+        this.typeFilter.set(null);
+        this.selectedIndex.set(-1);
+        this.folderMenu.set(null);
+        this.audPopover.set(null);
+        this.onRowNameLeave();
+        if (!(id && qp.get('details') === '1')) {
+          this.inspectedFolderId.set(null);
+          this.inspectedDocId.set(null);
+        }
+        this.clearSelection();
+        this.load();
+      }
     });
     effect(() => { if (this.vault.changed()) this.load(); });
     // Ensure adminRows loads even when auth.currentUser() resolves after initial route init.
@@ -311,7 +387,29 @@ export class VaultHomeComponent {
 
   setLayout(l: 'list' | 'grid') { this.layout.set(l); localStorage.setItem('vault_layout', l); }
   setSearch(v: string) { this.search.set(v); this.page.set(1); this.selectedIndex.set(-1); }
-  goPage(p: number | '…') { if (typeof p === 'number') { this.page.set(p); this.selectedIndex.set(-1); } }
+  goPage(p: number | '…') {
+    if (typeof p !== 'number') return;
+    const clamped = Math.max(1, Math.min(p, this.pages()));
+    this.page.set(clamped);
+    this.selectedIndex.set(-1);
+    this.syncPageQuery(clamped, this.pageSize());
+  }
+
+  setPageSize(n: number) {
+    this.pageSize.set(n);
+    this.page.set(1);
+    this.selectedIndex.set(-1);
+    this.syncPageQuery(1, n);
+  }
+
+  private syncPageQuery(p: number, size: number) {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { page: p > 1 ? p : null, size: size !== 10 ? size : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
 
   onDocContextMenu(d: VaultDoc, ev: MouseEvent) {
     this.actions.openContextMenu(ev, {
@@ -343,6 +441,28 @@ export class VaultHomeComponent {
 
   closeFolderMenu() {
     this.folderMenu.set(null);
+  }
+
+  toggleAudPopover(r: VaultManageRow, ev: MouseEvent) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    this.folderMenu.set(null);
+    if (this.audPopover()?.row.id === r.id) {
+      this.audPopover.set(null);
+      return;
+    }
+    const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const popW = 248;
+    const popH = 220;
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+    const top = rect.bottom + 8 + popH > window.innerHeight ? Math.max(12, rect.top - popH - 8) : rect.bottom + 8;
+    this.audPopover.set({ row: r, top, left });
+  }
+
+  openAudModalFromPopover(r: VaultManageRow, ev: MouseEvent) {
+    ev.stopPropagation();
+    this.audPopover.set(null);
+    this.actions.showAudience(r, ev);
   }
 
   toggleDetailsPanel() {
@@ -377,13 +497,14 @@ export class VaultHomeComponent {
   @HostListener('document:click')
   onDocClickCloseFolderMenu() {
     if (this.folderMenu()) this.folderMenu.set(null);
+    if (this.audPopover()) this.audPopover.set(null);
   }
 
   @HostListener('document:keydown', ['$event'])
   onListKeydown(ev: KeyboardEvent) {
-    if (ev.key === 'Escape' && this.folderMenu()) {
-      this.folderMenu.set(null);
-      return;
+    if (ev.key === 'Escape') {
+      if (this.folderMenu()) { this.folderMenu.set(null); return; }
+      if (this.audPopover()) { this.audPopover.set(null); return; }
     }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (this.vault.uploadModal() || this.vault.folderModal()) return;
@@ -416,7 +537,7 @@ export class VaultHomeComponent {
     setTimeout(() => this.el.nativeElement.querySelector(`[data-kb-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' }));
   }
 
-  open(d: VaultDoc) { this.router.navigate(['/vault/doc', d.id]); }
+  open(d: VaultDoc) { this.router.navigate(['/vault/doc', d.id], { state: { returnUrl: this.router.url } }); }
   trackByDoc = (_: number, d: VaultDoc) => `${d.id}:${d.version?.no || 1}`;
   async copyLink(d: VaultDoc, ev?: Event) {
     ev?.stopPropagation();
@@ -453,8 +574,67 @@ export class VaultHomeComponent {
     });
   }
 
-  // Drag-and-drop onto folder cards / sidebar (Super Admin only)
+  // Drag-and-drop onto folder cards / page (Super Admin: internal doc move OR desktop file upload)
   dragOverFolderId = signal<number | null>(null);
+  fileDragOver = signal(false);
+  private fileDragDepth = 0;
+
+  private isOsFileDrag(ev: DragEvent): boolean {
+    if (this.vault.draggingDoc()) return false;
+    return Array.from(ev.dataTransfer?.types || []).includes('Files');
+  }
+
+  dropTargetFolder = computed<VaultFolder | null>(() => {
+    const hoverId = this.dragOverFolderId();
+    if (hoverId) return this.folders().find((f) => f.id === hoverId) || null;
+    if (this.view() === 'folder' && this.folder()) return this.folder();
+    return this.folders().find((f) => f.isActive !== false) || this.folders()[0] || null;
+  });
+
+  onPageDragEnter(ev: DragEvent) {
+    if (!this.isSuper() || !this.isOsFileDrag(ev)) return;
+    ev.preventDefault();
+    this.fileDragDepth++;
+    if (!this.fileDragOver()) this.fileDragOver.set(true);
+  }
+
+  onPageDragOver(ev: DragEvent) {
+    if (!this.isSuper() || !this.isOsFileDrag(ev)) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+    if (!this.fileDragOver()) this.fileDragOver.set(true);
+  }
+
+  onPageDragLeave(ev: DragEvent) {
+    if (!this.isSuper() || !this.fileDragOver()) return;
+    ev.preventDefault();
+    this.fileDragDepth = Math.max(0, this.fileDragDepth - 1);
+    if (this.fileDragDepth === 0) {
+      this.fileDragOver.set(false);
+      this.dragOverFolderId.set(null);
+    }
+  }
+
+  onPageDrop(ev: DragEvent) {
+    if (!this.isSuper()) return;
+    const files = Array.from(ev.dataTransfer?.files || []);
+    this.fileDragDepth = 0;
+    this.fileDragOver.set(false);
+    this.dragOverFolderId.set(null);
+    if (!files.length || this.vault.draggingDoc()) return;
+    ev.preventDefault();
+    const target = this.view() === 'folder' && this.folder()
+      ? this.folder()
+      : (this.folders().find((f) => f.isActive !== false) || this.folders()[0] || null);
+    if (!target) {
+      this.toast.error('Create a folder first before dropping files');
+      return;
+    }
+    this.vault.enqueueDropUpload(files, { id: target.id, name: target.name });
+    if (this.view() === 'folder' && this.folderId() === target.id && this.page() !== 1) {
+      this.goPage(1);
+    }
+  }
 
   onDocDragStart(d: VaultDoc, ev: DragEvent) {
     if (!this.isSuper()) return;
@@ -471,11 +651,21 @@ export class VaultHomeComponent {
   }
 
   onFolderDragOver(f: VaultFolder, ev: DragEvent) {
+    if (!this.isSuper()) return;
     const doc = this.vault.draggingDoc();
-    if (!this.isSuper() || !doc || doc.folderId === f.id) return;
-    ev.preventDefault();
-    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-    if (this.dragOverFolderId() !== f.id) this.dragOverFolderId.set(f.id);
+    if (doc && doc.folderId !== f.id) {
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      if (this.dragOverFolderId() !== f.id) this.dragOverFolderId.set(f.id);
+      return;
+    }
+    if (this.isOsFileDrag(ev)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+      if (!this.fileDragOver()) this.fileDragOver.set(true);
+      if (this.dragOverFolderId() !== f.id) this.dragOverFolderId.set(f.id);
+    }
   }
 
   onFolderDragLeave(f: VaultFolder) {
@@ -486,14 +676,25 @@ export class VaultHomeComponent {
     const doc = this.vault.draggingDoc();
     this.dragOverFolderId.set(null);
     this.vault.draggingDoc.set(null);
-    if (!this.isSuper() || !doc || doc.folderId === f.id) return;
-    ev.preventDefault();
-    this.vault.moveDocuments([doc.id], f.id).subscribe({
-      next: () => {
-        this.toast.success(`Moved "${doc.title}" to ${f.name}`);
-        this.vault.changed.update((n) => n + 1);
-      },
-      error: (e) => this.toast.error(e?.error?.message || 'Could not move that document'),
-    });
+    if (!this.isSuper()) return;
+    if (doc && doc.folderId !== f.id) {
+      ev.preventDefault();
+      this.vault.moveDocuments([doc.id], f.id).subscribe({
+        next: () => {
+          this.toast.success(`Moved "${doc.title}" to ${f.name}`);
+          this.vault.changed.update((n) => n + 1);
+        },
+        error: (e) => this.toast.error(e?.error?.message || 'Could not move that document'),
+      });
+      return;
+    }
+    const files = Array.from(ev.dataTransfer?.files || []);
+    if (files.length) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.fileDragDepth = 0;
+      this.fileDragOver.set(false);
+      this.vault.enqueueDropUpload(files, { id: f.id, name: f.name });
+    }
   }
 }

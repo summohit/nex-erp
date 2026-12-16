@@ -45,6 +45,7 @@ import {
   Sparkles,
   CalendarClock,
   Megaphone,
+  FolderLock,
   CheckSquare,
   CalendarDays,
   FolderKanban,
@@ -96,6 +97,7 @@ const ICON_MAP: Record<string, React.ComponentType<any>> = {
   'folder-kanban': FolderKanban,
   'calendar-clock': CalendarClock,
   'megaphone': Megaphone,
+  'folder-lock': FolderLock,
   'check-square': CheckSquare,
   'calendar-days': CalendarDays,
   'clock': Clock,
@@ -270,6 +272,9 @@ export const ROUTE_TO_NAV: Record<string, { screen: string; params?: any }> = {
   '/delivery-report': { screen: 'DeliveryReport' },
   '/performance': { screen: 'Performance' },
   '/notices': { screen: 'Notices' },
+  '/vault': { screen: 'Vault' },
+  '/work-report': { screen: 'WorkReport' },
+  '/wfh-report': { screen: 'WfhReport' },
   '/attendance/approvals': { screen: 'Approvals' },
   '/m/my-tasks': { screen: 'MyTasks' },
   '/m/weekly-timesheet': { screen: 'WeeklyTimesheet' },
@@ -402,6 +407,17 @@ export function webOrderItems(rawItems: MenuItem[], order: any, showTeam: boolea
       }
       subs = applySavedOrder(subs, order?.subs?.[item.id], x => x.id);
     }
+    // As on the web (16 Dec 2026): Work report under Delivery for the Super Admin,
+    // WFH report under Attendance for HR and admins.
+    const role = String(useAuthStore.getState().user?.role || '').toUpperCase();
+    const isSuper = ['SUPERADMIN', 'SUPER_ADMIN'].includes(role);
+    const isHr = isSuper || ['ADMIN', 'HR', 'HR_ADMIN', 'HR_MANAGER'].includes(role);
+    if (subs?.length && isSuper && subs.some(x => x.route === '/projects') && !subs.some(x => x.route === '/work-report')) {
+      subs = [...subs, { id: 'work-report', title: 'Work report', route: '/work-report' }];
+    }
+    if (subs?.length && isHr && subs.some(x => (x.route || '').startsWith('/attendance')) && !subs.some(x => x.route === '/wfh-report')) {
+      subs = [...subs, { id: 'wfh-report', title: 'WFH report', route: '/wfh-report' }];
+    }
     return { ...item, subItems: subs };
   });
   const isSettings = (m: MenuItem) => m.icon === 'settings' || m.title?.toLowerCase() === 'settings';
@@ -438,6 +454,13 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
     }
   }, [visible, sections.length, fetchMenus]);
 
+  // Document Vault (16 Dec 2026): unopened new or updated documents, shown as the menu badge.
+  const [vaultNew, setVaultNew] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    apiClient.get('/vault/whats-new').then((r) => setVaultNew(r.data?.unopened || 0)).catch(() => {});
+  }, [visible]);
+
   const activeProjectsCount = projects.filter((p: any) => p.status !== 'ARCHIVED').length;
   const totalLeaveRemaining = leaveBalances.reduce((s: number, lb: any) => s + lb.allocated - lb.used, 0);
 
@@ -446,6 +469,7 @@ export default function AppDrawer({ visible, onClose, activeScreen = 'Home' }: A
     if (id === 'projects' || item.route === '/projects') return activeProjectsCount;
     if (id === 'attendance/leaves' || item.route === '/attendance/leaves') return totalLeaveRemaining;
     if (item.title?.toLowerCase().includes('notification')) return unreadCount;
+    if (item.route === '/vault') return vaultNew;
     return 0;
   }
 
@@ -793,6 +817,7 @@ function StaticMenuFallback({
         { id: 'my-shift', title: 'My Shift', icon: 'clock', screen: 'MyShift' },
         { id: 'team-leave', title: 'Team Leave', icon: 'users', screen: 'TeamLeave' },
         { id: 'notices', title: 'Notice Board', icon: 'megaphone', screen: 'Notices' },
+        { id: 'vault', title: 'Document Vault', icon: 'folder-lock', screen: 'Vault' },
       ],
     },
     {

@@ -14,6 +14,15 @@ type Kind = 'departments' | 'pms' | 'people';
 type PickRow = { id: any; name: string; sub?: string | null; avatarUrl?: string | null; person?: boolean };
 
 /** Add / Edit / New version of a document (Super Admin) — the mockup's "Add Document to Vault". */
+/** File types the Vault accepts; keep in step with VAULT_EXTENSIONS on the server. */
+export const VAULT_ACCEPT = [
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.heic',
+  '.txt', '.md', '.rtf', '.log', '.cfg', '.conf', '.ini', '.json', '.xml', '.yaml', '.yml', '.csv',
+  '.zip', '.rar', '.7z', '.tar', '.gz', '.vsdx', '.vsd', '.drawio', '.pkt', '.pcap', '.pcapng', '.eml', '.msg',
+];
+const VAULT_BIG = ['.zip', '.rar', '.7z', '.tar', '.gz', '.pcap', '.pcapng'];
+const VAULT_DOWNLOAD_ONLY = ['.svg', '.heic', '.zip', '.rar', '.7z', '.tar', '.gz', '.vsdx', '.vsd', '.drawio', '.pkt', '.pcap', '.pcapng', '.eml', '.msg'];
+
 @Component({
   selector: 'app-vault-upload-modal',
   standalone: true,
@@ -43,7 +52,16 @@ export class VaultUploadModalComponent {
   allowDownload = this.doc?.allowDownload ?? false;
   reviewDate = this.doc?.reviewDate ? String(this.doc.reviewDate).slice(0, 10) : '';
   expiryDate = this.doc?.expiryDate ? String(this.doc.expiryDate).slice(0, 10) : '';
+  isNotice = !!this.doc?.isNotice;
+  requireAck = !!this.doc?.requireAck;
+  noticeMessage = this.doc?.noticeMessage || '';
+  activeTab = signal<'details' | 'access' | 'notice'>('details');
   note = '';
+
+  onNoticeToggle(checked: boolean) {
+    this.isNotice = checked;
+    if (checked && !this.requireAck) this.requireAck = true;
+  }
 
   // Audience
   everyone = signal(this.doc ? !!this.doc.audience?.everyone : false);
@@ -223,11 +241,15 @@ export class VaultUploadModalComponent {
   private addFiles(list: File[]) {
     const valid: File[] = [];
     let oversized = 0;
+    let blocked = 0;
     for (const f of list) {
-      if (f.size > 25 * 1024 * 1024) oversized++;
+      const ext = '.' + (f.name.toLowerCase().split('.').pop() || '');
+      if (!VAULT_ACCEPT.includes(ext)) blocked++;
+      else if (f.size > (VAULT_BIG.includes(ext) ? 100 : 25) * 1024 * 1024) oversized++;
       else valid.push(f);
     }
-    if (oversized) this.toast.error(`${oversized} file(s) skipped — max 25 MB per file.`);
+    if (blocked) this.toast.error(`${blocked} file(s) skipped: that type is not allowed in the Vault.`);
+    if (oversized) this.toast.error(`${oversized} file(s) skipped: max 25 MB, or 100 MB for ZIP and captures.`);
     if (!valid.length) return;
 
     if (this.mode !== 'new') {
@@ -259,6 +281,14 @@ export class VaultUploadModalComponent {
     this.files.update((xs) => xs.filter((_, i) => i !== idx));
   }
   fileSize = fileSize;
+  acceptList = VAULT_ACCEPT.join(',');
+  /** Archives, captures, Visio etc. can't be shown in the Vault, so download must stay on. */
+  needsDownload() {
+    const names = this.files().length ? this.files().map((f) => f.name) : [this.doc?.version?.fileName || ''];
+    const only = names.some((n) => VAULT_DOWNLOAD_ONLY.includes('.' + (n.toLowerCase().split('.').pop() || '')));
+    if (only && !this.allowDownload) setTimeout(() => (this.allowDownload = true));
+    return only;
+  }
   viewOnlyNotPdf() {
     if (this.allowDownload) return false;
     if (this.files().length) return this.files().some((f) => /\.(doc|ppt)$/i.test(f.name));
@@ -295,7 +325,10 @@ export class VaultUploadModalComponent {
       this.vault.update(this.doc!.id, {
         title: this.title.trim(), folderId: this.folderId, description: this.description.trim() || null,
         allowDownload: this.allowDownload, audience: this.audience(),
-        reviewDate: this.reviewDate || null, expiryDate: this.expiryDate || null, publish,
+        reviewDate: this.reviewDate || null, expiryDate: this.expiryDate || null,
+        isNotice: this.isNotice, requireAck: this.requireAck,
+        noticeMessage: (this.isNotice || this.requireAck) ? (this.noticeMessage.trim() || null) : null,
+        publish,
       }).subscribe({ next: () => done(publish ? 'Saved and published' : 'Changes saved'), error: fail });
       return;
     }
@@ -310,6 +343,11 @@ export class VaultUploadModalComponent {
       fd.append('audience', JSON.stringify(this.audience()));
       if (this.reviewDate) fd.append('reviewDate', this.reviewDate);
       if (this.expiryDate) fd.append('expiryDate', this.expiryDate);
+      fd.append('isNotice', String(this.isNotice));
+      fd.append('requireAck', String(this.requireAck));
+      if ((this.isNotice || this.requireAck) && this.noticeMessage.trim()) {
+        fd.append('noticeMessage', this.noticeMessage.trim());
+      }
       fd.append('publish', String(publish));
       return fd;
     };

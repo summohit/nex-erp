@@ -7,10 +7,12 @@ import { HotToastService } from '@ngneat/hot-toast';
 import {
   LucideFolderLock, LucideClock, LucideStar, LucideFolder, LucidePlus, LucideUpload, LucideFolderPlus,
   LucideSettings2, LucideHistory, LucideSearch, LucideArrowLeft, LucideChevronDown, LucideChevronRight,
+  LucideFolderOpen, LucideUsers, LucidePencil,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { VaultService, VaultDoc, VaultFolder, FOLDER_COLORS } from '../services/vault.service';
 import { VaultUploadModalComponent } from './vault-upload-modal';
+import { VaultUploadTrayComponent } from './vault-upload-tray';
 import { VaultFolderModalComponent } from './vault-folder-modal';
 import { VaultFolderMembersComponent } from './vault-folder-members';
 import { VaultFileIconComponent } from './vault-file-icon';
@@ -29,7 +31,8 @@ const VAULT_ICON = `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"
     CommonModule, FormsModule, RouterOutlet, RouterLink, RouterLinkActive,
     LucideFolderLock, LucideClock, LucideStar, LucideFolder, LucidePlus, LucideUpload, LucideFolderPlus,
     LucideSettings2, LucideHistory, LucideSearch, LucideArrowLeft, LucideChevronDown, LucideChevronRight,
-    VaultUploadModalComponent, VaultFolderModalComponent, VaultFolderMembersComponent, VaultFileIconComponent,
+    LucideFolderOpen, LucideUsers, LucidePencil,
+    VaultUploadModalComponent, VaultUploadTrayComponent, VaultFolderModalComponent, VaultFolderMembersComponent, VaultFileIconComponent,
   ],
   templateUrl: './vault-shell.html',
   styleUrls: ['./vault.css'],
@@ -104,6 +107,10 @@ export class VaultShellComponent implements OnDestroy {
     }
   }
   newOpen = signal(false);
+  drawerOpen = signal(false);
+  fabOpen = signal(false);
+  sideFolderMenu = signal<{ folder: VaultFolder; top: number; left: number } | null>(null);
+  currentFolderId = signal<number | null>(null);
   searchQuery = signal('');
   searchFocused = signal(false);
   suggestOpen = signal(false);
@@ -136,11 +143,19 @@ export class VaultShellComponent implements OnDestroy {
     if (!this.user()) this.auth.getMe().subscribe({ error: () => this.router.navigate(['/login'], { queryParams: { returnUrl: '/vault' } }) });
     effect(() => { this.vault.changed(); this.loadFolders(); });
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd), takeUntil(this.destroy$)).subscribe((e: any) => {
+      const url = e?.urlAfterRedirects || this.router.url;
       this.newOpen.set(false);
+      this.drawerOpen.set(false);
+      this.fabOpen.set(false);
+      this.sideFolderMenu.set(null);
       this.suggestOpen.set(false);
       this.activeIndex.set(-1);
-      this.expandAncestorsForUrl(e?.urlAfterRedirects || this.router.url);
+      const fm = url.match(/\/vault\/folder\/(\d+)/);
+      this.currentFolderId.set(fm ? Number(fm[1]) : null);
+      this.expandAncestorsForUrl(url);
     });
+    const initFm = this.router.url.match(/\/vault\/folder\/(\d+)/);
+    this.currentFolderId.set(initFm ? Number(initFm[1]) : null);
     this.searchInput$.pipe(
       debounceTime(180),
       distinctUntilChanged(),
@@ -243,6 +258,7 @@ export class VaultShellComponent implements OnDestroy {
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(ev: MouseEvent) {
+    if (this.sideFolderMenu()) this.sideFolderMenu.set(null);
     if (!this.el.nativeElement.querySelector('.v-search-shell')?.contains(ev.target as Node)) {
       this.suggestOpen.set(false);
       this.searchFocused.set(false);
@@ -252,6 +268,11 @@ export class VaultShellComponent implements OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   onGlobalKeydown(ev: KeyboardEvent) {
+    if (ev.key === 'Escape') {
+      if (this.sideFolderMenu()) { this.sideFolderMenu.set(null); return; }
+      if (this.fabOpen()) { this.fabOpen.set(false); return; }
+      if (this.drawerOpen()) { this.drawerOpen.set(false); return; }
+    }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const target = ev.target as HTMLElement | null;
     if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
@@ -262,22 +283,82 @@ export class VaultShellComponent implements OnDestroy {
     }
   }
 
-  openUpload() { this.newOpen.set(false); this.vault.uploadModal.set({ mode: 'new' }); }
-  openNewFolder() { this.newOpen.set(false); this.vault.folderModal.set({}); }
+  openUpload() {
+    this.newOpen.set(false);
+    this.fabOpen.set(false);
+    this.drawerOpen.set(false);
+    const fid = this.currentFolderId();
+    this.vault.uploadModal.set({ mode: 'new', folderId: fid ?? undefined });
+  }
+  openNewFolder() {
+    this.newOpen.set(false);
+    this.fabOpen.set(false);
+    this.drawerOpen.set(false);
+    const fid = this.currentFolderId();
+    this.vault.folderModal.set(fid ? { parentId: fid } : {});
+  }
+  toggleDrawer(ev?: Event) { ev?.stopPropagation(); this.fabOpen.set(false); this.drawerOpen.set(!this.drawerOpen()); }
+  closeDrawer() { this.drawerOpen.set(false); }
+  toggleFab(ev?: Event) { ev?.stopPropagation(); this.drawerOpen.set(false); this.fabOpen.set(!this.fabOpen()); }
+
+  openSideFolderMenu(f: VaultFolder, ev: MouseEvent) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const menuW = 220;
+    const menuH = this.isSuper() ? 220 : 100;
+    const left = Math.max(12, Math.min(ev.clientX, window.innerWidth - menuW - 12));
+    const top = Math.max(12, Math.min(ev.clientY, window.innerHeight - menuH - 12));
+    this.sideFolderMenu.set({ folder: f, top, left });
+  }
+  sideOpenFolder(f: VaultFolder) {
+    this.sideFolderMenu.set(null);
+    this.drawerOpen.set(false);
+    this.router.navigate(['/vault/folder', f.id]);
+  }
+  sideInspectFolder(f: VaultFolder) {
+    this.sideFolderMenu.set(null);
+    this.drawerOpen.set(false);
+    this.router.navigate(['/vault/folder', f.id], { queryParams: { details: '1' } });
+  }
+  sideFolderMembers(f: VaultFolder) {
+    this.sideFolderMenu.set(null);
+    this.vault.folderMembersFor.set(f);
+  }
+  sideEditFolder(f: VaultFolder) {
+    this.sideFolderMenu.set(null);
+    this.vault.folderModal.set({ folder: f });
+  }
+  sideNewSubfolder(f: VaultFolder) {
+    this.sideFolderMenu.set(null);
+    this.vault.folderModal.set({ parentId: f.id });
+  }
   initials() {
     const n = this.name() || 'M';
     return n.split(' ').map((p: string) => p[0]).slice(0, 2).join('').toUpperCase();
   }
 
-  // Drag-and-drop onto left sidebar folders (Super Admin only)
+  // Drag-and-drop onto left sidebar folders (Super Admin: internal doc move OR desktop file upload)
   dragOverFolderId = signal<number | null>(null);
 
+  private isOsFileDrag(ev: DragEvent): boolean {
+    if (this.vault.draggingDoc()) return false;
+    return Array.from(ev.dataTransfer?.types || []).includes('Files');
+  }
+
   onFolderDragOver(f: VaultFolder, ev: DragEvent) {
+    if (!this.isSuper()) return;
     const doc = this.vault.draggingDoc();
-    if (!this.isSuper() || !doc || doc.folderId === f.id) return;
-    ev.preventDefault();
-    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-    if (this.dragOverFolderId() !== f.id) this.dragOverFolderId.set(f.id);
+    if (doc && doc.folderId !== f.id) {
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      if (this.dragOverFolderId() !== f.id) this.dragOverFolderId.set(f.id);
+      return;
+    }
+    if (this.isOsFileDrag(ev)) {
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+      if (this.dragOverFolderId() !== f.id) this.dragOverFolderId.set(f.id);
+    }
   }
 
   onFolderDragLeave(f: VaultFolder) {
@@ -288,14 +369,23 @@ export class VaultShellComponent implements OnDestroy {
     const doc = this.vault.draggingDoc();
     this.dragOverFolderId.set(null);
     this.vault.draggingDoc.set(null);
-    if (!this.isSuper() || !doc || doc.folderId === f.id) return;
-    ev.preventDefault();
-    this.vault.moveDocuments([doc.id], f.id).subscribe({
-      next: () => {
-        this.toast.success(`Moved "${doc.title}" to ${f.name}`);
-        this.vault.changed.update((n) => n + 1);
-      },
-      error: (e) => this.toast.error(e?.error?.message || 'Could not move that document'),
-    });
+    if (!this.isSuper()) return;
+    if (doc && doc.folderId !== f.id) {
+      ev.preventDefault();
+      this.vault.moveDocuments([doc.id], f.id).subscribe({
+        next: () => {
+          this.toast.success(`Moved "${doc.title}" to ${f.name}`);
+          this.vault.changed.update((n) => n + 1);
+        },
+        error: (e) => this.toast.error(e?.error?.message || 'Could not move that document'),
+      });
+      return;
+    }
+    const files = Array.from(ev.dataTransfer?.files || []);
+    if (files.length) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.vault.enqueueDropUpload(files, { id: f.id, name: f.name });
+    }
   }
 }

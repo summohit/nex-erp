@@ -479,6 +479,21 @@ export default function SecurityScreen() {
         )}
         <ChangePasswordCard />
         <LoginHistoryCard />
+        {/* Security overview (16 Dec 2026): how MIRA protects company data, view only. */}
+        <TouchableOpacity
+          onPress={() => Linking.openURL('https://mira.ces-pl.com/security-overview')}
+          activeOpacity={0.85}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, marginTop: 12, borderWidth: 1, borderColor: '#E2E8F0' }}
+        >
+          <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center' }}>
+            <ShieldCheck size={20} color="#15803D" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>Security overview</Text>
+            <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>How MIRA keeps company and personal data safe</Text>
+          </View>
+          <ExternalLink size={18} color="#94A3B8" />
+        </TouchableOpacity>
         </View>
       </ScrollView>
     </AppScreen>

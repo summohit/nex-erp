@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import { join } from 'path';
 import axios from 'axios';
 import { Prisma } from '@prisma/client';
+import { AiService } from '../ai/ai.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { storeUploadedFile } from '../upload/store-uploaded-file';
@@ -60,8 +61,23 @@ const DEFAULT_FOLDERS = [
   { name: 'BOM Verification', color: 'green' },
   { name: 'SOPs & Forms', color: 'yellow' },
 ];
-export const VAULT_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.png', '.jpg', '.jpeg', '.webp'];
-export const VAULT_MAX_BYTES = 25 * 1024 * 1024;
+// File types the Vault accepts (16 Dec 2026: networking-company types added).
+// Programs and scripts (.exe, .msi, .bat, .cmd, .ps1, .sh, .apk, .dmg, .js, .vbs, .jar) are never allowed.
+export const VAULT_EXTENSIONS = [
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.png', '.jpg', '.jpeg', '.webp',
+  '.gif', '.svg', '.heic',
+  '.txt', '.md', '.rtf', '.log', '.cfg', '.conf', '.ini', '.json', '.xml', '.yaml', '.yml', '.csv',
+  '.zip', '.rar', '.7z', '.tar', '.gz',
+  '.vsdx', '.vsd', '.drawio', '.pkt', '.pcap', '.pcapng', '.eml', '.msg',
+];
+/** Text files the Vault shows as text (preview, card and search). */
+export const VAULT_TEXT_EXT = ['txt', 'md', 'rtf', 'log', 'cfg', 'conf', 'ini', 'json', 'xml', 'yaml', 'yml'];
+/** Archives and packet captures may be up to 100 MB; everything else 25 MB. */
+const VAULT_BIG_EXT = ['zip', 'rar', '7z', 'tar', 'gz', 'pcap', 'pcapng'];
+export const VAULT_MAX_BYTES = 100 * 1024 * 1024;
+const VAULT_STD_BYTES = 25 * 1024 * 1024;
+/** Types the Vault can show inside the app; anything else can only be downloaded. */
+const VAULT_VIEWABLE_EXT = ['pdf', 'docx', 'xlsx', 'xls', 'csv', 'pptx', 'png', 'jpg', 'jpeg', 'webp', 'gif', ...VAULT_TEXT_EXT];
 const DAY = 86400000;
 
 @Injectable()
@@ -69,7 +85,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(VaultService.name);
   private timer: NodeJS.Timeout | null = null;
 
-  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService, private ai: AiService) {}
 
   // ── Who is asking ────────────────────────────────────────────────────────
   isSuper(role: string) {
@@ -596,16 +612,19 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   private async shape(docs: any[], employeeId: number | null) {
     if (!docs.length) return [];
     const versionIds = docs.map((d) => d.currentVersionId).filter(Boolean) as number[];
-    const [versions, folders, stars] = await Promise.all([
+    const [versions, folders, stars, acks] = await Promise.all([
       this.prisma.vaultDocumentVersion.findMany({ where: { id: { in: versionIds } } }),
       this.prisma.vaultFolder.findMany({ where: { id: { in: [...new Set(docs.map((d) => d.folderId))] } } }),
       employeeId ? this.prisma.vaultStar.findMany({ where: { employeeId, documentId: { in: docs.map((d) => d.id) } } }) : Promise.resolve([]),
+      employeeId ? this.prisma.vaultAcknowledgment.findMany({ where: { employeeId, documentId: { in: docs.map((d) => d.id) } } }) : Promise.resolve([]),
     ]);
     const vm = new Map(versions.map((x) => [x.id, x]));
     const fm = new Map(folders.map((x) => [x.id, x]));
     const starred = new Set(stars.map((s: any) => s.documentId));
+    const ackSet = new Set(acks.map((a: any) => `${a.documentId}:${a.versionNo}`));
     return docs.map((d) => {
       const ver = d.currentVersionId ? vm.get(d.currentVersionId) : null;
+      const verNo = ver?.versionNo || 1;
       const f = fm.get(d.folderId);
       return {
         id: d.id, title: d.title, description: d.description, folderId: d.folderId,
@@ -620,17 +639,23 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
         starred: starred.has(d.id),
         isPinned: !!d.isPinned,
         pinnedAt: d.pinnedAt || null,
+        isNotice: !!d.isNotice,
+        requireAck: !!d.requireAck,
+        noticeMessage: d.noticeMessage || null,
+        acknowledged: ackSet.has(`${d.id}:${verNo}`),
       };
     });
   }
 
-  fileType(name?: string | null): 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'file' {
+  fileType(name?: string | null): 'pdf' | 'word' | 'excel' | 'ppt' | 'image' | 'text' | 'archive' | 'file' {
     const e = String(name || '').toLowerCase().split('.').pop() || '';
+    if (VAULT_TEXT_EXT.includes(e)) return 'text';
+    if (['zip', 'rar', '7z', 'tar', 'gz'].includes(e)) return 'archive';
     if (e === 'pdf') return 'pdf';
     if (['doc', 'docx'].includes(e)) return 'word';
     if (['xls', 'xlsx', 'csv'].includes(e)) return 'excel';
     if (['ppt', 'pptx'].includes(e)) return 'ppt';
-    if (['png', 'jpg', 'jpeg', 'webp'].includes(e)) return 'image';
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(e)) return 'image';
     return 'file';
   }
 
@@ -760,10 +785,10 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const v = await this.viewer(user);
     const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: v.companyId } });
     if (!d) throw new NotFoundException('Document not found');
-    if (!this.isSuper(v.role)) {
-      if (!(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
-    }
-    return (await this.shape([d], v.employeeId))[0];
+    const inAudience = await this.docOpenTo(d, v);
+    if (!this.isSuper(v.role) && !inAudience) throw new NotFoundException('Document not found');
+    const shaped = (await this.shape([d], v.employeeId))[0];
+    return { ...shaped, inAudience };
   }
 
   async star(user: any, id: number, on: boolean) {
@@ -784,9 +809,12 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const sums = await this.audienceSummaries(companyId, docs, undefined, await this.folderMap(companyId));
     const opens = await this.prisma.vaultAccessLog.groupBy({ by: ['documentId'], where: { companyId, action: 'OPEN' }, _count: { _all: true } });
     const om = new Map(opens.map((o) => [o.documentId, o._count._all]));
+    const ackGroups = await this.prisma.vaultAcknowledgment.groupBy({ by: ['documentId', 'versionNo'], where: { companyId }, _count: { _all: true } });
+    const am = new Map(ackGroups.map((a) => [`${a.documentId}:${a.versionNo}`, a._count._all]));
     const now = Date.now();
     const rows = docs.map((d, i) => {
       const expired = d.status === 'PUBLISHED' && !!d.expiryDate && d.expiryDate.getTime() + DAY <= now;
+      const verNo = shaped[i].version?.no || 1;
       return {
         ...shaped[i],
         status: expired ? 'EXPIRED' : d.status,
@@ -798,6 +826,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
         reviewDate: d.reviewDate, expiryDate: d.expiryDate,
         reviewDue: !!d.reviewDate && d.reviewDate.getTime() <= now,
         opens: om.get(d.id) || 0,
+        ackCount: am.get(`${d.id}:${verNo}`) || 0,
         createdByName: d.createdByName,
       };
     });
@@ -822,6 +851,14 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const fm = await this.folderMap(companyId);
     const sums = await this.audienceSummaries(companyId, [d], everyone, fm);
     const sum = sums.get(d.id) || { type: 'Everyone', label: 'Everyone', count: 0, preview: [] };
+    const ver = d.currentVersionId
+      ? await this.prisma.vaultDocumentVersion.findUnique({ where: { id: d.currentVersionId }, select: { versionNo: true } })
+      : null;
+    const versionNo = ver?.versionNo || 1;
+    const acks = (d.requireAck || d.isNotice)
+      ? await this.prisma.vaultAcknowledgment.findMany({ where: { documentId: d.id, versionNo } })
+      : [];
+    const ackMap = new Map(acks.map((x) => [x.employeeId, x.at]));
     const a = this.normaliseAudience(d.audience);
     const matched = everyone
       .filter((v) => this.matches(a, v) && this.folderReaches(d.folderId, v, fm))
@@ -832,6 +869,9 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       audienceType: sum.type,
       audienceLabel: sum.label,
       count: matched.length,
+      requireAck: !!d.requireAck,
+      isNotice: !!d.isNotice,
+      versionNo,
       users: matched
         .filter((v) => v.employeeId != null)
         .map((v) => ({
@@ -841,6 +881,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
           avatarUrl: v.avatarUrl || null,
           designation: v.designation || null,
           department: v.department || null,
+          acknowledgedAt: ackMap.get(v.employeeId!) || null,
         })),
     };
   }
@@ -855,8 +896,21 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   private checkFile(file: Express.Multer.File | undefined) {
     if (!file) throw new BadRequestException('Choose a file to upload.');
     const ext = '.' + (String(file.originalname).toLowerCase().split('.').pop() || '');
-    if (!VAULT_EXTENSIONS.includes(ext)) throw new BadRequestException(`"${ext}" files are not allowed. Use PDF, Word, Excel, PowerPoint or an image.`);
-    if (file.size > VAULT_MAX_BYTES) throw new BadRequestException('The file is larger than 25 MB.');
+    if (!VAULT_EXTENSIONS.includes(ext)) throw new BadRequestException(`"${ext}" files are not allowed in the Vault.`);
+    const big = VAULT_BIG_EXT.includes(ext.slice(1));
+    if (file.size > (big ? VAULT_MAX_BYTES : VAULT_STD_BYTES)) throw new BadRequestException(`The file is larger than ${big ? 100 : 25} MB.`);
+  }
+
+  /** True when the Vault can't show this file, so it must be downloadable or nobody could open it. */
+  downloadOnly(fileName?: string | null) {
+    const e = String(fileName || '').toLowerCase().split('.').pop() || '';
+    return !VAULT_VIEWABLE_EXT.includes(e) && !['doc', 'ppt'].includes(e);
+  }
+
+  /** Turns download on for a document whose file can only be downloaded. */
+  private async keepDownloadable(documentId: number, fileName: string) {
+    if (!this.downloadOnly(fileName)) return;
+    await this.prisma.vaultDocument.updateMany({ where: { id: documentId, allowDownload: false }, data: { allowDownload: true } });
   }
 
   private async storeVersion(file: Express.Multer.File, req: any, documentId: number, versionNo: number, actor: string, note?: string) {
@@ -867,6 +921,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
         sizeBytes: file.size, note: note ? String(note).slice(0, 500) : null, uploadedById: req.user.employeeId ?? null, uploadedByName: actor,
       },
     });
+    await this.keepDownloadable(documentId, ver.fileName);
     // Read the file's text for search in the background; the upload doesn't wait.
     const bytes = file.buffer;
     if (bytes?.length) {
@@ -881,6 +936,16 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   private static readonly TEXT_CAP = 300_000;
 
   /** Plain text of a file, for search. '' when there is nothing readable (images, scans). */
+  /** The readable text of a text file; RTF loses its formatting codes. */
+  plainText(bytes: Buffer, ext: string, max = 2_000_000) {
+    let t = bytes.subarray(0, max).toString('utf8').replace(/^\uFEFF/, '');
+    if (ext === 'rtf') {
+      t = t.replace(/\{\\(fonttbl|colortbl|stylesheet|info|\*)[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '').replace(/\\par[d]?/g, '\n').replace(/\{\\\*[^{}]*\}/g, '').replace(/\\'[0-9a-f]{2}/gi, '')
+        .replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '').split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    return t;
+  }
+
   async extractText(bytes: Buffer, fileName: string): Promise<string> {
     const ext = (String(fileName).toLowerCase().split('.').pop() || '').trim();
     let text = '';
@@ -890,6 +955,8 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       } else if (ext === 'docx') {
         const mammoth = require('mammoth');
         text = String((await mammoth.extractRawText({ buffer: bytes }))?.value || '');
+      } else if (VAULT_TEXT_EXT.includes(ext)) {
+        text = this.plainText(bytes, ext);
       } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
         const XLSX = require('xlsx');
         const wb = XLSX.read(bytes, { type: 'buffer', sheetRows: 5000 });
@@ -948,6 +1015,22 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Ensure no two documents in the same folder share a name (case-insensitive). */
+  private async assertUniqueDocTitle(companyId: number, folderId: number, title: string, excludeId?: number) {
+    const dup = await this.prisma.vaultDocument.findFirst({
+      where: {
+        companyId,
+        folderId,
+        title: { equals: title, mode: 'insensitive' },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true, title: true },
+    });
+    if (dup) {
+      throw new BadRequestException(`A document named "${title}" already exists in this folder. Please use a different name.`);
+    }
+  }
+
   async create(req: any, file: Express.Multer.File | undefined, body: any) {
     const u = req.user;
     this.assertSuper(u.role);
@@ -956,14 +1039,19 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     if (!title) throw new BadRequestException('Give the document a title.');
     const folder = await this.prisma.vaultFolder.findFirst({ where: { id: Number(body.folderId), companyId: u.companyId } });
     if (!folder) throw new BadRequestException('Choose a folder.');
+    await this.assertUniqueDocTitle(u.companyId, folder.id, title);
     const actor = (await this.viewer(u)).name;
     const publish = String(body.publish) === 'true';
+    const isNotice = body.isNotice === true || String(body.isNotice) === 'true';
+    const requireAck = body.requireAck === true || String(body.requireAck) === 'true';
+    const noticeMessage = body.noticeMessage ? String(body.noticeMessage).trim().slice(0, 500) : null;
     const doc = await this.prisma.vaultDocument.create({
       data: {
         companyId: u.companyId, folderId: folder.id, title, description: body.description ? String(body.description).slice(0, 500) : null,
         status: publish ? 'PUBLISHED' : 'DRAFT', allowDownload: String(body.allowDownload) === 'true',
         audience: this.withOwner(this.normaliseAudience(body.audience), u) as any,
         reviewDate: this.parseDate(body.reviewDate), expiryDate: this.parseDate(body.expiryDate),
+        isNotice, requireAck, noticeMessage,
         publishedAt: publish ? new Date() : null, createdById: u.employeeId ?? null, createdByName: actor, updatedByName: actor,
       },
     });
@@ -990,10 +1078,20 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       if (!f) throw new BadRequestException('Choose a folder.');
       data.folderId = f.id;
     }
+    if (data.title !== undefined || data.folderId !== undefined) {
+      await this.assertUniqueDocTitle(u.companyId, data.folderId ?? d.folderId, data.title ?? d.title, d.id);
+    }
     if (body.allowDownload !== undefined) data.allowDownload = body.allowDownload === true || String(body.allowDownload) === 'true';
+    if (data.allowDownload === false) {
+      const cur = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId || -1 }, select: { fileName: true } });
+      if (this.downloadOnly(cur?.fileName)) throw new BadRequestException('This type of file can only be downloaded, so download must stay on.');
+    }
     if (body.audience !== undefined) data.audience = this.withOwner(this.normaliseAudience(body.audience), u, d.audience) as any;
     if (body.reviewDate !== undefined) { data.reviewDate = this.parseDate(body.reviewDate); data.reviewNotifiedAt = null; }
     if (body.expiryDate !== undefined) data.expiryDate = this.parseDate(body.expiryDate);
+    if (body.isNotice !== undefined) data.isNotice = body.isNotice === true || String(body.isNotice) === 'true';
+    if (body.requireAck !== undefined) data.requireAck = body.requireAck === true || String(body.requireAck) === 'true';
+    if (body.noticeMessage !== undefined) data.noticeMessage = body.noticeMessage ? String(body.noticeMessage).trim().slice(0, 500) : null;
     const publishNow = (body.publish === true || String(body.publish) === 'true') && d.status !== 'PUBLISHED';
     if (publishNow) { data.status = 'PUBLISHED'; data.publishedAt = d.publishedAt || new Date(); }
     const saved = await this.prisma.vaultDocument.update({ where: { id }, data });
@@ -1054,6 +1152,14 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     if (!folder) throw new BadRequestException('Choose a valid folder.');
     const actor = (await this.viewer(u)).name;
     const beforeDocs = await this.prisma.vaultDocument.findMany({ where: { companyId: u.companyId, id: { in: ids } }, select: { id: true, title: true, folderId: true } });
+    const movingIn = beforeDocs.filter((b) => b.folderId !== folder.id);
+    const seen = new Set<string>();
+    for (const b of movingIn) {
+      const key = b.title.trim().toLowerCase();
+      if (seen.has(key)) throw new BadRequestException(`Two selected documents are named "${b.title}". Rename one before moving them into the same folder.`);
+      seen.add(key);
+      await this.assertUniqueDocTitle(u.companyId, folder.id, b.title, b.id);
+    }
     const res = await this.prisma.vaultDocument.updateMany({
       where: { companyId: u.companyId, id: { in: ids } },
       data: { folderId: folder.id, updatedByName: actor },
@@ -1126,6 +1232,129 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       const e: any = r.employeeId ? em.get(r.employeeId) : null;
       return { id: r.id, action: r.action, at: r.at, versionNo: r.versionId ? vm.get(r.versionId) ?? null : null, name: e ? `${e.firstName} ${e.lastName || ''}`.trim() : '—', code: e?.employeeCode || null, avatarUrl: e?.avatarUrl || null };
     });
+  }
+
+  // ── AI summary (16 Dec 2026) ─────────────────────────────────────────────
+  // "Summarize this file": three key points and the action items, from the text
+  // already read for search (contentText). Anyone who can open the document may
+  // ask; the summary is saved once per version (aiSummary column, plain SQL so the
+  // app runs before manual-sql/2026-12-16-vault-ai-summary.sql is applied).
+  private async summaryTarget(user: any, id: number) {
+    const v = await this.viewer(user);
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId: v.companyId } });
+    if (!d) throw new NotFoundException('Document not found');
+    if (!this.isSuper(v.role) && !(await this.docOpenTo(d, v))) throw new NotFoundException('Document not found');
+    const ver = await this.prisma.vaultDocumentVersion.findFirst({ where: { id: d.currentVersionId || -1, documentId: id } });
+    if (!ver) throw new NotFoundException('File not found');
+    return { d, ver };
+  }
+
+  private async savedSummary(versionId: number): Promise<any | null> {
+    try {
+      const rows: any[] = await this.prisma.$queryRawUnsafe('SELECT "aiSummary", "aiSummaryAt" FROM "VaultDocumentVersion" WHERE id = $1', versionId);
+      return rows?.[0]?.aiSummary ? { ...rows[0].aiSummary, at: rows[0].aiSummaryAt } : null;
+    } catch { return null; } // column not added yet
+  }
+
+  /**
+   * Images for the vision summary: the picture itself, or for a scanned PDF the
+   * JPEG scans inside its first 3 pages. Groq takes about 4 MB per image (base64).
+   */
+  private async summaryImages(fileUrl: string, fileName: string): Promise<string[]> {
+    const ext = String(fileName || '').toLowerCase().split('.').pop() || '';
+    const LIMIT = 3 * 1024 * 1024; // ~4 MB once base64-encoded
+    const mime: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+    const none = 'This file has no readable text to summarise (for example a ZIP, a capture or a Visio file).';
+    if (mime[ext] || ext === 'heic') {
+      const bytes = await this.readFile(fileUrl);
+      // Big photos and HEIC: shrink to a 2000px JPEG first (sharp).
+      if (bytes.length > LIMIT || ext === 'heic' || ext === 'gif') {
+        try {
+          const sharp = require('sharp');
+          const small: Buffer = await sharp(bytes, { animated: false }).rotate().resize(2000, 2000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+          if (small.length <= LIMIT) return [`data:image/jpeg;base64,${small.toString('base64')}`];
+        } catch { /* format sharp can't read */ }
+        if (bytes.length > LIMIT || ext === 'heic') throw new BadRequestException('This picture could not be prepared for an AI summary.');
+      }
+      return [`data:${mime[ext]};base64,${bytes.toString('base64')}`];
+    }
+    if (ext !== 'pdf') throw new BadRequestException(none);
+    // Scanned PDF: pull the JPEG images (DCTDecode) out of the first pages.
+    const out: string[] = [];
+    try {
+      const { PDFDocument, PDFName, PDFRawStream, PDFDict } = require('pdf-lib');
+      const pdf = await PDFDocument.load(await this.readFile(fileUrl), { ignoreEncryption: true });
+      for (const page of pdf.getPages().slice(0, 3)) {
+        const res = page.node.Resources();
+        const xo = res?.lookup(PDFName.of('XObject'));
+        if (!(xo instanceof PDFDict)) continue;
+        let best: Buffer | null = null;
+        for (const [, ref] of xo.entries()) {
+          const obj = pdf.context.lookup(ref);
+          if (!(obj instanceof PDFRawStream)) continue;
+          const sub = obj.dict.get(PDFName.of('Subtype'));
+          const filter = String(obj.dict.get(PDFName.of('Filter')) || '');
+          if (String(sub) !== '/Image' || !filter.includes('DCTDecode')) continue;
+          let buf = Buffer.from(obj.contents);
+          if (buf.length > LIMIT) {
+            try { buf = await require('sharp')(buf).resize(2000, 2000, { fit: 'inside' }).jpeg({ quality: 82 }).toBuffer(); } catch { continue; }
+          }
+          if (buf.length <= LIMIT && (!best || buf.length > best.length)) best = buf;
+        }
+        if (best) out.push(`data:image/jpeg;base64,${best.toString('base64')}`);
+      }
+    } catch { /* unreadable PDF */ }
+    if (!out.length) throw new BadRequestException('This PDF has no readable text or scanned pages to summarise.');
+    return out;
+  }
+
+  /** The saved summary of the current version, or null. */
+  async getSummary(user: any, id: number) {
+    const { ver } = await this.summaryTarget(user, id);
+    return { summary: await this.savedSummary(ver.id), versionNo: ver.versionNo };
+  }
+
+  /** Makes (or remakes, with refresh) the summary of the current version. */
+  async summarize(user: any, id: number, refresh = false) {
+    const { d, ver } = await this.summaryTarget(user, id);
+    if (!refresh) {
+      const saved = await this.savedSummary(ver.id);
+      if (saved) return { summary: saved, versionNo: ver.versionNo };
+    }
+    let text = ver.contentText ?? '';
+    if (!text && ver.contentText == null) {
+      try { text = await this.extractText(await this.readFile(ver.fileUrl), ver.fileName); } catch { text = ''; }
+    }
+    text = String(text || '').replace(/\s+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
+    const SYSTEM = 'You summarise company documents for employees. Reply with JSON only: {"points": [three short bullet points, each one sentence, the most important facts], "actions": [0 to 5 short action items or deadlines a reader must act on; empty if none]}. Use plain, simple English. Do not invent anything that is not in the document.';
+    const MAX = 24000; // keep the request small and quick
+    let raw: string | null;
+    let fromImage = false;
+    if (text.length < 40) {
+      // No text: pictures and scanned PDFs go to the vision model (16 Dec 2026).
+      const images = await this.summaryImages(ver.fileUrl, ver.fileName);
+      fromImage = true;
+      raw = await this.ai.visionCompletion(
+        `${SYSTEM} The document is given as ${images.length === 1 ? 'an image' : 'page images'}: read any text in it and describe what it shows.`,
+        `Document title: ${d.title}\nFile: ${ver.fileName}\nReply with the JSON only.`, images);
+    } else {
+      const body = text.length > MAX ? `${text.slice(0, MAX)}\n…(the rest of the document is not included)` : text;
+      raw = await this.ai.chatCompletion([
+        { role: 'system', content: SYSTEM },
+        { role: 'user', content: `Document title: ${d.title}\nFile: ${ver.fileName}\n\n${body}` },
+      ], { temperature: 0.2, maxTokens: 2500, json: true });
+    }
+    if (!raw) throw new BadRequestException('The AI service is busy. Please try again in a minute.');
+    let parsed: any;
+    try { const m = raw.match(/\{[\s\S]*\}/); parsed = JSON.parse((m ? m[0] : raw).trim()); } catch { throw new BadRequestException('Could not read the summary. Please try again.'); }
+    const clean = (a: any, n: number) => (Array.isArray(a) ? a : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, n).map((x) => x.slice(0, 300));
+    const summary = { points: clean(parsed.points, 3), actions: clean(parsed.actions, 5), partial: !fromImage && text.length > MAX, fromImage };
+    if (!summary.points.length) throw new BadRequestException('Could not summarise this file. Please try again.');
+    try {
+      await this.prisma.$executeRawUnsafe('UPDATE "VaultDocumentVersion" SET "aiSummary" = $1::jsonb, "aiSummaryAt" = NOW() WHERE id = $2', JSON.stringify(summary), ver.id);
+    } catch { /* not saved until the column exists */ }
+    this.audit(user, { action: 'AI_SUMMARY', targetType: 'DOCUMENT', targetId: id, targetName: d.title, folderId: d.folderId, details: `v${ver.versionNo} · ${ver.fileName}` });
+    return { summary: { ...summary, at: new Date() }, versionNo: ver.versionNo };
   }
 
   // ── The file itself ─────────────────────────────────────────────────────
@@ -1217,6 +1446,13 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
 
     const ext = (ver.fileName.toLowerCase().split('.').pop() || '').trim();
 
+    if (VAULT_TEXT_EXT.includes(ext)) {
+      const LIMIT = 300_000;
+      const text = this.plainText(bytes, ext, LIMIT + 1);
+      const stamp = !d.allowDownload && !sup ? this.stampText(v) : null;
+      return { kind: 'text' as const, text: text.slice(0, LIMIT), truncated: bytes.length > LIMIT, lang: ext, stamp };
+    }
+
     if (ext === 'docx') {
       const mammoth = require('mammoth');
       const sanitizeHtml = require('sanitize-html');
@@ -1286,7 +1522,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
 
     return {
       kind: 'unsupported' as const,
-      message: `Inline preview is supported for .docx, .xlsx, .xls and .pptx files. Legacy .${ext || 'office'} files need to be downloaded or converted to PDF.`,
+      message: `This file can't be shown here. Download it to open it.`,
     };
   }
 
@@ -1365,18 +1601,20 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
 
     const ext = (ver.fileName.toLowerCase().split('.').pop() || '').trim();
     let result: any = { kind: 'icon' as const };
+    // Archives, captures and other download-only files have no picture; don't read them.
+    if (!['png', 'jpg', 'jpeg', 'webp', 'gif', 'xlsx', 'xls', 'csv', 'docx', 'pptx', ...VAULT_TEXT_EXT].includes(ext)) return result;
 
     try {
       const bytes = await this.readFile(ver.fileUrl);
 
-      if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
         if (stamp) {
           // No image library here, so a view-only image is sent as the same
           // stamped PDF the viewer gets; the card draws it like a PDF thumbnail.
           const out = bytes.length <= 2 * 1024 * 1024 ? await this.watermark(bytes, 'image', ver.fileName, this.stampText(v)) : null;
           if (out) result = { kind: 'stamped-pdf' as const, dataUrl: `data:application/pdf;base64,${out.toString('base64')}` };
         } else if (bytes.length <= 2 * 1024 * 1024) {
-          const mime = ver.mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+          const mime = ver.mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg');
           result = { kind: 'image' as const, dataUrl: `data:${mime};base64,${bytes.toString('base64')}` };
         }
       } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
@@ -1393,6 +1631,9 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
           const norm = rows.map((r) => (r.length < cols ? [...r, ...Array(cols - r.length).fill('')] : r));
           if (norm.length) result = { kind: 'xlsx' as const, sheetName, rows: norm };
         }
+      } else if (VAULT_TEXT_EXT.includes(ext)) {
+        const lines = this.plainText(bytes, ext, 8000).split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).slice(0, 10).map((l) => l.slice(0, 90));
+        if (lines.length) result = { kind: 'docx' as const, lines };
       } else if (ext === 'docx') {
         const mammoth = require('mammoth');
         const res = await mammoth.extractRawText({ buffer: bytes });
@@ -1493,6 +1734,150 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
       this.logger.warn(`Watermark failed for ${fileName}: ${e?.message}`);
       return null;
     }
+  }
+
+  /** Pending notices for the signed-in employee (shown as popup in ERP & Vault until acknowledged). */
+  async pendingNotices(u: any) {
+    if (!u?.companyId || !u?.employeeId) return [];
+    const viewer = await this.viewer(u);
+    const now = Date.now();
+    const docs = await this.prisma.vaultDocument.findMany({
+      where: {
+        companyId: u.companyId,
+        status: 'PUBLISHED',
+        OR: [{ isNotice: true }, { requireAck: true }],
+      },
+      orderBy: [{ publishedAt: 'desc' }, { updatedAt: 'desc' }],
+    });
+    if (!docs.length) return [];
+    const fm = await this.folderMap(u.companyId);
+    const visible = docs.filter((d) => {
+      if (d.expiryDate && d.expiryDate.getTime() + DAY <= now) return false;
+      const a = this.normaliseAudience(d.audience);
+      return this.matches(a, viewer) && this.folderOpen(d.folderId, viewer, fm);
+    });
+    if (!visible.length) return [];
+    const shaped = await this.shape(visible, u.employeeId);
+    return shaped.filter((s) => !s.acknowledged);
+  }
+
+  /** Record "I have read & understood" acknowledgment for the current version of a document. */
+  async acknowledge(u: any, docId: number) {
+    if (!u?.employeeId) throw new BadRequestException('Only employees can acknowledge documents.');
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id: docId, companyId: u.companyId } });
+    if (!d) throw new NotFoundException('Document not found');
+    const ver = d.currentVersionId
+      ? await this.prisma.vaultDocumentVersion.findUnique({ where: { id: d.currentVersionId }, select: { versionNo: true } })
+      : null;
+    const versionNo = ver?.versionNo || 1;
+    await this.prisma.vaultAcknowledgment.upsert({
+      where: { documentId_versionNo_employeeId: { documentId: d.id, versionNo, employeeId: u.employeeId } },
+      create: { companyId: u.companyId, documentId: d.id, versionNo, employeeId: u.employeeId },
+      update: { at: new Date() },
+    });
+    this.audit(u, {
+      action: 'ACKNOWLEDGE',
+      targetType: 'DOCUMENT',
+      targetId: d.id,
+      targetName: d.title,
+      folderId: d.folderId,
+      details: `Acknowledged v${versionNo}`,
+    });
+    // Notify Super Admins + document owner that this employee acknowledged the document
+    this.notifyAcknowledged(u, d, versionNo).catch(() => undefined);
+    return { acknowledged: true, documentId: d.id, versionNo };
+  }
+
+  private async notifyAcknowledged(u: any, d: { id: number; companyId: number; title: string; createdById: number | null }, versionNo: number) {
+    const actorName = (await this.viewer(u)).name || 'An employee';
+    const admins = await this.prisma.user.findMany({
+      where: { companyId: d.companyId, role: { in: ['SUPERADMIN', 'SUPER_ADMIN'] } },
+      select: { employee: { select: { id: true } } },
+    });
+    const recipientIds = new Set<number>();
+    if (d.createdById) recipientIds.add(d.createdById);
+    for (const adm of admins) if (adm.employee?.id) recipientIds.add(adm.employee.id);
+    recipientIds.delete(u.employeeId);
+    if (!recipientIds.size) return;
+    await this.notifications.notifyEmployees([...recipientIds], {
+      companyId: d.companyId,
+      title: 'Document acknowledged',
+      message: `${actorName} acknowledged "${d.title}" (v${versionNo}).`,
+      type: 'SUCCESS',
+      linkUrl: `/vault/doc/${d.id}`,
+      excludeEmployeeId: u.employeeId,
+    });
+  }
+
+  /** Super Admin: live tracker of who acknowledged vs who is still pending for a document. */
+  async acknowledgments(companyId: number, role: string, id: number) {
+    this.assertSuper(role);
+    const d = await this.prisma.vaultDocument.findFirst({ where: { id, companyId } });
+    if (!d) throw new NotFoundException('Document not found');
+    const ver = d.currentVersionId
+      ? await this.prisma.vaultDocumentVersion.findUnique({ where: { id: d.currentVersionId }, select: { versionNo: true } })
+      : null;
+    const versionNo = ver?.versionNo || 1;
+    const [everyone, fm, acks] = await Promise.all([
+      this.everyoneShaped(companyId),
+      this.folderMap(companyId),
+      this.prisma.vaultAcknowledgment.findMany({ where: { documentId: d.id, versionNo } }),
+    ]);
+    const ackMap = new Map(acks.map((a) => [a.employeeId, a.at]));
+    const a = this.normaliseAudience(d.audience);
+    const matched = everyone
+      .filter((v) => v.employeeId != null && this.matches(a, v) && this.folderReaches(d.folderId, v, fm))
+      .sort((x, y) => x.name.localeCompare(y.name));
+
+    const acknowledged: any[] = [];
+    const pending: any[] = [];
+    for (const v of matched) {
+      const base = {
+        id: v.employeeId!,
+        name: v.name,
+        code: v.code || null,
+        avatarUrl: v.avatarUrl || null,
+        designation: v.designation || null,
+        department: v.department || null,
+      };
+      const at = ackMap.get(v.employeeId!);
+      if (at) acknowledged.push({ ...base, at });
+      else pending.push(base);
+    }
+    acknowledged.sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime());
+    return {
+      id: d.id,
+      title: d.title,
+      versionNo,
+      total: matched.length,
+      acknowledgedCount: acknowledged.length,
+      pendingCount: pending.length,
+      acknowledged,
+      pending,
+    };
+  }
+
+  /** Super Admin: send a reminder notification to everyone in the audience who hasn't acknowledged yet. */
+  async remindUnread(u: any, id: number) {
+    const tracker = await this.acknowledgments(u.companyId, u.role, id);
+    const pendingIds = tracker.pending.map((p: any) => p.id);
+    if (!pendingIds.length) return { reminded: 0 };
+    await this.notifications.notifyEmployees(pendingIds, {
+      companyId: u.companyId,
+      title: 'Action required: Please read & acknowledge',
+      message: `"${tracker.title}" (v${tracker.versionNo}) requires your read acknowledgment in Document Vault.`,
+      type: 'WARNING',
+      linkUrl: `/vault/doc/${tracker.id}`,
+      excludeEmployeeId: null,
+    });
+    this.audit(u, {
+      action: 'REMIND_UNREAD',
+      targetType: 'DOCUMENT',
+      targetId: tracker.id,
+      targetName: tracker.title,
+      details: `Reminded ${pendingIds.length} unread ${pendingIds.length === 1 ? 'person' : 'people'} (v${tracker.versionNo})`,
+    });
+    return { reminded: pendingIds.length };
   }
 
   // ── Notifications ───────────────────────────────────────────────────────

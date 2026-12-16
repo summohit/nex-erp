@@ -1,3 +1,4 @@
+import { AiModule } from '../ai/ai.module';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -6,7 +7,7 @@ import { VaultService } from './vault.service';
 
 /** Document Vault (14 Dec 2026). */
 @Module({
-  imports: [PrismaModule, NotificationsModule],
+  imports: [PrismaModule, NotificationsModule, AiModule],
   controllers: [VaultController],
   providers: [VaultService],
 })

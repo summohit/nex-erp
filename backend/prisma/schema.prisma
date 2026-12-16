@@ -5975,6 +5975,10 @@ model VaultDocument {
   reviewNotifiedAt DateTime?
   isPinned         Boolean   @default(false)
   pinnedAt         DateTime?
+  /// Important Notice popup + Read Acknowledgment ("I have read & understood")
+  isNotice         Boolean   @default(false)
+  requireAck       Boolean   @default(false)
+  noticeMessage    String?   @db.Text
   createdById      Int?
   createdByName    String?
   updatedByName    String?
@@ -5983,6 +5987,19 @@ model VaultDocument {
 
   @@index([companyId, folderId])
   @@index([companyId, status])
+}
+
+model VaultAcknowledgment {
+  id         Int      @id @default(autoincrement())
+  companyId  Int
+  documentId Int
+  versionNo  Int      @default(1)
+  employeeId Int
+  at         DateTime @default(now())
+
+  @@unique([documentId, versionNo, employeeId])
+  @@index([companyId, employeeId])
+  @@index([documentId, versionNo])
 }
 
 model VaultDocumentVersion {

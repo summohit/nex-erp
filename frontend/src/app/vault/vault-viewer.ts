@@ -1,3 +1,4 @@
+import { VaultAiSummaryComponent } from './vault-ai-summary';
 import { Component, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -18,7 +19,7 @@ import { VaultFileIconComponent } from './vault-file-icon';
   selector: 'app-vault-viewer',
   standalone: true,
   imports: [
-    CommonModule, RouterLink, VaultFileIconComponent,
+    CommonModule, RouterLink, VaultFileIconComponent, VaultAiSummaryComponent,
     LucideDownload, LucideStar, LucideLock, LucideMaximize, LucideFileText, LucideChevronLeft, LucideChevronRight, LucideFolder,
   ],
   templateUrl: './vault-viewer.html',
@@ -46,12 +47,14 @@ export class VaultViewerComponent implements OnDestroy {
   zoom = signal(100);
   downloading = signal(false);
   copied = signal(false);
+  /** AI summary side card (16 Dec 2026). */
+  aiOpen = signal(false);
   private blobUrl: string | null = null;
   private copyTimer: any = null;
   private loadedFolderId: number | null = null;
 
-  isOffice = computed(() => ['word', 'excel', 'ppt'].includes(this.doc()?.fileType || ''));
-  canPreview = computed(() => ['pdf', 'image', 'word', 'excel', 'ppt'].includes(this.doc()?.fileType || ''));
+  isOffice = computed(() => ['word', 'excel', 'ppt', 'text'].includes(this.doc()?.fileType || ''));
+  canPreview = computed(() => ['pdf', 'image', 'word', 'excel', 'ppt', 'text'].includes(this.doc()?.fileType || ''));
   canZoom = computed(() => {
     const t = this.doc()?.fileType || '';
     return t === 'image' || t === 'word' || t === 'excel' || t === 'ppt';
@@ -149,9 +152,11 @@ export class VaultViewerComponent implements OnDestroy {
   zoomOut() { this.zoom.update((z) => Math.max(55, z - 15)); }
   resetZoom() { this.zoom.set(100); }
 
+  private returnUrl: string | null = (typeof history !== 'undefined' && (history.state as any)?.returnUrl) || null;
+
   goSibling(target: VaultDoc | null) {
     if (!target) return;
-    this.router.navigate(['/vault/doc', target.id], { replaceUrl: true });
+    this.router.navigate(['/vault/doc', target.id], { replaceUrl: true, state: { returnUrl: this.returnUrl } });
   }
 
   printDoc() {
@@ -192,8 +197,32 @@ export class VaultViewerComponent implements OnDestroy {
     else el?.requestFullscreen?.();
   }
 
+  ackBusy = signal(false);
+
+  acknowledgeDoc() {
+    const d = this.doc();
+    if (!d || d.acknowledged || this.ackBusy()) return;
+    this.ackBusy.set(true);
+    this.vault.acknowledge(d.id).subscribe({
+      next: () => {
+        this.ackBusy.set(false);
+        this.doc.update((cur) => (cur ? { ...cur, acknowledged: true } : cur));
+        this.toast.success('Thank you — your read acknowledgment has been recorded.');
+        this.vault.changed.update((c) => c + 1);
+      },
+      error: (e) => {
+        this.ackBusy.set(false);
+        this.toast.error(e?.error?.message || 'Could not record acknowledgment');
+      },
+    });
+  }
+
   back() {
     if (document.fullscreenElement) document.exitFullscreen?.();
+    if (this.returnUrl) {
+      this.router.navigateByUrl(this.returnUrl);
+      return;
+    }
     const fId = this.doc()?.folderId;
     if (fId) this.router.navigate(['/vault/folder', fId]);
     else this.router.navigate(['/vault']);

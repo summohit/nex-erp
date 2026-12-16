@@ -6,7 +6,8 @@ import { HotToastService } from '@ngneat/hot-toast';
 import {
   LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload, LucideSearch, LucideFolder, LucideStar,
 } from '@lucide/angular';
-import { VaultService, VaultDoc, VaultManageRow, VaultAudienceDetail, VaultFolder, FOLDER_COLORS, fileSize } from '../services/vault.service';
+import { VaultService, VaultDoc, VaultManageRow, VaultAudienceDetail, VaultAckTracker, VaultFolder, FOLDER_COLORS, fileSize } from '../services/vault.service';
+import { VaultFileIconComponent } from './vault-file-icon';
 
 /**
  * The Super Admin's document menu (View, Edit details & audience, Upload new
@@ -17,7 +18,7 @@ import { VaultService, VaultDoc, VaultManageRow, VaultAudienceDetail, VaultFolde
 @Component({
   selector: 'app-vault-doc-actions',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload, LucideSearch, LucideFolder, LucideStar],
+  imports: [CommonModule, FormsModule, VaultFileIconComponent, LucideEye, LucidePencil, LucideUpload, LucideHistory, LucideUsers, LucideEyeOff, LucideSend, LucideTrash2, LucideDownload, LucideSearch, LucideFolder, LucideStar],
   templateUrl: './vault-doc-actions.html',
   styleUrls: ['./vault.css'],
 })
@@ -47,6 +48,61 @@ export class VaultDocActionsComponent {
   menuRow = computed(() => this.row());
   docExtras = signal<null | { doc?: VaultDoc | null; onStar?: () => void; onDownload?: () => void; onDetails?: () => void }>(null);
   userMenu = signal<null | { doc: VaultDoc; onStar?: () => void; onDownload?: () => void; onDetails?: () => void }>(null);
+
+  // Read Acknowledgment Tracker modal (Super Admin)
+  ackModal = signal<null | { row: VaultManageRow; loading: boolean; reminding: boolean; tab: 'pending' | 'acknowledged'; data: VaultAckTracker | null }>(null);
+  ackSearch = signal('');
+  filteredAckList = computed(() => {
+    const m = this.ackModal();
+    if (!m?.data) return [];
+    const list = m.tab === 'pending' ? m.data.pending : m.data.acknowledged;
+    const q = this.ackSearch().trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((u) => `${u.name} ${u.code || ''} ${u.designation || ''} ${u.department || ''}`.toLowerCase().includes(q));
+  });
+
+  showAcknowledgments(r: VaultManageRow, ev?: MouseEvent) {
+    ev?.stopPropagation();
+    this.closeMenu();
+    this.ackSearch.set('');
+    this.ackModal.set({ row: r, loading: true, reminding: false, tab: 'pending', data: null });
+    this.vault.acknowledgments(r.id).subscribe({
+      next: (data) => this.ackModal.update((m) => (m && m.row.id === r.id ? {
+        ...m,
+        loading: false,
+        data,
+        tab: data.pendingCount > 0 ? 'pending' : 'acknowledged',
+      } : m)),
+      error: (e) => {
+        this.ackModal.set(null);
+        this.fail(e);
+      },
+    });
+  }
+
+  setAckTab(tab: 'pending' | 'acknowledged') {
+    this.ackModal.update((m) => (m ? { ...m, tab } : m));
+  }
+
+  remindUnread() {
+    const m = this.ackModal();
+    if (!m?.data || m.reminding || !m.data.pendingCount) return;
+    this.ackModal.set({ ...m, reminding: true });
+    this.vault.remindUnread(m.row.id).subscribe({
+      next: (res) => {
+        this.ackModal.update((cur) => (cur ? { ...cur, reminding: false } : cur));
+        this.toast.success(`Sent reminder to ${res.reminded} unread ${res.reminded === 1 ? 'person' : 'people'}`);
+      },
+      error: (e) => {
+        this.ackModal.update((cur) => (cur ? { ...cur, reminding: false } : cur));
+        this.fail(e);
+      },
+    });
+  }
+
+  ackPercent(d: VaultAckTracker): number {
+    return d.total > 0 ? Math.round((d.acknowledgedCount / d.total) * 100) : 0;
+  }
 
   // "View all users" audience modal
   audienceModal = signal<null | { row: VaultManageRow; loading: boolean; data: VaultAudienceDetail | null }>(null);
@@ -166,6 +222,42 @@ export class VaultDocActionsComponent {
 
   @HostListener('document:keydown.escape') onEsc() {
     this.closeMenu();
+    if (this.renameModal() && !this.renameModal()!.busy) this.renameModal.set(null);
+  }
+
+  // Quick Rename modal (Google Drive-style)
+  renameModal = signal<null | { row: VaultManageRow; title: string; busy: boolean; error?: string }>(null);
+
+  openRename(r: VaultManageRow) {
+    this.closeMenu();
+    this.renameModal.set({ row: r, title: r.title || '', busy: false });
+    setTimeout(() => {
+      const inp = document.getElementById('v-rename-input') as HTMLInputElement | null;
+      if (inp) { inp.focus(); inp.select(); }
+    });
+  }
+
+  setRenameTitle(v: string) {
+    this.renameModal.update((m) => (m ? { ...m, title: v, error: undefined } : m));
+  }
+
+  confirmRename() {
+    const m = this.renameModal();
+    const next = m?.title.trim() || '';
+    if (!m || m.busy || !next) return;
+    if (next === m.row.title.trim()) { this.renameModal.set(null); return; }
+    this.renameModal.set({ ...m, busy: true, error: undefined });
+    this.vault.update(m.row.id, { title: next }).subscribe({
+      next: () => {
+        this.renameModal.set(null);
+        this.done(`Renamed to "${next}"`);
+      },
+      error: (e) => {
+        const msg = e?.error?.message || 'Could not rename document';
+        this.renameModal.update((cur) => (cur ? { ...cur, busy: false, error: msg } : cur));
+        this.toast.error(msg);
+      },
+    });
   }
 
   // Move to folder modal

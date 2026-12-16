@@ -1,7 +1,7 @@
 <aside class="v-details-panel" aria-label="Details">
   <div class="v-dp-head">
     <div class="v-dp-head-left">
-      <app-vault-file-icon *ngIf="docSig() as d; else folderOrInfoIco" [type]="d.fileType" [size]="24"></app-vault-file-icon>
+      <app-vault-file-icon *ngIf="docSig() as d; else folderOrInfoIco" [type]="d.fileType" [fileName]="d.version?.fileName" [size]="24"></app-vault-file-icon>
       <ng-template #folderOrInfoIco>
         <svg *ngIf="folderSig() as f; else infoBadge"
              lucideFolder size="22"
@@ -140,7 +140,7 @@
       <div class="v-dp-preview">
         <div class="v-dp-preview-sheet">
           <span class="v-dp-ico-medallion" aria-hidden="true">
-            <app-vault-file-icon [type]="d.fileType" [size]="30"></app-vault-file-icon>
+            <app-vault-file-icon [type]="d.fileType" [fileName]="d.version?.fileName" [size]="30"></app-vault-file-icon>
           </span>
           <span class="v-dp-filename" [title]="d.version?.fileName || d.title">{{ d.version?.fileName || d.title }}</span>
           <div class="v-dp-meta-pills">
@@ -162,6 +162,9 @@
           </button>
         </div>
       </div>
+
+      <!-- AI summary (16 Dec 2026) -->
+      <div class="v-dp-sec"><app-vault-ai-summary [docId]="d.id"></app-vault-ai-summary></div>
 
       <!-- Description -->
       <div class="v-dp-sec">
@@ -258,6 +261,14 @@
             <div>
               <dt>Total opens</dt>
               <dd>{{ r.opens }}</dd>
+            </div>
+            <div *ngIf="r.requireAck || r.isNotice">
+              <dt>Acknowledgments</dt>
+              <dd>
+                <button type="button" class="v-dp-ack-link" (click)="viewAcknowledgments.emit(r)">
+                  {{ r.ackCount || 0 }} / {{ r.audienceCount }} acknowledged
+                </button>
+              </dd>
             </div>
           </ng-container>
         </dl>
