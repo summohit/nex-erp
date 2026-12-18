@@ -1,4 +1,4 @@
-<header class="nav" [class.scrolled]="scrolled() || menuOpen()">
+<header class="nav" [class.scrolled]="scrolled() || menuOpen()" [class.m-open]="mobileOpen()">
   <div class="wrap nav-inner">
     <a routerLink="/" class="brand" aria-label="MIRA home"><img src="/logo.png" alt="MIRA" /></a>
 
@@ -166,48 +166,70 @@
                       {{ pv.ctaLabel }} <site-icon name="arrow" [size]="14" />
                     </a>
                   }
-                  <a class="ms-link" routerLink="/pricing" (click)="setMenu(false)">See plans and pricing</a>
                 </div>
               </aside>
             }
           </div>
         }
       </div>
-      <a class="link" routerLink="/pricing">Pricing</a>
       <a class="link" routerLink="/security-overview">Security</a>
-      <a class="link" routerLink="/careers">Careers</a>
-      <a class="link" routerLink="/connect-with-sales">Connect with sales</a>
     </nav>
 
     <div class="nav-actions">
-      <a class="link" routerLink="/login">Sign in</a>
+      <a class="link" routerLink="/connect-with-sales">Connect with sales</a>
+      <a class="btn na-login sm" routerLink="/login">Login</a>
       @if (showSignup) {
         <a class="btn btn-primary sm" routerLink="/signup">Start free</a>
       } @else {
-        <a class="btn btn-primary sm" href="#" (click)="demo.open($event)">Book a demo</a>
+        <a class="btn na-demo sm" href="#" (click)="demo.open($event)">Book a demo</a>
       }
     </div>
 
-    <button type="button" class="burger" (click)="mobileOpen.set(!mobileOpen())" [attr.aria-expanded]="mobileOpen()" aria-label="Menu">
+    <a class="m-login" routerLink="/login" (click)="mobileOpen.set(false)">Login</a>
+    <a class="btn m-demo" href="#" (click)="mobileOpen.set(false); demo.open($event)">Book a demo</a>
+    <button type="button" class="burger" [class.x]="mobileOpen()" (click)="toggleMobile()" [attr.aria-expanded]="mobileOpen()" [attr.aria-label]="mobileOpen() ? 'Close menu' : 'Menu'">
       <span></span><span></span>
     </button>
   </div>
 
   @if (mobileOpen()) {
-    <div class="mobile">
-      @for (g of groups; track g.title) {
-        <span class="mega-title">{{ g.title }}</span>
-        @for (p of g.items; track p.slug) {
-          @if (p.live) { <a [routerLink]="['/product', p.slug]">{{ p.name }}</a> }
-          @else { <span class="off">{{ p.name }} <em>Soon</em></span> }
-        }
+    <div class="mobile" role="dialog" aria-label="Menu">
+      @if (mobilePanel() === 'main') {
+        <nav class="mm-main">
+          <button type="button" class="mm-row" (click)="mobilePanel.set('products')">
+            Products <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <a class="mm-row" routerLink="/security-overview">Security</a>
+          <a class="mm-row" routerLink="/connect-with-sales">Connect with sales</a>
+          <a class="mm-row" href="#" (click)="mobileOpen.set(false); demo.open($event)">Get a demo</a>
+        </nav>
+      } @else {
+        <button type="button" class="mm-back" (click)="mobilePanel.set('main')">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Products
+        </button>
+        <div class="mm-sub">
+          @for (g of groups; track g.title) {
+            <span class="mm-title">{{ g.title }}</span>
+            @for (p of g.items; track p.slug) {
+              @if (p.live) {
+                <a class="mm-item" [routerLink]="['/product', p.slug]">
+                  <span class="mm-ico"><site-icon [name]="p.icon" [size]="20" /></span>
+                  <span class="mm-txt"><b>{{ p.name }}</b><small>{{ p.blurb }}</small></span>
+                </a>
+              } @else {
+                <span class="mm-item off">
+                  <span class="mm-ico"><site-icon [name]="p.icon" [size]="20" /></span>
+                  <span class="mm-txt"><b>{{ p.name }} <em>Soon</em></b><small>{{ p.blurb }}</small></span>
+                </span>
+              }
+            }
+          }
+        </div>
       }
-      <hr />
-      <a routerLink="/pricing">Pricing</a>
-      <a routerLink="/security-overview">Security</a>
-      <a routerLink="/connect-with-sales">Connect with sales</a>
-      <a routerLink="/login">Sign in</a>
-      <a class="btn btn-primary" href="#" (click)="demo.open($event)">Book a demo</a>
+      <div class="mm-foot">
+        <a class="mm-login" routerLink="/login">Login</a>
+      </div>
     </div>
   }
 </header>
@@ -222,7 +244,7 @@
         <p>The workspace Indian companies run on: people, time, pay, sales and projects in one place.</p>
         <a class="foot-cta" href="#" (click)="demo.open($event)">Book a demo <span aria-hidden="true">→</span></a>
         <div class="stores">
-          <a class="store" href="https://play.google.com/store" target="_blank" rel="noopener">
+          <a class="store" href="https://play.google.com/store/apps/details?id=com.cestech.nexerp" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.6 2.2 13.4 12l-9.8 9.8c-.4-.2-.6-.6-.6-1.1V3.3c0-.5.2-.9.6-1.1Zm11 11 2.4 2.4-11 6.3 8.6-8.7Zm3.6-3.6 2.6 1.5c.7.4.7 1.4 0 1.8l-2.6 1.5-2.6-2.4 2.6-2.4ZM6 2l11 6.3-2.4 2.4L6 2Z"/></svg>
             <span><small>Get it on</small>Google Play</span>
           </a>
@@ -243,8 +265,6 @@
       }
       <div class="foot-col">
         <span class="foot-title">Company</span>
-        <a routerLink="/pricing">Pricing</a>
-        <a routerLink="/careers">Careers</a>
         <a routerLink="/connect-with-sales">Connect with sales</a>
         <span class="foot-title gap">Trust</span>
         <a routerLink="/security-overview">Security</a>
@@ -260,11 +280,7 @@
         <a routerLink="/terms-of-service">Terms &amp; privacy</a>
         <a routerLink="/privacy-policy">Privacy policy</a>
       </div>
-      <div class="social" aria-label="MIRA on social media">
-        <a href="https://www.linkedin.com" target="_blank" rel="noopener" aria-label="LinkedIn"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9h4v12H3V9Zm7 0h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9V21h-4V9Z"/></svg></a>
-        <a href="https://www.instagram.com" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Zm5 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm5.5-1.5h.01"/></svg></a>
-        <a href="https://www.youtube.com" target="_blank" rel="noopener" aria-label="YouTube"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1c.4-1.6.5-4.8.5-4.8s0-3.2-.5-4.8ZM9.8 15V9l5.7 3-5.7 3Z"/></svg></a>
-      </div>
+      <!-- Social links go here once MIRA has its own accounts. -->
       <span class="copy">© {{ year }} MIRA. All rights reserved.</span>
     </div>
   </div>

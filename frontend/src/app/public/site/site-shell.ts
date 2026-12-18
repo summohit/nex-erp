@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, signal, inject, DestroyRef } from '@angular/core';
+import { Component, HostListener, computed, effect, signal, inject, DestroyRef } from '@angular/core';
 import { Router, RouterLink, RouterOutlet, NavigationEnd } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
@@ -143,6 +143,12 @@ export class SiteShell {
   scrolled = signal(false);
   menuOpen = signal(false);
   mobileOpen = signal(false);
+  mobilePanel = signal<'main' | 'products'>('main');
+
+  toggleMobile() {
+    this.mobilePanel.set('main');
+    this.mobileOpen.set(!this.mobileOpen());
+  }
   hoveredSlug = signal<string | null>(null);
 
   activePreview = computed<MegaPreview>(() => {
@@ -160,6 +166,9 @@ export class SiteShell {
     if (this.router.url === '/' && (getAccessToken() || getRefreshToken())) {
       queueMicrotask(() => this.router.navigateByUrl('/dashboard'));
     }
+    effect(() => {
+      if (typeof document !== 'undefined') { const v = this.mobileOpen() ? 'hidden' : ''; document.body.style.overflow = v; document.documentElement.style.overflow = v; }
+    });
     this.router.events
       .pipe(filter(e => e instanceof NavigationEnd), takeUntilDestroyed(inject(DestroyRef)))
       .subscribe(() => {

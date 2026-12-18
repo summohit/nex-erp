@@ -2244,3 +2244,17 @@ img[src*="eee3182594595d694283c65a6b247d44_TbYHKDryl"] {
   padding: 3px !important;
   box-sizing: border-box !important;
 }
+
+/* Public site Home: tighter vertical rhythm on phones */
+@media (max-width: 640px) {
+  app-site-home .hero { padding: 40px 0 48px !important; }
+  app-site-home .rp, app-site-home .ts { padding: 48px 0 !important; }
+  app-site-home .pg { padding: 48px 0 16px !important; }
+  app-site-home .ctl { padding: 56px 0 !important; }
+  app-site-home .fr { padding: 48px 0 16px !important; }
+  app-site-home .blk { padding: 56px 20px 24px !important; }
+  app-site-home .ctx-head { padding-top: 40px !important; }
+  app-site-home .sticky { padding-bottom: 40px !important; }
+  app-site-home .beam { height: 110px !important; margin-top: 32px !important; }
+  app-site-home .beam.short { height: 64px !important; margin: 0 auto 24px !important; }
+}

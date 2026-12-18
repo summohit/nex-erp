@@ -33,6 +33,8 @@ export interface TeamShow {
   accent: string;
   body: string;
   link?: string;
+  /** Text after “Explore” when it differs from the tab name. */
+  linkLabel?: string;
   board: {
     title: string;
     views: string[];
@@ -75,7 +77,7 @@ export const TEAM_SHOWS: TeamShow[] = [
     },
     activity: [
       { name: 'Priya', role: 'HR Manager', action: 'Sent 4 offer letters', x: 46, y: 18, tint: ['#1a73e8', '#5aa2ff'], cursor: 'tl' },
-      { name: 'Karan', role: 'New joiner', action: 'Completed his joining form', x: 52, y: 48, tint: ['#14a3a8', '#4fd1c5'], cursor: 'bl' },
+      { name: 'Karan', role: 'New joiner', action: 'Completed their joining form', x: 52, y: 48, tint: ['#14a3a8', '#4fd1c5'], cursor: 'bl' },
       { name: 'Ravi', role: 'IT Admin', action: 'Assigned laptop LT-0412', x: 40, y: 78, tint: ['#e5559c', '#ff8fbf'], cursor: 'br' },
     ],
   },
@@ -113,6 +115,7 @@ export const TEAM_SHOWS: TeamShow[] = [
     accent: 'Sorted.',
     body: 'Assign shifts in bulk, let the roster decide days off, and see who clocked in where, by biometric, GPS or kiosk, without a single phone call.',
     link: 'attendance',
+    linkLabel: 'Attendance',
     board: {
       title: 'Roster · Week 51',
       views: ['Main table', 'Timeline', 'Map'],
@@ -138,7 +141,9 @@ export const TEAM_SHOWS: TeamShow[] = [
     tab: 'Sales',
     title: 'Leads to quotations.',
     accent: 'Closed.',
-    body: 'Website forms and chats land as leads, follow-ups are never missed, and quotations go out from templates with the right prices every time.',
+    body: 'Website forms land as leads, every lead gets a follow-up date, and quotations go out from templates with the right prices every time.',
+    link: 'crm',
+    linkLabel: 'CRM',
     board: {
       title: 'Deals · Q1 2027',
       views: ['Main table', 'Timeline', 'Forecast'],
@@ -165,6 +170,7 @@ export const TEAM_SHOWS: TeamShow[] = [
     title: 'Projects and hours.',
     accent: 'Delivered.',
     body: 'Tasks, timesheets and field visits sit on one project, so you know what got done, who did it and how many hours it really took.',
+    link: 'projects',
     board: {
       title: 'Factory rollout',
       views: ['Main table', 'Gantt', 'Timesheets'],

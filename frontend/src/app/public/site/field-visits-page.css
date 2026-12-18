@@ -265,3 +265,27 @@
   .fvr-pills { max-width: 100%; overflow-x: auto; }
   .sc-tabs { border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+/* ---------- Phones: Field Visits page ---------- */
+@media (max-width: 640px) {
+  .fvr, .sc, .px, .pf, .vfaq { padding-top: 48px; }
+  .fvr-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 24px; }
+  .fvr-grid > * { min-width: 0; }
+  .fvr-vis { min-height: 0; zoom: .82; }
+  .fvr-copy { order: -1; }
+  .fvr-pills { width: 100%; box-sizing: border-box; max-width: 100%; overflow-x: auto; }
+  .fvr-body { font-size: 16px; max-width: none; }
+  .sc-grid { grid-template-columns: minmax(0, 1fr) !important; margin-top: 28px; }
+  .sc-tabs { border-right: 0; border-bottom: 1px solid var(--line); }
+  .sc-tab { padding: 16px 18px; }
+  .sc-tab h3 { font-size: 17px !important; }
+  .sc-view { padding: 20px 14px; min-height: 0; }
+  .sc-pane { padding: 16px; }
+  .px-grid { grid-template-columns: 1fr 1fr !important; margin-top: 28px; }
+  .px-c { padding: 18px 14px; }
+  .px-c h3 { font-size: 16px !important; }
+  .px-c p { font-size: 13.5px !important; }
+  .pf-grid { margin-top: 28px; gap: 10px; }
+  .au-item { display: block !important; line-height: 1.6; }
+  .au-item .chip { margin-right: 6px; }
+}

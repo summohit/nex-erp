@@ -53,7 +53,7 @@ export class FlowRibbon implements AfterViewInit, OnDestroy {
   questions = [
     { text: 'Which sheet is the latest?', x: 2, y: 4 },
     { text: 'Who approved this leave?', x: 14, y: 26 },
-    { text: 'Was he late on the 14th?', x: 4, y: 78 },
+    { text: 'Was Karan late on the 14th?', x: 4, y: 78 },
   ];
 
   /** -1 = the old way, 0..3 = a step. */

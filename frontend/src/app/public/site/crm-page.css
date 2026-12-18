@@ -282,3 +282,19 @@
   .rc-front { margin-top: -36px; }
   .fvr-pills { max-width: 100%; overflow-x: auto; }
 }
+
+/* ---------- Phones: CRM page ---------- */
+@media (max-width: 640px) {
+  .fvr, .px, .pf, .vfaq { padding-top: 48px; }
+  .fvr-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 24px; }
+  .fvr-grid > * { min-width: 0; }
+  .fvr-vis { min-height: 0; zoom: .82; }
+  .fvr-copy { order: -1; }
+  .fvr-pills { width: 100%; box-sizing: border-box; }
+  .fvr-body { font-size: 16px; max-width: none; }
+  .px-grid { grid-template-columns: 1fr 1fr !important; margin-top: 28px; }
+  .px-c { padding: 18px 14px; }
+  .px-c h3 { font-size: 16px !important; }
+  .px-c p { font-size: 13.5px !important; }
+  .pf-grid { margin-top: 28px; gap: 10px; }
+}

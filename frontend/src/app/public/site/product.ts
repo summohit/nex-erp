@@ -122,8 +122,8 @@ export class SiteProduct implements OnDestroy {
 
   private moreFaq: Record<string, { q: string; a: string }[]> = {
     hrms: [{ q: 'Can employees update their own details?', a: 'Yes. Changes to sensitive fields like bank details go to HR for approval first.' }, { q: 'Is it DPDP compliant?', a: 'MIRA includes a privacy notice, consent, retention rules and breach records.' }],
-    attendance: [{ q: 'Which biometric devices work?', a: 'MIRA syncs with common biometric devices. We check yours during setup.' }, { q: 'Can field staff clock in away from the office?', a: 'Yes, with GPS and a live photo, so you see where and who.' }],
-    payroll: [{ q: 'Who can see salary data?', a: 'Payroll can be limited to Super Admin only, so nobody else sees or edits it.' }, { q: 'What about full & final?', a: 'F&F covers the last salary and asset recovery, tracked to close within 45 days.' }],
+    attendance: [{ q: 'Can employees see their own attendance?', a: 'Yes. Each person sees their punches, late marks and leave balances on the web and the app.' }, { q: 'Can someone clock in on a day off?', a: 'No. The roster decides off days, and clock-in is blocked on a day marked off.' }],
+    payroll: [{ q: 'Are payslips emailed?', a: 'Yes. Each payslip goes to the employee by email as a PDF and is also on the app.' }, { q: 'What about full & final?', a: 'F&F covers the last salary and asset recovery, tracked to close within 45 days.' }],
   };
   faqs = computed(() => [...(this.page()?.faq ?? []), ...(this.moreFaq[this.slug()] ?? [])]);
 
@@ -133,9 +133,9 @@ export class SiteProduct implements OnDestroy {
 
   private statMap: Record<string, { icon: any; value: number; suffix: string; label: string }[]> = {
     hrms: [{ icon: 'userMinus', value: 7, suffix: '', label: 'step exit flow with F&F' }, { icon: 'users', value: 1, suffix: '', label: 'record per employee' }, { icon: 'userPlus', value: 15, suffix: ' min', label: 'to onboard a joiner' }, { icon: 'lock', value: 100, suffix: '%', label: 'documents in one vault' }],
-    attendance: [{ icon: 'fingerprint', value: 4, suffix: '', label: 'ways to clock in' }, { icon: 'check', value: 0, suffix: '', label: 'month-end arguments' }, { icon: 'calendar', value: 30, suffix: ' sec', label: 'to apply for leave' }, { icon: 'clock', value: 24, suffix: '/7', label: 'live attendance view' }],
+    attendance: [{ icon: 'fingerprint', value: 4, suffix: '', label: 'ways to clock in' }, { icon: 'check', value: 1, suffix: ' tap', label: 'to approve a regularisation' }, { icon: 'calendar', value: 30, suffix: ' sec', label: 'to apply for leave' }, { icon: 'clock', value: 24, suffix: '/7', label: 'live attendance view' }],
     recruitment: [{ icon: 'file', value: 214, suffix: '', label: 'applications this month' }, { icon: 'clock', value: 1, suffix: ' min', label: 'to apply from a phone' }, { icon: 'receipt', value: 7, suffix: ' days', label: 'offer link stays open' }, { icon: 'userPlus', value: 0, suffix: '', label: 'details typed twice' }],
-    payroll: [{ icon: 'receipt', value: 1, suffix: ' click', label: 'to send every payslip' }, { icon: 'userMinus', value: 45, suffix: ' days', label: 'F&F tracked to close' }, { icon: 'zap', value: 0, suffix: '', label: 'manual LOP maths' }, { icon: 'shield', value: 100, suffix: '%', label: 'PF and TDS worked out' }],
+    payroll: [{ icon: 'receipt', value: 1, suffix: ' click', label: 'to send every payslip' }, { icon: 'userMinus', value: 45, suffix: ' days', label: 'F&F tracked to close' }, { icon: 'zap', value: 0, suffix: '', label: 'manual LOP maths' }, { icon: 'shield', value: 4, suffix: '', label: 'deductions built in: LOP, PF, ESI, PT' }],
   };
   /* Recruitment hero: a name types itself and the count ticks up. */
   formTick = signal(0);

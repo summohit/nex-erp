@@ -193,3 +193,20 @@
   .sc-tabs { border-right: 0; border-bottom: 1px solid var(--line); }
   .px-grid, .pf-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Phones: Document Vault page ---------- */
+@media (max-width: 640px) {
+  .vr, .sc, .px, .pf, .vfaq { padding-top: 48px; }
+  .vr-grid, .sc-grid { margin-top: 28px; }
+  .vr-row > * { padding: 24px 4px; }
+  .sc-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .sc-tabs { border-right: 0; border-bottom: 1px solid var(--line); }
+  .sc-tab { padding: 16px 18px; }
+  .sc-view { padding: 18px 12px !important; min-height: 0 !important; }
+  .sc-view > * { width: 100% !important; max-width: none !important; box-sizing: border-box; }
+  .px-grid { grid-template-columns: 1fr 1fr !important; margin-top: 28px; }
+  .px-c { padding: 18px 14px; }
+  .px-c h3 { font-size: 16px !important; }
+  .px-c p { font-size: 13.5px !important; }
+  .pf-grid { margin-top: 28px; gap: 10px; }
+}

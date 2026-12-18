@@ -15,7 +15,7 @@ import { IconName } from './site-data';
     <div class="wrap rp-grid">
       <div class="rp-copy">
         <span class="eyebrow">Retire the patchwork</span>
-        <h2>Six tools and a WhatsApp group, <span>replaced by one.</span></h2>
+        <h2>Five tools and a WhatsApp group, <span>replaced by one.</span></h2>
         <p>Everything your team juggles today lives in MIRA, on one login, with one set of numbers.</p>
       </div>
 

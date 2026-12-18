@@ -64,7 +64,7 @@ export class VaultPage implements AfterViewInit, OnDestroy {
 
   tabs = [
     { k: 'AUDIENCE', t: 'Every document reaches exactly the right people', b: 'Pick departments, locations, roles or grades. Anyone who matches any rule sees it, and nobody else even knows it exists.' },
-    { k: 'OFFICE EDITING', t: 'Edit Word, Excel and PowerPoint in the browser', b: 'Open a Doc, Sheet or Slide right in MIRA and press Ctrl+S. Every save becomes a new version, with no downloading and re-uploading.' },
+    { k: 'OFFICE EDITING', t: 'Admins edit Word, Excel and PowerPoint in the browser', b: 'Admins open a Doc, Sheet or Slide right in MIRA and press Ctrl+S. Every save becomes a new version, with no downloading and re-uploading.' },
     { k: 'REVIEW & EXPIRY', t: 'Policies that remind you to update them', b: 'Set a review date and an expiry date on every document. MIRA tells you what is due before it goes out of date.' },
     { k: 'AUDIT', t: 'Know who opened what, and when', b: 'Every view, download, upload, acknowledgement and delete is logged with the person and the time, ready for any audit.' },
   ];
@@ -96,8 +96,8 @@ export class VaultPage implements AfterViewInit, OnDestroy {
   ];
 
   faqs = [
-    { q: 'Do employees need a Microsoft Office license to edit documents or sheets?', a: 'No. MIRA includes a built-in browser editor for Word, Excel and PowerPoint files. Press Ctrl+S and the save becomes a new version automatically.' },
-    { q: 'How does watermarking work when someone views or downloads a file?', a: 'Every view stamps the reader’s name, employee code and date across the page, so screenshots and printouts stay traceable without creating separate copies.' },
+    { q: 'Do admins need a Microsoft Office license to edit documents or sheets?', a: 'No. Admins get a built-in browser editor for Word, Excel and PowerPoint files; everyone else reads them. Press Ctrl+S and the save becomes a new version automatically.' },
+    { q: 'How does watermarking work when someone views or downloads a file?', a: 'Every view of a PDF or image stamps the reader’s name, employee code and date across the page, so screenshots and printouts stay traceable without creating separate copies.' },
     { q: 'How do audience rules decide who can see a document?', a: 'Pick any combination of departments, locations, roles or grades. Anyone matching any rule sees the document on web and mobile, while everyone else never even knows it exists.' },
     { q: 'Can we require employees to acknowledge important policies?', a: 'Yes. Mark any document as a notice requiring acknowledgement—MIRA surfaces it in each person’s Suggested strip and logs who confirmed and when.' },
     { q: 'What happens to old versions when a file is updated or deleted?', a: 'Every save is stored as a separate version that Super Admins can name, open or restore in one click. Deleting a document permanently removes all its versions from storage and records it in the audit log.' },

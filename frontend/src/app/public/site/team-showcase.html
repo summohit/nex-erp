@@ -18,7 +18,7 @@
           <p>{{ s.body }}</p>
           <div class="copy-cta">
             <a class="btn btn-primary pill" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="16" /></a>
-            @if (s.link) { <a class="more" [routerLink]="['/product', s.link]">Explore {{ s.tab }} <site-icon name="arrow" [size]="14" /></a> }
+            @if (s.link) { <a class="more" [routerLink]="['/product', s.link]">Explore {{ s.linkLabel ?? s.tab }} <site-icon name="arrow" [size]="14" /></a> }
           </div>
         </div>
 
@@ -30,8 +30,6 @@
               <div class="views">
                 @for (v of views[s.id].tabs; track v; let i = $index) { <span [class.on]="i === 1">{{ v }}</span> }
                 <span class="plus">+</span>
-                <span class="int">Integrate <b class="ib" style="background:#1a73e8"></b><b class="ib" style="background:#1fb370"></b><b class="ib" style="background:#f2a516"></b></span>
-                <span>⚡ Automate / 2</span>
               </div>
               <div class="bar-row">
                 <span class="add">+ Add item</span>

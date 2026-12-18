@@ -28,7 +28,7 @@ export class DarkStory implements AfterViewInit, OnDestroy {
   /* ---------- Ask MIRA ---------- */
   qas: QA[] = [
     { q: 'Who is on leave tomorrow?', a: 'Three people: Meera Nair (CL), Arjun Das (SL) and Sana Khan (CL). Operations has cover for all three shifts.' },
-    { q: 'What is our payroll cost this month?', a: '₹74.6L gross and ₹68.2L net for 148 people, 2.1% more than October, mostly from four new joiners.' },
+    { q: 'What is our payroll cost this month?', a: '₹74.6L gross and ₹68.2L net for 148 people, 2.1% more than November, mostly from four new joiners.' },
     { q: 'Which projects are over their hours?', a: 'Two: Factory rollout is 18 hours over and Warehouse fit-out is 6 hours over. Most of the extra time is on wiring.' },
   ];
   qi = signal(0);

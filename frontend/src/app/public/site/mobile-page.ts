@@ -136,12 +136,12 @@ export class MobilePage implements AfterViewInit, OnDestroy {
       tag: 'CRM & SALES',
       icon: 'trending',
       title: 'Leads, contacts & client follow-ups',
-      short: 'Call, WhatsApp & update deals anywhere',
+      short: 'One tap to call or WhatsApp a lead',
       desc: 'Sales reps look up client contacts, call or WhatsApp leads in one tap, log meeting notes right after a visit, and keep deal stages current on the go.',
       img: '/mobile-screens/08-crm.png',
       alt: 'MIRA mobile app CRM and Leads screen',
       route: '/product/crm',
-      pts: ['Full leads & lead contacts directory', '1-tap call, WhatsApp & follow-up logging', 'Client lookup with past deals & quotes', 'Role-scoped pipeline visibility'],
+      pts: ['Full leads & lead contacts directory', 'One tap to call or WhatsApp, then log the follow-up', 'Client lookup with past deals & quotes', 'Role-scoped pipeline visibility'],
     },
   ];
 

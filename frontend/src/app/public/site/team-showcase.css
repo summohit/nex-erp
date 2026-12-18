@@ -85,7 +85,8 @@
 }
 @media (max-width: 640px) {
   .tabs { margin: 28px auto 36px; }
-  .tabs button { padding: 10px 16px; font-size: 15px; }
+  .tabs { margin: 24px 0 32px; max-width: none; width: auto; justify-content: space-between; }
+  .tabs button { flex: none; padding: 9px 12px; font-size: 14px; }
   .board { grid-template-columns: 1fr; }
   .rail, .views .int, .ghost, .legend { display: none; }
   .tl-head, .tl-row { grid-template-columns: 96px 1fr; }

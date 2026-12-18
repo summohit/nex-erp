@@ -181,3 +181,20 @@
   .mt-cell:last-child { border-bottom: 0; }
   .hp.side { display: none; }
 }
+
+/* ---------- Phones: Mobile app page ---------- */
+@media (max-width: 640px) {
+  .mb-gal, .mb-dir { padding-top: 48px; }
+  .mt-grid { grid-template-columns: 1fr 1fr !important; }
+  .mt-cell { padding: 18px 10px; border-bottom: 1px solid var(--line); }
+  .mt-cell:nth-child(odd) { border-right: 1px solid var(--line); }
+  .mt-cell:nth-last-child(-n+2) { border-bottom: 0; }
+  .mt-cell b { font-size: 26px; }
+  .mt-cell span { font-size: 12.5px; }
+  /* gallery becomes a sideways swipe carousel */
+  .gal-grid { display: flex !important; gap: 14px; margin: 28px -20px 0; padding: 0 20px 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .gal-grid::-webkit-scrollbar { display: none; }
+  .gal-card { flex: 0 0 84%; scroll-snap-align: center; }
+  .sys-card { padding: 24px 18px !important; }
+  .logo-field { height: 220px; }
+}

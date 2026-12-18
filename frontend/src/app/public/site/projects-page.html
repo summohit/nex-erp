@@ -1,7 +1,7 @@
 <!-- 1. Hero: copy left, live List view bleeding off the right -->
 <section class="ph">
   <div class="ph-copy">
-    <span class="eye">AI-POWERED PROJECT MANAGEMENT</span>
+    <span class="eye">PROJECTS WITH A NIGHTLY AI REPORT</span>
     <h1>Projects and tasks that <span class="grad">deliver on time</span></h1>
     <p>Every project in MIRA has a code, a client, a team and a budget of hours. Tasks, tickets, field visits and timesheets all roll up to it, so you always know what is done and what it cost.</p>
     <div class="ph-cta">
@@ -217,26 +217,6 @@
   </section>
 }
 
-<!-- 5. Templates -->
-<section class="tp wrap">
-  <div class="sec-h" data-reveal>
-    <span class="eye">TEMPLATES</span>
-    <h2>Start with a <span class="grad">project template</span></h2>
-    <p>Begin from a checklist your team already follows, then change it to fit.</p>
-  </div>
-  <div class="tp-grid">
-    @for (t of templates; track t.t; let i = $index) {
-      <article class="tc" data-reveal [style.--i]="i">
-        <div class="tc-v {{ t.c }}">
-          <div class="tc-w"><i></i><i></i><i></i><span></span><span></span><span></span></div>
-        </div>
-        <h3>{{ t.t }}</h3>
-        <p>{{ t.b }}</p>
-      </article>
-    }
-  </div>
-</section>
-
 <!-- 6. Dark ending (matches People product pages & Home): FAQ + beam + CTA -->
 <div class="dk">
   <section class="dk-blk">
@@ -256,7 +236,7 @@
     <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="beam" data-reveal aria-hidden="true"><i></i></div>
     <h2 class="dk-h big" data-reveal>See Projects &amp; Tasks with<br /><span class="g">your own team’s work</span></h2>
-    <p class="dk-sub" data-reveal>We set it up with your project codes, templates and hours, and walk you through it.</p>
+    <p class="dk-sub" data-reveal>We set it up with your project codes, tasks and hours, and walk you through it.</p>
     <div class="dk-row" data-reveal>
       <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
       <a class="btn-line" routerLink="/pricing">See pricing</a>

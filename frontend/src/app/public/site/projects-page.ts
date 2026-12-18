@@ -51,16 +51,16 @@ export class ProjectsPage implements AfterViewInit, OnDestroy {
         { k: 'views', t: 'List, Board and Timeline for every project', b: 'Site teams like the board, managers like the timeline. Everyone works on the same tasks.' },
         { k: 'code', t: 'Project codes keep every hour traceable', b: 'Each project gets a code, a client and a location, so tasks, tickets and timesheets always roll up to the right job.' },
         { k: 'est', t: 'Resource estimates before you start', b: 'Plan hours by role and compare them with actuals as the work happens.' },
-        { k: 'tpl', t: 'Templates for repeat work', b: 'Installation, AMC visits or audits start from the same checklist every time.' },
-        { k: 'ms', t: 'Milestones clients understand', b: 'Group tasks into stages with due dates you can share.' },
+        { k: 'tpl', t: 'Import a whole plan from Excel', b: 'Download the task sheet, fill in the plan and import every task at once.' },
+        { k: 'ms', t: 'Milestones clients understand', b: 'Group tasks into stages with due dates everyone can follow.' },
       ],
     },
     {
       eye: 'COLLABORATION AND DELIVERY', h1: 'Collaborate and finish projects', h2: 'faster',
-      body: 'Engineers update tasks from the site, managers approve from their phone, and clients raise tickets that land in the right queue.',
+      body: 'Engineers update tasks from the site, managers approve from their phone, and issues raised by the team become tickets with an owner.',
       cards: [
         { k: 'ev', t: 'Tasks closed with proof', b: 'Photos, documents and notes attached from the phone, so “done” means done.' },
-        { k: 'tk', t: 'Tickets with owners and SLAs', b: 'Client issues become tickets with an assignee, a due date and a full history.' },
+        { k: 'tk', t: 'Tickets with owners and due dates', b: 'Issues your team raises become tickets with an assignee, a due date and a full history.' },
         { k: 'due', t: 'Due dates that move with approval', b: 'Changing a deadline asks the project manager first.' },
         { k: 'mob', t: 'The whole project on the phone', b: 'Assign, update and log hours from the MIRA app.' },
         { k: 'fv', t: 'Field visits linked to the job', b: 'Visits, routes and travel allowance tied to the project.' },
@@ -79,21 +79,13 @@ export class ProjectsPage implements AfterViewInit, OnDestroy {
     },
   ];
 
-  templates = [
-    { t: 'Site installation', b: 'Survey, install, commission, hand over', c: 'b' },
-    { t: 'AMC service visit', b: 'Schedule, visit, report, close ticket', c: 'g' },
-    { t: 'Client delivery', b: 'Kick-off, milestones, sign-off', c: 'a' },
-    { t: 'IT rollout', b: 'Plan, configure, train, go live', c: 'b' },
-    { t: 'Internal audit', b: 'Checklist, evidence, findings', c: 'g' },
-    { t: 'New office setup', b: 'Vendors, assets, people, move-in', c: 'a' },
-  ];
 
   faqs = [
     { q: 'How do project codes keep tasks, tickets and hours connected?', a: 'Every project gets a unique code (like PRJ/1225/04) linked to its client, location and hour budget. Tasks, client tickets, field visits and timesheets all roll up under that code automatically.' },
     { q: 'Can site engineers attach photos and close tasks from the mobile app?', a: 'Yes. Engineers open assigned tasks on the MIRA Android app, attach live site photos or documents as proof, log hours and mark the work ready for review.' },
     { q: 'How do logged task hours become timesheets?', a: 'Hours logged against tasks and tickets automatically populate each employee’s daily and weekly timesheet—no separate spreadsheet or double entry at month-end.' },
     { q: 'What happens when a task runs over its estimated hours?', a: 'MIRA flags over-hours tasks early on the project dashboard and highlights them in the nightly work report so managers can step in before margins slip.' },
-    { q: 'Can we turn repeat installations or AMC visits into templates?', a: 'Yes. Save any checklist of stages, tasks and role estimates as a project template and spin up new client jobs in seconds.' },
+    { q: 'Can we import an existing project plan?', a: 'Yes. Download the task sheet, fill in the tasks and owners, and import the whole plan into a project at once.' },
   ];
   openQ = signal(0);
   spot(e: MouseEvent) {

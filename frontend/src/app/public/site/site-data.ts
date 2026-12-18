@@ -254,7 +254,7 @@ export const PRODUCTS: Record<string, ProductPage> = {
         eyebrow: 'Clock-in',
         title: 'Every way your team works',
         body: 'Office devices sync automatically. Field staff clock in with GPS and a live photo, and a shared kiosk handles sites without a device.',
-        points: ['Biometric device sync', 'GPS with live photo', 'QR kiosk for shared sites'],
+        points: ['Biometric device sync', 'GPS with live photo', 'PIN kiosk for shared sites'],
         mock: {
           kind: 'stats',
           title: 'This week',
@@ -320,7 +320,7 @@ export const PRODUCTS: Record<string, ProductPage> = {
     slug: 'payroll',
     name: 'Payroll',
     icon: 'wallet',
-    heroTitle: 'Payroll in minutes, straight from attendance',
+    heroTitle: 'Salaries done in one afternoon, straight from attendance',
     heroBody:
       'Salary structures, PF, loss of pay and reimbursements come together in one run. Payslips go out and full & final settlements follow the same rules.',
     before: ['Exporting attendance into Excel', 'Manual LOP and PF maths', 'Payslips made one by one'],

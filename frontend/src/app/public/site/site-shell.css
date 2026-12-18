@@ -1,5 +1,6 @@
 .nav { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.92); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid transparent; transition: border-color .2s; }
 .nav.scrolled { border-bottom-color: var(--line); }
+.nav.m-open { position: fixed; left: 0; right: 0; top: 0; z-index: 60; backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff; }
 .nav-inner { height: 68px; display: flex; align-items: center; gap: 32px; }
 .brand img { height: 42px; width: auto; display: block; }
 
@@ -198,14 +199,31 @@ a.mega-item:hover .mi-go, a.mega-item.active .mi-go { opacity: 1; transform: non
 .ms-link { text-align: center; color: rgba(255,255,255,.88); font-size: 12px; font-weight: 500; text-decoration: none; transition: color .15s; }
 .ms-link:hover { color: #fff; text-decoration: underline; }
 
-.burger { display: none; margin-left: auto; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 10px; background: #fff; flex-direction: column; justify-content: center; align-items: center; gap: 5px; cursor: pointer; }
-.burger span { width: 18px; height: 2px; background: var(--ink); border-radius: 2px; }
-.mobile { display: flex; flex-direction: column; gap: 2px; padding: 12px 24px 24px; border-top: 1px solid var(--line); background: #fff; max-height: calc(100vh - 68px); overflow: auto; }
-.mobile a, .mobile .off { padding: 10px 0; text-decoration: none; color: var(--ink); font-weight: 500; }
-.mobile .off { color: var(--muted); }
-.mobile .mega-title { padding: 14px 0 4px; }
-.mobile hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; width: 100%; }
-.mobile .btn { justify-content: center; color: #fff; margin-top: 8px; }
+.burger { display: none; width: 42px; height: 42px; border: 0; border-radius: 10px; background: none; flex-direction: column; justify-content: center; align-items: center; gap: 6px; cursor: pointer; }
+.burger span { width: 20px; height: 2px; background: var(--ink); border-radius: 2px; transition: transform .25s ease; }
+.burger.x span:first-child { transform: translateY(4px) rotate(45deg); }
+.burger.x span:last-child { transform: translateY(-4px) rotate(-45deg); }
+.m-login { display: none; margin-left: auto; height: 38px; padding: 0 10px; align-items: center; font-size: 14px; font-weight: 600; color: var(--ink); text-decoration: none; border-radius: 10px; }
+.m-demo { display: none; height: 38px; padding: 0 14px; white-space: nowrap; font-size: 14px; font-weight: 600; border-radius: 10px; background: #0b1630; color: #fff; text-decoration: none; align-items: center; }
+
+.mobile { position: fixed; left: 0; right: 0; top: 68px; bottom: 0; height: auto; overscroll-behavior: contain; z-index: 49; display: flex; flex-direction: column; background: #fff; border-top: 1px solid var(--line); animation: mm-in .22s ease; }
+@keyframes mm-in { from { opacity: 0; transform: translateY(-6px); } }
+.mm-main { flex: 1; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; }
+.mm-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 14px 0; border: 0; background: none; text-align: left; cursor: pointer; text-decoration: none; color: var(--ink); font: 600 28px var(--head, 'Outfit'), sans-serif; letter-spacing: -0.02em; }
+.mm-row svg { color: var(--ink); flex: none; }
+.mm-back { display: flex; align-items: center; gap: 10px; padding: 18px 24px; border: 0; border-bottom: 1px solid var(--line); background: #fff; font: 500 19px 'Inter', sans-serif; color: var(--ink); cursor: pointer; text-align: left; animation: mm-slide .25s ease; }
+.mm-sub { flex: 1; overflow: auto; padding: 8px 24px 24px; display: flex; flex-direction: column; animation: mm-slide .25s ease; }
+@keyframes mm-slide { from { opacity: 0; transform: translateX(24px); } }
+.mm-title { margin: 26px 0 10px; font: 500 13px ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; color: #8a94a6; }
+.mm-item { display: flex; align-items: center; gap: 14px; padding: 11px 0; text-decoration: none; color: var(--ink); }
+.mm-ico { width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--soft, #f3f6fb); color: var(--blue, #1a73e8); display: grid; place-items: center; }
+.mm-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mm-txt b { font-size: 17px; font-weight: 500; }
+.mm-txt small { font-size: 14px; color: #7a8496; line-height: 1.35; }
+.mm-item.off { opacity: .55; }
+.mm-txt em { font-style: normal; font-size: 11px; font-weight: 600; color: #5b4bd6; background: #eeebff; border-radius: 4px; padding: 2px 6px; margin-left: 6px; vertical-align: 2px; letter-spacing: .04em; text-transform: uppercase; }
+.mm-foot { padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
+.mm-login { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 10px; background: #f0f0f0; color: #555; font-weight: 600; font-size: 17px; text-decoration: none; }
 
 .foot { background: #fff; color: var(--ink-2); padding: 80px 0 0; border-top: 1px solid #e7eaf0; }
 .foot-grid { display: grid; grid-template-columns: 1.7fr repeat(4, 1fr); gap: 40px; padding-bottom: 64px; }
@@ -238,8 +256,17 @@ a.mega-item:hover .mi-go, a.mega-item.active .mi-go { opacity: 1; transform: non
 @media (max-width: 960px) {
   .nav .links, .nav .nav-actions { display: none; }
   .burger { display: flex; }
+  .m-demo, .m-login { display: inline-flex; }
+  .nav-inner { gap: 12px; }
   .foot-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
   .fb-row { flex-direction: column; align-items: flex-start; }
   .brand img { height: 34px; }
+  .nav-inner { gap: 6px; }
   .foot-brand { grid-column: 1 / -1; }
 }
+
+/* Header actions like ClickUp: text link, grey Login, dark Book a demo */
+.nav-actions .na-login { background: #f0f1f3; color: #0b1630; border: 0; box-shadow: none; }
+.nav-actions .na-login:hover { background: #e4e6ea; }
+.nav-actions .na-demo { background: #0b1630; color: #fff; border: 0; box-shadow: none; }
+.nav-actions .na-demo:hover { background: #1b2a4d; }

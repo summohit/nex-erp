@@ -319,3 +319,42 @@
   .plans { grid-template-columns: 1fr; }
   .est-bar { padding: 18px; }
 }
+
+/* ---------- Phones: Pricing page ---------- */
+@media (max-width: 640px) {
+  .p-hero { padding-top: 40px !important; }
+  .cmp-sec { padding-top: 48px; }
+  .cmp-wrap { max-width: 100%; min-width: 0; margin-top: 28px; -webkit-overflow-scrolling: touch; }
+  .compare { min-width: 640px; }
+  .compare th, .compare td { padding: 12px 10px; font-size: 13px; }
+  .compare thead th { padding: 16px 10px; }
+  .compare thead th.feat-col, .compare th[scope="row"] { position: sticky; left: 0; z-index: 1; background: #fff; width: 140px; min-width: 140px; box-shadow: 1px 0 0 #eef1f6; }
+  .compare .sec th { position: static; }
+  .compare .sec-btn { position: sticky; left: 0; width: calc(100vw - 100px); }
+}
+
+/* ---------- Phones: ClickUp-style swipeable plan cards ---------- */
+.kf { display: none; }
+@media (max-width: 640px) {
+  .p-controls { margin: 24px 0 28px; }
+  .toggle { flex-wrap: nowrap; }
+  .toggle button { padding: 9px 14px; font-size: 13.5px; white-space: nowrap !important; flex: none; }
+  .p-note { text-align: center; font-size: 12.5px; }
+  .plans { display: flex !important; gap: 14px; width: 100vw; box-sizing: border-box; margin: 0 0 0 calc(50% - 50vw); padding: 4px 20px 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; align-items: stretch; }
+  .plans::-webkit-scrollbar { display: none; }
+  .plan { flex: 0 0 86%; scroll-snap-align: start; border-radius: 20px; }
+  .plan:hover { transform: none; }
+  .plan-in, .plan:not(.popular) .plan-in { padding: 24px 0 18px; }
+  .plan-h, .price, .p-cta, .p-ticks { margin-left: 20px; margin-right: 20px; }
+  .plan h3 { font-size: 24px !important; }
+  .tagline { min-height: 0; }
+  .price { margin-top: 16px; margin-bottom: 18px; min-height: 0; }
+  .amt { font-size: 46px; }
+  .p-cta { justify-content: center; height: 50px; border-radius: 12px !important; }
+  .p-cta:not(.primary) { background: #0b1630 !important; color: #fff !important; }
+  .plan-div { display: none; }
+  .kf { display: block; margin: 22px 0 6px; padding: 12px 20px; background: #f6f8fb; border-top: 1px solid #edf0f5; font: 600 15px 'Inter', sans-serif; color: var(--ink); }
+  .p-ticks { margin-top: 10px; }
+  .p-ticks li { font-size: 15px; }
+  .est-bar { margin-top: 20px; }
+}

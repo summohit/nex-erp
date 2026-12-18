@@ -49,7 +49,7 @@
 }
 @media (max-width: 640px) {
   .rp-visual { grid-template-columns: 1fr; gap: 16px; }
-  .flow { display: none; }
+  .rp-visual .flow { display: none !important; }
   .tiles { grid-template-columns: 1fr; }
   .mira { width: 100%; box-sizing: border-box; }
 }

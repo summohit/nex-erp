@@ -69,6 +69,8 @@
 @keyframes click { 50% { transform: translate(-4px, -3px) scale(.82); } }
 
 @media (max-width: 600px) {
+  .views { gap: 12px; overflow: hidden; }
+  .views span { white-space: nowrap; }
   .board { grid-template-columns: 1fr; }
   .rail { display: none; }
   .ghead, .row { grid-template-columns: 1.5fr 1.2fr 1fr; }

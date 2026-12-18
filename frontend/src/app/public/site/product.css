@@ -482,3 +482,43 @@ h3 { font-family: var(--head) !important; font-weight: 600 !important; }
   .hc-grid, .fh, .ph { grid-template-columns: 1fr !important; }
   .hc-stage, .fh-vis, .ph-vis { height: 340px; }
 }
+
+/* ---------- Phones: product pages ---------- */
+@media (max-width: 640px) {
+  .hero-c { padding: 8px 16px 0 !important; }
+  .stats { padding: 32px 0 24px !important; }
+  .cu { padding: 48px 0 16px !important; }
+  .cu-head p { font-size: 17px !important; }
+  .cu-grid { margin-top: 28px !important; }
+  .cu-row::before, .cu-row::after { display: none; }
+  .cu-copy { padding: 32px 20px 12px !important; }
+  .cu-ui, .flip .cu-ui { padding: 8px 20px 32px !important; overflow: visible !important; }
+  .cu-ui > * { width: auto !important; max-width: 100% !important; box-sizing: border-box; }
+  .cu-kpis { grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
+  .cu-kpis div { padding: 10px 8px 12px !important; }
+  .cu-kpis b { font-size: 26px !important; }
+  .cu-kpis em { font-size: 11px !important; }
+  .cu-li span, .rq em, .cu-ui em { margin-right: 0 !important; }
+  .rq > span { flex: 1; min-width: 0; }
+  .cu-cap { padding-right: 4px; }
+  .cu-li, .rq { font-size: 13px !important; }
+  .cu-ro { overflow: hidden; }
+  .cu-ro > div { grid-template-columns: 56px repeat(3, 1fr) !important; }
+  .cu-ro > div > :nth-child(n+5) { display: none; }
+  .cu-ro.slip > div { display: flex !important; justify-content: space-between; gap: 12px; }
+  .cu-ro.slip > div > * { display: inline !important; white-space: nowrap; }
+  .cu-ro.slip > div > :last-child { margin-left: auto !important; text-align: right; }
+  .cu-row { grid-template-columns: minmax(0, 1fr) !important; }
+  .cu-bal { grid-template-columns: auto 1fr !important; }
+  .rt, .ag-s { padding: 48px 0 !important; }
+  .ag { grid-template-columns: 1fr 1fr !important; margin-top: 28px !important; }
+  .ag-c { padding: 18px 14px 20px !important; }
+  .ag-c b { font-size: 15px !important; }
+  .ag-c small { font-size: 13px !important; }
+  .dk-blk { padding: 56px 20px 24px !important; }
+}
+@media (max-width: 640px) {
+  h1 { font-size: 38px !important; }
+  h2 { font-size: 32px !important; }
+  .dk h2, .cta h2, .cta-in h2 { font-size: 36px !important; }
+}
