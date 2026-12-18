@@ -1592,6 +1592,27 @@ export class MailService {
     }
   }
 
+  /** New "Book a demo" request from the public website (18 Dec 2026). */
+  async sendDemoRequestEmail(to: string[], d: { id: number; companyName: string; contactName: string; email: string; phone: string; requirement?: string | null; sourcePage?: string | null }) {
+    const baseUrl = (process.env.APP_URL || 'http://localhost:4200').replace(/\/+$/, '');
+    const row = (k: string, v: string) => `<tr><td style="padding:8px 0;color:#64708a;width:150px;vertical-align:top;">${k}</td><td style="padding:8px 0;color:#0f1e3d;font-weight:600;">${v}</td></tr>`;
+    const body = `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        ${row('Company', this.escapeHtml(d.companyName))}
+        ${row('Contact person', this.escapeHtml(d.contactName))}
+        ${row('Email', `<a href="mailto:${this.escapeHtml(d.email)}" style="color:#2f5bea;">${this.escapeHtml(d.email)}</a>`)}
+        ${row('Phone', `<a href="tel:${this.escapeHtml(d.phone)}" style="color:#2f5bea;">${this.escapeHtml(d.phone)}</a>`)}
+        ${d.sourcePage ? row('From page', this.escapeHtml(d.sourcePage)) : ''}
+      </table>
+      ${d.requirement ? `<div style="margin-top:18px;font-size:13px;color:#64708a;">Requirement</div><div style="margin-top:6px;padding:14px 16px;background:#f7f9fc;border:1px solid #e3e8f1;border-radius:10px;white-space:pre-wrap;">${this.escapeHtml(d.requirement)}</div>` : ''}
+      <div style="text-align:center;padding:26px 0 4px 0;"><a href="${baseUrl}/settings/demo-requests" style="display:inline-block;background:#2f5bea;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 28px;border-radius:10px;">Open demo requests</a></div>`;
+    const html = this.miraShell({ title: 'New demo request', preheader: `${d.contactName} from ${d.companyName} asked for a demo.`, heading: 'New demo request', sub: `${this.escapeHtml(d.contactName)} from ${this.escapeHtml(d.companyName)}`, body, companyName: 'MIRA' });
+    for (const addr of to) {
+      try { await this.sendMira(addr, `Demo request: ${d.companyName} (#${d.id})`, html); }
+      catch (e: any) { this.logger.error(`Demo request email to ${addr} failed: ${e?.message}`); }
+    }
+  }
+
   private escapeHtml(value: string | null | undefined): string {
     if (!value) return '';
     return value

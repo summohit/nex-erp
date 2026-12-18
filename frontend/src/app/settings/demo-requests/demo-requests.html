@@ -1,0 +1,64 @@
+<div class="dr-page">
+  <app-page-header section="Settings" heading="Demo requests" icon="list"
+    subtitle="People who asked for a demo on the website. New requests are also emailed to the sales inbox.">
+    <button type="button" class="dr-btn" (click)="load()">Refresh</button>
+  </app-page-header>
+
+  <div class="dr-filters">
+    <div class="dr-tabs">
+      <button type="button" [class.on]="status() === ''" (click)="status.set('')">All <b>{{ counts().all }}</b></button>
+      <button type="button" [class.on]="status() === 'NEW'" (click)="status.set('NEW')">New <b>{{ counts().NEW }}</b></button>
+      <button type="button" [class.on]="status() === 'CONTACTED'" (click)="status.set('CONTACTED')">Contacted <b>{{ counts().CONTACTED }}</b></button>
+      <button type="button" [class.on]="status() === 'CLOSED'" (click)="status.set('CLOSED')">Closed <b>{{ counts().CLOSED }}</b></button>
+    </div>
+    <input class="dr-search" type="search" placeholder="Search company, name, email or phone"
+      [ngModel]="search()" (ngModelChange)="search.set($event)" />
+  </div>
+
+  <div class="dr-grid">
+    @if (!loading() && !rows().length) {
+      <div class="dr-empty">No demo requests yet. They appear here when someone uses “Book a demo” on the website.</div>
+    } @else {
+      <ag-grid-angular class="ag-theme-quartz" [theme]="'legacy'" style="width:100%;height:100%"
+        [rowData]="filtered()" [columnDefs]="colDefs" [defaultColDef]="defaultColDef" [gridOptions]="gridOptions"
+        [pagination]="true" [paginationPageSize]="20" [paginationPageSizeSelector]="[20, 50, 100]" [loading]="loading()">
+      </ag-grid-angular>
+    }
+  </div>
+</div>
+
+@if (selected(); as r) {
+  <div class="dr-scrim" (click)="open(null)"></div>
+  <aside class="dr-panel" role="dialog" aria-label="Demo request">
+    <header>
+      <div>
+        <span class="dr-pill" [class]="'dr-pill dr-' + r.status.toLowerCase()">{{ label(r.status) }}</span>
+        <h2>{{ r.companyName }}</h2>
+        <p>Received {{ when(r.createdAt) }}@if (r.sourcePage) { · from {{ r.sourcePage }} }</p>
+      </div>
+      <button type="button" class="dr-x" (click)="open(null)" aria-label="Close">✕</button>
+    </header>
+
+    <dl>
+      <div><dt>Contact person</dt><dd>{{ r.contactName }}</dd></div>
+      <div><dt>Email</dt><dd><a [href]="'mailto:' + r.email">{{ r.email }}</a></dd></div>
+      <div><dt>Phone</dt><dd><a [href]="'tel:' + r.phone">{{ r.phone }}</a></dd></div>
+    </dl>
+
+    <h3>Requirement</h3>
+    <p class="dr-req">{{ r.requirement || 'Not given.' }}</p>
+
+    <h3>Status</h3>
+    <div class="dr-status">
+      @for (s of ['NEW', 'CONTACTED', 'CLOSED']; track s) {
+        <button type="button" [class.on]="r.status === s" [disabled]="saving()" (click)="r.status !== s && save({ status: $any(s) })">{{ label(s) }}</button>
+      }
+    </div>
+
+    <h3>Notes</h3>
+    <textarea rows="5" [(ngModel)]="draftNotes" placeholder="Call notes, follow-up date…"></textarea>
+    <div class="dr-actions">
+      <button type="button" class="dr-btn primary" [disabled]="saving() || draftNotes === (r.notes ?? '')" (click)="save({ notes: draftNotes })">Save notes</button>
+    </div>
+  </aside>
+}

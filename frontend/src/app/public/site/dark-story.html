@@ -1,0 +1,95 @@
+<div class="dk">
+  <!-- ===== Ask MIRA (new) ===== -->
+  <section class="blk">
+    <h2 class="big" data-reveal>
+      @for (w of words('AI that already knows'); track $index; let i = $index) { <span class="w" [style.--d]="i">{{ w }}&nbsp;</span> }
+      <br />
+      @for (w of words('your company'); track $index; let i = $index) { <span class="w g" [style.--d]="i + 4">{{ w }}&nbsp;</span> }
+    </h2>
+    <p class="sub" data-reveal>Ask MIRA reads your attendance, payroll and projects, and answers in plain English.<br />No reports to build, no exports to stitch.</p>
+
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <div class="orb" data-reveal aria-hidden="true"><img src="/mira-small-logo.png" alt="" /></div>
+
+    <div class="chat" data-reveal>
+      <div class="chat-bar"><span class="dots"><i></i><i></i><i></i></span><b>Ask MIRA</b><em>Super Admin</em></div>
+      <div class="chat-body">
+        @if (typedQ()) {
+          <div class="msg me"><span>{{ typedQ() }}@if (!typedA() && !thinking()) {<i class="caret"></i>}</span></div>
+        }
+        @if (thinking()) {
+          <div class="msg ai"><span class="ai-av"><img src="/mira-small-logo.png" alt="" /></span><span class="typing"><i></i><i></i><i></i></span></div>
+        }
+        @if (typedA()) {
+          <div class="msg ai"><span class="ai-av"><img src="/mira-small-logo.png" alt="" /></span><span>{{ typedA() }}</span></div>
+        }
+      </div>
+      <div class="chips">
+        @for (x of qas; track x.q; let i = $index) {
+          <button type="button" [class.on]="qi() === i" (click)="pick(i)">{{ x.q }}</button>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Security ===== -->
+  <section class="blk">
+    <div class="beam short" data-reveal aria-hidden="true"><i></i></div>
+    <div class="orb sm" data-reveal aria-hidden="true"><site-icon name="shield" [size]="26" [stroke]="2" /></div>
+    <h2 class="big md" data-reveal>
+      @for (w of words('Your people data,'); track $index; let i = $index) { <span class="w" [style.--d]="i">{{ w }}&nbsp;</span> }
+      <br />
+      @for (w of words('handled properly'); track $index; let i = $index) { <span class="w g" [style.--d]="i + 3">{{ w }}&nbsp;</span> }
+    </h2>
+    <p class="sub" data-reveal>Built for Indian payroll and privacy law from day one.</p>
+
+    <div class="cards">
+      @for (t of trust; track t.title; let i = $index) {
+        <div class="card" data-reveal [style.--d]="i" (mousemove)="spot($event)">
+          <span class="c-tag">{{ t.tag }}</span>
+          <span class="c-ico"><site-icon [name]="t.icon" [size]="22" [stroke]="2" /></span>
+          <h3>{{ t.title }}</h3>
+          <p>{{ t.body }}</p>
+        </div>
+      }
+    </div>
+    <a class="link" routerLink="/security-overview" data-reveal>Read our security overview <site-icon name="arrow" [size]="14" /></a>
+  </section>
+
+  <!-- ===== FAQ ===== -->
+  <section class="blk">
+    <div class="beam short" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="big md" data-reveal>
+      @for (w of words('Questions,'); track $index; let i = $index) { <span class="w" [style.--d]="i">{{ w }}&nbsp;</span> }
+      <span class="w g" [style.--d]="1">answered</span>
+    </h2>
+
+    <div class="faq-dk">
+      @for (f of faq; track f.q; let i = $index) {
+        <div class="qa" [class.open]="open() === i" data-reveal [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="toggle(i)" [attr.aria-expanded]="open() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- ===== Final CTA ===== -->
+  <section class="blk cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam short" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="big" data-reveal>
+      @for (w of words('See MIRA with'); track $index; let i = $index) { <span class="w" [style.--d]="i">{{ w }}&nbsp;</span> }
+      <br />
+      @for (w of words('your own team’s data'); track $index; let i = $index) { <span class="w g" [style.--d]="i + 3">{{ w }}&nbsp;</span> }
+    </h2>
+    <p class="sub" data-reveal>We set up a workspace with your employees, shifts and policies, and walk you through it.</p>
+    <div class="cta-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+    <p class="fine" data-reveal>Set up in a week <span>✦</span> Your data imported for you <span>✦</span> Android app included</p>
+  </section>
+</div>

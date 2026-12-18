@@ -1,0 +1,106 @@
+/* Shared styles for public SaaS pages. Included by each page component. */
+
+:host {
+  --ink: #0b1630;
+  --ink-2: #33415c;
+  --muted: #64708a;
+  --line: #e4e8f0;
+  --soft: #f5f7fb;
+  --blue: #1373e5;
+  --blue-d: #0d5bbd;
+  --blue-l: #e8f1fd;
+  --navy: #0b1b3a;
+  --green: #12a150;
+  --amber: #c27803;
+  --red: #d63b3b;
+  --radius: 14px;
+  --head: 'Outfit', 'Inter', system-ui, sans-serif;
+  display: block;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+h1, h2, h3 { font-family: var(--head); letter-spacing: -0.02em; margin: 0; color: var(--ink); }
+h1 { font-size: clamp(36px, 5vw, 58px); line-height: 1.05; font-weight: 700; }
+h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.12; font-weight: 700; }
+h3 { font-size: 20px; line-height: 1.3; font-weight: 600; }
+p { margin: 0; }
+
+.lead { font-size: 18px; line-height: 1.6; color: var(--ink-2); }
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--blue); margin-bottom: 12px; display: block; }
+.section { padding: 96px 0; }
+.section.soft { background: var(--soft); }
+.section-head { max-width: 680px; margin-bottom: 48px; }
+.section-head.center { text-align: center; margin-left: auto; margin-right: auto; }
+.section-head .lead { margin-top: 14px; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 46px; padding: 0 22px; border-radius: 10px;
+  font: 600 15px/1 'Inter', sans-serif; text-decoration: none; cursor: pointer;
+  border: 1px solid transparent; transition: background .15s, border-color .15s, transform .15s;
+  white-space: nowrap;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--blue); color: #fff; }
+.btn-primary:hover { background: var(--blue-d); }
+.btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+.btn-ghost:hover { border-color: #c9d1df; }
+.btn-light { background: #fff; color: var(--navy); }
+.btn-light:hover { background: #eef3fb; }
+.btn-outline-light { color: #fff; border-color: rgba(255,255,255,.35); background: transparent; }
+.btn-outline-light:hover { border-color: #fff; }
+.btn:focus-visible, a:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.ticks { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; }
+.ticks li { display: flex; gap: 10px; align-items: flex-start; color: var(--ink-2); font-size: 15px; line-height: 1.5; }
+.ticks site-icon { color: var(--green); margin-top: 2px; flex: none; }
+
+.draft-tag {
+  display: inline-block; font-size: 11px; font-weight: 600; color: var(--amber);
+  background: #fff6e5; border: 1px solid #f6dca8; border-radius: 6px; padding: 2px 6px; vertical-align: middle;
+}
+
+/* Product window mock */
+.win {
+  background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgba(11,22,48,.04), 0 24px 48px -24px rgba(11,22,48,.18);
+  overflow: hidden; font-size: 13px;
+}
+.win-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.win-dots { display: flex; gap: 5px; }
+.win-dots i { width: 8px; height: 8px; border-radius: 50%; background: #dfe4ec; }
+.win-title { font-weight: 600; color: var(--ink); margin-left: 6px; }
+.win-body { padding: 16px; overflow-x: auto; }
+
+/* FAQ */
+.faq { max-width: 780px; margin: 0 auto; }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary {
+  list-style: none; cursor: pointer; padding: 20px 0; font-weight: 600; font-size: 16px;
+  display: flex; justify-content: space-between; gap: 16px;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: '+'; color: var(--muted); font-size: 22px; line-height: 1; }
+.faq details[open] summary::after { content: '–'; }
+.faq details p { padding: 0 0 20px; color: var(--ink-2); line-height: 1.6; }
+
+/* Closing CTA band */
+.cta-gap { margin-top: 96px; }
+.cta-band { background: var(--navy); color: #fff; border-radius: 20px; padding: 64px 48px; text-align: center; }
+.cta-band h2 { color: #fff; }
+.cta-band p { color: #b8c3da; margin: 14px auto 28px; max-width: 560px; font-size: 17px; line-height: 1.6; }
+.cta-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+@media (max-width: 720px) {
+  .section { padding: 64px 0; }
+  .cta-band { padding: 48px 24px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Grid children may shrink below their content (tables in mocks). */
+.hero-grid > *, .row > *, .team-panel > * { min-width: 0; }

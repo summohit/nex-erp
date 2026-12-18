@@ -1,0 +1,256 @@
+<section class="cs-page">
+  <div class="cs-shell">
+    <!-- Left Column: Copy, 3 checkmark bullets, 4 trust badges, What happens on the call -->
+    <div class="cs-left">
+      <span class="eye">CONNECT WITH SALES</span>
+      <h1>See how MIRA can fit<br /><span class="grad">your business needs</span></h1>
+
+      <ul class="cs-bullets">
+        @for (h of highlights; track h) {
+          <li>
+            <span class="cs-ck" aria-hidden="true"><site-icon name="check" [size]="11" [stroke]="3" /></span>
+            <span>{{ h }}</span>
+          </li>
+        }
+      </ul>
+
+      <div class="cs-badges">
+        @for (b of badges; track b.title) {
+          <div class="cs-badge {{ b.tone }}">
+            <span class="cb-top">{{ b.top }}</span>
+            <span class="cb-emblem" aria-hidden="true">
+              <site-icon [name]="$any(b.icon)" [size]="20" [stroke]="2" />
+            </span>
+            <b>{{ b.title }}</b>
+            <small>{{ b.sub }}</small>
+          </div>
+        }
+      </div>
+
+      <div class="cs-steps">
+        <div class="cs-steps-h">
+          <b>What happens next</b>
+          <span>Reply within 1 working day</span>
+        </div>
+        @for (s of callSteps; track s.n) {
+          <div class="cs-step">
+            <span class="cs-sn">{{ s.n }}</span>
+            <div>
+              <b>{{ s.title }}</b>
+              <small>{{ s.body }}</small>
+            </div>
+          </div>
+        }
+        <div class="cs-direct">
+          <site-icon name="zap" [size]="14" />
+          <span>Prefer email? Reach us directly at <a [href]="'mailto:' + salesEmail">{{ salesEmail }}</a></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Elevated white MondayCRM-style sales form card -->
+    <div class="cs-card">
+      @if (!sent()) {
+        <div class="cs-card-h">
+          <h2>Contact our sales team</h2>
+          <p>Tell us about your team and we’ll set up a tailored walkthrough.</p>
+        </div>
+
+        <form (ngSubmit)="submit()" novalidate>
+          <!-- Row 1: First name* | Last name* -->
+          <div class="f-row two">
+            <label class="f-field" [class.has-err]="show('firstName')">
+              <span>First name<i class="req">*</i></span>
+              <input
+                type="text"
+                name="firstName"
+                [(ngModel)]="form.firstName"
+                autocomplete="given-name"
+                maxlength="80"
+                required
+                (blur)="touched.add('firstName')"
+                [attr.aria-invalid]="!!show('firstName')"
+                [attr.aria-describedby]="show('firstName') ? 'err-firstName' : null" />
+              @if (show('firstName')) { <small class="ferr" id="err-firstName" role="alert">{{ show('firstName') }}</small> }
+            </label>
+
+            <label class="f-field" [class.has-err]="show('lastName')">
+              <span>Last name<i class="req">*</i></span>
+              <input
+                type="text"
+                name="lastName"
+                [(ngModel)]="form.lastName"
+                autocomplete="family-name"
+                maxlength="80"
+                required
+                (blur)="touched.add('lastName')"
+                [attr.aria-invalid]="!!show('lastName')"
+                [attr.aria-describedby]="show('lastName') ? 'err-lastName' : null" />
+              @if (show('lastName')) { <small class="ferr" id="err-lastName" role="alert">{{ show('lastName') }}</small> }
+            </label>
+          </div>
+
+          <!-- Row 2: Work email* | Job title -->
+          <div class="f-row two">
+            <label class="f-field" [class.has-err]="show('email')">
+              <span>Work email<i class="req">*</i></span>
+              <input
+                type="email"
+                name="email"
+                [(ngModel)]="form.email"
+                autocomplete="email"
+                maxlength="200"
+                required
+                (blur)="touched.add('email')"
+                [attr.aria-invalid]="!!show('email')"
+                [attr.aria-describedby]="show('email') ? 'err-email' : null" />
+              @if (show('email')) { <small class="ferr" id="err-email" role="alert">{{ show('email') }}</small> }
+            </label>
+
+            <label class="f-field">
+              <span>Job title</span>
+              <input
+                type="text"
+                name="jobTitle"
+                [(ngModel)]="form.jobTitle"
+                autocomplete="organization-title"
+                maxlength="120" />
+            </label>
+          </div>
+
+          <!-- Row 3: Phone number* (Country + Phone split) -->
+          <div class="f-row">
+            <div class="f-field" [class.has-err]="show('phone')">
+              <label for="cs-phone">Phone number<i class="req">*</i></label>
+              <div class="phone-split">
+                <select
+                  name="country"
+                  aria-label="Country"
+                  [ngModel]="form.country"
+                  (ngModelChange)="onCountryChange($event)">
+                  @for (c of countries; track c.code) {
+                    <option [value]="c.code">{{ c.label }}</option>
+                  }
+                </select>
+                <input
+                  id="cs-phone"
+                  type="tel"
+                  name="phone"
+                  [(ngModel)]="form.phone"
+                  autocomplete="tel"
+                  maxlength="30"
+                  required
+                  (blur)="touched.add('phone')"
+                  [attr.aria-invalid]="!!show('phone')"
+                  [attr.aria-describedby]="show('phone') ? 'err-phone' : null" />
+              </div>
+              @if (show('phone')) { <small class="ferr" id="err-phone" role="alert">{{ show('phone') }}</small> }
+            </div>
+          </div>
+
+          <!-- Row 4: Company name* | Company size* -->
+          <div class="f-row two">
+            <label class="f-field" [class.has-err]="show('companyName')">
+              <span>Company name<i class="req">*</i></span>
+              <input
+                type="text"
+                name="companyName"
+                [(ngModel)]="form.companyName"
+                autocomplete="organization"
+                maxlength="200"
+                required
+                (blur)="touched.add('companyName')"
+                [attr.aria-invalid]="!!show('companyName')"
+                [attr.aria-describedby]="show('companyName') ? 'err-companyName' : null" />
+              @if (show('companyName')) { <small class="ferr" id="err-companyName" role="alert">{{ show('companyName') }}</small> }
+            </label>
+
+            <label class="f-field" [class.has-err]="show('companySize')">
+              <span>Company size<i class="req">*</i></span>
+              <select
+                name="companySize"
+                [(ngModel)]="form.companySize"
+                required
+                (blur)="touched.add('companySize')"
+                [attr.aria-invalid]="!!show('companySize')"
+                [attr.aria-describedby]="show('companySize') ? 'err-companySize' : null">
+                <option value="" disabled>Please Select</option>
+                @for (s of sizes; track s) {
+                  <option [value]="s">{{ s }}</option>
+                }
+              </select>
+              @if (show('companySize')) { <small class="ferr" id="err-companySize" role="alert">{{ show('companySize') }}</small> }
+            </label>
+          </div>
+
+          <!-- Row 5: How can our team help you? -->
+          <div class="f-row">
+            <label class="f-field">
+              <span>How can our team help you?</span>
+              <textarea
+                name="helpText"
+                rows="3"
+                [(ngModel)]="form.helpText"
+                maxlength="3000"></textarea>
+            </label>
+          </div>
+
+          <!-- Honeypot -->
+          <input class="hp" name="website" [(ngModel)]="form.website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+
+          @if (error()) { <p class="f-err-banner" role="alert">{{ error() }}</p> }
+
+          <div class="f-act">
+            <button type="submit" class="cs-submit" [disabled]="sending()">
+              {{ sending() ? 'Sending…' : 'Contact us' }}
+              @if (!sending()) { <site-icon name="arrow" [size]="15" /> }
+            </button>
+          </div>
+
+          <p class="cs-legal">
+            By submitting this form, I accept MIRA’s
+            <a routerLink="/privacy-policy">Privacy Policy</a>
+            and consent to be contacted by MIRA for product walkthroughs and pricing details via email, phone, or SMS.
+          </p>
+        </form>
+      } @else {
+        <div class="cs-done">
+          <span class="done-ico"><site-icon name="check" [size]="28" [stroke]="2.5" /></span>
+          <h2>Thanks, {{ form.firstName }}!</h2>
+          <p>We’ve received your request for <b>{{ form.companyName }}</b>. Our sales team will reach out to {{ form.email }} within one working day.</p>
+          <div class="done-acts">
+            <button type="button" class="cs-submit" (click)="reset()">Submit another</button>
+            <a class="done-link" routerLink="/">Back to home</a>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- Unified Dark Ending (matches every MIRA product & pricing page): FAQ + Beam + Aurora CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>Sales &amp; demo questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faqs; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>See MIRA with<br /><span class="g">your own team’s data</span></h2>
+    <p class="dk-sub" data-reveal>We set it up with your employees, shifts and policies, and walk you through it.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#contact-form" (click)="scrollToForm($event)">Contact sales <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+  </section>
+</div>

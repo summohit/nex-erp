@@ -1,0 +1,84 @@
+<div class="app">
+  <div class="topbar">
+    <span class="ws"><img src="/mira-small-logo.png" alt="" />Acme Industries <svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+    <span class="search"><svg viewBox="0 0 16 16" width="14" height="14"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Search people, payslips, leave <kbd>⌘K</kbd></span>
+    <span class="tb-right"><span class="ask"><site-icon name="sparkles" [size]="14" />Ask MIRA</span><span class="me">SA</span></span>
+  </div>
+
+  <div class="body">
+    <div class="rail">
+      <span class="on"><site-icon name="users" [size]="16" /></span>
+      <span><site-icon name="clock" [size]="16" /></span>
+      <span><site-icon name="wallet" [size]="16" /></span>
+      <span><site-icon name="folder" [size]="16" /></span>
+      <span><site-icon name="chart" [size]="16" /></span>
+    </div>
+
+    <aside class="side">
+      <b class="side-h">{{ slug() === 'hrms' ? 'People' : slug() === 'attendance' ? 'Attendance' : 'Payroll' }}</b>
+      @for (n of nav[slug()] ?? []; track n.label; let i = $index) {
+        <span class="nv" [class.on]="i === 0"><site-icon [name]="n.icon" [size]="15" />{{ n.label }}@if (n.count) {<em>{{ n.count }}</em>}</span>
+      }
+    </aside>
+
+    <main class="main">
+      @switch (slug()) {
+        @case ('hrms') {
+          <div class="m-head"><h4>Onboarding · Karan Shah</h4><span class="pill">{{ tick() >= 5 ? 'Ready for day one' : 'In progress' }}</span></div>
+          <div class="steps">
+            @for (s of steps; track s; let i = $index) {
+              <div class="st" [class.done]="tick() > i" [class.now]="tick() === i">
+                <span class="sd"><site-icon name="check" [size]="12" [stroke]="3" /></span><small>{{ s }}</small>
+              </div>
+            }
+          </div>
+          <div class="tbl">
+            <div class="tr th"><span>Name</span><span>Role</span><span>Department</span><span>Status</span></div>
+            @for (p of people; track p.n) {
+              <div class="tr"><span><i class="av" [class]="'av ' + p.c">{{ p.n[0] }}</i>{{ p.n }}</span><span>{{ p.r }}</span><span>{{ p.d }}</span>
+                <span><em class="tag" [class.warn]="p.s === 'Probation'">{{ p.s }}</em></span></div>
+            }
+          </div>
+        }
+        @case ('attendance') {
+          <div class="m-head"><h4>Today · 18 Dec</h4>
+            <span class="kpis"><b>{{ 137 + (tick() > 4 ? 5 : tick()) }}</b> in <b class="am">2</b> late <b class="gr">6</b> on leave</span></div>
+          <div class="att">
+            <div class="feed">
+              @for (p of punches; track p.n; let i = $index) {
+                @if (tick() >= i) {
+                  <div class="pu"><i class="av" [class]="'av ' + p.c">{{ p.n[0] }}</i>
+                    <span><b>{{ p.n }}</b><small>{{ p.how }}</small></span>
+                    <em [class.late]="p.late">{{ p.t }}</em></div>
+                }
+              }
+            </div>
+            <div class="mapbox">
+              <svg viewBox="0 0 200 150" aria-hidden="true"><path d="M10 120 C50 90 70 110 100 70 S160 40 190 30" class="road" /><path d="M20 30 C60 50 90 40 120 90 S170 130 190 120" class="road" /></svg>
+              <span class="pin p1"></span><span class="pin p2"></span><span class="pin p3"></span>
+              <small class="geo">Geofence · Noida site</small>
+            </div>
+          </div>
+        }
+        @case ('payroll') {
+          <div class="m-head"><h4>December payroll · 148 people</h4><span class="pill" [class.paid]="tick() >= 5">{{ tick() >= 5 ? 'Paid' : 'Running' }}</span></div>
+          <div class="run">
+            @for (s of run; track s; let i = $index) {
+              <div class="rs" [class.done]="tick() > i" [class.now]="tick() === i"><span class="sd"><site-icon name="check" [size]="12" [stroke]="3" /></span>{{ s }}</div>
+            }
+          </div>
+          <div class="pay">
+            <div class="kp"><small>Gross</small><b>₹74.6L</b></div>
+            <div class="kp"><small>Deductions</small><b>₹6.4L</b></div>
+            <div class="kp hi"><small>Net pay</small><b>₹68.2L</b></div>
+          </div>
+          <div class="bars">
+            @for (d of depts; track d.n) {
+              <div class="bar"><span>{{ d.n }}</span><i><u [style.width.%]="tick() > 1 ? d.w : 0"></u></i><b>₹{{ d.v }}L</b></div>
+            }
+          </div>
+        }
+      }
+    </main>
+  </div>
+</div>

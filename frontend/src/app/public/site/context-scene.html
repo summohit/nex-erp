@@ -1,0 +1,86 @@
+<!-- 1. Work in one place (scroll scene) -->
+<section class="ctx">
+  <div class="sticky">
+    <div class="ctx-head">
+      <h2 class="giant">Work in<br />one place</h2>
+      <div class="ctx-side">
+        <p><b>Every number comes from the same record.</b> Clock-ins feed leave, leave feeds payroll, payroll feeds the payslip, so nobody asks “which sheet is right?”</p>
+        <a class="btn-black" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      </div>
+    </div>
+
+    <!-- Phone: sketch → full colour -->
+    <div class="phone" aria-hidden="true">
+      <div class="ph-sketch">
+        <div class="l w60"></div><div class="l w40"></div><div class="box"></div><div class="l w80"></div><div class="l w70"></div><div class="l w50"></div>
+      </div>
+      <div class="ph-real">
+        <div class="ph-top"><img src="/mira-small-logo.png" alt="" /><span>Good morning, Karan</span></div>
+        <div class="ph-clock"><small>Shift 09:30 – 18:30</small><b>09:41</b><span class="ph-btn">Clocked in · GPS</span></div>
+        <div class="ph-row"><span>Leave balance</span><b>CL 6 · SL 8</b></div>
+        <div class="ph-row"><span>Payslip · Nov</span><b>₹51,743</b></div>
+        <div class="ph-row"><span>Tasks today</span><b>4</b></div>
+      </div>
+    </div>
+
+    <!-- Floating cards -->
+    <div class="fc c1"><h4>Integrations</h4>
+      <div class="hexes"><span style="--c:#0b1630">Bio</span><span style="--c:#25d366">WA</span><span style="--c:#1a73e8">G</span><span class="more">+9</span></div>
+      <p>Biometric devices, WhatsApp, Google sign-in</p>
+    </div>
+    <div class="fc c2"><h4>Payroll dashboard</h4>
+      <div class="kpi"><b>₹68.2L</b><small>net pay · Dec</small></div>
+      <div class="bars"><i style="--h:50%"></i><i style="--h:28%"></i><i style="--h:90%"></i><i style="--h:40%"></i><i style="--h:22%"></i></div>
+    </div>
+    <div class="fc c3"><h4>Leave</h4>
+      <div class="li"><span class="dot g"></span>Meera · CL<em class="ok">Approved</em></div>
+      <div class="li"><span class="dot a"></span>Arjun · SL<em class="wait">Pending</em></div>
+      <div class="li"><span class="dot g"></span>Sana · CL<em class="ok">Approved</em></div>
+    </div>
+    <div class="fc c4"><h4>Document Vault</h4>
+      <div class="file"><span class="x">X</span>salary_structure_2027</div>
+      <div class="file"><span class="w">W</span>leave_policy_v3</div>
+      <div class="file"><span class="p">P</span>offer_letter_karan</div>
+    </div>
+    <div class="fc c5"><h4>Leads</h4>
+      <div class="lead-h"><span>Company</span><span>Stage</span></div>
+      <div class="lead"><span>Lumen Labs</span><em style="--c:#1a73e8">Proposal</em></div>
+      <div class="lead"><span>Apex Motors</span><em style="--c:#1fb370">Won</em></div>
+      <div class="lead"><span>Orbit Retail</span><em style="--c:#d98a06">Follow-up</em></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Full control -->
+<section class="ctl" [class.full]="full()">
+  <div class="wrap ctl-grid">
+    <div>
+      <h2 class="giant dark">Full<br />control</h2>
+      <p class="ctl-sub">Decide who sees what, down to a single person for payroll. Every approval follows your chain, and every change is logged.</p>
+    </div>
+    <div class="ctl-cards">
+      <div class="panel">
+        <div class="p-head"><b>Roles &amp; access</b><span>4 roles</span></div>
+        <div class="perm head"><span></span>@for (c of permCols; track c) { <span>{{ c }}</span> }</div>
+        @for (r of roles; track r.name; let ri = $index) {
+          <div class="perm">
+            <span class="rn">{{ r.name }}</span>
+            @for (v of r.perms; track $index; let ci = $index) {
+              <span><i class="tg" [class.on]="v && full()" [style.--d]="ri * 4 + ci"></i></span>
+            }
+          </div>
+        }
+      </div>
+      <div class="panel chainp">
+        <div class="p-head"><b>Leave approval</b><span class="badge" [class.done]="full()">{{ full() ? 'Approved' : 'In review' }}</span></div>
+        @for (s of chain; track s.who; let i = $index) {
+          <div class="step" [class.on]="full()" [style.--d]="i">
+            <span class="sd"><site-icon name="check" [size]="12" [stroke]="3" /></span>
+            <div><b>{{ s.who }}</b><small>{{ s.what }}</small></div>
+          </div>
+        }
+        <div class="audit"><site-icon name="layers" [size]="14" /> Logged in audit trail · 10:42</div>
+      </div>
+    </div>
+  </div>
+</section>

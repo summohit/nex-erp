@@ -1,0 +1,151 @@
+<section class="ts">
+  <div class="wrap">
+    <h2 class="ts-title">One workspace, the view <span>each team</span> needs</h2>
+
+    <div class="tabs" role="tablist" aria-label="Teams">
+      @for (s of shows; track s.id) {
+        <button type="button" role="tab" [class.on]="activeId() === s.id" [attr.aria-selected]="activeId() === s.id" (click)="pick(s.id)">
+          {{ s.tab }}
+          @if (activeId() === s.id && auto() && inView()) { <i class="prog" [style.animation-duration.ms]="8000"></i> }
+        </button>
+      }
+    </div>
+
+    @for (s of current(); track s.id) {
+      <div class="stage">
+        <div class="copy">
+          <h3>{{ s.title }} <em>{{ s.accent }}</em></h3>
+          <p>{{ s.body }}</p>
+          <div class="copy-cta">
+            <a class="btn btn-primary pill" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="16" /></a>
+            @if (s.link) { <a class="more" [routerLink]="['/product', s.link]">Explore {{ s.tab }} <site-icon name="arrow" [size]="14" /></a> }
+          </div>
+        </div>
+
+        <div class="frame">
+          <div class="board">
+            <nav class="rail" aria-hidden="true"><img src="/mira-small-logo.png" alt="" /><i></i><i></i><span></span><i></i><i></i><i></i></nav>
+            <div class="main">
+              <div class="top"><h4>{{ s.board.title }}</h4><span class="dots">•••</span></div>
+              <div class="views">
+                @for (v of views[s.id].tabs; track v; let i = $index) { <span [class.on]="i === 1">{{ v }}</span> }
+                <span class="plus">+</span>
+                <span class="int">Integrate <b class="ib" style="background:#1a73e8"></b><b class="ib" style="background:#1fb370"></b><b class="ib" style="background:#f2a516"></b></span>
+                <span>⚡ Automate / 2</span>
+              </div>
+              <div class="bar-row">
+                <span class="add">+ Add item</span>
+                <span class="ghost">+ Add widget</span>
+                <span class="legend">
+                  @for (c of s.board.chips; track c.text) { <span><i [style.background]="c.color"></i>{{ c.text }} <b>{{ c.n }}</b></span> }
+                </span>
+              </div>
+
+              <div class="canvas" role="img" [attr.aria-label]="s.board.title">
+                @let v = views[s.id].view;
+                @switch (v.kind) {
+                  @case ('checklist') {
+                    <div class="ck">
+                      <div class="ck-head"><span>Joiner</span>@for (st of $any(v).steps; track st) { <span>{{ st }}</span> }<span>Progress</span></div>
+                      @for (p of $any(v).people; track p.name; let pi = $index) {
+                        <div class="ck-row">
+                          <span class="who"><i class="av">{{ p.name[0] }}</i><span><b>{{ p.name }}</b><small>{{ p.dept }}</small></span></span>
+                          @for (st of $any(v).steps; track st; let si = $index) {
+                            <span class="box" [class.on]="si < p.done" [style.animation-delay.ms]="300 + pi * 120 + si * 90">@if (si < p.done) { ✓ }</span>
+                          }
+                          <span class="prog-cell"><i [style.--w.%]="p.done / $any(v).steps.length * 100" [style.animation-delay.ms]="400 + pi * 120"></i><small>{{ p.done }}/{{ $any(v).steps.length }}</small></span>
+                        </div>
+                      }
+                    </div>
+                  }
+                  @case ('payroll') {
+                    <div class="pr">
+                      <div class="kpis">
+                        @for (k of $any(v).kpis; track k.label; let ki = $index) {
+                          <div class="kpi" [style.--tone]="k.tone" [style.animation-delay.ms]="150 + ki * 120"><small>{{ k.label }}</small><b>{{ k.value }}</b></div>
+                        }
+                      </div>
+                      <div class="pr-body">
+                        <div class="depts">
+                          <small class="cap">Net pay by department</small>
+                          @for (d of $any(v).depts; track d.name; let di = $index) {
+                            <div class="dept"><span>{{ d.name }}</span><i><b [style.--w.%]="d.pct" [style.animation-delay.ms]="350 + di * 120"></b></i><em>{{ d.amount }}</em></div>
+                          }
+                        </div>
+                        <div class="exc">
+                          <small class="cap">Exceptions</small>
+                          @for (e of $any(v).exceptions; track e.name) { <div class="exc-row"><b>{{ e.name }}</b><span>{{ e.issue }}</span></div> }
+                          <span class="paid-btn">Mark run as paid</span>
+                        </div>
+                      </div>
+                    </div>
+                  }
+                  @case ('roster') {
+                    <div class="ro" [style.--days]="$any(v).days.length">
+                      <div class="ro-head"><span>Employee</span>@for (d of $any(v).days; track d) { <span>{{ d }}</span> }</div>
+                      @for (p of $any(v).people; track p.name; let pi = $index) {
+                        <div class="ro-row">
+                          <span class="who"><i class="av">{{ p.name[0] }}</i><b>{{ p.name }}</b></span>
+                          @for (sh of p.shifts; track $index; let di = $index) {
+                            <span class="shift" [class.off]="sh === 'O'" [style.--sc]="shift[sh].color" [style.animation-delay.ms]="200 + pi * 90 + di * 50">{{ shift[sh].label }}</span>
+                          }
+                        </div>
+                      }
+                      <div class="ro-legend">@for (k of ['G','N','F','L']; track k) { <span><i [style.background]="shift[k].color"></i>{{ shift[k].label }}</span> }</div>
+                    </div>
+                  }
+                  @case ('kanban') {
+                    <div class="kb">
+                      @for (c of $any(v).cols; track c.name; let ci = $index) {
+                        <div class="kb-col" [style.--cc]="c.color">
+                          <div class="kb-head"><b>{{ c.name }}</b><small>{{ c.cards.length }}</small></div>
+                          @for (k of c.cards; track k.name; let ki = $index) {
+                            <div class="kb-card" [class.mover]="ci === 1 && ki === 1" [style.animation-delay.ms]="200 + ci * 120 + ki * 90">
+                              <b>{{ k.name }}</b><span><i class="av">{{ k.owner }}</i>{{ k.value }}</span>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @case ('gantt') {
+                    <div class="tl">
+                      <div class="tl-head">
+                        <span></span>
+                        <div class="tl-cols">
+                          <span class="yr">{{ s.board.yearLabel }}</span>
+                          @for (c of s.board.cols; track c) { <span>{{ c }}</span> }
+                        </div>
+                      </div>
+                      @for (r of s.board.rows; track r.label; let i = $index) {
+                        <div class="tl-row">
+                          <span class="lbl">{{ r.label }}</span>
+                          <div class="track">
+                            @for (c of s.board.cols; track c) { <i></i> }
+                            <b class="barx" [class.planned]="r.planned"
+                              [style.left.%]="barLeft(r.start, s.board.cols.length)"
+                              [style.width.%]="barWidth(r.span, s.board.cols.length)"
+                              [style.--c]="r.color" [style.animation-delay.ms]="150 + i * 110"></b>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                }
+
+                @for (a of s.activity; track a.name; let i = $index) {
+                  <div class="act" [class]="'act c-' + a.cursor" [style.left.%]="a.x" [style.top.%]="a.y"
+                    [style.animation-delay.ms]="900 + i * 900" [style.--t1]="a.tint[0]" [style.--t2]="a.tint[1]">
+                    <span class="ava">{{ a.name[0] }}</span>
+                    <span class="txt"><b>{{ a.name }}, {{ a.role }}</b><small>{{ a.action }}</small></span>
+                    <svg class="cur" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5 20 10l-7 2.2L10.2 19z" /></svg>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>

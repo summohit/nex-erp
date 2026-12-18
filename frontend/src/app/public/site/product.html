@@ -1,0 +1,466 @@
+@if (slug() === 'projects') {
+<site-projects-page />
+} @else if (slug() === 'vault') {
+<site-vault-page />
+} @else if (slug() === 'field-visits') {
+<site-field-visits-page />
+} @else if (slug() === 'crm') {
+<site-crm-page />
+} @else if (slug() === 'mobile') {
+<site-mobile-page />
+} @else {
+@if (page(); as p) {
+  @if (p.slug === 'recruitment') {
+  <section class="fh">
+    <div class="fh-copy">
+      <span class="fh-eye">RECRUITMENT IN MIRA</span>
+      <h1><span class="hl" [style.--d]="0">Every application</span><span class="hl grad-l" [style.--d]="1">becomes a hire</span></h1>
+      <p>Every application routes to the right role, hiring manager and stage. Automatically.</p>
+      <div class="fh-cta">
+        <a class="fh-btn" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="20" /></a>
+        <span class="fh-note">Set up in a week.<br />Your openings imported for you.</span>
+      </div>
+      <div class="fh-proof"><span class="stars">★★★★★</span> Built for Indian hiring teams · Careers page included</div>
+    </div>
+    <div class="fh-vis">
+      <span class="fh-glow" aria-hidden="true"></span>
+      <div class="fw">
+        <div class="fw-top"><span class="ws"><img src="/mira-small-logo.png" alt="" />Acme Industries</span><span class="fw-ev">📅 Interview in 13m</span><span class="fw-s">Search ⌘K</span></div>
+        <div class="fw-body">
+          <div class="fw-rail"><i></i><i></i><i class="on"></i><i></i><i></i></div>
+          <div class="fw-main">
+            <div class="fw-tabs"><b>Site Engineer · Noida</b><span>Pipeline</span><span class="on">Form</span><span>Board</span></div>
+            <div class="fw-bar"><span class="cnt"><b>{{ 214 + formTick() }}</b> applications</span><span>Build</span><span>Settings</span><span>Preview</span></div>
+            <div class="fw-cover"><span class="fw-logo"><img src="/mira-small-logo.png" alt="" /></span></div>
+            <div class="fw-form">
+              <h4>Apply: Site Engineer</h4>
+              <p>Join our projects team in Noida. Takes about a minute.</p>
+              <label>Full name <em>*</em></label>
+              <div class="fw-in"><span class="typed">{{ typedName() }}</span><i class="caret"></i></div>
+              <label>Years of experience <em>*</em></label>
+              <div class="fw-opts">@for (o of ['0–2', '3–5', '6+']; track o; let i = $index) { <span [class.on]="formTick() % 3 === i">{{ o }}</span> }</div>
+              <label>Upload CV</label>
+              <div class="fw-file"><site-icon name="file" [size]="16" /> priya_menon_cv.pdf <em>Uploaded</em></div>
+            </div>
+            <div class="fw-ai">
+              <b><site-icon name="sparkles" [size]="14" /> Ask MIRA</b>
+              <small>Shortlist for this role</small>
+              <div>Top match: <b>Priya Menon</b> · 6 yrs</div>
+              <div>Move 3 to Interview</div>
+              <div>Draft offer letter</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  } @else {
+  <section class="hero-c">
+   <div class="wrap hc-grid">
+    <div class="hc-head">
+      <span class="hc-eyebrow"><span class="mi-ico"><site-icon [name]="p.icon" [size]="15" /></span>MIRA {{ p.name }}</span>
+      <h1>
+        @for (line of bigTitle().split('|'); track $index; let i = $index) {
+          <span class="hl" [class.grad]="i === 1" [style.--d]="i">{{ line }}</span>
+        }
+      </h1>
+      <p>{{ heroBody() }}</p>
+      <div class="hc-cta">
+        @if (showSignup) { <a class="btn-dark" routerLink="/signup">Start free</a> }
+        @else { <a class="btn-dark" href="#" (click)="demo.open($event)">Book a demo</a> }
+        <a class="hc-link" routerLink="/pricing">See pricing <site-icon name="arrow" [size]="15" /></a>
+      </div>
+      <small class="hc-note">{{ heroNote() }}</small>
+    </div>
+    <div class="hc-stage">
+      <span class="sun" aria-hidden="true"></span>
+      <div class="hc-app"><site-product-app [slug]="p.slug" /></div>
+    </div>
+   </div>
+  </section>
+  }
+
+  <section class="stats" data-reveal>
+    <div class="wrap stats-grid">
+      @for (st of stats(); track st.label; let i = $index) {
+        <div class="stat" [style.--d]="i">
+          <span class="s-ico"><site-icon [name]="st.icon" [size]="20" [stroke]="2" /></span>
+          <b><span class="num" [attr.data-to]="st.value">0</span>{{ st.suffix }}</b>
+          <small>{{ st.label }}</small>
+          <i class="s-bar" aria-hidden="true"></i>
+        </div>
+      }
+    </div>
+  </section>
+
+  <section class="ba">
+    <div class="wrap ba-grid" data-reveal>
+      <div class="ba-col before">
+        <span class="ba-label">Before MIRA</span>
+        <ul>@for (b of p.before; track b; let i = $index) { <li [style.--d]="i"><span>{{ b }}</span></li> }</ul>
+      </div>
+      <span class="ba-arrow" aria-hidden="true"><site-icon name="arrow" [size]="20" /></span>
+      <div class="ba-col after">
+        <span class="ba-label">With MIRA</span>
+        <ul>@for (a of p.after; track a; let i = $index) { <li [style.--d]="i"><span class="ck"><site-icon name="check" [size]="13" [stroke]="3" /></span>{{ a }}</li> }</ul>
+      </div>
+    </div>
+  </section>
+
+  @if (p.slug === 'attendance') {
+  <!-- ClickUp Dashboards-style ruled panels -->
+  <section class="cu">
+    <div class="cu-head" data-reveal>
+      <h2>Attendance that actually works<br />like your <span class="grad">shifts do</span></h2>
+      <p>Live. Fair. Automatic.</p>
+    </div>
+    <div class="cu-grid">
+      <!-- 1 -->
+      <div class="cu-row" data-reveal>
+        <div class="cu-copy">
+          <span class="cu-eye">LIVE</span>
+          <h3>See who’s in. Right now.</h3>
+          <p>Biometric, GPS, kiosk and photo punches land on one board the second they happen. Late marks and missing punches show up before anyone has to ask.</p>
+        </div>
+        <div class="cu-ui">
+          <small class="cu-cap">Today · Attendance</small>
+          <div class="cu-kpis">
+            <div><span>Present</span><b>142</b><em>people</em></div>
+            <div><span>Late</span><b class="am">2</b><em>people</em></div>
+            <div><span>On leave</span><b class="gr">6</b><em>people</em></div>
+          </div>
+          <div class="cu-list">
+            <div class="cu-lh"><span class="chip ok">PRESENT</span> 142</div>
+            <div class="cu-li"><i>K</i>Karan Shah<span>GPS · 09:41</span></div>
+            <div class="cu-li"><i class="g">M</i>Meera Nair<span>Biometric · 09:28</span></div>
+            <div class="cu-li"><i class="a">R</i>Rohit Verma<span class="late">Kiosk · 09:52</span></div>
+          </div>
+        </div>
+      </div>
+      <!-- 2 -->
+      <div class="cu-row flip" data-reveal>
+        <div class="cu-copy">
+          <span class="cu-eye">FAIR</span>
+          <h3>Miss a punch. Fix it. Same day.</h3>
+          <p>Employees raise a regularisation from the app, the manager approves in one tap, and the day counts as present. No emails, no month-end arguments.</p>
+        </div>
+        <div class="cu-ui">
+          <small class="cu-cap">Regularisation requests</small>
+          <div class="cu-req">
+            <div class="rq"><i class="a">A</i><span><b>Arjun Das</b><small>Forgot to punch out · 16 Dec</small></span><em class="ok">Approved</em></div>
+            <div class="rq"><i>S</i><span><b>Sana Khan</b><small>Client visit, no GPS · 17 Dec</small></span><em class="ok">Approved</em></div>
+            <div class="rq"><i class="g">D</i><span><b>Dev Malhotra</b><small>Device offline · 18 Dec</small></span><em class="wait">Pending</em></div>
+          </div>
+        </div>
+      </div>
+      <!-- 3 -->
+      <div class="cu-row" data-reveal>
+        <div class="cu-copy">
+          <span class="cu-eye">AUTOMATIC</span>
+          <h3>Rosters plan. Leave applies itself.</h3>
+          <p>Assign shifts in bulk and let the roster decide the day off. Leave accrues every month, caps itself, and flows straight into payroll.</p>
+        </div>
+        <div class="cu-ui">
+          <small class="cu-cap">Roster · Week 51</small>
+          <div class="cu-ro">
+            <div class="h"><span></span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div>
+            <div><span>Ananya</span><b class="s-g">General</b><b class="s-g">General</b><b class="s-n">Night</b><b class="s-n">Night</b><b class="s-o">Off</b></div>
+            <div><span>Karan</span><b class="s-f">Field</b><b class="s-f">Field</b><b class="s-g">General</b><b class="s-l">Leave</b><b class="s-g">General</b></div>
+            <div><span>Meera</span><b class="s-g">General</b><b class="s-o">Off</b><b class="s-g">General</b><b class="s-g">General</b><b class="s-f">Field</b></div>
+          </div>
+          <div class="cu-bal"><span>CL <b>6</b>/10</span><i><u style="--w:60%"></u></i><span>SL <b>8</b>/8</span><i><u style="--w:100%"></u></i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  } @else if (p.slug === 'payroll') {
+  <section class="cu">
+    <div class="cu-head" data-reveal>
+      <h2>Payroll that actually works<br />like your <span class="grad">month does</span></h2>
+      <p>Accurate. Private. Done.</p>
+    </div>
+    <div class="cu-grid">
+      <div class="cu-row" data-reveal>
+        <div class="cu-copy">
+          <span class="cu-eye">ACCURATE</span>
+          <h3>Attendance in. Salaries out.</h3>
+          <p>Locked attendance and approved leave feed the run directly. LOP, PF, ESI and TDS are worked out from the structure you set, so nobody re-types a number.</p>
+        </div>
+        <div class="cu-ui">
+          <small class="cu-cap">December payroll · 148 people</small>
+          <div class="cu-kpis">
+            <div><span>Gross</span><b>₹74.6L</b><em>this month</em></div>
+            <div><span>Deductions</span><b class="am">₹6.4L</b><em>PF, ESI, TDS</em></div>
+            <div><span>Net pay</span><b class="gr">₹68.2L</b><em>to bank</em></div>
+          </div>
+          <div class="cu-list">
+            <div class="cu-lh"><span class="chip ok">CALCULATED</span> 148</div>
+            <div class="cu-li"><i>K</i>Karan Shah<span>₹51,743 net</span></div>
+            <div class="cu-li"><i class="g">M</i>Meera Nair<span>₹60,180 net</span></div>
+            <div class="cu-li"><i class="a">R</i>Rohit Verma<span class="late">2 days LOP</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cu-row flip" data-reveal>
+        <div class="cu-copy">
+          <span class="cu-eye">PRIVATE</span>
+          <h3>Only the right eyes on salaries.</h3>
+          <p>Payroll can be limited to Super Admin only. Bank detail changes need approval before they count, and every edit lands in the audit trail.</p>
+        </div>
+        <div class="cu-ui">
+          <small class="cu-cap">Bank detail changes</small>
+          <div class="cu-req">
+            <div class="rq"><i class="a">A</i><span><b>Arjun Das</b><small>New account · HDFC ••4821</small></span><em class="ok">Approved</em></div>
+            <div class="rq"><i>S</i><span><b>Sana Khan</b><small>IFSC update · ICICI</small></span><em class="ok">Approved</em></div>
+            <div class="rq"><i class="g">D</i><span><b>Dev Malhotra</b><small>New account · SBI ••1093</small></span><em class="wait">Review</em></div>
+          </div>
+        </div>
+      </div>
+      <div class="cu-row" data-reveal>
+        <div class="cu-copy">
+          <span class="cu-eye">DONE</span>
+          <h3>Mark paid. Payslips go out.</h3>
+          <p>One click sends every payslip by email and to the app. Paid rows lock, re-runs only touch what changed, and full &amp; final follows the same rules.</p>
+        </div>
+        <div class="cu-ui">
+          <small class="cu-cap">Payslip · Karan Shah · Dec</small>
+          <div class="cu-ro slip">
+            <div><span>Basic</span><b class="v">₹32,000</b></div>
+            <div><span>HRA</span><b class="v">₹16,000</b></div>
+            <div><span>Allowances</span><b class="v">₹7,600</b></div>
+            <div><span>PF</span><b class="v neg">−₹3,840</b></div>
+            <div class="tot"><span>Net pay</span><b class="v">₹51,743</b></div>
+          </div>
+          <div class="cu-bal"><span>Sent <b>148</b>/148</span><i><u style="--w:100%"></u></i><span>F&amp;F <b>1</b> open</span><i><u style="--w:40%"></u></i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  } @else {
+  <section class="section">
+    <div class="wrap rows">
+      @for (r of p.rows; track r.title; let odd = $odd) {
+        <div class="row" [class.flip]="odd" data-reveal>
+          <div class="row-copy">
+            <span class="eyebrow">{{ r.eyebrow }}</span>
+            <h2>{{ r.title }}</h2>
+            <p class="lead">{{ r.body }}</p>
+            <ul class="ticks">@for (pt of r.points; track pt; let i = $index) { <li [style.--d]="i"><site-icon name="check" [size]="16" />{{ pt }}</li> }</ul>
+          </div>
+          <div class="row-vis"><span class="glow" aria-hidden="true"></span><site-mock [mock]="r.mock" /></div>
+        </div>
+      }
+    </div>
+  </section>
+  }
+
+  <!-- How it works -->
+  <section class="section how-s">
+    <div class="wrap">
+      <div class="section-head center" data-reveal><span class="eyebrow">How it works</span><h2>Four steps, <span class="grad">no spreadsheets</span></h2></div>
+      <div class="how" data-reveal>
+        <span class="how-line" aria-hidden="true"><i></i></span>
+        @for (h of how(); track h.t; let i = $index) {
+          <div class="hw" [style.--d]="i">
+            <span class="hw-n">{{ i + 1 }}</span>
+            <h3>{{ h.t }}</h3>
+            <p>{{ h.b }}</p>
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Built for every role -->
+  @if (p.slug === 'attendance' || p.slug === 'payroll') {
+  <section class="rt mv">
+    <div class="wrap">
+      <div class="mv-head" data-reveal>
+        <h2>Why MIRA {{ p.name }} works for <span class="grad">every role</span></h2>
+        <p>{{ p.slug === 'payroll'
+          ? 'Payroll touches everyone, but nobody should see more than they need. MIRA gives the Super Admin full control of salaries, hands Finance the costs without the personal details, and gives every employee their own payslip, so one run serves three people without a single spreadsheet changing hands.'
+          : 'Attendance only works when everyone trusts the same record. MIRA gives HR a live view of the whole company, gives managers one-tap approvals for their own team, and lets every employee clock in and check their balances from the phone, all from one set of punches.' }}</p>
+      </div>
+      <div class="mv-grid">
+        <div class="mv-steps">
+          @for (r of roles(); track r.who; let i = $index) {
+            <div class="mv-step" [class.on]="roleIdx() === i" [attr.data-role]="i">
+              <span class="mv-n">0{{ i + 1 }}</span>
+              <h3>{{ r.who }}</h3>
+              <p>{{ roleBody(i) }}</p>
+              <ul>@for (pt of r.pts; track pt) { <li><site-icon name="check" [size]="15" [stroke]="2.4" />{{ pt }}</li> }</ul>
+            </div>
+          }
+        </div>
+        <div class="mv-panel-wrap">
+          <div class="mv-panel">
+            <div class="mv-hex" aria-hidden="true">
+              @for (r of roles(); track r.who; let i = $index) {
+                <span [class.on]="roleIdx() === i"><site-icon [name]="r.icon" [size]="18" [stroke]="2" /></span>
+              }
+              <span class="more">+{{ p.grid.length }}</span>
+            </div>
+            <div class="mv-card">
+              <div class="mv-card-h"><b>{{ roles()[roleIdx()]?.who }}</b><span class="mv-dots"><i></i><i></i><i></i></span></div>
+              @for (k of [roleIdx()]; track k) {
+                <div class="rt-pane">
+              @if (p.slug === 'payroll') {
+              @switch (k) {
+                @case (0) {
+                  <small class="cu-cap">Super Admin · Payroll run</small>
+                  <div class="rt-kp"><div><span>Employees</span><b>148</b></div><div><span>Gross</span><b>₹74.6L</b></div><div><span>Net</span><b class="gr">₹68.2L</b></div><div><span>Exceptions</span><b class="am">3</b></div></div>
+                  <div class="rt-tb">
+                    <div class="h"><span>Exception</span><span>Who</span><span>Impact</span><span>Status</span></div>
+                    <div><span>New joiner</span><span>Karan</span><span>Pro-rata</span><span>Fixed</span></div>
+                    <div><span>LOP 2 days</span><span>Rohit</span><span>−₹3,200</span><span>Fixed</span></div>
+                    <div><span>Bank change</span><span>Dev</span><span>Hold</span><span>Review</span></div>
+                  </div>
+                }
+                @case (1) {
+                  <small class="cu-cap">Finance · Cost by department</small>
+                  <div class="rt-tb">
+                    <div class="h"><span>Department</span><span>People</span><span>Cost</span><span>vs Nov</span></div>
+                    <div><span>Operations</span><span>62</span><span>₹28.4L</span><span>+1.8%</span></div>
+                    <div><span>Engineering</span><span>43</span><span>₹18.1L</span><span>+3.2%</span></div>
+                    <div><span>Sales</span><span>25</span><span>₹12.6L</span><span>+0.4%</span></div>
+                    <div><span>Finance & HR</span><span>18</span><span>₹9.1L</span><span>0%</span></div>
+                  </div>
+                  <div class="rt-ap"><i class="g">₹</i><span><b>Employer PF</b><small>Included in cost reports</small></span><em class="ok">₹4.1L</em></div>
+                }
+                @case (2) {
+                  <small class="cu-cap">Employee · Mobile app</small>
+                  <div class="rt-phone">
+                    <div class="ph-c"><small>Payslip · December</small><b>₹51,743</b><span>Paid · 31 Dec</span></div>
+                    <div class="ph-r"><span>Gross</span><b>₹55,600</b></div>
+                    <div class="ph-r"><span>PF</span><b>−₹3,840</b></div>
+                    <div class="ph-r"><span>Download PDF</span><em class="ok">Ready</em></div>
+                  </div>
+                }
+              }
+              } @else {
+              @switch (k) {
+                @case (0) {
+                  <small class="cu-cap">HR · Live attendance</small>
+                  <div class="rt-kp"><div><span>Present</span><b>142</b></div><div><span>Late</span><b class="am">2</b></div><div><span>On leave</span><b class="gr">6</b></div><div><span>Absent</span><b class="rd">1</b></div></div>
+                  <div class="rt-tb">
+                    <div class="h"><span>Department</span><span>In</span><span>Late</span><span>Leave</span></div>
+                    <div><span>Operations</span><span>58</span><span>1</span><span>2</span></div>
+                    <div><span>Engineering</span><span>41</span><span>0</span><span>2</span></div>
+                    <div><span>Sales</span><span>23</span><span>1</span><span>1</span></div>
+                    <div><span>Finance & HR</span><span>20</span><span>0</span><span>1</span></div>
+                  </div>
+                }
+                @case (1) {
+                  <small class="cu-cap">Manager · Approvals</small>
+                  <div class="rt-ap"><i class="a">A</i><span><b>Arjun Das</b><small>Sick leave · 2 days</small></span><em class="ok">Approved</em></div>
+                  <div class="rt-ap"><i>S</i><span><b>Sana Khan</b><small>Regularise · missed punch</small></span><em class="ok">Approved</em></div>
+                  <div class="rt-ap"><i class="g">D</i><span><b>Dev Malhotra</b><small>Shift swap · Thu</small></span><span class="btns"><b class="y">Approve</b><b class="n">Reject</b></span></div>
+                }
+                @case (2) {
+                  <small class="cu-cap">Employee · Mobile app</small>
+                  <div class="rt-phone">
+                    <div class="ph-c"><small>Shift 09:30 – 18:30</small><b>09:41</b><span>Clocked in · GPS</span></div>
+                    <div class="ph-r"><span>CL balance</span><b>6</b></div>
+                    <div class="ph-r"><span>SL balance</span><b>8</b></div>
+                    <div class="ph-r"><span>Leave · 24 Dec</span><em class="wait">Pending</em></div>
+                  </div>
+                }
+              }
+              }
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  } @else {
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head center" data-reveal><span class="eyebrow">Built for every role</span><h2>Everyone sees <span class="grad">what they need</span></h2></div>
+      <div class="roles" data-reveal>
+        @for (r of roles(); track r.who; let i = $index) {
+          <div class="role" [style.--d]="i">
+            <span class="r-ico"><site-icon [name]="r.icon" [size]="22" [stroke]="2" /></span>
+            <h3>{{ r.who }}</h3>
+            <ul>@for (pt of r.pts; track pt) { <li><site-icon name="check" [size]="15" />{{ pt }}</li> }</ul>
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+  }
+
+  @if (p.slug === 'attendance' || p.slug === 'payroll') {
+  <section class="ag-s">
+    <div class="cu-head" data-reveal><h2>Also in <span class="grad">{{ p.name }}</span></h2><p>Everything else that comes with it.</p></div>
+    <div class="ag" data-reveal>
+      @for (g of p.grid; track g.title; let i = $index) {
+        <div class="ag-c" [style.--d]="i">
+          <span class="ag-ico"><site-icon [name]="g.icon" [size]="20" [stroke]="1.8" /></span>
+          <b>{{ g.title }}</b><small>{{ g.body }}</small>
+          <svg class="ag-go" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      }
+    </div>
+  </section>
+  } @else {
+  <section class="section soft">
+    <div class="wrap">
+      <div class="section-head center" data-reveal><span class="eyebrow">Everything else</span><h2>Also in <span class="grad">{{ p.name }}</span></h2></div>
+      <div class="grid" data-reveal>
+        @for (g of p.grid; track g.title; let i = $index) {
+          <div class="cell" [style.--d]="i"><span class="mi-ico"><site-icon [name]="g.icon" [size]="18" /></span><b>{{ g.title }}</b><small>{{ g.body }}</small></div>
+        }
+      </div>
+    </div>
+  </section>
+  }
+
+  @if (related().length) {
+    <section class="section rel-s">
+      <div class="wrap">
+        <div class="section-head center" data-reveal><span class="eyebrow">Works with</span><h2>Better <span class="grad">together</span></h2><p class="bt-sub">Every module reads the same employee record, so nothing is typed twice.</p></div>
+        <div class="related" data-reveal>
+          @for (r of related(); track r.slug; let i = $index) {
+            <a [routerLink]="['/product', r.slug]" class="rel" [style.--d]="i">
+              <span class="mi-ico"><site-icon [name]="r.icon" /></span>
+              <span><b>{{ r.name }}</b><small>{{ r.blurb }}</small></span>
+              <site-icon name="arrow" [size]="16" class="rel-go" />
+            </a>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
+  <!-- Dark ending, like Home: FAQ + CTA joined by a beam -->
+  <div class="dk">
+    <section class="dk-blk">
+      <h2 class="dk-h" data-reveal>{{ p.name }} questions, <span class="g">answered</span></h2>
+      <div class="dk-faq" data-reveal>
+        @for (f of faqs(); track f.q; let i = $index) {
+          <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+            <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+              <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+            </button>
+            <div class="ans"><div><p>{{ f.a }}</p></div></div>
+          </div>
+        }
+      </div>
+    </section>
+    <section class="dk-blk cta">
+      <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+      <h2 class="dk-h big" data-reveal>See {{ p.name }} with<br /><span class="g">your own team’s data</span></h2>
+      <p class="dk-sub" data-reveal>We set it up with your employees and policies, and walk you through it.</p>
+      <div class="dk-row" data-reveal>
+        <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+        <a class="btn-line" routerLink="/pricing">See pricing</a>
+      </div>
+    </section>
+  </div>
+}
+
+}

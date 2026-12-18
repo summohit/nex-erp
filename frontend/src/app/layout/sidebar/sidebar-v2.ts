@@ -346,6 +346,10 @@ export class SidebarComponentV2 implements OnInit {
     if ((item.id === 'settings' || item.route === '/settings') && isSuperAdminRole(this.user()?.role) && !subs.some(s => s.route === '/settings/data-breaches')) {
       subs = [...subs, { id: 'settings/data-breaches', title: 'Data breaches', route: '/settings/data-breaches' }];
     }
+    // 18 Dec 2026: website "Book a demo" requests, Super Admin only.
+    if ((item.id === 'settings' || item.route === '/settings') && isSuperAdminRole(this.user()?.role) && !subs.some(s => s.route === '/settings/demo-requests')) {
+      subs = [...subs, { id: 'settings/demo-requests', title: 'Demo requests', route: '/settings/demo-requests' }];
+    }
     // Point 22 (1 Dec 2026): Delivery report, Super Admin only.
     if (isSuperAdminRole(this.user()?.role) && subs.some(s => s.route === '/projects') && !subs.some(s => s.route === '/delivery-report')) {
       subs = [...subs, { id: 'delivery-report', title: 'Delivery report', route: '/delivery-report' }];

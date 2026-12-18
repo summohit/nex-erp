@@ -1,0 +1,72 @@
+<section class="pg" [class.shown]="shown()">
+  <div class="pg-head">
+    <h2>Every app your company runs on, <span>in MIRA</span></h2>
+    <p>30+ tools to replace scattered software, all sharing one set of data.</p>
+    <div class="areas"><span class="a-people">People</span><span class="a-time">Time</span><span class="a-money">Money</span><span class="a-work">Work</span></div>
+  </div>
+
+  <div class="pg-wall">
+    <div class="pg-grid">
+      <svg class="links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        @for (l of lines; track $index) { <line x1="50" y1="50" [attr.x2]="l.x" [attr.y2]="l.y" /> }
+      </svg>
+      <div class="hub" style="grid-column: 5 / span 2; grid-row: 3" aria-hidden="true">
+        <span class="hub-ring"></span>
+        <img src="/mira-small-logo.png" alt="" />
+        <span><b>MIRA</b><small>One connected workspace</small></span>
+      </div>
+      @for (f of featured; track f.id; let i = $index) {
+        <a class="feat" [class]="'feat f-' + f.id" [routerLink]="f.link ? ['/product', f.link] : null"
+          [style.grid-column]="f.col + ' / span 2'" [style.grid-row]="f.row + ' / span 2'" [style.--i]="i">
+          <div class="preview" aria-hidden="true">
+            @switch (f.id) {
+              @case ('hrms') {
+                <div class="pv-card">
+                  <b>Onboarding · Karan</b>
+                  <ol class="pv-steps"><li class="d">Offer</li><li class="d">Details</li><li class="n">Bank</li><li>Docs</li></ol>
+                </div>
+                <div class="pv-card back"><b>Profile</b><i></i><i></i></div>
+              }
+              @case ('payroll') {
+                <div class="pv-card slip">
+                  <b>Payslip · Nov</b>
+                  <div><span>Basic</span><span>₹32,000</span></div>
+                  <div><span>HRA</span><span>₹16,000</span></div>
+                  <div class="neg"><span>PF</span><span>−₹3,840</span></div>
+                  <div class="tot"><span>Net pay</span><span>₹51,743</span></div>
+                </div>
+              }
+              @case ('attendance') {
+                <div class="pv-card">
+                  <b>Today</b>
+                  <div class="pv-row"><i class="av">A</i><span>09:02</span><em class="g">Present</em></div>
+                  <div class="pv-row"><i class="av">K</i><span>09:41</span><em class="a">Late</em></div>
+                  <div class="pv-row"><i class="av">R</i><span>08:55</span><em class="g">Present</em></div>
+                </div>
+              }
+              @case ('crm') {
+                <div class="pv-kanban">
+                  <div><em class="a">Proposal</em><i></i><i class="s"></i></div>
+                  <div><em class="g">Won</em><i></i></div>
+                </div>
+              }
+            }
+          </div>
+          <span class="feat-name"><span class="logo"><site-icon [name]="f.icon" [size]="20" [stroke]="2.2" /></span>{{ f.name }}</span>
+        </a>
+      }
+
+      @for (t of tiles; track t.name; let i = $index) {
+        @if (t.link) {
+          <a class="tile" [class]="'tile a-' + t.area" [class.spot]="spot() === i" [routerLink]="['/product', t.link]" [style.--i]="i">
+            <span class="t-ico"><site-icon [name]="t.icon" [size]="22" [stroke]="1.8" /></span><span>{{ t.name }}</span>
+          </a>
+        } @else {
+          <div class="tile" [class]="'tile a-' + t.area" [class.spot]="spot() === i" [style.--i]="i">
+            <span class="t-ico"><site-icon [name]="t.icon" [size]="22" [stroke]="1.8" /></span><span>{{ t.name }}</span>
+          </div>
+        }
+      }
+    </div>
+  </div>
+</section>

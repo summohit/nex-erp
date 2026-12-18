@@ -1,0 +1,58 @@
+<div class="board" aria-label="Example MIRA board" role="img">
+  <nav class="rail" aria-hidden="true">
+    <img src="/mira-small-logo.png" alt="" />
+    <i></i><i></i><i></i><span class="sep"></span><i></i><i></i>
+  </nav>
+
+  <div class="main">
+    <div class="top">
+      <h3>{{ board.title }}</h3>
+      <span class="dots">•••</span>
+    </div>
+    <div class="views">
+      @for (v of board.views; track v; let first = $first) { <span [class.on]="first">{{ v }}</span> }
+      <span class="plus">+</span>
+      <span class="auto">⚡ Automate / 2</span>
+    </div>
+
+    <div class="body" #body>
+      @for (g of board.groups; track g.name; let gi = $index) {
+        <div class="group" [style.--gc]="g.color">
+          <div class="ghead">
+            <span class="gname">{{ g.name }}</span>
+            @for (c of board.cols; track c) { <span>{{ c }}</span> }
+          </div>
+          @for (r of g.rows; track r.name; let ri = $index) {
+            @let st = statusOf(gi, ri, r.status);
+            <div class="row" [class.live]="isLive(gi, ri)">
+              <span class="name">{{ r.name }}</span>
+              <span class="own"><b>{{ r.owner }}</b></span>
+              <span class="st cell" [style.background]="bg(st)"
+                [class.press]="isLive(gi, ri) && phase() === 2"
+                [class.flip]="isLive(gi, ri) && phase() === 3">{{ st.text }}</span>
+              <span class="cell" [style.background]="bg(r.tag)">{{ r.tag.text }}</span>
+              <span class="plain">{{ r.date }}</span>
+              <span class="plain">{{ r.extra }}</span>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Live card -->
+      <div class="card" [class.show]="phase() === 2 || phase() === 3" [style.top.%]="cardTopPct()">
+        <span class="av">{{ board.live.who[0] }}</span>
+        <span class="card-text">
+          <b>{{ board.live.who }}</b>
+          <span>{{ typed() }}<i class="caret" [class.hide]="phase() === 3"></i></span>
+        </span>
+        <span class="card-pill" [class.on]="phase() === 3" [style.background]="bg(board.live.to)">{{ board.live.to.text }}</span>
+      </div>
+
+      <!-- Cursor -->
+      <svg class="cursor" [class.click]="phase() === 2" [style.left.%]="cursor().x" [style.top.%]="cursor().y"
+        width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 2.5 20 10l-7 2.2L10.2 19z" fill="#0b1630" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" />
+      </svg>
+    </div>
+  </div>
+</div>

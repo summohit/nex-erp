@@ -1,0 +1,516 @@
+<!-- 1. Hero (ClickUp Sales split hero): copy left, interactive multi-view CRM workspace right -->
+<section class="ph">
+  <div class="ph-copy">
+    <span class="eye">CRM &amp; SALES IN MIRA <em class="badge-new">All-in-one</em></span>
+    <h1>Close deals faster,<br /><span class="grad">without the messy CRM</span></h1>
+    <p>Capture inquiries from lead forms, move deals through your pipeline, send GST-ready PDF quotations in seconds, and hand won clients straight to your delivery team.</p>
+    <div class="ph-cta">
+      <a class="btn-p" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-s" routerLink="/pricing">See pricing</a>
+    </div>
+    <span class="ph-note">Built for Indian B2B teams · Connected to Projects &amp; Field Visits</span>
+  </div>
+
+  <div class="ph-vis">
+    <span class="ph-glow" aria-hidden="true"></span>
+    <div class="crm-win">
+      <div class="lw-top">
+        <span class="ws"><img src="/mira-small-logo.png" alt="" />Acme Industries</span>
+        <div class="cw-tabs" role="group" aria-label="Sales workspace view">
+          <button type="button" [class.on]="heroView() === 'board'" (click)="heroView.set('board')">Board</button>
+          <button type="button" [class.on]="heroView() === 'list'" (click)="heroView.set('list')">List</button>
+          <button type="button" [class.on]="heroView() === 'quotes'" (click)="heroView.set('quotes')">Quotations</button>
+        </div>
+        <span class="cw-total">Open <b>₹18.4L</b></span>
+      </div>
+
+      <div class="cw-body">
+        @switch (heroView()) {
+          @case ('board') {
+            <div class="cw-board">
+              <div class="cw-col">
+                <div class="cw-ch"><span class="st">QUALIFIED</span><em>₹2.4L</em></div>
+                <div class="cw-card">
+                  <b>Kaveri Tech</b>
+                  <small>Website form · V. Joshi</small>
+                  <div class="cw-cf"><span>₹2.4L</span><i class="av a">M</i></div>
+                </div>
+                <div class="cw-card">
+                  <b>Noida Logistics</b>
+                  <small>Referral · A. Mehta</small>
+                  <div class="cw-cf"><span>₹1.8L</span><i class="av">A</i></div>
+                </div>
+              </div>
+              <div class="cw-col">
+                <div class="cw-ch"><span class="st ip">PROPOSAL</span><em>₹11.3L</em></div>
+                <div class="cw-card hi">
+                  <b>Apex Infra</b>
+                  <small>QT-204 sent · Follow-up today</small>
+                  <div class="cw-cf"><span>₹6.8L</span><i class="av">A</i></div>
+                </div>
+                <div class="cw-card">
+                  <b>Surya Controls</b>
+                  <small>QT-209 · 18% GST ready</small>
+                  <div class="cw-cf"><span>₹4.5L</span><i class="av">A</i></div>
+                </div>
+              </div>
+              <div class="cw-col">
+                <div class="cw-ch"><span class="st dn">WON</span><em>₹9.2L</em></div>
+                <div class="cw-card won">
+                  <b>Metro Grid</b>
+                  <small>Handed off → PRJ/1226/08</small>
+                  <div class="cw-cf"><span>₹9.2L</span><i class="av g">K</i></div>
+                </div>
+              </div>
+            </div>
+          }
+          @case ('list') {
+            <div class="cw-list">
+              <div class="cw-lh"><span>Account</span><span>Stage</span><span>Quote</span><span>Value</span><span>Owner</span></div>
+              @for (d of deals; track d.name) {
+                <div class="cw-lr">
+                  <span><b>{{ d.name }}</b><small>{{ d.contact }}</small></span>
+                  <span><em class="chip {{ d.cls }}">{{ d.stage }}</em></span>
+                  <span class="code">{{ d.qt }}</span>
+                  <b>{{ d.val }}</b>
+                  <span><i class="av {{ d.av }}">{{ d.owner }}</i></span>
+                </div>
+              }
+            </div>
+          }
+          @case ('quotes') {
+            <div class="cw-qt">
+              <div class="qt-h">
+                <div><b>Quotation · QT-204</b><small>Apex Infra · Valid 15 days</small></div>
+                <span class="chip ok">PDF Ready</span>
+              </div>
+              <div class="qt-r"><span>HVAC Automation Panel (x2)</span><b>₹5,20,000</b></div>
+              <div class="qt-r"><span>Site Commissioning &amp; Training</span><b>₹1,60,000</b></div>
+              <div class="qt-r muted"><span>GST (18%)</span><b>₹1,22,400</b></div>
+              <div class="qt-tot"><span>Grand Total</span><b>₹8,02,400</b></div>
+            </div>
+          }
+        }
+        <div class="cw-ai"><site-icon name="sparkles" [size]="13" /> Ask MIRA: 3 follow-ups due today · ₹11.3L in Proposal stage</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. ClickUp Sales AI Foundation (3 cards: Ask MIRA, Smart Follow-ups, Instant Quotations) -->
+<section class="ai wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">MIRA AI FOR SALES</span>
+    <h2>AI that knows your pipeline<br /><span class="grad">and your customers</span></h2>
+    <p>No digging through spreadsheets or old email threads. MIRA connects leads, quotes, notes and delivery in one workspace.</p>
+  </div>
+  <div class="ai-grid">
+    <article class="ai-c" data-reveal style="--i:0">
+      <div class="ai-v v2">
+        <div class="chat q">Which quotes need a follow-up today?</div>
+        <div class="chat a"><site-icon name="sparkles" [size]="13" /> <b>2 quotes</b> open 5+ days: Apex Infra (₹6.8L) &amp; Surya Controls (₹4.5L).</div>
+      </div>
+      <h3>Answers from real deal data</h3>
+      <p>Ask MIRA about stalled deals, monthly forecasts or client history and get instant answers backed by your actual pipeline.</p>
+    </article>
+
+    <article class="ai-c" data-reveal style="--i:1">
+      <div class="ai-v v1">
+        <div class="nr-h"><site-icon name="bell" [size]="13" /> Sales activity · Today</div>
+        <div class="nr-r"><i class="av">A</i><span>Apex Infra</span><b>QT-204</b><em>follow up</em></div>
+        <div class="nr-r"><i class="av g">K</i><span>Metro Grid</span><b>Won</b><em>→ PRJ/08</em></div>
+        <div class="nr-r warn"><i class="av a">M</i><span>Kaveri Tech</span><b>new lead</b><em>assign</em></div>
+      </div>
+      <h3>Automatic follow-ups &amp; handoffs</h3>
+      <p>Trigger reminders when a quote sits idle and notify the delivery team the moment a deal flips to Won.</p>
+    </article>
+
+    <article class="ai-c" data-reveal style="--i:2">
+      <div class="ai-v v-qt">
+        <div class="vqt-card">
+          <div class="vqt-h"><b>QT-204 · Apex Infra</b><span class="chip ok">GST PDF</span></div>
+          <div class="vqt-l"><span>Subtotal</span><b>₹6,80,000</b></div>
+          <div class="vqt-l"><span>GST 18%</span><b>₹1,22,400</b></div>
+          <div class="vqt-t"><span>Total</span><b>₹8,02,400</b></div>
+        </div>
+      </div>
+      <h3>Pitch-ready GST quotations</h3>
+      <p>Turn any qualified lead into a branded PDF quotation with line items, taxes and standard terms in one click.</p>
+    </article>
+  </div>
+</section>
+
+<!-- 3. Sales Reporting split: overlapping dual cards left, 3 segmented pills right -->
+<section class="fvr wrap">
+  <div class="fvr-grid" data-reveal>
+    <div class="fvr-vis" role="tabpanel" [attr.aria-labelledby]="'crm-rep-' + repTab()">
+      <span class="fvr-glow" aria-hidden="true"></span>
+      @for (k of [repTab()]; track k) {
+        @switch (k) {
+          @case (0) {
+            <div class="rc rc-back">
+              <div class="rc-side">
+                <span class="rc-dot bl"></span>
+                <b>Revenue Forecast</b>
+                <small>Weighted pipeline by close date this quarter.</small>
+                <div class="rc-meta"><span>Open</span><b>₹18.4L</b></div>
+                <div class="rc-meta"><span>Won MTD</span><b>₹9.2L</b></div>
+                <div class="rc-meta"><span>Win rate</span><b>34%</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Q4 Forecast</span><b class="gr">₹27.6L</b></div>
+                <svg viewBox="0 0 210 106" aria-hidden="true">
+                  <line x1="0" y1="24" x2="210" y2="24" class="gline" />
+                  <line x1="0" y1="56" x2="210" y2="56" class="gline" />
+                  <line x1="0" y1="88" x2="210" y2="88" class="gline" />
+                  <polyline points="8,86 52,74 96,62 140,42 182,28 204,18" class="cl-bl" />
+                  <circle cx="96" cy="62" r="3" fill="#1a73e8" />
+                  <circle cx="182" cy="28" r="3" fill="#1a73e8" />
+                  <circle cx="204" cy="18" r="3.5" fill="#1fb370" />
+                </svg>
+                <div class="rc-x"><span>Oct</span><span>Nov</span><span>Dec</span><span>Target</span></div>
+              </div>
+            </div>
+            <div class="rc rc-front">
+              <div class="rc-side">
+                <span class="rc-dot gr"></span>
+                <b>Stage Breakdown</b>
+                <small>Active deals grouped by current stage.</small>
+                <div class="rc-meta"><span>Qualified</span><b>14 leads</b></div>
+                <div class="rc-meta"><span>Proposal</span><b>6 quotes</b></div>
+                <div class="rc-meta"><span>Won</span><b>4 deals</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Conversion funnel</span><b>34% won</b></div>
+                <div class="rc-funnel">
+                  <div><span>New</span><i><u style="width:100%"></u></i><b>38</b></div>
+                  <div><span>Qualified</span><i><u style="width:68%"></u></i><b>14</b></div>
+                  <div><span>Proposal</span><i><u style="width:42%"></u></i><b>6</b></div>
+                  <div><span>Won</span><i><u class="gr" style="width:28%"></u></i><b>4</b></div>
+                </div>
+                <div class="rc-foot"><span class="rc-pill">Open Dashboard</span></div>
+              </div>
+            </div>
+          }
+          @case (1) {
+            <div class="rc rc-back">
+              <div class="rc-side">
+                <span class="rc-dot am"></span>
+                <b>Lead Forms</b>
+                <small>Public web forms that feed straight into CRM.</small>
+                <div class="rc-meta"><span>Active</span><b>3 forms</b></div>
+                <div class="rc-meta"><span>This month</span><b>64 leads</b></div>
+                <div class="rc-meta"><span>Routing</span><b>Auto-assign</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Website Inquiry Form</span><b class="gr">Live</b></div>
+                <div class="rc-form">
+                  <span>Company · Apex Infrastructure Ltd</span>
+                  <span>Requirement · Plant Automation AMC</span>
+                  <span>Source · Website · Auto-routed to Ananya</span>
+                </div>
+              </div>
+            </div>
+            <div class="rc rc-front">
+              <div class="rc-side">
+                <span class="rc-dot bl"></span>
+                <b>Lead Sources</b>
+                <small>See where your highest-value deals originate.</small>
+                <div class="rc-meta"><span>Top</span><b>Website</b></div>
+                <div class="rc-meta"><span>Fastest</span><b>Referral</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Deals by source</span><b>64 total</b></div>
+                <div class="rc-rows">
+                  <div><span><b>Website forms</b><small>28 leads · 41% qualified</small></span><b class="gr">₹11.2L</b></div>
+                  <div><span><b>Partner referrals</b><small>19 leads · 58% qualified</small></span><b class="gr">₹9.4L</b></div>
+                  <div><span><b>Field sales</b><small>17 leads · 35% qualified</small></span><b class="gr">₹4.8L</b></div>
+                </div>
+                <div class="rc-foot"><span class="rc-pill">Share Form Link</span></div>
+              </div>
+            </div>
+          }
+          @case (2) {
+            <div class="rc rc-back">
+              <div class="rc-side">
+                <span class="rc-dot bl"></span>
+                <b>Quotation Log</b>
+                <small>Every revision tracked with GST &amp; terms.</small>
+                <div class="rc-meta"><span>Sent</span><b>18 quotes</b></div>
+                <div class="rc-meta"><span>Approved</span><b>7 quotes</b></div>
+                <div class="rc-meta"><span>Format</span><b>Branded PDF</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Recent quotations</span><b>₹22.9L</b></div>
+                <div class="rc-rows">
+                  <div><span><b>QT-204 · Apex Infra</b><small>Rev 2 · 18% GST</small></span><em class="ip">Sent</em></div>
+                  <div><span><b>QT-198 · Metro Grid</b><small>Rev 1 · Approved</small></span><em class="ok">Won</em></div>
+                  <div><span><b>QT-209 · Surya</b><small>Rev 1 · Draft</small></span><em class="am">Draft</em></div>
+                </div>
+              </div>
+            </div>
+            <div class="rc rc-front">
+              <div class="rc-side">
+                <span class="rc-dot gr"></span>
+                <b>Project Handoff</b>
+                <small>Won deals spin up delivery with full context.</small>
+                <div class="rc-meta"><span>Client</span><b>Metro Grid</b></div>
+                <div class="rc-meta"><span>Project</span><b>PRJ/1226/08</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Zero re-typing</span><b class="gr">Connected</b></div>
+                <div class="rc-rows">
+                  <div><span><b>Client contact &amp; GSTIN</b><small>Copied from CRM profile</small></span><em class="ok">Synced</em></div>
+                  <div><span><b>Approved QT-198 scope</b><small>Attached to project brief</small></span><em class="ok">Synced</em></div>
+                </div>
+                <div class="rc-foot"><span class="rc-pill">Create Project</span></div>
+              </div>
+            </div>
+          }
+        }
+      }
+    </div>
+
+    <div class="fvr-copy">
+      <span class="eye">SALES REPORTING</span>
+      <h2>Every deal, quote and<br /><span class="grad">follow-up in one view</span></h2>
+      <div class="fvr-pills" role="tablist" aria-label="Sales reporting views">
+        @for (t of repTabs; track t.label; let i = $index) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'crm-rep-' + i"
+            [attr.aria-selected]="repTab() === i"
+            [attr.tabindex]="repTab() === i ? 0 : -1"
+            (click)="repTab.set(i)"
+            (keydown)="onRepKey($event, i)">
+            {{ t.label }}
+          </button>
+        }
+      </div>
+      <p class="fvr-body">{{ repTabs[repTab()].body }}</p>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Built for Sales: Enhanced 5-card Bento Grid -->
+<section class="pl wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">BUILT FOR SALES TEAMS</span>
+    <h2>One flexible CRM for<br /><span class="grad">the entire sales cycle</span></h2>
+    <p>Switch views in a click, send branded quotes, and keep sales aligned with field visits and project delivery.</p>
+  </div>
+
+  <div class="cb-grid">
+    <!-- Big 1: Multi-view pipeline on soft tinted stage -->
+    <article class="cb-card big" data-reveal style="--i:0">
+      <div class="cb-head">
+        <span class="cb-ico"><site-icon name="layers" [size]="18" [stroke]="2" /></span>
+        <div>
+          <h3>Work your pipeline in any view</h3>
+          <p>Move deals across a Kanban board, scan a structured list, or inspect values in a table—always synced in real time.</p>
+        </div>
+      </div>
+      <div class="cb-stage light">
+        <div class="cb-win">
+          <div class="cb-wbar">
+            <span class="cb-dots"><i></i><i></i><i></i></span>
+            <div class="cb-seg" role="group" aria-label="Pipeline view">
+              <button type="button" [class.on]="bentoView() === 'board'" (click)="bentoView.set('board')">Board</button>
+              <button type="button" [class.on]="bentoView() === 'list'" (click)="bentoView.set('list')">List</button>
+              <button type="button" [class.on]="bentoView() === 'table'" (click)="bentoView.set('table')">Table</button>
+            </div>
+            <span class="cb-sum">₹18.4L</span>
+          </div>
+          <div class="cb-wbody">
+            @switch (bentoView()) {
+              @case ('board') {
+                <div class="cb-kb">
+                  <div class="cb-kcol">
+                    <div class="cb-kh"><i class="d am"></i>QUALIFIED<em>2</em></div>
+                    <div class="cb-kcard"><b>Kaveri Tech</b><small>Website form</small><div><span>₹2.4L</span><i class="av a">M</i></div></div>
+                    <div class="cb-kcard"><b>Noida Logistics</b><small>Referral</small><div><span>₹1.8L</span><i class="av">A</i></div></div>
+                  </div>
+                  <div class="cb-kcol">
+                    <div class="cb-kh"><i class="d bl"></i>PROPOSAL<em>2</em></div>
+                    <div class="cb-kcard hi"><b>Apex Infra</b><small>QT-204 sent</small><div><span>₹6.8L</span><i class="av">A</i></div></div>
+                    <div class="cb-kcard"><b>Surya Controls</b><small>QT-209 draft</small><div><span>₹4.5L</span><i class="av">A</i></div></div>
+                  </div>
+                  <div class="cb-kcol">
+                    <div class="cb-kh"><i class="d gr"></i>WON<em>1</em></div>
+                    <div class="cb-kcard won"><b>Metro Grid</b><small>→ PRJ/1226/08</small><div><span>₹9.2L</span><i class="av g">K</i></div></div>
+                  </div>
+                </div>
+              }
+              @case ('list') {
+                <div class="cb-list">
+                  <div class="cb-lr"><i class="ck ip"></i><span><b>Apex Infra</b><small>Proposal · QT-204</small></span><span class="chip ip">₹6.8L</span><i class="av">A</i></div>
+                  <div class="cb-lr"><i class="ck dn"></i><span><b>Metro Grid</b><small>Won · Handed off</small></span><span class="chip ok">₹9.2L</span><i class="av g">K</i></div>
+                  <div class="cb-lr"><i class="ck"></i><span><b>Kaveri Tech</b><small>Qualified · Website</small></span><span class="chip wait">₹2.4L</span><i class="av a">M</i></div>
+                  <div class="cb-lr"><i class="ck ip"></i><span><b>Surya Controls</b><small>Proposal · QT-209</small></span><span class="chip ip">₹4.5L</span><i class="av">A</i></div>
+                </div>
+              }
+              @case ('table') {
+                <div class="crm-tb">
+                  <div class="h"><span>Account</span><span>Quote</span><span>Value</span><span>Next step</span></div>
+                  <div><b>Apex Infra</b><span class="code">QT-204</span><b>₹6.8L</b><em>Call today</em></div>
+                  <div><b>Metro Grid</b><span class="code">QT-198</span><b>₹9.2L</b><em class="ok">Handoff ✓</em></div>
+                  <div><b>Kaveri Tech</b><span class="code">QT-207</span><b>₹2.4L</b><em>Send quote</em></div>
+                  <div><b>Surya Ctrl</b><span class="code">QT-209</span><b>₹4.5L</b><em>Send rev 2</em></div>
+                </div>
+              }
+            }
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Big 2: Branded GST Quotation PDF on dark navy contrast stage -->
+    <article class="cb-card big" data-reveal style="--i:1">
+      <div class="cb-head">
+        <span class="cb-ico gr"><site-icon name="receipt" [size]="18" [stroke]="2" /></span>
+        <div>
+          <h3>GST quotations in seconds</h3>
+          <p>Build itemized quotes with taxes and standard terms, save revisions, and export a clean branded PDF right from the deal.</p>
+        </div>
+      </div>
+      <div class="cb-stage dark">
+        <div class="cb-pdf">
+          <div class="pdf-top">
+            <div class="pdf-brand"><img src="/mira-small-logo.png" alt="" /><div><b>QUOTATION · QT-204</b><small>Rev 2 · Valid 15 days</small></div></div>
+            <span class="chip ok">PDF Ready</span>
+          </div>
+          <div class="pdf-client"><span>Bill to</span><b>Apex Infrastructure Ltd · GSTIN 09AAACA4821K1Z</b></div>
+          <div class="pdf-items">
+            <div><span>HVAC Automation Panel (×2)</span><b>₹5,20,000</b></div>
+            <div><span>Site Commissioning &amp; Training</span><b>₹1,60,000</b></div>
+            <div class="tax"><span>CGST + SGST (18%)</span><b>₹1,22,400</b></div>
+          </div>
+          <div class="pdf-tot">
+            <span>Grand Total</span>
+            <b>₹8,02,400</b>
+          </div>
+          <div class="pdf-bar">
+            <span class="pdf-btn p">Send to Client</span>
+            <span class="pdf-btn s">Download PDF</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Card 3: Public Lead Forms -->
+    <article class="cb-card" data-reveal style="--i:2">
+      <div class="cb-head sm">
+        <span class="cb-ico am"><site-icon name="zap" [size]="17" [stroke]="2" /></span>
+        <h3>Capture leads automatically</h3>
+      </div>
+      <p class="cb-p">Share public MIRA lead forms on your website or campaigns—submissions land straight in your pipeline.</p>
+      <div class="cb-mini">
+        <div class="lf-box">
+          <div class="lf-h"><span>/lead-form/inquiry</span><em>Live</em></div>
+          <div class="lf-f"><span>Company</span><b>Horizon Solar Pvt Ltd</b></div>
+          <div class="lf-f"><span>Est. Value</span><b>₹5.5L · Website</b></div>
+          <div class="lf-route"><i class="av">A</i><span>Auto-routed to <b>Ananya Rao</b></span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Card 4: Unified Lead Timeline -->
+    <article class="cb-card" data-reveal style="--i:3">
+      <div class="cb-head sm">
+        <span class="cb-ico"><site-icon name="clock" [size]="17" [stroke]="2" /></span>
+        <h3>Every note &amp; call on one profile</h3>
+      </div>
+      <p class="cb-p">Contacts, call logs, meeting notes, quotes and follow-ups stay attached to the account so anyone can step in.</p>
+      <div class="cb-mini">
+        <div class="tl-box">
+          <div class="tl-i"><i class="d bl"></i><div><b>Call logged · 12 min</b><small>R. Kapoor asked for Rev 2</small></div><span>2:15 PM</span></div>
+          <div class="tl-i"><i class="d gr"></i><div><b>QT-204 opened by client</b><small>Viewed 2 times · PDF</small></div><span>11:40 AM</span></div>
+          <div class="tl-i"><i class="d am"></i><div><b>Follow-up scheduled</b><small>Reminder set for Ananya</small></div><span>4:00 PM</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Card 5: Won deal to live project -->
+    <article class="cb-card" data-reveal style="--i:4">
+      <div class="cb-head sm">
+        <span class="cb-ico gr"><site-icon name="folder" [size]="17" [stroke]="2" /></span>
+        <h3>Won deal to live project</h3>
+      </div>
+      <p class="cb-p">Skip manual handover docs. Delivery teams start with the same client record, contacts and approved quotation.</p>
+      <div class="cb-mini">
+        <div class="ho-box">
+          <div class="ho-node">
+            <span class="chip ok">WON</span>
+            <div><b>Metro Grid</b><small>₹9.2L · QT-198</small></div>
+          </div>
+          <div class="ho-link" aria-hidden="true"><span>Synced automatically</span></div>
+          <div class="ho-node prj">
+            <span class="chip ip">PRJ</span>
+            <div><b>PRJ/1226/08</b><small>Delivery active</small></div>
+            <div class="ho-avs"><i class="av g">K</i><i class="av">A</i></div>
+          </div>
+        </div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- 5. Plus, everything you need -->
+<section class="px wrap">
+  <div class="sec-h" data-reveal><h2>Plus, everything you need <span class="grad">to grow revenue</span></h2></div>
+  <div class="px-grid">
+    @for (x of plus; track x.t; let i = $index) {
+      <div class="px-c" data-reveal [style.--i]="i">
+        <span class="px-i"><site-icon [name]="$any(x.i)" [size]="20" [stroke]="2" /></span>
+        <h3>{{ x.t }}</h3>
+        <p>{{ x.b }}</p>
+      </div>
+    }
+  </div>
+</section>
+
+<!-- 6. Platform -->
+<section class="pf wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">THE MIRA PLATFORM</span>
+    <h2>CRM &amp; Sales is <span class="grad">just the beginning</span></h2>
+    <p>Sales, field visits, projects, HR and payroll all share one workspace—so revenue flows straight into delivery.</p>
+  </div>
+  <div class="pf-grid">
+    @for (m of platform; track m.t; let i = $index) {
+      <a class="pf-c" [routerLink]="m.r" data-reveal [style.--i]="i">
+        <span class="pf-i"><site-icon [name]="$any(m.i)" [size]="18" [stroke]="2" /></span>
+        <span><b>{{ m.t }}</b><small>{{ m.b }}</small></span>
+        <site-icon class="go" name="arrow" [size]="16" />
+      </a>
+    }
+  </div>
+</section>
+
+<!-- 7. Dark ending (matches People product pages & Home): FAQ + beam + CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>CRM &amp; Sales questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faqs; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>See CRM &amp; Sales with<br /><span class="g">your own pipeline &amp; quotes</span></h2>
+    <p class="dk-sub" data-reveal>We set it up with your deal stages, lead forms and GST quotation format, and walk you through it.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+  </section>
+</div>

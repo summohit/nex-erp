@@ -1,0 +1,183 @@
+.badge-new { font-style: normal; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #e6f7ee; color: #148a54; font-size: 11px; letter-spacing: 0; }
+
+/* ---------- 1. Hero 3-Phone Real Artwork Showcase ---------- */
+.mb-hero-vis { overflow: hidden; display: grid; place-items: center; }
+.hero-phones {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 18px 16px 0;
+}
+.hp {
+  margin: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 28px 54px -22px rgba(7,16,40,.55), 0 0 0 1px rgba(255,255,255,.35);
+  transition: transform .35s cubic-bezier(.2,.8,.2,1);
+  background: #0b1630;
+}
+.hp img { display: block; width: 100%; height: auto; }
+.hp.main { width: 215px; z-index: 3; transform: translateY(10px); }
+.hp.side { width: 174px; z-index: 2; opacity: .94; }
+.hp.side.left { margin-right: -36px; transform: translateY(28px) rotate(-6deg); }
+.hp.side.right { margin-left: -36px; transform: translateY(28px) rotate(6deg); }
+.hero-phones:hover .hp.side.left { transform: translateY(20px) rotate(-8deg) translateX(-6px); }
+.hero-phones:hover .hp.side.right { transform: translateY(20px) rotate(8deg) translateX(6px); }
+.hero-phones:hover .hp.main { transform: translateY(2px) scale(1.02); }
+
+/* ---------- 2. Enterprise Metrics Bar ---------- */
+.mb-trust { padding-top: 24px; }
+.mt-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--soft); border: 1px solid var(--line); border-radius: 20px; overflow: hidden;
+}
+.mt-cell { padding: 28px 24px; text-align: center; border-right: 1px solid var(--line); display: grid; gap: 4px; }
+.mt-cell:last-child { border-right: 0; }
+.mt-cell b { font: 700 32px/1.1 var(--head); letter-spacing: -0.03em; background: linear-gradient(100deg, #1a73e8, #1fb38a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mt-cell span { font-size: 14px; color: var(--muted); font-weight: 500; }
+
+/* ---------- 3. All 8 Real Screens Gallery ---------- */
+.mb-gal, .mb-dir { padding-top: 96px; }
+.gal-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-top: 52px;
+}
+.gal-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 2px 6px rgba(11,22,48,.03);
+  transition: transform .28s cubic-bezier(.2,.8,.2,1), box-shadow .28s, border-color .28s;
+}
+.gal-card:hover { transform: translateY(-6px); border-color: #c8d8f4; box-shadow: 0 24px 48px -26px rgba(11,22,48,.26); }
+.gal-img {
+  background: #0b1630;
+  aspect-ratio: 9 / 14;
+  overflow: hidden;
+}
+.gal-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  transition: transform .4s ease;
+}
+.gal-card:hover .gal-img img { transform: scale(1.03); }
+.gal-body { padding: 16px 18px 20px; display: grid; gap: 5px; }
+.gal-tag { font: 700 10.5px 'Inter', sans-serif; letter-spacing: .06em; color: var(--blue); text-transform: uppercase; }
+.gal-body h3 { font: 600 16.5px/1.28 var(--head); color: var(--ink); }
+.gal-body p { font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+
+/* ---------- 4. ClickUp Enterprise-style Connected 3D Globe Card ---------- */
+.sys-card {
+  display: grid;
+  grid-template-columns: 1fr 1.08fr;
+  gap: 36px;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e7ebf2;
+  border-radius: 26px;
+  padding: 48px 52px;
+  box-shadow: 0 24px 60px -38px rgba(11,22,48,.16), 0 1px 3px rgba(11,22,48,.03);
+}
+.sys-left h2 {
+  margin-top: 12px;
+  font-size: clamp(28px, 3vw, 36px) !important;
+  line-height: 1.15 !important;
+  letter-spacing: -0.028em !important;
+  color: var(--ink);
+}
+.sys-left p {
+  margin-top: 12px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 470px;
+}
+.sys-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 28px;
+}
+.sys-pill {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background-color: #f5f6f9;
+  color: #202020;
+  font: 600 13.5px 'Inter', sans-serif;
+  white-space: nowrap;
+  transition: background-color .3s cubic-bezier(0.23, 1, 0.32, 1), color .3s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sys-pill {
+    animation: pfTag 9.9s ease-in-out infinite;
+  }
+}
+@keyframes pfTag {
+  0%, 100% { background-color: #f5f6f9; color: #202020; }
+  2%, 7%   { background-color: #eaf1ff; color: #1a73e8; }
+  11%      { background-color: #f5f6f9; color: #202020; }
+}
+
+/* 3D Rotating Tilted Latitude-Band Globe (pointer drag + inertia) */
+.logo-field {
+  position: relative;
+  width: 100%;
+  height: 360px;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+}
+.logo-field.is-dragging { cursor: grabbing; }
+.logo-tile {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  background: #f5f6f9;
+  color: var(--ic);
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+  transition: background-color .2s cubic-bezier(0.23, 1, 0.32, 1), box-shadow .2s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.logo-tile site-icon {
+  transition: transform .2s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.logo-tile:hover {
+  background: #fff;
+  box-shadow: 0 10px 26px -10px rgba(11,22,48,.28), 0 0 0 1px #e4e8f0;
+}
+.logo-tile:hover site-icon {
+  transform: scale(1.15);
+}
+
+@media (max-width: 1080px) {
+  .gal-grid { grid-template-columns: repeat(2, 1fr); }
+  .sys-card { grid-template-columns: 1fr; padding: 36px 28px; }
+  .logo-field { height: 320px; }
+}
+@media (max-width: 720px) {
+  .mt-grid, .gal-grid { grid-template-columns: 1fr; }
+  .sys-pills { grid-template-columns: repeat(2, 1fr); }
+  .mt-cell { border-right: 0; border-bottom: 1px solid var(--line); }
+  .mt-cell:last-child { border-bottom: 0; }
+  .hp.side { display: none; }
+}

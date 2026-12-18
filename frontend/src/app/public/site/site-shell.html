@@ -1,0 +1,273 @@
+<header class="nav" [class.scrolled]="scrolled() || menuOpen()">
+  <div class="wrap nav-inner">
+    <a routerLink="/" class="brand" aria-label="MIRA home"><img src="/logo.png" alt="MIRA" /></a>
+
+    <nav class="links" aria-label="Main">
+      <div class="has-menu" (mouseenter)="setMenu(true)" (mouseleave)="setMenu(false)">
+        <button type="button" class="link" [attr.aria-expanded]="menuOpen()" (click)="setMenu(!menuOpen())">
+          Products <svg class="caret" [class.up]="menuOpen()" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        @if (menuOpen()) {
+          <div class="mega" role="menu">
+            <div class="mega-main">
+              @for (g of groups; track g.title; let gi = $index) {
+                <div class="mega-col" [class]="'mega-col g' + gi" [style.--gi]="gi">
+                  <span class="mega-title"><i></i>{{ g.title }}</span>
+                  @for (p of g.items; track p.slug) {
+                    @if (p.live) {
+                      <a
+                        class="mega-item"
+                        [class.active]="hoveredSlug() === p.slug"
+                        [routerLink]="['/product', p.slug]"
+                        role="menuitem"
+                        (mouseenter)="hoveredSlug.set(p.slug)"
+                        (focus)="hoveredSlug.set(p.slug)"
+                        (click)="setMenu(false)">
+                        <span class="mi-ico"><site-icon [name]="p.icon" [size]="18" /></span>
+                        <span class="mi-txt"><b>{{ p.name }}</b><small>{{ p.blurb }}</small></span>
+                        <svg class="mi-go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </a>
+                    } @else {
+                      <span
+                        class="mega-item off"
+                        [class.active]="hoveredSlug() === p.slug"
+                        (mouseenter)="hoveredSlug.set(p.slug)">
+                        <span class="mi-ico"><site-icon [name]="p.icon" [size]="18" /></span>
+                        <span class="mi-txt"><b>{{ p.name }} <em>Soon</em></b><small>{{ p.blurb }}</small></span>
+                      </span>
+                    }
+                  }
+                </div>
+              }
+            </div>
+            @for (pv of [activePreview()]; track pv.key) {
+              <aside class="mega-side">
+                <div class="ms-head">
+                  <span class="ms-tag"><i></i>{{ pv.tag }}</span>
+                  <span class="ms-ico"><site-icon [name]="pv.icon" [size]="15" /></span>
+                </div>
+                <h4>{{ pv.title }}</h4>
+
+                <!-- Miniature product window mockup per hovered link -->
+                <div class="ms-win">
+                  <div class="mw-top">
+                    <span class="mw-ws"><img src="/mira-small-logo.png" alt="" />{{ pv.winTitle }}</span>
+                    <em class="mw-badge" [class.soon]="pv.soon">{{ pv.winBadge }}</em>
+                  </div>
+                  <div class="mw-body">
+                    @switch (pv.key) {
+                      @case ('vault') {
+                        <div class="mw-vault">
+                          <div class="mw-vr on"><i class="ft r">PDF</i><span><b>Leave Policy 2027</b><small>Everyone · v4</small></span><em class="ok">Live</em></div>
+                          <div class="mw-vr"><i class="ft b">DOCX</i><span><b>Travel Allowance</b><small>Field staff · v2</small></span><em class="am">Review</em></div>
+                          <div class="mw-vr"><i class="ft g">XLSX</i><span><b>Holiday List · Noida</b><small>Noida · v1</small></span><em class="ok">Live</em></div>
+                          <div class="mw-wm"><site-icon name="lock" [size]="11" /> Watermarked · Karan Shah · EMP0142</div>
+                        </div>
+                      }
+                      @case ('hrms') {
+                        <div class="mw-list">
+                          <div class="mw-r"><i class="av">A</i><span><b>Ananya Rao</b><small>Engineering</small></span><em class="ok">Active</em></div>
+                          <div class="mw-r"><i class="av a">K</i><span><b>Karan Shah</b><small>Sales · Onboarding</small></span><em class="bl">Review</em></div>
+                          <div class="mw-r"><i class="av g">M</i><span><b>Meera Nair</b><small>Finance</small></span><em class="ok">Active</em></div>
+                          <div class="mw-bar"><span>Profiles verified</span><i><u style="width:94%"></u></i><b>94%</b></div>
+                        </div>
+                      }
+                      @case ('attendance') {
+                        <div class="mw-kpis">
+                          <div><small>Present</small><b>142</b></div>
+                          <div><small>Late</small><b class="am">2</b></div>
+                          <div><small>Leave</small><b class="gr">6</b></div>
+                        </div>
+                        <div class="mw-list">
+                          <div class="mw-r"><i class="av">K</i><span><b>Karan Shah</b><small>GPS · 09:41 AM</small></span><em class="ok">In</em></div>
+                          <div class="mw-r"><i class="av g">M</i><span><b>Meera Nair</b><small>Biometric · 09:28</small></span><em class="ok">In</em></div>
+                        </div>
+                      }
+                      @case ('payroll') {
+                        <div class="mw-pay-h"><span>Net payout · Dec</span><b>₹68.2L</b></div>
+                        <div class="mw-slip">
+                          <div><span>Basic + HRA</span><b>₹48,000</b></div>
+                          <div><span>Allowances</span><b>₹7,600</b></div>
+                          <div><span>PF &amp; TDS</span><b class="neg">−₹3,840</b></div>
+                          <div class="tot"><span>Karan Shah · Net</span><b>₹51,760</b></div>
+                        </div>
+                      }
+                      @case ('recruitment') {
+                        <div class="mw-kpis">
+                          <div><small>Applied</small><b>214</b></div>
+                          <div><small>Interview</small><b class="bl">12</b></div>
+                          <div><small>Offers</small><b class="gr">3</b></div>
+                        </div>
+                        <div class="mw-list">
+                          <div class="mw-r on"><i class="av g">P</i><span><b>Priya Menon</b><small>6 yrs · Top match</small></span><em class="ok">Offer</em></div>
+                          <div class="mw-r"><i class="av">R</i><span><b>Rohan Das</b><small>4 yrs · Noida</small></span><em class="bl">Round 2</em></div>
+                        </div>
+                      }
+                      @case ('projects') {
+                        <div class="mw-list">
+                          <div class="mw-r"><i class="dot bl"></i><span><b>HVAC Commissioning</b><small>PRJ/1225/04 · 14h</small></span><em class="bl">Doing</em></div>
+                          <div class="mw-r"><i class="dot gr"></i><span><b>Panel Wiring Audit</b><small>PRJ/1225/02 · 8h</small></span><em class="ok">Done</em></div>
+                          <div class="mw-r"><i class="dot am"></i><span><b>Fix Snag List</b><small>PRJ/1225/04 · 5h</small></span><em class="am">High</em></div>
+                          <div class="mw-bar"><span>Sprint hours</span><i><u style="width:78%"></u></i><b>184h</b></div>
+                        </div>
+                      }
+                      @case ('field-visits') {
+                        <div class="mw-map">
+                          <svg viewBox="0 0 240 62" aria-hidden="true">
+                            <path d="M16 46 C 58 14, 96 52, 142 22 S 196 36, 224 14" fill="none" stroke="#1a73e8" stroke-width="2.5" stroke-dasharray="4 3" stroke-linecap="round"/>
+                            <circle cx="16" cy="46" r="4.5" fill="#1fb370"/>
+                            <circle cx="142" cy="22" r="4.5" fill="#1a73e8"/>
+                            <circle cx="224" cy="14" r="5" fill="#e3912b"/>
+                          </svg>
+                          <div class="mw-map-f"><span>Noida Sector 62 → Okhla</span><b>14.2 km · ₹128</b></div>
+                        </div>
+                        <div class="mw-r"><i class="av a">K</i><span><b>Live check-in photo</b><small>Verified · 11:20 AM</small></span><em class="ok">Logged</em></div>
+                      }
+                      @case ('crm') {
+                        <div class="mw-pay-h"><span>Open pipeline</span><b>₹18.4L</b></div>
+                        <div class="mw-list">
+                          <div class="mw-r"><i class="dot bl"></i><span><b>Apex Infra</b><small>QT-204 · Proposal</small></span><b>₹6.8L</b></div>
+                          <div class="mw-r"><i class="dot gr"></i><span><b>Metro Grid</b><small>QT-198 · Won</small></span><b>₹9.2L</b></div>
+                          <div class="mw-r"><i class="dot am"></i><span><b>Kaveri Tech</b><small>Follow-up today</small></span><b>₹2.4L</b></div>
+                        </div>
+                      }
+                      @case ('mobile') {
+                        <div class="mw-phone">
+                          <div class="mp-top"><span>09:41 AM</span><em>GPS Verified</em></div>
+                          <div class="mp-card">
+                            <b>Clocked in · General</b>
+                            <small>CL 6/10 · SL 8/8 · 2 approvals</small>
+                          </div>
+                          <div class="mp-pills"><span>Clock-in</span><span>Approvals</span><span>Vault</span></div>
+                        </div>
+                      }
+                      @default {
+                        <div class="mw-kpis">
+                          <div><small>Attendance</small><b>142</b></div>
+                          <div><small>Leave</small><b class="bl">6</b></div>
+                          <div><small>Payroll</small><b class="gr">₹68.2L</b></div>
+                        </div>
+                        <div class="mw-list">
+                          <div class="mw-r"><i class="ft r">PDF</i><span><b>Leave Policy 2027</b><small>Document Vault · v4</small></span><em class="ok">Live</em></div>
+                          <div class="mw-r"><i class="av">A</i><span><b>3 joiners onboarding</b><small>HRMS · Ready</small></span><em class="bl">Review</em></div>
+                        </div>
+                      }
+                    }
+                  </div>
+                </div>
+
+                <div class="ms-foot">
+                  @if (pv.slug) {
+                    <a class="ms-cta" [routerLink]="['/product', pv.slug]" (click)="setMenu(false)">
+                      {{ pv.ctaLabel }} <site-icon name="arrow" [size]="14" />
+                    </a>
+                  } @else {
+                    <a class="ms-cta" href="#" (click)="setMenu(false); demo.open($event)">
+                      {{ pv.ctaLabel }} <site-icon name="arrow" [size]="14" />
+                    </a>
+                  }
+                  <a class="ms-link" routerLink="/pricing" (click)="setMenu(false)">See plans and pricing</a>
+                </div>
+              </aside>
+            }
+          </div>
+        }
+      </div>
+      <a class="link" routerLink="/pricing">Pricing</a>
+      <a class="link" routerLink="/security-overview">Security</a>
+      <a class="link" routerLink="/careers">Careers</a>
+      <a class="link" routerLink="/connect-with-sales">Connect with sales</a>
+    </nav>
+
+    <div class="nav-actions">
+      <a class="link" routerLink="/login">Sign in</a>
+      @if (showSignup) {
+        <a class="btn btn-primary sm" routerLink="/signup">Start free</a>
+      } @else {
+        <a class="btn btn-primary sm" href="#" (click)="demo.open($event)">Book a demo</a>
+      }
+    </div>
+
+    <button type="button" class="burger" (click)="mobileOpen.set(!mobileOpen())" [attr.aria-expanded]="mobileOpen()" aria-label="Menu">
+      <span></span><span></span>
+    </button>
+  </div>
+
+  @if (mobileOpen()) {
+    <div class="mobile">
+      @for (g of groups; track g.title) {
+        <span class="mega-title">{{ g.title }}</span>
+        @for (p of g.items; track p.slug) {
+          @if (p.live) { <a [routerLink]="['/product', p.slug]">{{ p.name }}</a> }
+          @else { <span class="off">{{ p.name }} <em>Soon</em></span> }
+        }
+      }
+      <hr />
+      <a routerLink="/pricing">Pricing</a>
+      <a routerLink="/security-overview">Security</a>
+      <a routerLink="/connect-with-sales">Connect with sales</a>
+      <a routerLink="/login">Sign in</a>
+      <a class="btn btn-primary" href="#" (click)="demo.open($event)">Book a demo</a>
+    </div>
+  }
+</header>
+
+<main><router-outlet /></main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <img src="/logo.png" alt="MIRA" />
+        <p>The workspace Indian companies run on: people, time, pay, sales and projects in one place.</p>
+        <a class="foot-cta" href="#" (click)="demo.open($event)">Book a demo <span aria-hidden="true">→</span></a>
+        <div class="stores">
+          <a class="store" href="https://play.google.com/store" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.6 2.2 13.4 12l-9.8 9.8c-.4-.2-.6-.6-.6-1.1V3.3c0-.5.2-.9.6-1.1Zm11 11 2.4 2.4-11 6.3 8.6-8.7Zm3.6-3.6 2.6 1.5c.7.4.7 1.4 0 1.8l-2.6 1.5-2.6-2.4 2.6-2.4ZM6 2l11 6.3-2.4 2.4L6 2Z"/></svg>
+            <span><small>Get it on</small>Google Play</span>
+          </a>
+          <span class="store soon">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.8ZM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3Z"/></svg>
+            <span><small>Coming soon</small>App Store</span>
+          </span>
+        </div>
+      </div>
+      @for (g of groups; track g.title) {
+        <div class="foot-col">
+          <span class="foot-title">{{ g.title }}</span>
+          @for (p of g.items; track p.slug) {
+            @if (p.live) { <a [routerLink]="['/product', p.slug]">{{ p.name }}</a> }
+            @else { <span class="off">{{ p.name }} <em>Soon</em></span> }
+          }
+        </div>
+      }
+      <div class="foot-col">
+        <span class="foot-title">Company</span>
+        <a routerLink="/pricing">Pricing</a>
+        <a routerLink="/careers">Careers</a>
+        <a routerLink="/connect-with-sales">Connect with sales</a>
+        <span class="foot-title gap">Trust</span>
+        <a routerLink="/security-overview">Security</a>
+        <a routerLink="/privacy-policy">Privacy policy</a>
+        <a routerLink="/terms-of-service">Terms of service</a>
+      </div>
+    </div>
+  </div>
+  <div class="foot-bottom">
+    <div class="wrap fb-row">
+      <div class="fb-legal">
+        <a routerLink="/security-overview">Security</a>
+        <a routerLink="/terms-of-service">Terms &amp; privacy</a>
+        <a routerLink="/privacy-policy">Privacy policy</a>
+      </div>
+      <div class="social" aria-label="MIRA on social media">
+        <a href="https://www.linkedin.com" target="_blank" rel="noopener" aria-label="LinkedIn"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9h4v12H3V9Zm7 0h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9V21h-4V9Z"/></svg></a>
+        <a href="https://www.instagram.com" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Zm5 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm5.5-1.5h.01"/></svg></a>
+        <a href="https://www.youtube.com" target="_blank" rel="noopener" aria-label="YouTube"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1c.4-1.6.5-4.8.5-4.8s0-3.2-.5-4.8ZM9.8 15V9l5.7 3-5.7 3Z"/></svg></a>
+      </div>
+      <span class="copy">© {{ year }} MIRA. All rights reserved.</span>
+    </div>
+  </div>
+</footer>
+
+<site-demo-modal />

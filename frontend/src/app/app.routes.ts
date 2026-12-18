@@ -20,7 +20,20 @@ const loadEmployeeList = () => isUiV2()
 export const routes: Routes = [
   // Public marketing site. Sign in / sign up live on their own routes so they can be
   // linked to directly (and so permissionGuard's existing '/login' redirect resolves).
-  { path: '', pathMatch: 'full', loadComponent: () => import('./public/landing/landing').then(m => m.LandingComponent) },
+  // Public SaaS site: shared menu + footer around Home, Pricing and product pages.
+  {
+    path: '',
+    pathMatch: 'prefix',
+    loadComponent: () => import('./public/site/site-shell').then(m => m.SiteShell),
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('./public/site/home').then(m => m.SiteHome) },
+      { path: 'pricing', loadComponent: () => import('./public/site/pricing').then(m => m.SitePricing) },
+      { path: 'connect-with-sales', loadComponent: () => import('./public/site/connect-sales').then(m => m.ConnectSalesPage) },
+      { path: 'product/:slug', loadComponent: () => import('./public/site/product').then(m => m.SiteProduct) },
+    ],
+  },
+  // Previous one-page landing, kept for comparison.
+  { path: 'classic', loadComponent: () => import('./public/landing/landing').then(m => m.LandingComponent) },
   { path: 'login', loadComponent: loadAuth, data: { view: 'login' } },
   { path: 'signup', loadComponent: loadAuth, data: { view: 'register' } },
   { path: 'auth/check-email', loadComponent: () => import('./auth/check-email/check-email').then(m => m.CheckEmailComponent) },
@@ -128,6 +141,12 @@ export const routes: Routes = [
       {
         path: 'settings/data-retention',
         loadComponent: () => import('./settings/privacy/privacy-pages').then(m => m.DataRetentionComponent)
+      },
+      {
+        // 18 Dec 2026: "Book a demo" requests from the public website.
+        path: 'settings/demo-requests',
+        canActivate: [superAdminGuard],
+        loadComponent: () => import('./settings/demo-requests/demo-requests').then(m => m.DemoRequestsComponent)
       },
       {
         path: 'settings/data-breaches',

@@ -1,0 +1,65 @@
+{
+ "id": 3189,
+ "employeeId": 94,
+ "month": 10,
+ "year": 2026,
+ "workingDays": 31,
+ "presentDays": 23.5,
+ "absentDays": 0.5,
+ "halfDays": 1,
+ "totalEarnings": 100000,
+ "totalDeductions": 2951.61,
+ "lossOfPay": 1612.9,
+ "expenseAmount": 0,
+ "netPay": 95435.49,
+ "status": "DRAFT",
+ "paidOn": null,
+ "generatedIndividually": true,
+ "generationMode": "ATTENDANCE",
+ "generationNote": null,
+ "frozen": false,
+ "frozenAt": null,
+ "frozenById": null,
+ "frozenNote": null,
+ "companyId": 1,
+ "createdAt": "2026-12-08T08:56:22.307Z",
+ "updatedAt": "2026-12-08T08:56:22.307Z",
+ "items": [
+  {
+   "id": 11538,
+   "payslipId": 3189,
+   "componentName": "Basic Salary",
+   "type": "EARNING",
+   "amount": 50000,
+   "createdAt": "2026-12-08T08:56:22.683Z",
+   "updatedAt": "2026-12-08T08:56:22.683Z"
+  },
+  {
+   "id": 11539,
+   "payslipId": 3189,
+   "componentName": "House Rent Allowance (HRA)",
+   "type": "EARNING",
+   "amount": 30000,
+   "createdAt": "2026-12-08T08:56:22.683Z",
+   "updatedAt": "2026-12-08T08:56:22.683Z"
+  },
+  {
+   "id": 11540,
+   "payslipId": 3189,
+   "componentName": "Travelling Allowance",
+   "type": "EARNING",
+   "amount": 20000,
+   "createdAt": "2026-12-08T08:56:22.683Z",
+   "updatedAt": "2026-12-08T08:56:22.683Z"
+  },
+  {
+   "id": 11541,
+   "payslipId": 3189,
+   "componentName": "Provident Fund (PF)",
+   "type": "DEDUCTION",
+   "amount": 2951.61,
+   "createdAt": "2026-12-08T08:56:22.683Z",
+   "updatedAt": "2026-12-08T08:56:22.683Z"
+  }
+ ]
+}

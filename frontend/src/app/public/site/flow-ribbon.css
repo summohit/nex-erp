@@ -1,0 +1,100 @@
+.fr { padding: 104px 0 40px; overflow: hidden; }
+.fr-head { text-align: center; padding: 0 24px; max-width: 900px; margin: 0 auto; }
+.fr-head h2 { font-size: clamp(30px, 4vw, 52px); font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; }
+.fr-head h2 span { color: #8a94a6; }
+.fr-head p { margin-top: 18px; font-size: 18px; color: var(--ink-2); line-height: 1.6; }
+
+.stage-wrap { max-width: 1240px; margin: 56px auto 0; padding: 0 20px; }
+.canvas { position: relative; aspect-ratio: 1200 / 300; }
+.canvas > svg { position: absolute; inset: 0; width: 100% !important; height: 100% !important; overflow: visible; }
+
+/* Ribbon */
+.rb-shadow { fill: none; stroke: rgba(11,22,48,.12); stroke-width: 26; transform: translateY(10px); }
+.rb-body { fill: none; stroke: #eef1f6; stroke-width: 26; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.rb-core { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.shown .rb-body { animation: draw 2.2s cubic-bezier(.6,0,.2,1) forwards; }
+.shown .rb-core { animation: draw 2.2s cubic-bezier(.6,0,.2,1) .15s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.runner { fill: #fff; stroke: #1a73e8; stroke-width: 3; filter: drop-shadow(0 0 6px rgba(26,115,232,.8)); }
+
+/* Connectors */
+.conn { fill: none; stroke: #e1e5ec; stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: stroke .3s; }
+.conn.on { stroke: #1a73e8; }
+.conn.old.on { stroke: #d64545; }
+
+/* Old tools in the knot */
+.old-tool {
+  position: absolute; z-index: 2; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 16px;
+  background: #fff; color: #8a94a6; display: grid; place-items: center;
+  box-shadow: 0 2px 4px rgba(11,22,48,.06), 0 14px 26px -14px rgba(11,22,48,.35);
+  opacity: 0; transform: scale(.6) rotate(-8deg);
+  transition: opacity .5s ease calc(.4s + var(--i) * .15s), transform .5s cubic-bezier(.3,1.5,.5,1) calc(.4s + var(--i) * .15s), color .3s;
+}
+.shown .old-tool { opacity: 1; transform: rotate(calc(var(--i) * 7deg - 7deg)); animation: bob 4s ease-in-out infinite; animation-delay: calc(var(--i) * -1.3s); }
+@keyframes bob { 50% { translate: 0 -6px; } }
+.old-on .old-tool { color: #d64545; animation: shake .5s ease-in-out 2; }
+@keyframes shake { 25% { translate: -3px 0; } 75% { translate: 3px 0; } }
+
+.ask {
+  position: absolute; z-index: 3; white-space: nowrap; background: #fff; border-radius: 12px; padding: 9px 14px;
+  font-size: 14px; color: var(--ink-2); box-shadow: 0 2px 4px rgba(11,22,48,.05), 0 12px 24px -14px rgba(11,22,48,.3);
+  opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .35s ease, color .3s;
+}
+.shown .ask { opacity: .55; transform: none; transition-delay: calc(1s + var(--i) * .2s); }
+.old-on .ask { opacity: 1; color: var(--ink); transition-delay: calc(var(--i) * .12s); }
+
+/* MIRA step nodes */
+.node {
+  position: absolute; z-index: 3; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; border: 0; cursor: pointer;
+  background: #fff; color: #1a73e8; display: grid; place-items: center;
+  box-shadow: 0 2px 4px rgba(11,22,48,.08), 0 16px 30px -14px rgba(26,115,232,.45);
+  opacity: 0; transition: transform .35s cubic-bezier(.3,1.6,.5,1), background .3s, color .3s;
+}
+.shown .node { animation: nodein .45s cubic-bezier(.3,1.6,.5,1) both; animation-delay: calc(1.2s + var(--i) * .18s); }
+@keyframes nodein { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+.node::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid transparent; transition: border-color .3s; }
+.node.on { background: linear-gradient(140deg, #1a73e8, #1fb38a); color: #fff; transform: scale(1.12); }
+.node.on::before { border-color: rgba(26,115,232,.25); animation: pulse 1.6s ease-out infinite; }
+@keyframes pulse { from { transform: scale(.9); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+.tip {
+  position: absolute; bottom: calc(100% + 14px); left: 50%; translate: -50% 0; white-space: nowrap;
+  background: var(--ink); color: #fff; font-size: 13px; font-weight: 500; padding: 8px 12px; border-radius: 10px;
+  opacity: 0; transform: translateY(6px) scale(.95); transition: opacity .25s, transform .3s cubic-bezier(.3,1.5,.5,1); pointer-events: none;
+}
+.tip::after { content: ''; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--ink); }
+.node.on .tip { opacity: 1; transform: none; }
+
+/* Columns under the ribbon: 300 + 4 x 225 of 1200 */
+.cols { display: grid; grid-template-columns: 4fr 3fr 3fr 3fr 3fr; margin-top: -2px; }
+.col { position: relative; padding: 6px 18px 8px 22px; margin-left: 22px; border-left: 1.5px solid #e1e5ec; cursor: default; transition: border-color .3s; }
+.col.old { margin-left: 0; border-left-color: transparent; padding-left: 0; }
+.col h3 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; color: #9aa3b2; transition: color .3s; }
+.col p { margin-top: 8px; font-size: 15.5px; line-height: 1.5; color: #8a94a6; transition: color .3s; }
+.col p b { font-weight: 600; color: #6b7588; transition: color .3s; }
+.step { font-size: 12px; font-weight: 700; color: #b5bdca; letter-spacing: .02em; transition: color .3s; }
+.col.on { border-left-color: #1a73e8; }
+.col.on h3 { color: var(--ink); }
+.col.on p { color: var(--ink-2); }
+.col.on p b { color: #1a73e8; }
+.col.on .step { color: #1a73e8; }
+.col.old.on h3 { color: #d64545; }
+.col.old.on p b { color: #d64545; }
+
+@media (max-width: 900px) {
+  .ask { display: none; }
+  .cols { grid-template-columns: 1fr 1fr; gap: 24px 0; margin-top: 24px; }
+  .col.old { grid-column: 1 / -1; }
+  .col { margin-left: 0; }
+  .col h3 { font-size: 21px; }
+  .conn { display: none; }
+  .node { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+  .old-tool { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+  .tip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rb-body, .rb-core { stroke-dashoffset: 0; }
+  .old-tool, .node, .ask { opacity: 1 !important; transform: none !important; }
+  .runner { display: none; }
+}
+.rb-shadow { opacity: 0; transition: opacity 1s ease 1.6s; }
+.shown .rb-shadow { opacity: 1; }

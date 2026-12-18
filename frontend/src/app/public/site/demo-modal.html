@@ -1,0 +1,80 @@
+@if (dialog.isOpen()) {
+  <div class="backdrop" (click)="close()"></div>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="demo-title">
+    <button type="button" class="x" (click)="close()" aria-label="Close">✕</button>
+
+    <div class="left">
+      @if (!sent()) {
+        <span class="chip"><i></i>Personalised demo</span>
+        <h2 id="demo-title">See MIRA run your company</h2>
+        <p class="sub">A short walkthrough built around your team. Tell us a little about you and we’ll be in touch within one working day.</p>
+
+        <form (ngSubmit)="submit()" novalidate>
+          <div class="two">
+            <label [class.has-err]="show('companyName')">
+              <span>Company name <i class="req" aria-hidden="true">*</i></span>
+              <input #first name="companyName" [(ngModel)]="form.companyName" autocomplete="organization" maxlength="200" required
+                (blur)="touched.add('companyName')" [attr.aria-invalid]="!!show('companyName')" [attr.aria-describedby]="'e-companyName'" />
+              @if (show('companyName')) { <small class="ferr" id="e-companyName" role="alert">{{ show('companyName') }}</small> }
+            </label>
+            <label [class.has-err]="show('contactName')">
+              <span>Contact person <i class="req" aria-hidden="true">*</i></span>
+              <input name="contactName" [(ngModel)]="form.contactName" autocomplete="name" maxlength="120" required
+                (blur)="touched.add('contactName')" [attr.aria-invalid]="!!show('contactName')" [attr.aria-describedby]="'e-contactName'" />
+              @if (show('contactName')) { <small class="ferr" id="e-contactName" role="alert">{{ show('contactName') }}</small> }
+            </label>
+          </div>
+          <div class="two">
+            <label [class.has-err]="show('email')">
+              <span>Work email <i class="req" aria-hidden="true">*</i></span>
+              <input type="email" name="email" [(ngModel)]="form.email" autocomplete="email" maxlength="200" required
+                (blur)="touched.add('email')" [attr.aria-invalid]="!!show('email')" [attr.aria-describedby]="'e-email'" />
+              @if (show('email')) { <small class="ferr" id="e-email" role="alert">{{ show('email') }}</small> }
+            </label>
+            <label [class.has-err]="show('phone')">
+              <span>Phone <i class="req" aria-hidden="true">*</i></span>
+              <input type="tel" name="phone" [(ngModel)]="form.phone" autocomplete="tel" maxlength="30" required
+                (blur)="touched.add('phone')" [attr.aria-invalid]="!!show('phone')" [attr.aria-describedby]="'e-phone'" />
+              @if (show('phone')) { <small class="ferr" id="e-phone" role="alert">{{ show('phone') }}</small> }
+            </label>
+          </div>
+          <label>
+            <span>What do you need? <em>Optional</em></span>
+            <textarea name="requirement" rows="3" [(ngModel)]="form.requirement" maxlength="3000"
+              placeholder="e.g. 120 employees, biometric attendance and payroll, moving from spreadsheets"></textarea>
+          </label>
+          <!-- Honeypot for bots; hidden from people and screen readers. -->
+          <input class="hp" name="website" [(ngModel)]="form.website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+
+          <p class="req-note"><i class="req">*</i> Required</p>
+          @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+
+          <button type="submit" class="btn btn-primary submit" [disabled]="sending()">
+            {{ sending() ? 'Sending…' : 'Book my demo' }} @if (!sending()) { <site-icon name="arrow" [size]="16" /> }
+          </button>
+          <p class="fine">No pressure, no commitment. We only use these details to arrange your demo.</p>
+        </form>
+      } @else {
+        <div class="done">
+          <span class="done-ico"><site-icon name="check" [size]="28" [stroke]="2.4" /></span>
+          <h2>Thanks, {{ form.contactName.split(' ')[0] }}!</h2>
+          <p class="sub">We’ve got your request for {{ form.companyName }}. Our team will contact you at {{ form.email }} within one working day.</p>
+          <button type="button" class="btn btn-ghost" (click)="close()">Back to the site</button>
+        </div>
+      }
+    </div>
+
+    <aside class="right">
+      <h3>Not a generic tour. A walkthrough built for your team, your policies, your goals.</h3>
+      <ul>
+        @for (p of points; track p.title) {
+          <li>
+            <span class="ico"><site-icon [name]="p.icon" [size]="18" /></span>
+            <span><b>{{ p.title }}</b> {{ p.body }}</span>
+          </li>
+        }
+      </ul>
+      <p class="foot">HR, attendance, payroll, sales and projects, in one workspace.</p>
+    </aside>
+  </div>
+}

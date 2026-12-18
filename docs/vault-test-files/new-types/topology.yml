@@ -1,0 +1,4 @@
+site: Noida
+switches:
+  - name: SW1
+    ip: 10.0.0.2

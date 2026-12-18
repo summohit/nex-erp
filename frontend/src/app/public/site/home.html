@@ -1,0 +1,45 @@
+<!-- Hero (monday.com-style: pick a team, the board changes) -->
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <h1>The workspace for your <span class="grad">people</span> and the work they do</h1>
+      <p class="lead">Attendance, payroll, hiring, sales and projects in one place. Your teams stop chasing spreadsheets, and every number agrees.</p>
+
+      <div class="chips" role="tablist" aria-label="Show the board for a team">
+        @for (b of boards; track b.id) {
+          <button type="button" role="tab" class="chip" [class.on]="board().id === b.id" [attr.aria-selected]="board().id === b.id" (click)="pick(b.id)">
+            @if (board().id === b.id) { <span class="tick"><site-icon name="check" [size]="12" [stroke]="3" /></span> }
+            {{ b.chip }}
+          </button>
+        }
+      </div>
+
+      <div class="hero-cta">
+        @if (showSignup) { <a class="btn btn-primary lg" routerLink="/signup">Get started <site-icon name="arrow" [size]="18" /></a> }
+        @else { <a class="btn btn-primary lg" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a> }
+      </div>
+      <p class="hero-note">Set up with your data in a week <span>✦</span> Android app included</p>
+    </div>
+    <div class="hero-visual">
+      <site-hero-board [board]="board()" />
+    </div>
+  </div>
+</section>
+
+<!-- Replaces -->
+<site-replaces />
+
+<!-- Teams (monday.com-style tabs) -->
+<site-team-showcase />
+
+<!-- Products (ClickUp-style wall) -->
+<site-product-grid />
+
+<!-- Work in one place + Full control (monday-style scroll) -->
+<site-context-scene />
+
+<!-- Flow (ClickUp-style ribbon) -->
+<site-flow-ribbon />
+
+<!-- Dark story (ClickUp-style): Ask MIRA, Security, FAQ, CTA -->
+<site-dark-story />

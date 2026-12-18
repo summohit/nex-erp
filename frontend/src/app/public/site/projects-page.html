@@ -1,0 +1,265 @@
+<!-- 1. Hero: copy left, live List view bleeding off the right -->
+<section class="ph">
+  <div class="ph-copy">
+    <span class="eye">AI-POWERED PROJECT MANAGEMENT</span>
+    <h1>Projects and tasks that <span class="grad">deliver on time</span></h1>
+    <p>Every project in MIRA has a code, a client, a team and a budget of hours. Tasks, tickets, field visits and timesheets all roll up to it, so you always know what is done and what it cost.</p>
+    <div class="ph-cta">
+      <a class="btn-p" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-s" routerLink="/pricing">See pricing</a>
+    </div>
+    <span class="ph-note">Set up in a week · Your projects imported for you</span>
+  </div>
+
+  <div class="ph-vis">
+    <span class="ph-glow" aria-hidden="true"></span>
+    <div class="lw">
+      <div class="lw-top"><span class="ws"><img src="/mira-small-logo.png" alt="" />Acme Industries</span><span class="lw-s">Search ⌘K</span></div>
+      <div class="lw-body">
+        <nav class="lw-rail"><i></i><i class="on"></i><i></i><i></i><i></i></nav>
+        <div class="lw-main">
+          <div class="lw-tabs"><b>Projects</b><span class="on">List</span><span>Board</span><span>Timeline</span><span>+ View</span></div>
+          <div class="lw-head"><span>Task</span><span>Project</span><span>Owner</span><span>Priority</span><span>Hours</span></div>
+          @for (g of groups; track g.s; let gi = $index) {
+            <div class="lw-g">
+              <div class="lw-gh"><span class="st {{ g.cls }}">{{ g.s }}</span><em>{{ g.tasks.length + (gi === 0 && aiStep() > 0 ? 1 : 0) }}</em></div>
+              @for (t of g.tasks; track t.n) {
+                <div class="lw-r">
+                  <span class="nm"><i class="ck {{ g.cls }}"></i>{{ t.n }}</span>
+                  <span class="code">{{ t.code }}</span>
+                  <span><i class="av {{ t.c }}">{{ t.who }}</i></span>
+                  <span class="pri {{ t.pri }}">{{ t.pri }}</span>
+                  <span class="hr">{{ t.hrs }}</span>
+                </div>
+              }
+              @if (gi === 0 && aiStep() > 0) {
+                <div class="lw-r new">
+                  <span class="nm"><i class="ck td"></i>Fix snag list · Lobby</span>
+                  <span class="code">PRJ/1225/04</span>
+                  <span>@if (aiStep() > 1) { <i class="av g pop">R</i> } @else { <em class="think">Matching owner…</em> }</span>
+                  <span>@if (aiStep() > 2) { <span class="pri High pop">High</span> } @else if (aiStep() > 1) { <em class="think">Prioritising…</em> }</span>
+                  <span class="hr">{{ aiStep() > 2 ? '5h' : '–' }}</span>
+                </div>
+              }
+            </div>
+          }
+          <div class="lw-ai" [class.show]="aiStep() > 0">
+            <site-icon name="sparkles" [size]="14" />
+            {{ aiStep() === 1 ? 'Creating task from site note…' : aiStep() === 2 ? 'Assigned to the engineer on site' : 'Due Friday · 5h estimated' }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Old way vs MIRA way -->
+<section class="ow wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">THE MIRA WAY</span>
+    <h2>Project tracking is broken,<br /><span class="grad">we fixed it</span></h2>
+    <p>Spreadsheets, WhatsApp groups and separate timesheets hide the real state of a job. MIRA puts tasks, people, hours and clients in one place, so teams <b>deliver the work instead of reporting on it.</b></p>
+  </div>
+  <div class="ow-grid" data-reveal>
+    <div class="ow-col old">
+      <h3>The old way</h3>
+      <ul>
+        <li>Tasks scattered across Excel sheets and chat groups</li>
+        <li>Site updates arrive as photos with no context</li>
+        <li>Timesheets filled from memory at month-end</li>
+        <li>Nobody knows a job is over budget until it is too late</li>
+      </ul>
+    </div>
+    <div class="ow-col new">
+      <h3>The MIRA way</h3>
+      <ul>
+        <li><b>Every task, ticket and visit</b> under one project code</li>
+        <li><b>Evidence attached</b> to the task it proves</li>
+        <li><b>Hours logged on tasks</b> become the timesheet</li>
+        <li><b>Estimates vs actuals</b> visible every day</li>
+      </ul>
+      <a class="btn-s" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="16" /></a>
+    </div>
+  </div>
+</section>
+
+<!-- 3. MIRA AI cards -->
+<section class="ai wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">MIRA AI</span>
+    <h2>The AI that already knows<br /><span class="grad">your projects</span></h2>
+    <p>MIRA reads the same tasks, hours and tickets your team works on, so its answers come from <b>your real data, not a guess.</b></p>
+  </div>
+  <div class="ai-grid">
+    <article class="ai-c" data-reveal style="--i:0">
+      <div class="ai-v v1">
+        <div class="nr-h"><site-icon name="bell" [size]="13" /> Nightly report · 18 Dec</div>
+        <div class="nr-r"><i class="av b">K</i><span>Karan</span><b>8.5h</b><em>4 tasks</em></div>
+        <div class="nr-r"><i class="av g">M</i><span>Meera</span><b>7h</b><em>2 tickets</em></div>
+        <div class="nr-r warn"><i class="av a">R</i><span>Rohit</span><b>3h</b><em>no evidence</em></div>
+      </div>
+      <h3>Writes the daily report for you</h3>
+      <p>Every evening, hours, tasks, tickets and evidence by person, sent to each project manager.</p>
+    </article>
+    <article class="ai-c" data-reveal style="--i:1">
+      <div class="ai-v v2">
+        <div class="chat q">Which projects are over their hours?</div>
+        <div class="chat a"><site-icon name="sparkles" [size]="13" /> 2 projects: <b>PRJ/1225/04</b> at 112% and <b>PRJ/1125/19</b> at 104%.</div>
+      </div>
+      <h3>Answers in plain language</h3>
+      <p>Ask about hours, owners or overdue work and get the answer with the project linked.</p>
+    </article>
+    <article class="ai-c" data-reveal style="--i:2">
+      <div class="ai-v v3">
+        <div class="orb"><img src="/mira-small-logo.png" alt="" /></div>
+        <span class="sat s1">Tasks</span><span class="sat s2">Tickets</span><span class="sat s3">Hours</span><span class="sat s4">Visits</span>
+      </div>
+      <h3>Finds anything, instantly</h3>
+      <p>Search across projects, tasks, tickets and documents from one box.</p>
+    </article>
+  </div>
+</section>
+
+<!-- 4. Three pillars, each with a bento -->
+@for (pl of pillars; track pl.eye; let pi = $index) {
+  <section class="pl wrap">
+    <div class="sec-h" data-reveal>
+      <span class="eye">{{ pl.eye }}</span>
+      <h2>{{ pl.h1 }} <span class="grad">{{ pl.h2 }}</span></h2>
+      <p>{{ pl.body }}</p>
+      <a class="btn-p sm" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="16" /></a>
+    </div>
+    <div class="bento">
+      @for (c of pl.cards; track c.k; let ci = $index) {
+        <article class="bc" [class.big]="ci < 2" data-reveal [style.--i]="ci">
+          <h3>{{ c.t }}</h3>
+          <p>{{ c.b }}</p>
+          <div class="bv">
+            @switch (c.k) {
+              @case ('views') {
+                <div class="vt"><span [class.on]="view() === 0">List</span><span [class.on]="view() === 1">Board</span><span [class.on]="view() === 2">Timeline</span></div>
+                @for (k of [view()]; track k) {
+                  <div class="vw">
+                    @if (k === 0) {
+                      <div class="vl"><i class="ck ip"></i>Install AHU · Floor 3<i class="av a">K</i></div>
+                      <div class="vl"><i class="ck ir"></i>Upload site photos<i class="av g">S</i></div>
+                      <div class="vl"><i class="ck td"></i>Site survey · Block B<i class="av b">A</i></div>
+                    } @else if (k === 1) {
+                      <div class="vb"><div><small>To do</small><span>Survey</span><span>BOQ</span></div><div><small>Doing</small><span class="ip">Install AHU</span></div><div><small>Done</small><span class="dn">Handover</span></div></div>
+                    } @else {
+                      <div class="gt">
+                        <div><small>Survey</small><i style="--s:0;--w:22%" class="b"></i></div>
+                        <div><small>Install</small><i style="--s:18%;--w:46%" class="a"></i></div>
+                        <div><small>Commission</small><i style="--s:60%;--w:24%" class="g"></i></div>
+                        <div><small>Handover</small><i style="--s:82%;--w:14%" class="b"></i></div>
+                      </div>
+                    }
+                  </div>
+                }
+              }
+              @case ('code') {
+                <div class="pc">
+                  <div class="pc-h"><b>PRJ/1225/04</b><span class="chip ok">Active</span></div>
+                  <div class="pc-r"><span>Client</span><b>Northwind Retail</b></div>
+                  <div class="pc-r"><span>Location</span><b>Noida · Sector 62</b></div>
+                  <div class="pc-r"><span>Project manager</span><b><i class="av b">A</i> Ananya</b></div>
+                  <div class="pc-bar"><span>Hours used</span><i><u style="--w:72%"></u></i><b>72%</b></div>
+                </div>
+              }
+              @case ('est') {
+                <div class="es">
+                  @for (r of [['Engineer', 120, 96], ['Technician', 200, 188], ['Supervisor', 40, 44]]; track r[0]) {
+                    <div><small>{{ r[0] }}</small><i><u class="pl" [style.--w.%]="+r[1] / 2.2"></u><u class="ac" [class.over]="+r[2] > +r[1]" [style.--w.%]="+r[2] / 2.2"></u></i></div>
+                  }
+                  <span class="lg"><i class="pl"></i>Planned <i class="ac"></i>Actual</span>
+                </div>
+              }
+              @case ('tpl') { <div class="mini-list"><span>☐ Site survey</span><span>☐ Install</span><span>☐ Commission</span></div> }
+              @case ('ms') { <div class="msl"><i class="dn"></i><i class="dn"></i><i class="ip"></i><i></i></div> }
+              @case ('ev') {
+                <div class="evd">
+                  <div class="ev-t"><i class="ck dn"></i><b>Install AHU · Floor 3</b><span class="chip ok">Done</span></div>
+                  <div class="ev-ph"><span class="p1"></span><span class="p2"></span><span class="p3"></span><span class="more">+4</span></div>
+                  <div class="ev-n"><i class="av a">K</i>“Unit tested, readings attached.”</div>
+                </div>
+              }
+              @case ('tk') {
+                <div class="tkt">
+                  <div><b>TKT-0142</b><span>AC not cooling · Lobby</span><span class="chip wait">2h left</span></div>
+                  <div><b>TKT-0139</b><span>Replace filter · Floor 2</span><span class="chip ok">Resolved</span></div>
+                  <div><b>TKT-0137</b><span>Noise from unit 4</span><span class="chip ip">In progress</span></div>
+                </div>
+              }
+              @case ('due') { <div class="mini-list"><span>Due 20 Dec → <b>23 Dec</b></span><span class="chip wait">Waiting for PM</span></div> }
+              @case ('mob') { <div class="mph"><span>09:41</span><b>3 tasks today</b><i></i><i></i></div> }
+              @case ('fv') { <div class="route"><svg viewBox="0 0 160 50"><path d="M8 40 C 40 5, 70 50, 100 22 S 140 10, 152 14" /></svg></div> }
+              @case ('dash') {
+                <div class="db">
+                  <div class="db-k"><div><span>Open tasks</span><b>48</b></div><div><span>Overdue</span><b class="am">5</b></div><div><span>Hours used</span><b>1,284</b></div><div><span>On track</span><b class="gr">9/11</b></div></div>
+                  <div class="db-c">@for (h of [62, 80, 54, 90, 72, 96, 68]; track $index) { <i [style.--h.%]="h" [style.--d]="$index"></i> }</div>
+                </div>
+              }
+              @case ('wl') {
+                <div class="wkl">
+                  @for (w of [['Karan', 112], ['Meera', 86], ['Rohit', 64], ['Sana', 95]]; track w[0]) {
+                    <div><small>{{ w[0] }}</small><i><u [class.over]="+w[1] > 100" [style.--w.%]="+w[1] / 1.2"></u></i><b>{{ w[1] }}%</b></div>
+                  }
+                </div>
+              }
+              @case ('ts') { <div class="mini-list"><span>Mon 8h · Tue 7.5h</span><span>Wed 8h · Thu 6h</span></div> }
+              @case ('oh') { <div class="mini-list"><span class="chip wait">Install AHU · 112%</span></div> }
+              @case ('nr') { <div class="mini-list"><span>📨 Sent 21:00 to 6 PMs</span></div> }
+            }
+          </div>
+        </article>
+      }
+    </div>
+  </section>
+}
+
+<!-- 5. Templates -->
+<section class="tp wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">TEMPLATES</span>
+    <h2>Start with a <span class="grad">project template</span></h2>
+    <p>Begin from a checklist your team already follows, then change it to fit.</p>
+  </div>
+  <div class="tp-grid">
+    @for (t of templates; track t.t; let i = $index) {
+      <article class="tc" data-reveal [style.--i]="i">
+        <div class="tc-v {{ t.c }}">
+          <div class="tc-w"><i></i><i></i><i></i><span></span><span></span><span></span></div>
+        </div>
+        <h3>{{ t.t }}</h3>
+        <p>{{ t.b }}</p>
+      </article>
+    }
+  </div>
+</section>
+
+<!-- 6. Dark ending (matches People product pages & Home): FAQ + beam + CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>Projects &amp; Tasks questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faqs; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>See Projects &amp; Tasks with<br /><span class="g">your own team’s work</span></h2>
+    <p class="dk-sub" data-reveal>We set it up with your project codes, templates and hours, and walk you through it.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+  </section>
+</div>

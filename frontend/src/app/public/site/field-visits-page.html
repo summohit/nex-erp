@@ -1,0 +1,474 @@
+<!-- 1. Hero (Sprints-style split hero): copy left, live Field Visits route board right -->
+<section class="ph">
+  <div class="ph-copy">
+    <span class="eye">FIELD VISITS IN MIRA <em class="badge-new">Live GPS</em></span>
+    <h1>Every site visit,<br /><span class="grad">tracked start to finish</span></h1>
+    <p>Plan visit requests, watch live journeys across every stage, verify site check-ins with photos, and sync recorded kilometres straight to attendance and travel claims.</p>
+    <div class="ph-cta">
+      <a class="btn-p" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-s" routerLink="/pricing">See pricing</a>
+    </div>
+    <span class="ph-note">Privacy-first · Phones share location only between Start and End journey</span>
+  </div>
+
+  <div class="ph-vis">
+    <span class="ph-glow" aria-hidden="true"></span>
+    <div class="fv-win">
+      <div class="lw-top">
+        <span class="ws"><img src="/mira-small-logo.png" alt="" />Acme Industries</span>
+        <span class="fv-live-pill"><i></i> Live · 12 out now</span>
+        <span class="lw-s">Search person, site or FV #</span>
+      </div>
+      <div class="fv-kpis">
+        <div><small>On the road</small><b class="bl">4</b></div>
+        <div><small>On site</small><b class="gr">5</b></div>
+        <div><small>Returning</small><b class="am">3</b></div>
+        <div><small>Recorded today</small><b>168.4 km</b></div>
+      </div>
+      <div class="fv-body">
+        <div class="fv-list">
+          @for (j of journeys; track j.id; let i = $index) {
+            <button type="button" class="fv-row" [class.on]="sel() === i" [attr.aria-pressed]="sel() === i" (click)="pickJourney(i)">
+              <i class="av {{ j.av }}">{{ j.init }}</i>
+              <span class="nm">
+                <b>{{ j.name }} <small class="fvid">{{ j.id }}</small></b>
+                <small>{{ j.site }}</small>
+              </span>
+              <span class="chip {{ j.cls }}">{{ j.stage }}</span>
+            </button>
+          }
+        </div>
+        <div class="fv-map-pane">
+          @for (k of [sel()]; track k) {
+            <div class="fv-map-card">
+              <div class="fm-head">
+                <div>
+                  <b>{{ journeys[k].name }}</b>
+                  <small>{{ journeys[k].site }}</small>
+                </div>
+                <span class="chip {{ journeys[k].cls }}">{{ journeys[k].stage }}</span>
+              </div>
+              <div class="fm-canvas">
+                <svg viewBox="0 0 300 154" aria-hidden="true">
+                  <path class="grid-road" d="M0 44 H300 M0 102 H300 M88 0 V154 M204 0 V154" />
+                  <path class="route-bg" [attr.d]="journeys[k].path" />
+                  <path class="route-fg" [attr.d]="journeys[k].path" />
+                  <circle cx="24" cy="128" r="5" fill="#1fb370" />
+                  <circle [attr.cx]="journeys[k].pinX" [attr.cy]="journeys[k].pinY" r="12" fill="rgba(26,115,232,.18)" />
+                  <circle [attr.cx]="journeys[k].pinX" [attr.cy]="journeys[k].pinY" r="5.5" fill="#1a73e8" stroke="#fff" stroke-width="2" />
+                </svg>
+                <span class="fm-tag">Start {{ journeys[k].start }}</span>
+              </div>
+              <div class="fm-stats">
+                <div><small>Distance</small><b>{{ journeys[k].km }}</b></div>
+                <div><small>Duration</small><b>{{ journeys[k].dur }}</b></div>
+                <div><small>Est. claim</small><b class="gr">{{ journeys[k].claim }}</b></div>
+              </div>
+              <div class="fm-foot">
+                <site-icon name="check" [size]="12" [stroke]="3" />
+                {{ journeys[k].photo ? 'Live site photo verified · Attendance synced' : 'Live GPS active · En route to client site' }}
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Sprints-style Reporting split: overlapping dual cards left, segmented pill tabs right -->
+<section class="fvr wrap">
+  <div class="fvr-grid" data-reveal>
+    <div class="fvr-vis" role="tabpanel" [attr.aria-labelledby]="'fv-rep-' + repTab()">
+      <span class="fvr-glow" aria-hidden="true"></span>
+      @for (k of [repTab()]; track k) {
+        @switch (k) {
+          @case (0) {
+            <!-- Back card: Cumulative km burnup -->
+            <div class="rc rc-back">
+              <div class="rc-side">
+                <span class="rc-dot am"></span>
+                <b>Route Pacing</b>
+                <small>Recorded km across active field journeys today.</small>
+                <div class="rc-meta"><span>Team</span><b>Field Ops</b></div>
+                <div class="rc-meta"><span>Window</span><b>Today · Live</b></div>
+                <div class="rc-meta"><span>Metric</span><b>Distance (km)</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Delhi NCR · 12 staff</span><b>168.4 km</b></div>
+                <svg viewBox="0 0 210 110" aria-hidden="true">
+                  <line x1="0" y1="26" x2="210" y2="26" class="gline" />
+                  <line x1="0" y1="58" x2="210" y2="58" class="gline" />
+                  <line x1="0" y1="90" x2="210" y2="90" class="gline" />
+                  <polyline points="8,88 46,72 88,60 132,38 170,26 202,16" class="cl-target" />
+                  <polyline points="8,92 46,84 88,62 132,48 170,32 202,22" class="cl-am" />
+                  <circle cx="88" cy="62" r="3" fill="#e3912b" />
+                  <circle cx="170" cy="32" r="3" fill="#e3912b" />
+                  <circle cx="202" cy="22" r="3.5" fill="#e3912b" />
+                </svg>
+                <div class="rc-x"><span>9 AM</span><span>11 AM</span><span>1 PM</span><span>3 PM</span><span>5 PM</span></div>
+              </div>
+            </div>
+            <!-- Front overlapping card: Remaining stops burndown -->
+            <div class="rc rc-front">
+              <div class="rc-side">
+                <span class="rc-dot bl"></span>
+                <b>Stops Remaining</b>
+                <small>Scheduled client sites left to complete today.</small>
+                <div class="rc-meta"><span>On site</span><b>5 engineers</b></div>
+                <div class="rc-meta"><span>On the road</span><b>4 engineers</b></div>
+                <div class="rc-meta"><span>Completed</span><b>19 / 24</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Visit completion</span><b class="gr">79% done</b></div>
+                <svg viewBox="0 0 210 100" aria-hidden="true">
+                  <line x1="0" y1="22" x2="210" y2="22" class="gline" />
+                  <line x1="0" y1="54" x2="210" y2="54" class="gline" />
+                  <line x1="0" y1="86" x2="210" y2="86" class="gline" />
+                  <line x1="8" y1="16" x2="202" y2="86" class="cl-dash" />
+                  <polyline points="8,16 48,28 90,40 130,52 168,70 202,80" class="cl-bl" />
+                  <circle cx="90" cy="40" r="3" fill="#1a73e8" />
+                  <circle cx="168" cy="70" r="3" fill="#1a73e8" />
+                  <circle cx="202" cy="80" r="3.5" fill="#1a73e8" />
+                </svg>
+                <div class="rc-foot"><span class="rc-pill">Export Log</span></div>
+              </div>
+            </div>
+          }
+          @case (1) {
+            <!-- Back card: Site check-in photos -->
+            <div class="rc rc-back">
+              <div class="rc-side">
+                <span class="rc-dot gr"></span>
+                <b>Site Check-ins</b>
+                <small>Live camera photos stamped with GPS &amp; time.</small>
+                <div class="rc-meta"><span>Capture</span><b>Camera only</b></div>
+                <div class="rc-meta"><span>Verified</span><b>18 / 18</b></div>
+                <div class="rc-meta"><span>Gallery</span><b>Blocked</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Honda Plant · Manesar</span><b class="gr">Verified</b></div>
+                <div class="rc-photos">
+                  <span class="ph1"><em>09:58 AM</em></span>
+                  <span class="ph2"><em>Gate 4</em></span>
+                  <span class="ph3"><em>Unit B</em></span>
+                </div>
+                <div class="rc-gps"><site-icon name="map" [size]="11" /> 28.3670° N, 76.9318° E · Accuracy 6m</div>
+              </div>
+            </div>
+            <!-- Front overlapping card: Attendance sync -->
+            <div class="rc rc-front">
+              <div class="rc-side">
+                <span class="rc-dot bl"></span>
+                <b>Attendance Sync</b>
+                <small>Approved visits bypass office geofence automatically.</small>
+                <div class="rc-meta"><span>Request</span><b>FV-1042</b></div>
+                <div class="rc-meta"><span>Status</span><b>Field Present</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Today’s field punches</span><b>12 synced</b></div>
+                <div class="rc-rows">
+                  <div><i class="av">K</i><span><b>Karan Shah</b><small>09:18 AM · Manesar</small></span><em class="ok">Present</em></div>
+                  <div><i class="av g">M</i><span><b>Meera Nair</b><small>08:50 AM · Noida 62</small></span><em class="ok">Present</em></div>
+                  <div><i class="av a">R</i><span><b>Rohit Verma</b><small>10:05 AM · Okhla III</small></span><em class="ip">En route</em></div>
+                </div>
+                <div class="rc-foot"><span class="rc-pill">Open Attendance</span></div>
+              </div>
+            </div>
+          }
+          @case (2) {
+            <!-- Back card: Weekly distance bars -->
+            <div class="rc rc-back">
+              <div class="rc-side">
+                <span class="rc-dot bl"></span>
+                <b>Weekly Velocity</b>
+                <small>Total verified kilometres logged across all visits.</small>
+                <div class="rc-meta"><span>This week</span><b>226.0 km</b></div>
+                <div class="rc-meta"><span>Daily avg</span><b>37.6 km</b></div>
+                <div class="rc-meta"><span>Rate</span><b>₹9 / km</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>Distance by day</span><b>226 km</b></div>
+                <div class="rc-bars">
+                  @for (b of weekBars; track b.d) {
+                    <div><span><i [style.height.%]="b.h"></i></span><small>{{ b.d }}</small></div>
+                  }
+                </div>
+              </div>
+            </div>
+            <!-- Front overlapping card: Project travel claims -->
+            <div class="rc rc-front">
+              <div class="rc-side">
+                <span class="rc-dot gr"></span>
+                <b>Travel Claims</b>
+                <small>Auto-computed per project and synced to payroll.</small>
+                <div class="rc-meta"><span>Period</span><b>Dec 2026</b></div>
+                <div class="rc-meta"><span>Total</span><b>₹4,635</b></div>
+              </div>
+              <div class="rc-main">
+                <div class="rc-mh"><span>By project code</span><b class="gr">Verified</b></div>
+                <div class="rc-rows">
+                  <div><span><b>PRJ/1225/04</b><small>14 visits · 218 km</small></span><b class="gr">₹1,966</b></div>
+                  <div><span><b>PRJ/1225/02</b><small>9 visits · 134 km</small></span><b class="gr">₹1,206</b></div>
+                  <div><span><b>PRJ/1225/07</b><small>11 visits · 162 km</small></span><b class="gr">₹1,463</b></div>
+                </div>
+                <div class="rc-foot"><span class="rc-pill">Sync to Payroll</span></div>
+              </div>
+            </div>
+          }
+        }
+      }
+    </div>
+
+    <div class="fvr-copy">
+      <span class="eye">FIELD REPORTING</span>
+      <h2>Field tracking without<br /><span class="grad">the spreadsheet chaos</span></h2>
+      <div class="fvr-pills" role="tablist" aria-label="Field tracking views">
+        @for (t of repTabs; track t.label; let i = $index) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'fv-rep-' + i"
+            [attr.aria-selected]="repTab() === i"
+            [attr.tabindex]="repTab() === i ? 0 : -1"
+            (click)="repTab.set(i)"
+            (keydown)="onRepKey($event, i)">
+            {{ t.label }}
+          </button>
+        }
+      </div>
+      <p class="fvr-body">{{ repTabs[repTab()].body }}</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Sprints-style Bento Grid: Stages, Velocity/Distance Charts, Lifecycle, Proof, Privacy -->
+<section class="pl wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">BUILT FOR FIELD TEAMS</span>
+    <h2>Plan, track and settle visits<br /><span class="grad">in one live workspace</span></h2>
+    <p>From the moment a visit is requested to the final kilometre logged, managers and field staff stay on the same page.</p>
+  </div>
+
+  <div class="bento">
+    <!-- Big 1: Live Journey Stages -->
+    <article class="bc big" data-reveal style="--i:0">
+      <h3>Live journey stages at a glance</h3>
+      <p>Filter your whole field team by who is on the road, on site, returning or gone quiet—with instant route detail.</p>
+      <div class="bv">
+        <div class="vt">
+          <button type="button" [class.on]="stageTab() === 'road'" (click)="stageTab.set('road')">On the road · 4</button>
+          <button type="button" [class.on]="stageTab() === 'site'" (click)="stageTab.set('site')">On site · 5</button>
+          <button type="button" [class.on]="stageTab() === 'return'" (click)="stageTab.set('return')">Returning · 3</button>
+        </div>
+        <div class="vw">
+          @switch (stageTab()) {
+            @case ('road') {
+              <div class="vl"><i class="ck ip"></i><span><b>Rohit Verma</b> · Okhla Phase III</span><span class="chip ip">14.2 km</span><i class="av a">R</i></div>
+              <div class="vl"><i class="ck ip"></i><span><b>Dev Malhotra</b> · Greater Noida Site</span><span class="chip ip">18.5 km</span><i class="av">D</i></div>
+              <div class="vl"><i class="ck ip"></i><span><b>Sana Khan</b> · Bhiwadi Plant</span><span class="chip wait">Quiet 12m</span><i class="av g">S</i></div>
+            }
+            @case ('site') {
+              <div class="vl"><i class="ck dn"></i><span><b>Karan Shah</b> · Honda Manesar</span><span class="chip ok">Photo ✓</span><i class="av">K</i></div>
+              <div class="vl"><i class="ck dn"></i><span><b>Ananya Rao</b> · DLF Cyber City</span><span class="chip ok">On site 1h</span><i class="av g">A</i></div>
+              <div class="vl"><i class="ck dn"></i><span><b>Vikram Joshi</b> · Faridabad Unit 2</span><span class="chip ok">Photo ✓</span><i class="av a">V</i></div>
+            }
+            @case ('return') {
+              <div class="vl"><i class="ck ir"></i><span><b>Meera Nair</b> · Noida Sector 62</span><span class="chip wait">31.4 km</span><i class="av g">M</i></div>
+              <div class="vl"><i class="ck ir"></i><span><b>Arjun Das</b> · Gurugram Hub</span><span class="chip wait">19.8 km</span><i class="av">A</i></div>
+              <div class="vl"><i class="ck ir"></i><span><b>Neha Kapoor</b> · IMT Sohna</span><span class="chip wait">26.1 km</span><i class="av a">N</i></div>
+            }
+          }
+        </div>
+      </div>
+    </article>
+
+    <!-- Big 2: Sprints-style Velocity / Distance & Claims Chart -->
+    <article class="bc big" data-reveal style="--i:1">
+      <h3>Distance, hours &amp; travel claims</h3>
+      <p>Track daily kilometres, time on the road, and estimated travel allowance across your team—no manual formulas.</p>
+      <div class="bv">
+        <div class="db">
+          <div class="db-k">
+            <div><span>Total visits</span><b>34</b></div>
+            <div><span>Completed</span><b class="gr">31</b></div>
+            <div><span>Distance</span><b>226 km</b></div>
+            <div><span>Est. claim</span><b class="am">₹2,034</b></div>
+          </div>
+          <div class="fv-bars">
+            @for (b of weekBars; track b.d; let bi = $index) {
+              <div class="fb-col">
+                <span class="fb-v">{{ b.km }}k</span>
+                <div class="fb-track"><i [style.--h.%]="b.h" [style.--d]="bi"></i></div>
+                <small>{{ b.d }}</small>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Card 3: Request -> Approve -> Activate -->
+    <article class="bc" data-reveal style="--i:2">
+      <h3>Request to approval in one flow</h3>
+      <p>Employees pick a project and site; managers approve in a tap and the visit activates on the scheduled day.</p>
+      <div class="bv">
+        <div class="fv-steps">
+          <div class="fs-r dn"><i>✓</i><span><b>FV-1042 Requested</b><small>Honda Manesar · PRJ/1225/04</small></span></div>
+          <div class="fs-r dn"><i>✓</i><span><b>Manager Approved</b><small>R. Mehta · Yesterday</small></span></div>
+          <div class="fs-r now"><i>●</i><span><b>Active Today</b><small>Geofence bypassed · Ready</small></span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Card 4: Live Photo & GPS Proof -->
+    <article class="bc" data-reveal style="--i:3">
+      <h3>Live site photos &amp; proof</h3>
+      <p>Every arrival captures a live camera photo stamped with GPS coordinates and time—never from the phone gallery.</p>
+      <div class="bv">
+        <div class="evd">
+          <div class="ev-t"><b>Honda Plant · Gate 4</b><span class="chip ok">Verified</span></div>
+          <div class="ev-ph"><span class="p1"></span><span class="p2"></span><span class="p3"></span><span class="more">+4</span></div>
+          <div class="ev-n">28.3670° N, 76.9318° E · 09:58 AM</div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Card 5: Privacy-First Tracking -->
+    <article class="bc" data-reveal style="--i:4">
+      <h3>Privacy-first by design</h3>
+      <p>Location sharing runs strictly between Start journey and End journey, so personal time stays completely private.</p>
+      <div class="bv">
+        <div class="priv-box">
+          <div class="pb-r on"><span>Start journey</span><b>GPS On</b></div>
+          <div class="pb-line" aria-hidden="true"></div>
+          <div class="pb-r off"><span>End journey</span><b>GPS Off</b></div>
+        </div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- 4. Sprints-style Automated Rituals Showcase -->
+<section class="sc wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">AUTOMATED FIELD RITUALS</span>
+    <h2>Automate every handoff<br /><span class="grad">from site to payroll</span></h2>
+    <p>No reminder calls, no attendance fixes, and no spreadsheet reconciliation at month-end.</p>
+  </div>
+
+  <div class="sc-grid" data-reveal>
+    <div class="sc-tabs" role="tablist" aria-label="Field Visit automations" aria-orientation="vertical">
+      @for (r of rituals; track r.k; let i = $index) {
+        <button
+          type="button"
+          role="tab"
+          [id]="'fv-tab-' + i"
+          class="sc-tab"
+          [class.on]="autoTab() === i"
+          [attr.aria-selected]="autoTab() === i"
+          [attr.tabindex]="autoTab() === i ? 0 : -1"
+          (click)="pickAuto(i)"
+          (keydown)="onAutoKey($event, i)">
+          <span class="eye">{{ r.k }}</span>
+          <h3>{{ r.t }}</h3>
+          @if (autoTab() === i) { <p>{{ r.b }}</p> }
+          <span class="bar" aria-hidden="true"><u [class.run]="autoTab() === i && !autoPaused()"></u></span>
+        </button>
+      }
+    </div>
+
+    <div class="sc-view" role="tabpanel" [attr.aria-labelledby]="'fv-tab-' + autoTab()" tabindex="0">
+      @for (k of [autoTab()]; track k) {
+        <div class="sc-pane">
+          @switch (k) {
+            @case (0) {
+              <div class="au-card">
+                <div class="au-h"><b>Visit activation · Today</b><span class="chip ok">Automatic</span></div>
+                <div class="au-item"><span class="chip ip">WHEN</span> Manager approves <b>FV-1042</b> for 18 Dec</div>
+                <div class="au-item"><span class="chip ok">THEN</span> Unlock <b>Start journey</b> on Karan’s app at 07:00 AM</div>
+                <div class="au-item"><span class="chip ok">THEN</span> Bypass office geofence &amp; mark <b>Field Present</b></div>
+              </div>
+            }
+            @case (1) {
+              <div class="au-card">
+                <div class="au-h"><b>Live watchdog · Alerts</b><small>Delhi NCR</small></div>
+                <div class="au-alert warn"><i class="av a">!</i><span><b>Sana Khan · Gone quiet</b><small>No GPS ping for 12m near Bhiwadi</small></span><em>Flagged</em></div>
+                <div class="au-alert"><i class="av">R</i><span><b>Rohit Verma · End reminder</b><small>Returning 18m ago · Nudge sent</small></span><em>Notified</em></div>
+                <div class="au-alert ok"><i class="av g">✓</i><span><b>Karan Shah · Site photo</b><small>Checked in at Honda Manesar</small></span><em>Verified</em></div>
+              </div>
+            }
+            @case (2) {
+              <div class="au-card">
+                <div class="au-h"><b>Month-end rollup · Dec</b><small>Synced to Payroll</small></div>
+                <div class="au-roll"><span>Project</span><span>Visits</span><span>Recorded</span><span>Claim</span></div>
+                <div class="au-roll r"><b>PRJ/1225/04</b><span>14</span><span>218.4 km</span><b class="gr">₹1,966</b></div>
+                <div class="au-roll r"><b>PRJ/1225/02</b><span>9</span><span>134.0 km</span><b class="gr">₹1,206</b></div>
+                <div class="au-roll r"><b>PRJ/1225/07</b><span>11</span><span>162.5 km</span><b class="gr">₹1,463</b></div>
+              </div>
+            }
+          }
+        </div>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- 5. Plus, everything you need -->
+<section class="px wrap">
+  <div class="sec-h" data-reveal><h2>Plus, everything you need <span class="grad">for field teams</span></h2></div>
+  <div class="px-grid">
+    @for (x of plus; track x.t; let i = $index) {
+      <div class="px-c" data-reveal [style.--i]="i">
+        <span class="px-i"><site-icon [name]="$any(x.i)" [size]="20" [stroke]="2" /></span>
+        <h3>{{ x.t }}</h3>
+        <p>{{ x.b }}</p>
+      </div>
+    }
+  </div>
+</section>
+
+<!-- 6. Platform -->
+<section class="pf wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">THE MIRA PLATFORM</span>
+    <h2>Field Visits is <span class="grad">just the beginning</span></h2>
+    <p>Every visit reads the same employee, project and shift record—so field work, attendance and payroll stay connected.</p>
+  </div>
+  <div class="pf-grid">
+    @for (m of platform; track m.t; let i = $index) {
+      <a class="pf-c" [routerLink]="m.r" data-reveal [style.--i]="i">
+        <span class="pf-i"><site-icon [name]="$any(m.i)" [size]="18" [stroke]="2" /></span>
+        <span><b>{{ m.t }}</b><small>{{ m.b }}</small></span>
+        <site-icon class="go" name="arrow" [size]="16" />
+      </a>
+    }
+  </div>
+</section>
+
+<!-- 7. Dark ending (matches People product pages & Home): FAQ + beam + CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>Field Visits questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faqs; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>See Field Visits with<br /><span class="g">your own routes &amp; sites</span></h2>
+    <p class="dk-sub" data-reveal>We walk you through live GPS journeys, site photos and travel claims in a 30-minute demo.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+  </section>
+</div>

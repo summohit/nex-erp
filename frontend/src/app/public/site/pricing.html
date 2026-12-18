@@ -1,0 +1,196 @@
+<!-- 1. ClickUp-style Pricing Hero + Billing Toggle + 4 Tier Cards -->
+<section class="p-hero">
+  <div class="wrap">
+    <div class="sec-h">
+      <span class="eye">MIRA PRICING @if (draft) { <em class="draft-pill" title="Prices not final">Draft prices</em> }</span>
+      <h1>Simple pricing,<br /><span class="grad">built for growing teams</span></h1>
+      <p>Pay only for active employees. Upgrade, downgrade or add modules anytime—with free data migration included.</p>
+    </div>
+
+    <div class="p-controls">
+      <div class="toggle" role="radiogroup" aria-label="Billing cycle">
+        <button type="button" role="radio" [attr.aria-checked]="cycle() === 'yearly'" [class.on]="cycle() === 'yearly'" (click)="cycle.set('yearly')">
+          Billed Yearly <span class="save">Save {{ saving }}%</span>
+        </button>
+        <button type="button" role="radio" [attr.aria-checked]="cycle() === 'monthly'" [class.on]="cycle() === 'monthly'" (click)="cycle.set('monthly')">
+          Billed Monthly
+        </button>
+      </div>
+      <span class="p-note">Exited employees stop counting after their last working day</span>
+    </div>
+
+    <div class="plans">
+      @for (p of plans; track p.name; let i = $index) {
+        <article class="plan" [class.popular]="p.popular" [class.ent]="p.monthly === null" [style.--i]="i">
+          @if (p.popular) { <div class="pop-bar">Most popular</div> }
+          <div class="plan-in">
+            <div class="plan-h">
+              <h3>{{ p.name }}</h3>
+              <p class="tagline">{{ p.tagline }}</p>
+            </div>
+
+            <div class="price">
+              @if (price(p) !== null) {
+                <div class="p-row">
+                  <span class="amt">₹{{ price(p) }}</span>
+                  <span class="per">per employee<br />/ month</span>
+                </div>
+                <span class="bill-meta">
+                  @if (cycle() === 'yearly') {
+                    <s>₹{{ p.monthly }}</s> · Billed annually
+                  } @else {
+                    Billed monthly · Save {{ saving }}% yearly
+                  }
+                </span>
+              } @else {
+                <div class="p-row">
+                  <span class="amt custom">Custom</span>
+                </div>
+                <span class="bill-meta">Volume pricing &amp; multi-company</span>
+              }
+            </div>
+
+            <a
+              class="p-cta"
+              [class.primary]="p.popular"
+              [class.dark]="p.monthly === null"
+              href="#"
+              (click)="demo.open($event)">
+              {{ p.cta }} <site-icon name="arrow" [size]="15" />
+            </a>
+
+            <div class="plan-div"></div>
+
+            <ul class="p-ticks">
+              @if (p.includesPrev) { <li class="inc">Everything in {{ p.includesPrev }}, plus:</li> }
+              @for (f of p.features; track f) {
+                <li><site-icon name="check" [size]="15" [stroke]="2.5" /><span>{{ f }}</span></li>
+              }
+            </ul>
+          </div>
+        </article>
+      }
+    </div>
+
+    <!-- Interactive Team Size Estimator Bar -->
+    <div class="est-bar" data-reveal>
+      <div class="est-l">
+        <span class="eye">QUICK ESTIMATE</span>
+        <b>Estimate for your team size:</b>
+        <div class="est-pills" role="group" aria-label="Team size presets">
+          @for (n of teamPresets; track n) {
+            <button type="button" [class.on]="teamSize() === n" (click)="teamSize.set(n)">{{ n }} people</button>
+          }
+        </div>
+      </div>
+      <div class="est-r">
+        <div><small>Starter</small><b>{{ monthlyTotal(plans[0]) }}<span>/mo</span></b></div>
+        <div class="hi"><small>Growth</small><b>{{ monthlyTotal(plans[1]) }}<span>/mo</span></b></div>
+        <div><small>Business</small><b>{{ monthlyTotal(plans[2]) }}<span>/mo</span></b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. ClickUp Brain-style MIRA AI & White-Glove Onboarding Banner -->
+<section class="ai-band wrap" data-reveal>
+  <div class="aib-in">
+    <span class="aib-glow" aria-hidden="true"></span>
+    <div class="aib-copy">
+      <span class="aib-tag"><site-icon name="sparkles" [size]="13" /> MIRA AI &amp; ONBOARDING</span>
+      <h2>Ask MIRA AI &amp; full data migration,<br /><span class="gl">ready from day one</span></h2>
+      <p>Policy Q&amp;A, Document Vault AI summaries, nightly work reports, and hands-on migration from your existing HR spreadsheets or biometric software.</p>
+      <div class="aib-chips">
+        <span><site-icon name="check" [size]="14" [stroke]="2.5" /> Ask MIRA policy &amp; data answers</span>
+        <span><site-icon name="check" [size]="14" [stroke]="2.5" /> Free employee &amp; history import</span>
+        <span><site-icon name="check" [size]="14" [stroke]="2.5" /> Live in under a week</span>
+      </div>
+    </div>
+    <div class="aib-act">
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a walkthrough <site-icon name="arrow" [size]="17" /></a>
+      <small>No setup fee · Guided trial with your own data</small>
+    </div>
+  </div>
+</section>
+
+<!-- 3. ClickUp-style Collapsible Sticky Feature Comparison Matrix -->
+<section class="cmp-sec wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">COMPARE PLANS</span>
+    <h2>Every feature, <span class="grad">side by side</span></h2>
+    <p>See exactly what’s included across Starter, Growth, Business and Enterprise.</p>
+  </div>
+
+  <div class="cmp-wrap" data-reveal>
+    <table class="compare">
+      <thead>
+        <tr>
+          <th scope="col" class="feat-col">Features</th>
+          @for (p of plans; track p.name) {
+            <th scope="col" [class.pop]="p.popular">
+              <div class="th-plan">
+                <b>{{ p.name }}</b>
+                <small>{{ price(p) !== null ? ('₹' + price(p) + '/emp/mo') : 'Custom' }}</small>
+                <a class="th-btn" [class.primary]="p.popular" href="#" (click)="demo.open($event)">{{ p.cta }}</a>
+              </div>
+            </th>
+          }
+        </tr>
+      </thead>
+      @for (s of compare; track s.section) {
+        <tbody>
+          <tr class="sec">
+            <th [attr.colspan]="plans.length + 1" scope="colgroup">
+              <button type="button" class="sec-btn" [attr.aria-expanded]="isSecOpen(s.section)" (click)="toggleSec(s.section)">
+                <span>{{ s.section }}</span>
+                <svg class="chev" [class.closed]="!isSecOpen(s.section)" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </th>
+          </tr>
+          @if (isSecOpen(s.section)) {
+            @for (r of s.rows; track r.label) {
+              <tr>
+                <th scope="row">{{ r.label }}</th>
+                @for (v of r.values; track $index; let i = $index) {
+                  <td [class.pop]="plans[i].popular">
+                    @if (isBool(v)) {
+                      @if (v) { <span class="chk-dot"><site-icon name="check" [size]="14" [stroke]="3" /></span><span class="sr">Included</span> }
+                      @else { <span class="no" aria-label="Not included">—</span> }
+                    } @else { <span class="val-txt">{{ v }}</span> }
+                  </td>
+                }
+              </tr>
+            }
+          }
+        </tbody>
+      }
+    </table>
+  </div>
+</section>
+
+<!-- 4. Unified Dark Ending (matches every MIRA product page): FAQ + Beam + Aurora CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>Pricing questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faq; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>Not sure which plan fits?<br /><span class="g">Let’s map it out together</span></h2>
+    <p class="dk-sub" data-reveal>Tell us how many people you have and what you run today. We’ll suggest a plan and set up a trial.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/">Back to home</a>
+    </div>
+  </section>
+</div>

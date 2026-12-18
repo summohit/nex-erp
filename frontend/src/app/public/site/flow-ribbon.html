@@ -1,0 +1,73 @@
+<section class="fr" [class.shown]="shown()" [class.old-on]="active() === -1">
+  <div class="fr-head">
+    <h2>From clock-in to payslip, <span>nobody re&#8209;types anything</span></h2>
+    <p>Today the same number gets copied between registers, sheets and WhatsApp. In MIRA it’s entered once and flows through.</p>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="canvas">
+      <svg viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="frGrad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1200" y2="0">
+            <stop offset="0" stop-color="#d9dee7" />
+            <stop offset=".26" stop-color="#d9dee7" />
+            <stop offset=".36" stop-color="#1a73e8" />
+            <stop offset="1" stop-color="#1fb38a" />
+          </linearGradient>
+          <filter id="frSoft" x="-5%" y="-30%" width="110%" height="160%"><feGaussianBlur stdDeviation="6" /></filter>
+        </defs>
+
+        <!-- Connectors down to the columns -->
+        @for (s of stages; track s.title; let i = $index) {
+          <polyline class="conn" [class.on]="active() === i" [attr.points]="connector(s)" />
+        }
+        <polyline class="conn old" [class.on]="active() === -1" points="150,236 60,280 60,300" />
+
+        <!-- Ribbon: soft shadow, thick body, bright core -->
+        <path class="rb-shadow" [attr.d]="path" filter="url(#frSoft)" />
+        <path class="rb-body" [attr.d]="path" pathLength="1" />
+        <path class="rb-core" [attr.d]="path" pathLength="1" stroke="url(#frGrad)" />
+
+        <!-- A dot that keeps travelling the ribbon -->
+        @if (shown()) {
+          <circle class="runner" r="7">
+            <animateMotion dur="7s" repeatCount="indefinite" [attr.path]="path" keyPoints="0;1" keyTimes="0;1" calcMode="linear" />
+          </circle>
+        }
+      </svg>
+
+      <!-- Old tools tangled in the knot -->
+      @for (t of oldTools; track t.label; let i = $index) {
+        <span class="old-tool" [style.left.%]="t.x / 12" [style.top.%]="t.y / 3" [style.--i]="i" [attr.title]="t.label">
+          <site-icon [name]="t.icon" [size]="20" />
+        </span>
+      }
+      @for (q of questions; track q.text; let i = $index) {
+        <span class="ask" [style.left.%]="q.x" [style.top.%]="q.y" [style.--i]="i">{{ q.text }}</span>
+      }
+
+      <!-- MIRA steps on the ribbon -->
+      @for (s of stages; track s.title; let i = $index) {
+        <button type="button" class="node" [class.on]="active() === i" [style.left.%]="s.x / 12" [style.top.%]="s.y / 3" [style.--i]="i"
+          (mouseenter)="focus(i)" (mouseleave)="blur()" (focus)="focus(i)" (blur)="blur()" [attr.aria-label]="s.title">
+          <site-icon [name]="s.icon" [size]="22" [stroke]="2" />
+          <span class="tip">{{ s.tip }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="cols">
+      <div class="col old" [class.on]="active() === -1" (mouseenter)="focus(-1)" (mouseleave)="blur()">
+        <h3>The old way</h3>
+        <p><b>Registers, sheets and chats,</b> each with its own version of the truth.</p>
+      </div>
+      @for (s of stages; track s.title; let i = $index) {
+        <div class="col" [class.on]="active() === i" (mouseenter)="focus(i)" (mouseleave)="blur()">
+          <span class="step">0{{ i + 1 }}</span>
+          <h3>{{ s.title }}</h3>
+          <p><b>{{ s.strong }}</b> {{ s.rest }}</p>
+        </div>
+      }
+    </div>
+  </div>
+</section>

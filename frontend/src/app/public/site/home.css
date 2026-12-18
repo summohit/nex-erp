@@ -1,0 +1,56 @@
+.hero { padding: 80px 0 96px; background: #fff; overflow: hidden; }
+.hero-grid { display: grid; grid-template-columns: 1.02fr 1.1fr; gap: 48px; align-items: center; }
+.hero h1 { font-size: clamp(32px, 3.6vw, 48px); text-wrap: balance; font-weight: 600; line-height: 1.1; letter-spacing: -0.035em; }
+.grad { background: linear-gradient(100deg, #1a73e8 10%, #1fb38a 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero-copy .lead { margin-top: 24px; max-width: 540px; font-size: 19px; color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 32px; max-width: 520px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; border: 0; background: #f1f3f7; color: var(--ink); font: 500 16px 'Inter', sans-serif; cursor: pointer; transition: background .15s, color .15s, transform .15s; }
+.chip:hover { background: #e7eaf0; }
+.chip:active { transform: scale(.97); }
+.chip.on { background: #e3eefd; color: var(--blue); box-shadow: inset 0 0 0 1.5px #b9d3fa; }
+.tick { width: 20px; height: 20px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; animation: pop .25s cubic-bezier(.3,1.6,.5,1); }
+@keyframes pop { from { transform: scale(0); } }
+.hero-cta { margin-top: 36px; }
+.btn.lg { height: 58px; padding: 0 30px; font-size: 18px; border-radius: 999px; background: linear-gradient(100deg, #1a73e8, #1565d8); box-shadow: 0 12px 24px -12px rgba(26,115,232,.7); }
+.btn.lg:hover { background: linear-gradient(100deg, #1565d8, #0f56c2); }
+.hero-note { margin-top: 20px; font-size: 15px; color: var(--muted); }
+.hero-note span { color: #1fb38a; margin: 0 6px; }
+.hero-visual { min-width: 0; }
+
+
+
+.prod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.prod { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--ink); transition: border-color .15s, transform .15s; }
+a.prod:hover { border-color: var(--blue); transform: translateY(-2px); }
+.prod .mi-ico { width: 40px; height: 40px; border-radius: 10px; background: var(--blue-l); color: var(--blue); display: grid; place-items: center; margin-bottom: 10px; }
+.prod b { font-family: var(--head); font-size: 18px; font-weight: 600; }
+.prod small { color: var(--muted); font-size: 14px; }
+.go { margin-top: 12px; color: var(--blue); font-weight: 600; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.go.muted { color: var(--muted); font-weight: 500; }
+
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: f; }
+.flow li { position: relative; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; gap: 4px; }
+.flow li:not(:last-child)::after { content: '→'; position: absolute; right: -14px; top: 50%; transform: translateY(-50%); color: var(--muted); background: #fff; font-size: 16px; z-index: 1; }
+.flow-ico { width: 44px; height: 44px; border-radius: 12px; background: var(--blue-l); color: var(--blue); display: grid; place-items: center; margin-bottom: 12px; }
+.flow-n { font-size: 12px; font-weight: 600; color: var(--muted); }
+.flow b { font-family: var(--head); font-size: 18px; font-weight: 600; }
+.flow small { color: var(--muted); font-size: 14px; }
+
+.section.dark { background: var(--navy); color: #b8c3da; }
+.section.dark h2, .section.dark h3 { color: #fff; }
+.eyebrow.light { color: #8fbaf5; }
+.trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+.trust site-icon { color: #8fbaf5; }
+.trust h3 { margin: 16px 0 8px; font-size: 18px; }
+.trust p { line-height: 1.6; font-size: 15px; }
+.trust-link { display: inline-flex; gap: 6px; align-items: center; margin-top: 40px; color: #fff; font-weight: 600; text-decoration: none; }
+
+@media (max-width: 960px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .prod-grid, .trust { grid-template-columns: 1fr 1fr; }
+  .flow { grid-template-columns: 1fr 1fr; }
+  .flow li::after { display: none; }
+}
+@media (max-width: 600px) {
+  .prod-grid, .trust, .flow { grid-template-columns: 1fr; }
+}

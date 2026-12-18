@@ -1,0 +1,115 @@
+<!-- 1. Hero: copy left, real 3-screen MIRA mobile app showcase right -->
+<section class="ph">
+  <div class="ph-copy">
+    <span class="eye">MIRA MOBILE APP <em class="badge-new">Android Live</em></span>
+    <h1>Your entire workspace,<br /><span class="grad">built for every pocket</span></h1>
+    <p>Attendance, leave, approvals, tasks, field visits, payslips, Document Vault and CRM—all inside one fast native app with the security controls IT requires.</p>
+    <div class="ph-cta">
+      <a class="btn-p" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-s" routerLink="/pricing">See pricing</a>
+    </div>
+    <span class="ph-note">Live on Google Play · iOS coming soon · Included with MIRA</span>
+  </div>
+
+  <div class="ph-vis mb-hero-vis">
+    <span class="ph-glow" aria-hidden="true"></span>
+    <div class="hero-phones">
+      <figure class="hp side left">
+        <img src="/mobile-screens/05-field-visits.png" alt="MIRA Field Visits mobile screen" />
+      </figure>
+      <figure class="hp main">
+        <img src="/mobile-screens/01-attendance.png" alt="MIRA Attendance mobile screen" />
+      </figure>
+      <figure class="hp side right">
+        <img src="/mobile-screens/07-document-vault.png" alt="MIRA Document Vault mobile screen" />
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Enterprise Trust & Metrics Bar -->
+<section class="mb-trust wrap" data-reveal>
+  <div class="mt-grid">
+    @for (m of metrics; track m.label) {
+      <div class="mt-cell">
+        <b>{{ m.val }}</b>
+        <span>{{ m.label }}</span>
+      </div>
+    }
+  </div>
+</section>
+
+<!-- 3. All 8 Mobile App Screens Gallery (realistic images for every module at a glance) -->
+<section class="mb-gal wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">COMPLETE MOBILE TOUR</span>
+    <h2>All 8 core screens,<br /><span class="grad">designed for real work</span></h2>
+    <p>From morning clock-in and leave requests to field visits, payslips, Document Vault and CRM—every workflow is native.</p>
+  </div>
+
+  <div class="gal-grid">
+    @for (s of sections; track s.id; let i = $index) {
+      <article class="gal-card" data-reveal [style.--i]="i % 4">
+        <div class="gal-img">
+          <img [src]="s.img" [alt]="s.alt" loading="lazy" />
+        </div>
+        <div class="gal-body">
+          <span class="gal-tag">{{ s.tag }}</span>
+          <h3>{{ s.title }}</h3>
+          <p>{{ s.short }}</p>
+        </div>
+      </article>
+    }
+  </div>
+</section>
+
+<!-- 4. ClickUp Enterprise-style Connected Globe Card: 28+ daily screens -->
+<section class="mb-dir wrap">
+  <div class="sys-card" data-reveal>
+    <div class="sys-left">
+      <span class="eye">EVERYTHING INCLUDED</span>
+      <h2>28+ daily screens,<br />one login &amp; role system.</h2>
+      <p>Every mobile screen mirrors your MIRA web permissions, audit logs and DPDP privacy controls automatically.</p>
+      <div class="sys-pills">
+        @for (label of screenPills; track label; let i = $index) {
+          <span class="sys-pill" [style.animation-delay.s]="i * 0.55">{{ label }}</span>
+        }
+      </div>
+    </div>
+
+    <div class="logo-field" aria-hidden="true">
+      @for (pt of globePoints; track $index) {
+        <span class="logo-tile" [style.--ic]="pt.color">
+          <site-icon [name]="$any(pt.icon)" [size]="22" [stroke]="2" />
+        </span>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- 6. Dark ending (matches all MIRA product pages): FAQ + beam + CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>Mobile app questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faqs; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>See the MIRA Mobile App<br /><span class="g">with your own team</span></h2>
+    <p class="dk-sub" data-reveal>Walk through live clock-ins, approvals, field visits, Document Vault and CRM on mobile in a 30-minute demo.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+  </section>
+</div>

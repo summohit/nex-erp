@@ -1,0 +1,249 @@
+id,key,title,project,est_h,extra_h,logged_h,over_h,logs
+129,CES/0326/..-2,Go Live a Device,F5 uDNS_Phase-13_Kharadi-3-MAH,6,0,162.1,156.1,1
+2081,CES/0926/145-35,Knowledge-transfer sessions (admin & operations) & closure sign-off,DRDO DC & DR-Cisco ACI Leaf/Spine Implementation,2,0,112.7,110.7,1
+62,LEC-5,LLD / HLD preparation,Lenskart Cisco Switch and AP Implementation,6,0,100.0,94.0,2
+1606,CES/0926/06-27,Payslips tab (Payroll module),MIRA (CRM Tool) Development,1,0,87.6,86.6,1
+1522,FCD-34,POA discussion for P2P connectivity and redundancy check,FCBS DC/DR (BOI Implementation),1.5,0,80.9,79.4,1
+137,PP-01-38,Project Management,IIM POC & Implementation (Kolkata),100,0,154.8,54.8,17
+1249,CES/0225/054-23,Configuring and testing MAB and 802.1X authentication on access switch,SMS India - Gujarat,3,0,49.5,46.5,9
+1602,CES/0926/06-24,Field Visit Request & Geo-Fenced Attendance,MIRA (CRM Tool) Development,42,0,87.7,45.7,1
+1530,CES/0725/045 - A-8,Operational Support Onsite,PNB Cisco ACI_Delhi,7,0,51.7,44.7,1
+2129,CES/0826/135A-6,OCI,F5 UDNS Phase 13 Expansion: uDNS_Manesar-8,3,0,47.6,44.6,1
+1292,CES/1125/100-3-19,Re racking/stacking and connectivity of the devices at NDC,Pan 2.0_NDC-1_Delhi,15,0,54.8,39.8,7
+2027,CES/0926/06-135,Candidates (ATS) – Follow-ups,MIRA (CRM Tool) Development,8,0,37.4,29.4,2
+1766,CES/1225/104.1-53,5.2 Baseline (T-30),Airport Authority Cisco SD-Wan DC_Delhi,0.25,0,25.9,25.6,1
+1841,FCD-37,OOB switch to FW connectivity at Yotta,FCBS DC/DR (BOI Implementation),2,0,26.6,24.6,1
+1725,CES/0926/06-102,"Flag ""Compensatory Off"" as the comp-off leave type",MIRA (CRM Tool) Development,0.5,0,24.2,23.7,1
+1731,CES/0926/06-108,"Approve and override days off"" on Approval Requests",MIRA (CRM Tool) Development,1,0,24.2,23.2,1
+1774,CES/0926/06-111,Optional: keep ID and Task columns fixed in the project task table,MIRA (CRM Tool) Development,1,0,24.2,23.2,1
+1090,CES/0126/107.1-14,3.5 Configure vSAN,Raitel_San_Switch_Migration_Secunderabad,1.5,0,24.7,23.2,2
+1734,CES/1225/104.1-21,1.3 DR baseline (read-only),Airport Authority Cisco SD-Wan DC_Delhi,0.75,0,23.6,22.9,1
+1728,CES/0926/06-105,Keep comp-off for days actually worked when a visit is cancelled	Medium	1.5 h,MIRA (CRM Tool) Development,1.5,0,24.2,22.7,1
+1733,CES/1225/104.1-20,1.2 Prepare the transfer host,Airport Authority Cisco SD-Wan DC_Delhi,1,0,23.7,22.7,1
+126,CES/0326/118-2,4.9	Go- Live Device,F5 uDNS_Phase-13_Mangalore-KK,0.08,0,22.4,22.4,1
+1724,CES/0926/06-101,Decide when comp-off is credited: on approval or on clock-in,MIRA (CRM Tool) Development,2,0,24.2,22.2,1
+1729,CES/0926/06-106,Restore a rostered day off when a visit is cancelled,MIRA (CRM Tool) Development,2,0,24.2,22.2,1
+1772,CES/0926/06-109,"redit the missed visits (FVR-0013, FVR-0015, FVR-0017)",MIRA (CRM Tool) Development,2,0,24.2,22.2,1
+1721,CES/0926/06-99,in taks table the project name should also be visible and they should eb clickable when clicked upon task it shouldopen up task detil and when clicked upon project it should open upto project board and when clicke dany where wlese it should open upto field visit detailed page.,MIRA (CRM Tool) Development,2.5,0,24.2,21.7,1
+1730,CES/0926/06-107,Show comp-off earned on the attendance screen,MIRA (CRM Tool) Development,3,0,24.2,21.2,1
+1625,CES/0926/06-36,Reporting and aggregation changes,MIRA (CRM Tool) Development,1,0,22.2,21.2,1
+1248,CES/0225/054-22,Provisioning template update,SMS India - Gujarat,3,0,24.1,21.1,7
+1737,CES/1225/104.1-24,1.6 Backup on DR (off-peak),Airport Authority Cisco SD-Wan DC_Delhi,1,0,20.7,19.7,1
+1747,CES/1225/104.1-34,2.8 Write the command cards,Airport Authority Cisco SD-Wan DC_Delhi,1.75,0,20.6,18.9,1
+2024,CES/0926/06-132,Enhance employee section and fix any bugs,MIRA (CRM Tool) Development,8,0,26.7,18.7,2
+1444,CES/0926/05-8,check forget password,internal testing board - Copy,0.1,0,18.8,18.7,1
+1425,CES/0926/04-8,check forget password,internal testing board,0.1,0,18.8,18.7,1
+1424,CES/0926/04-7,need to do password reset testing,internal testing board,0.5,0,19.1,18.6,2
+1443,CES/0926/05-7,need to do password reset testing,internal testing board - Copy,0.5,0,19.1,18.6,2
+2030,CES/0926/06-137,fix the uppercase and lowercase in email id for onboarding verification,MIRA (CRM Tool) Development,8,0,26.1,18.1,1
+1740,CES/1225/104.1-27,2.1 Confirm DC is isolated,Airport Authority Cisco SD-Wan DC_Delhi,0.33,0,18.3,18.0,1
+1742,CES/1225/104.1-29,2.3 Align the database credentials,Airport Authority Cisco SD-Wan DC_Delhi,0.5,0,18.4,17.9,1
+1741,CES/1225/104.1-28,2.2 Set DC identity to match DR,Airport Authority Cisco SD-Wan DC_Delhi,0.5,0,18.3,17.8,1
+1744,CES/1225/104.1-31,2.5 Post-restore checks on DC,Airport Authority Cisco SD-Wan DC_Delhi,0.5,0,18.3,17.8,1
+1745,CES/1225/104.1-32,2.6 Compare DR with DC,Airport Authority Cisco SD-Wan DC_Delhi,0.67,0,18.3,17.6,1
+1738,CES/1225/104.1-25,"1.7 Copy to Windows and DC, verify hash",Airport Authority Cisco SD-Wan DC_Delhi,1.25,0,18.3,17.1,1
+1746,CES/1225/104.1-33,2.7 Config preview on pilot templates,Airport Authority Cisco SD-Wan DC_Delhi,1.25,0,18.3,17.0,1
+57,FCD-14,"NDI Troubleshooting, Re-imaging, and RMA Validation",FCBS DC/DR (BOI Implementation),6,0,23.0,17.0,1
+1748,CES/1225/104.1-35,3.1 Go-live prep (afternoon),Airport Authority Cisco SD-Wan DC_Delhi,1.25,0,18.2,17.0,1
+2272,CES/0926/06-272,"Inventory: Expiry dropdown – Add ""Expires / No expiry"" dropdown; make date required when Expires is selected (currently expiry handling is unclear).",MIRA (CRM Tool) Development,7,0,23.6,16.6,3
+2113,CES/0926/06-163,for office boy there should be buffer time for early clock in and late clock out so that it doesn't show over time or late,MIRA (CRM Tool) Development,8,0,24.0,16.0,1
+1828,IDB-19,Technical and Onsite Support,IDBI_Implementation,196,0,211.4,15.4,15
+783,CES/1225/111-7,4.5	Alarm AT,F5 uDNS_Phase-12 Exp_Jorahat-NESA,2.5,0,17.0,14.5,1
+114,PP-01-32,DHCP Configuration on Aggregation Switch,IIM POC & Implementation (Kolkata),4,0,18.1,14.1,1
+1304,PP-01-148,Security Network Analytics,IIM POC & Implementation (Kolkata),4,0,17.9,13.9,1
+1704,CES/0926/06-82,All people shift rooster should be renames to shift roster,MIRA (CRM Tool) Development,4,0,17.8,13.8,2
+2271,CES/0926/06-271,"dd Cabinet/Area after Location with ""+ Add new cabinet"" (currently no storage place).",MIRA (CRM Tool) Development,5,0,18.6,13.6,5
+2115,CES/0926/06-165,Add the export/import features in CRM leads and leads contacts,MIRA (CRM Tool) Development,8,0,21.0,13.0,3
+343,CES/0326/...-8,2.2	Site Survey,F5 uDNS_Phase 13-Serisuri DC2-6-TN,4,0,16.7,12.7,1
+51,FCD-9,Ext FW connectivity Go live,FCBS DC/DR (BOI Implementation),3,0,14.1,11.1,1
+119,PP-01-37,Configuration of Aggregation Switch by integrating the looping links into the Core Switch,IIM POC & Implementation (Kolkata),6,0,16.4,10.4,1
+1052,CES/0225/054-4,As build doc revision,SMS India - Gujarat,3,0,13.3,10.3,2
+54,CES/1125/100-4-3,Guiding Nitin to perform POST and IOS upgrade on 20 servers + 20 Network devices (except for ACI components),Pan 2.0_NDC-2_Mumbai,4,0,13.2,9.2,1
+1296,LEC-8,Stacking and Configuration,Lenskart Cisco Switch and AP Implementation,7,0,15.6,8.6,1
+256,CES/0326/.....-19,3.2	Post Port UP - Provisioning,F5 uDNS_Phase-13_Rajkot-GJ,1,0,9.0,8.0,2
+2087,CES/0926/06-148,"Clock-out and Approval screens: default filter from ""Today"" to ""Yesterday"". Wherever the clock-out screen and the approvals screen default their date filter to Today, make it default to Yesterday. Find both screens in frontend/src/app (attendance / approvals).",MIRA (CRM Tool) Development,7,0,14.9,7.9,5
+1753,CES/1225/104.1-40,3.6 Cutover (T0),Airport Authority Cisco SD-Wan DC_Delhi,0.25,0,8.2,7.9,1
+1759,CES/1225/104.1-46,4.3 Confirm DR is isolated,Airport Authority Cisco SD-Wan DC_Delhi,0.25,0,8.2,7.9,1
+1760,CES/1225/104.1-47,4.4 Rollback backup of DR,Airport Authority Cisco SD-Wan DC_Delhi,0.5,0,8.2,7.7,1
+1754,CES/1225/104.1-41,"3.7 Validate at 15, 30 and 60 minutes",Airport Authority Cisco SD-Wan DC_Delhi,1,0,8.2,7.2,1
+1757,CES/1225/104.1-44,4.1 Morning health review,Airport Authority Cisco SD-Wan DC_Delhi,1,0,8.2,7.2,1
+2039,CES/0926/06-142,Board Access Control and Task Permissions,MIRA (CRM Tool) Development,6,0,13.1,7.1,4
+100,FCD-19,AT&T & Singtel BGP Peering – CtrlS DC,FCBS DC/DR (BOI Implementation),2,0,9.0,7.0,1
+2042,CES/0926/09111-12,demo task,Flow Testing Board,1,0,8.0,7.0,1
+1055,CES/1225/104-5,3.5.2 Onboarding the DR vEdge/headend device on controller,Airport Authority Cisco SD-Wan DR_Hyderabad,1,0,7.9,6.9,2
+1314,IDB-8,ACI Fabric Upgrade & APIC replacement,IDBI_Implementation,8,0,14.8,6.8,1
+341,CES/0326/...-6,2.4	Material Receiving and Mounting a device Onsite,F5 uDNS_Phase 13-Serisuri DC2-6-TN,5,0,11.8,6.8,1
+102,FCD-21,Entuity Device Integration Validation,FCBS DC/DR (BOI Implementation),4,0,10.5,6.5,1
+775,CES/1225/107-30,2.2	Site Survey,F5 uDNS_Phase-12 Exp_Moradabad-UPW,4,0,10.5,6.5,2
+93,CES/1125/100-2-1,Site Survey,Pan 2.0_DC-2_Mumbai,2,0,8.5,6.5,2
+292,CES/0825/087-6,Core switch migration plan GDC DC5 Mumbai,GDC DC Mumbai DC5,1,0,7.0,6.0,3
+2216,CES/0726/123-6,Mounting and Receiving,F5 UDNS Phase 13 Expansion: uDNS_Noida-57-6,1,0,7.0,6.0,2
+1269,CES/0225/054-24,Travel,SMS India - Gujarat,3,0,9.0,6.0,1
+1726,CES/0926/06-103,Count branch week offs (2nd/4th Saturday),MIRA (CRM Tool) Development,1,0,6.8,5.8,1
+1749,CES/1225/104.1-36,3.2 Baseline in the window (T-60),Airport Authority Cisco SD-Wan DC_Delhi,0.25,0,5.8,5.6,1
+1752,CES/1225/104.1-39,3.5 GO or NO-GO,Airport Authority Cisco SD-Wan DC_Delhi,0.33,0,5.8,5.5,1
+7,IDB-3,Tetration Rack Shifting DC bellapur,IDBI_Implementation,6,0,11.5,5.5,3
+1765,CES/1225/104.1-52,5.1 Refresh the standby before the window,Airport Authority Cisco SD-Wan DC_Delhi,3.25,0,8.6,5.4,4
+688,CES/1025/097-5-29,2.2	Site Survey,F5 uDNS_Phase 12_Serisuri DC-2-5-TN,4,0,9.3,5.3,1
+1755,CES/1225/104.1-42,3.8 Rollback (only if a time limit is missed),Airport Authority Cisco SD-Wan DC_Delhi,0.5,0,5.8,5.3,1
+1756,CES/1225/104.1-43,3.9 Close the window,Airport Authority Cisco SD-Wan DC_Delhi,0.58,0,5.8,5.2,1
+1763,CES/1225/104.1-50,4.7 Standby refresh routine,Airport Authority Cisco SD-Wan DC_Delhi,0.75,0,5.8,5.1,1
+1735,CES/1225/104.1-22,1.4 Compare local config on DR and DC,Airport Authority Cisco SD-Wan DC_Delhi,0.75,0,5.9,5.1,1
+118,PP-01-36,Configuration of Aggregation Switch for Stack Creation of LVH and Ramanujan,IIM POC & Implementation (Kolkata),2,0,7.1,5.1,1
+1750,CES/1225/104.1-37,"3.3 Fresh backup, copy, verify",Airport Authority Cisco SD-Wan DC_Delhi,1,0,5.8,4.8,1
+774,CES/1225/107-29,2.3	OCI at WH with Template,F5 uDNS_Phase-12 Exp_Moradabad-UPW,5,0,9.7,4.7,2
+1222,CES/0825/084B-7,Client Meeting,GDC_Chennai DC1,1,0,5.5,4.5,2
+1309,FCD-27,Populate the SFP,FCBS DC/DR (BOI Implementation),2,0,6.4,4.4,2
+687,CES/1025/097-5-28,2.3	OCI at WH with Template,F5 uDNS_Phase 12_Serisuri DC-2-5-TN,5,0,9.4,4.4,2
+1624,CES/0926/06-35,Role Gating,MIRA (CRM Tool) Development,1,1.75,7.2,4.4,1
+1761,CES/1225/104.1-48,4.5 Restore on DR,Airport Authority Cisco SD-Wan DC_Delhi,1.5,0,5.8,4.3,1
+1301,CES/1125/100-3-21,The following configurations needs to be completed at NDC devices:,Pan 2.0_NDC-1_Delhi,7.48,0,11.8,4.3,2
+1764,CES/1225/104.1-51,4.8 Failover rehearsal on paper,Airport Authority Cisco SD-Wan DC_Delhi,1.5,0,5.8,4.3,1
+1762,CES/1225/104.1-49,4.6 Compare DC with DR,Airport Authority Cisco SD-Wan DC_Delhi,0.5,0,4.8,4.3,1
+652,CES/1225/104-Delhi-2-10,3.1 Basic config in SD-WAN mode,AIrport Authority India_SPOC_Site_Delhi-2,1,0,5.2,4.2,1
+64,CES/1125/100-4-7,Internal team call,Pan 2.0_NDC-2_Mumbai,1,0,5.2,4.2,3
+1739,CES/1225/104.1-26,1.8 Rollback backup of DC,Airport Authority Cisco SD-Wan DC_Delhi,0.75,0,4.8,4.1,1
+1247,CES/1125/097-8,Cable Tracing,PNB DC-Dwarka (Passive Work - Labelling/Cabling),5,0,9.0,4.0,1
+1751,CES/1225/104.1-38,3.4 Restore on the isolated DC,Airport Authority Cisco SD-Wan DC_Delhi,1.83,0,5.8,4.0,1
+660,CES/1225/104-Kolkatta-8,3.3 Onboarding of cEdges,AIrport Authority India_SPOC_Site_Kolkatta,0.5,0,4.5,4.0,1
+1310,LEC-11,Configuration understanding,Lenskart Cisco Switch and AP Implementation,7,0,10.9,3.9,1
+1128,CES/0625/069-1,Technical Work,F5 uDNS_Phase-11 Exp_Noida-57-DEL,30,0,33.8,3.8,7
+1758,CES/1225/104.1-45,4.2 Backup DC,Airport Authority Cisco SD-Wan DC_Delhi,1,0,4.8,3.8,1
+930,CES/1025/095-30,1.2	Project Plan Prepration & Submission,F5 uDNS_Phase-12_Uppal 4-AP,1,0,4.7,3.7,1
+466,CES/0326/..-11,4.3	UAT Prepare / MBSS Prepare,F5 uDNS_Phase-13_Kharadi-3-MAH,6,0,9.5,3.5,1
+2232,CES/0926/06-254,Excel task import dates a day early,MIRA (CRM Tool) Development,4,0,7.5,3.5,2
+1674,CES/0926/10-4,Honda Project Team Introduction,Honda 6 Plant Implementation,4,0,7.4,3.4,3
+88,CES/1125/100-3-5,TAC call with Cisco Engineer to resolve smart account licensing issue,Pan 2.0_NDC-1_Delhi,1,0,4.3,3.3,1
+41,IDB-5,Technical Discussion (CRD) for ACI.,IDBI_Implementation,6,0,9.3,3.3,3
+1054,CES/0225/054-5,Coordination with Passive team for connectivity.,SMS India - Gujarat,3,0,6.3,3.3,1
+1299,IDB-7,ACI Fabric Upgrade,IDBI_Implementation,8,0,11.2,3.2,1
+773,CES/1225/107-28,2.4	Material Receiving and Mounting a device Onsite,F5 uDNS_Phase-12 Exp_Moradabad-UPW,5,0,8.0,3.0,1
+70,CES/1125/100-4-8,Client virtual call,Pan 2.0_NDC-2_Mumbai,1,0,3.9,2.9,4
+929,CES/1225/104-Delhi-1-10,3.1 Basic config in SD-WAN mode,AIrport Authority India_SPOC_Site_Delhi-1,1,0,3.9,2.9,1
+1712,CES/0926/06-90,and log time in create task modal should have the concept to show the start date an end date and start time and end time from the employees pov,MIRA (CRM Tool) Development,1,0,3.8,2.8,1
+1711,CES/0926/06-89,add ATTACHEMNET option in create task modal,MIRA (CRM Tool) Development,1,0,3.8,2.8,1
+338,CES/0326/...-3,2.6.1	Patching at MPLS Leaf Switch and Port UP status,F5 uDNS_Phase 13-Serisuri DC2-6-TN,0.08,0,2.7,2.6,1
+125,CES/0326/118-1,5.1	Sign-off Confirmation,F5 uDNS_Phase-13_Mangalore-KK,0.08,0,2.7,2.6,1
+478,CES/0326/..-23,"3.1	Power on and Basic Config (Controller, Tool Initiate and OS Upgrade)",F5 uDNS_Phase-13_Kharadi-3-MAH,4,0,6.6,2.6,1
+245,CES/0326/.....-8,4.3	UAT Prepare / MBSS Prepare,F5 uDNS_Phase-13_Rajkot-GJ,5,0,7.6,2.6,1
+460,FCD-26,Access Replication for Access Switch Qty-3_DR Yotta,FCBS DC/DR (BOI Implementation),2,0,4.5,2.5,1
+1056,CES/1225/104-6,3.5.1 Featured Template Configuration & Device Template Configuration,Airport Authority Cisco SD-Wan DR_Hyderabad,1.5,0,3.8,2.3,1
+2243,CES/0926/06-265,Select all and approve change requests,MIRA (CRM Tool) Development,4,0,6.3,2.3,1
+844,CES/1225/103-10,4.1	VA Scan Submission / Coordinate,F5 uDNS_Phase-12_ Mohali-3-Punjab,2,0,4.3,2.3,1
+802,CES/1225/111-26,2.5	Cable Survey,F5 uDNS_Phase-12 Exp_Jorahat-NESA,3,0,5.3,2.3,1
+295,CES/0725/078-4,NDI Upgrade,TNGB CISCO VXLAN,4,0,6.3,2.3,1
+1177,CES/0625/075-30,1.2	Project Plan Preparation & Submission,F5 uDNS_Phase-11 Exp-Siliguri-ROB,1,0,3.3,2.3,2
+1016,CES/1025/096-5,4.4	UAT / MBSS Submission,F5 uDNS_Phase-11 Exp_ Gomti Nagar-UPE,4,0,6.2,2.2,1
+1058,CES/1225/104-8,3.4.1 Configuration on SDWAN router in controller mode.,Airport Authority Cisco SD-Wan DR_Hyderabad,1,0,3.2,2.2,2
+2266,CES/1026/01-12,KPMG Switch configuration in CISCO C9200,General Project,2,0,4.1,2.1,1
+2080,CES/0926/145-34,Hypercare (cutover window; continues post go-live),DRDO DC & DR-Cisco ACI Leaf/Spine Implementation,3,0,5.1,2.1,1
+1743,CES/1225/104.1-30,2.4 Restore on DC,Airport Authority Cisco SD-Wan DC_Delhi,1.5,0,3.5,2.0,1
+2101,CES/0926/06-157,"Update the Employee Drawer to show the candidate's interview history and status. Organize the history, evaluations, and follow-up records into distinct, clearly defined sections within the drawer.",MIRA (CRM Tool) Development,8,0,10.0,2.0,4
+1312,CES/1125/100-4-25,"Identify the issue related to the ports in Rack 2 to 4 which are down and troubleshoot them, along with fixing the cables.",Pan 2.0_NDC-2_Mumbai,7,0,9.0,2.0,1
+501,CES/0326/118-24,4.3	UAT Prepare / MBSS Prepare,F5 uDNS_Phase-13_Mangalore-KK,6,0,8.0,2.0,1
+1091,CES/0126/107.1-15,3.4 Mapping WWN Number on 2 SAN Switch,Raitel_San_Switch_Migration_Secunderabad,1.5,0,3.5,2.0,1
+1223,CES/0825/084B-8,Project Management Planning & Documentation,GDC_Chennai DC1,1,0,3.0,2.0,2
+1286,GEN-4,demo 1,General,1,0,3.0,2.0,2
+1313,CES/1125/100-4-26,Re-connectivity/cabling of devices in DC2,Pan 2.0_NDC-2_Mumbai,7,0,9.0,2.0,1
+2268,CES/0926/06-268,Inventory: add category from modal,MIRA (CRM Tool) Development,4,0,6.0,2.0,1
+2097,CES/0926/06-153,"Make the interview cards and their internal data fields clickable. Clicking a candidate's name must open their ATS Candidate Drawer, and clicking the position must open the corresponding Job Details page.",MIRA (CRM Tool) Development,8,0,9.9,1.9,3
+1035,CES/1025/096-24,2.4	Material Receiving and Mounting a device Onsite,F5 uDNS_Phase-11 Exp_ Gomti Nagar-UPE,5,0,6.9,1.9,2
+2099,CES/0926/06-155,"Display interviews in both Card and Table views, sorted in descending chronological order (newest to oldest).",MIRA (CRM Tool) Development,8,0,9.9,1.9,3
+1696,CES/0926/06-74,BUG: CSV employee imports assign the same shared default password Welcome@123 to every imported account,MIRA (CRM Tool) Development,2,0,3.8,1.8,1
+1701,CES/0926/06-79,If a person is working on any sunday or any day off then they should be automatically eligible for comp-off and 1 comp off should be added in that persons leave balances automatically,MIRA (CRM Tool) Development,2,0,3.8,1.8,1
+337,CES/0326/...-2,2.6.2	Patching at ISP router and Port UP status.,F5 uDNS_Phase 13-Serisuri DC2-6-TN,0.08,0,1.9,1.8,1
+1719,CES/0926/06-97,in field visit every task and project name should be clickable andwhen clicked upon task it shouldopen up task detil and when clicked upon project it should open upto project board and when clicke dany where wlese it should open upto field visit detailed page.,MIRA (CRM Tool) Development,2,0,3.8,1.8,1
+1720,CES/0926/06-98,in field vists have proper filters pipeline,MIRA (CRM Tool) Development,2,0,3.8,1.8,1
+1698,CES/0926/06-76,"Merge balance leave, leave approval, leave application tab with dd filters in all the tabs",MIRA (CRM Tool) Development,2,0,3.8,1.8,1
+1710,CES/0926/06-88,enhance tasks tab and make it have the same flow an ui as workway,MIRA (CRM Tool) Development,2,0,3.8,1.8,1
+146,PP-01-40,Firewall Discussion (Virtual Client Meeting),IIM POC & Implementation (Kolkata),2,0,3.8,1.8,2
+475,CES/0326/..-20,3.4	Tool Integration,F5 uDNS_Phase-13_Kharadi-3-MAH,0.08,0,1.8,1.7,1
+147,CMJ-4,DDoS VDP deployment and integration on Cisco FTD,CMS Jammu SDC Migration and Integration,1,0,2.6,1.6,2
+477,CES/0326/..-22,3.2	Post Port UP - Provisioning,F5 uDNS_Phase-13_Kharadi-3-MAH,1,0,2.4,1.4,1
+25,PP-01-16,"Discover shared services: CCTV/NVR, voice/intercom, access-control — VLAN/subnet/controller/dependency",IIM POC & Implementation (Kolkata),5,0,6.4,1.4,1
+257,CES/0326/.....-20,"3.1	Power on and Basic Config (Controller, Tool Initiate and OS Upgrade)",F5 uDNS_Phase-13_Rajkot-GJ,5,0,6.4,1.4,1
+1150,CES/0825/084B-2,harding template Prepare,GDC_Chennai DC1,1,0,2.4,1.4,1
+1623,CES/0926/06-34,UI Changes 2/2(Filters and KPIs),MIRA (CRM Tool) Development,1,0,2.3,1.3,1
+1036,CES/1025/096-25,2.3	OCI at WH with Template,F5 uDNS_Phase-11 Exp_ Gomti Nagar-UPE,5,0,6.3,1.3,1
+1699,CES/0926/06-77,Add import and export feature in all tabs,MIRA (CRM Tool) Development,2.5,0,3.8,1.3,1
+1707,CES/0926/06-85,If shift rooster for a person is changes for those days the attendance should also be shown with day off symbol,MIRA (CRM Tool) Development,2,0,3.3,1.3,2
+1003,CES/1225/108-22,2.6	Cabling for ISP and MPLS,F5 uDNS_Phase-12 Exp_Kharadi-MAH,8,0,9.2,1.2,2
+2093,CES/1225/104.1-59,AAI SD-WAN Production Issue – Printer 172.29.160.190 Unreachable over RailTel Transport,Airport Authority Cisco SD-Wan DC_Delhi,3,0,4.2,1.2,2
+2121,CES/0926/06-171,Documents centre: change document type,MIRA (CRM Tool) Development,2,0,3.2,1.2,1
+2120,CES/0926/06-170,Profile completion drive,MIRA (CRM Tool) Development,2,0,3.2,1.2,1
+886,CES/1025/097-4-23,2.5	Cable Survey,F5 uDNS_Phase-12_Serisuri DC2-4-TN,3,0,4.2,1.2,1
+493,CES/0326/119-27,"3.1	Power on and Basic Config (Controller, Tool Initiate and OS Upgrade)",F5 uDNS_Phase-13_Ambala-HR,4,0,5.1,1.1,1
+492,CES/0326/119-26,3.3	uDNS Server readiness - Tanent Deployee and uDNS Server Advance Configuration (Including T1/T2 Config),F5 uDNS_Phase-13_Ambala-HR,9,0,10.1,1.1,1
+1005,CES/1225/108-24,2.4	Material Receiving and Mounting a device Onsite,F5 uDNS_Phase-12 Exp_Kharadi-MAH,5,0,6.1,1.1,2
+17,PP-01-8,Record per-port status/speed/duplex/description; flag live undescribed ports,IIM POC & Implementation (Kolkata),3,0,4.1,1.1,1
+1706,CES/0926/06-84,In leave approval page the person who has applied for leave their name si not visible in the table. and after applied by a person for a particular day they should be marked on leave for that day in advance and should be shown in the attendance section also,MIRA (CRM Tool) Development,3,0,4.1,1.1,1
+479,CES/0326/..-24,2.6.3	ISP & MPLS Readiness,F5 uDNS_Phase-13_Kharadi-3-MAH,8,0,9.0,1.0,1
+1285,GEN-3,things need to done,General,2,0,3.0,1.0,1
+1675,FCD-35,Failover test at DR Yotta,FCBS DC/DR (BOI Implementation),2,0,2.9,0.9,2
+1018,CES/1025/096-7,4.2	VA Scan Go-ahead,F5 uDNS_Phase-11 Exp_ Gomti Nagar-UPE,2,0,2.9,0.9,1
+1945,CES/0926/06-123,create a pop-up modal for showing the reminder what all doccuments where not uploaded and remind them to upload,MIRA (CRM Tool) Development,8,0,8.9,0.9,3
+2201,CES/0926/06-229,Implement Shift Change Functionality in Attendance Management,MIRA (CRM Tool) Development,13.5,0,14.4,0.9,2
+254,CES/0326/.....-17,3.4	Tool Integration,F5 uDNS_Phase-13_Rajkot-GJ,0.08,0,0.9,0.9,1
+1621,CES/1125/100-3-30,Cisco Email Gateway Deployment,Pan 2.0_NDC-1_Delhi,6,0,6.9,0.9,1
+1971,CES/1125/100-3-56,Testing for DC-1 to DC-2 Tunnel created for MPLS Taxnet and replication,Pan 2.0_NDC-1_Delhi,2,0,2.9,0.9,1
+2102,CES/0926/06-158,"Update the Employee Profile section to allow users to manage their uploaded profile photos (add, edit, change, download, and delete).",MIRA (CRM Tool) Development,7,0,7.8,0.8,3
+307,CES/0326/.....-31,1.2	Project Plan Prepration & Submission,F5 uDNS_Phase-13_Rajkot-GJ,1.08,0,1.9,0.8,1
+2036,CES/0926/06-139,"Add searchable multi-select dropdowns for Project Coordinators, Technical Architects, Lead Engineers, and Support Engineers (renamed from Assigned Users).",MIRA (CRM Tool) Development,2,0,2.8,0.8,4
+1040,CES/1025/096-29,1.2	Project Plan Prepration & Submission,F5 uDNS_Phase-11 Exp_ Gomti Nagar-UPE,1,0,1.8,0.8,1
+1307,LEC-10,Remote Support,Lenskart Cisco Switch and AP Implementation,7,0,7.8,0.8,1
+2006,CES/1125/100-4-62,End-to-End testing of the complete DC1–NDC1 Replication and MPLS TaxNet connectivity,Pan 2.0_NDC-2_Mumbai,2,0,2.8,0.8,2
+209,CES/0326/119A-16,3.4.1	NIAM,F5 uDNS_Phase-13_Patna-BR,0.08,0,0.8,0.7,1
+2096,CES/0926/06-152,"Update the Interview section within the ATS Candidate Drawer to include a ""Remarks"" field and a status dropdown (e.g., Selected, Rejected). Add a submit action so HR can review the remarks and update the candidate's stage directly from the drawer.",MIRA (CRM Tool) Development,5.5,0,6.2,0.7,2
+2038,CES/0926/06-141,Backend Integration and Role Assignment Logic,MIRA (CRM Tool) Development,6,0,6.6,0.6,2
+253,CES/0326/.....-16,3.4.1	NIAM,F5 uDNS_Phase-13_Rajkot-GJ,0.08,0,0.7,0.6,2
+1030,CES/1025/096-19,2.6.3	ISP & MPLS Readiness,F5 uDNS_Phase-11 Exp_ Gomti Nagar-UPE,8,0,8.6,0.6,1
+662,CES/1225/104-Kolkatta-10,3.1 Basic config in SD-WAN mode,AIrport Authority India_SPOC_Site_Kolkatta,1,0,1.6,0.6,1
+1050,CES/0225/054-2,As build doc changes + backup import,SMS India - Gujarat,7,0,7.5,0.5,1
+1786,CES/1224/050-5,Internal sync up with NTT Team on the covered and pending scope,ZTNA DC Kolkata & DR Bangalore,0.5,0,1.0,0.5,1
+210,CES/0326/119A-17,3.4	Tool Integration,F5 uDNS_Phase-13_Patna-BR,0.08,0,0.6,0.5,1
+2135,CES/0926/06-184,One Approvals inbox,MIRA (CRM Tool) Development,2,0,2.5,0.5,1
+2133,CES/0926/06-182,Shift roster shows work location,MIRA (CRM Tool) Development,2,0,2.5,0.5,1
+2132,CES/0926/06-181,Attendance KPIs drill-down,MIRA (CRM Tool) Development,2,0,2.5,0.5,1
+133,FCD-22,Port mapping sheet for server migration at Yotta,FCBS DC/DR (BOI Implementation),2,0,2.5,0.5,1
+1705,CES/0926/06-83,Clock out approvals should be shown in attendance tab only at the top right corner,MIRA (CRM Tool) Development,3,0,3.5,0.5,1
+686,CES/1025/097-5-27,2.4	Material Receiving and Mounting a device Onsite,F5 uDNS_Phase 12_Serisuri DC-2-5-TN,5,0,5.4,0.4,1
+801,CES/1225/111-25,2.6	Cabling for ISP and MPLS,F5 uDNS_Phase-12 Exp_Jorahat-NESA,8,0,8.4,0.4,1
+932,CES/1225/104-1,SPOC Site Plan preparation,Airport Authority Cisco SD-Wan DR_Hyderabad,1,0,1.4,0.4,1
+2206,CES/0926/06-234,Implement Multiple Download Options in Employee Profile,MIRA (CRM Tool) Development,14,0,14.4,0.4,2
+1736,CES/1225/104.1-23,1.5 Space and snapshot,Airport Authority Cisco SD-Wan DC_Delhi,0.75,0,1.1,0.4,1
+2269,CES/0926/06-269,Inventory: dynamic Location field,MIRA (CRM Tool) Development,5,0,5.3,0.3,2
+115,PP-01-33,WLC Troubleshooting for Frequent User Disconnections,IIM POC & Implementation (Kolkata),2,0,2.3,0.3,1
+2244,CES/0926/06-266,Assigned team names on change requests,MIRA (CRM Tool) Development,8,0,8.3,0.3,2
+661,CES/1225/104-Kolkatta-9,3.2 Bootstrap configuration of SD-WAN router,AIrport Authority India_SPOC_Site_Kolkatta,1,0,1.3,0.3,1
+248,CES/0326/.....-11,3.4.6	BIND,F5 uDNS_Phase-13_Rajkot-GJ,0.08,0,0.4,0.3,1
+975,CES/1225/110-24,2.6	Cabling for ISP and MPLS,F5 uDNS_Phase-12 Exp_ Mohali-4-Punjab,8,0,8.3,0.3,1
+304,CES/0326/.....-28,2.2	Site Survey,F5 uDNS_Phase-13_Rajkot-GJ,4,0,4.2,0.2,1
+252,CES/0326/.....-15,3.4.2	My Com,F5 uDNS_Phase-13_Rajkot-GJ,0.08,0,0.3,0.2,1
+862,CES/1225/103-28,2.2	Site Survey,F5 uDNS_Phase-12_ Mohali-3-Punjab,4,0,4.2,0.2,1
+651,CES/1225/104-Delhi-2-9,3.2 Bootstrap configuration of SD-WAN router,AIrport Authority India_SPOC_Site_Delhi-2,1,0,1.2,0.2,1
+1,CES/0825/087-1,Client discussion call for core switch migration,GDC DC Mumbai DC5,0.75,0,0.9,0.2,1
+1603,CES/0926/06-25,MIRA Brand Color System & Premium UI Transformation,MIRA (CRM Tool) Development,2,0,2.1,0.1,2
+249,CES/0326/.....-12,3.4.5	ITNM,F5 uDNS_Phase-13_Rajkot-GJ,0.08,0,0.2,0.1,1
+502,CES/0326/118-25,3.4	Tool Integration,F5 uDNS_Phase-13_Mangalore-KK,0.5,0,0.6,0.1,1
+1708,CES/0926/06-86,"in table only show the following column- code, project name, status, PM",MIRA (CRM Tool) Development,4,0,4.1,0.1,1
+1028,CES/1025/096-17,3.2	Post Port UP - Provisioning,F5 uDNS_Phase-11 Exp_ Gomti Nagar-UPE,1,0,1.1,0.1,1
+1051,CES/0225/054-3,Final changes on as build doc,SMS India - Gujarat,3,0,3.1,0.1,1
+1936,CES/0926/06-118,"Require a reason with evidence when moving a ticket, and save it as a comment",MIRA (CRM Tool) Development,4,0,4.1,0.1,1
+1792,LEC-24,Technical and Passive On-site Support,Lenskart Cisco Switch and AP Implementation,8,0,8.0,0.0,3
+1794,LEC-26,Technical and Passive On-site Support,Lenskart Cisco Switch and AP Implementation,8,0,8.0,0.0,2
+251,CES/0326/.....-14,3.4.3	SNMP,F5 uDNS_Phase-13_Rajkot-GJ,0.08,0,0.1,0.0,1
+1713,CES/0926/06-91,project name should show with task in task list tasks and both task name an dproject name should be clickable and open to detailed page of project and task which ever is clicked,MIRA (CRM Tool) Development,4.5,0,4.5,0.0,1
+2037,CES/0926/06-140,Project Creation Modal UI and Role Assignment,MIRA (CRM Tool) Development,6.5,0,6.6,0.0,2
+595,CES/1225/109-5,4.4	UAT / MBSS Submission,F5 uDNS_Phase-12 Exp_ Manesar Bind Server HA-DEL,4,0,4.0,0.0,2
+2095,CES/0926/06-151,"Implement role-based access control for signed offer letters: once a candidate signs an offer letter, restrict the ability to move that candidate to ""On Hold"" or ""Rejected"" exclusively to the Super Admin.",MIRA (CRM Tool) Development,4,0,4.0,0.0,4
+597,CES/1225/109-7,4.2	VA Scan Go-ahead,F5 uDNS_Phase-12 Exp_ Manesar Bind Server HA-DEL,2,0,2.1,0.0,2
+600,CES/1225/109-10,3.4.5	ITNM,F5 uDNS_Phase-12 Exp_ Manesar Bind Server HA-DEL,0.5,0,0.5,0.0,2
+598,CES/1225/109-8,4.1	VA Scan Submission / Coordinate,F5 uDNS_Phase-12 Exp_ Manesar Bind Server HA-DEL,2,0,2.0,0.0,2
+601,CES/1225/109-11,3.4.4	IP-PMS (Vegayan),F5 uDNS_Phase-12 Exp_ Manesar Bind Server HA-DEL,0.5,0,0.5,0.0,2
+593,CES/1225/109-3,4.6	HW AT,F5 uDNS_Phase-12 Exp_ Manesar Bind Server HA-DEL,2.5,0,2.5,0.0,2
+504,CES/0326/118-27,"3.1	Power on and Basic Config (Controller, Tool Initiate and OS Upgrade)",F5 uDNS_Phase-13_Mangalore-KK,4,0,4.0,0.0,1
+250,CES/0326/.....-13,3.4.4	IP-PMS (Vegayan),F5 uDNS_Phase-13_Rajkot-GJ,0.08,0,0.1,0.0,1
+602,CES/1225/109-12,3.4.3	SNMP,F5 uDNS_Phase-12 Exp_ Manesar Bind Server HA-DEL,0.5,0,0.5,0.0,2
+1793,LEC-25,Technical and Passive On-site Support,Lenskart Cisco Switch and AP Implementation,8,0,8.0,0.0,1
+859,CES/1225/103-25,2.5	Cable Survey,F5 uDNS_Phase-12_ Mohali-3-Punjab,3,0,3.0,0.0,1
+2094,CES/0926/06-150,Add a filter in the Candidates (ATS) table and Kanban board to search for the HR representative assigned to a specific job.,MIRA (CRM Tool) Development,7,0,7.1,0.0,4

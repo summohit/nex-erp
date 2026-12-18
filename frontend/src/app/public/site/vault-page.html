@@ -1,0 +1,333 @@
+<!-- 1. Hero (Home layout): copy left, live vault window (Docs + Sheets preview) right -->
+<section class="ph">
+  <div class="ph-copy">
+    <span class="eye">DOCUMENT VAULT IN MIRA <em class="badge-new">New</em></span>
+    <h1>Every policy,<br /><span class="grad">in the right hands</span></h1>
+    <p>One safe home for policies, SOPs, spreadsheets and forms. Each file reaches only the people it is meant for, carries their name as a watermark, and keeps every version.</p>
+    <div class="ph-cta">
+      <a class="btn-p" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-s" routerLink="/pricing">See pricing</a>
+    </div>
+    <span class="ph-note">Your existing files imported for you · Works on the MIRA app</span>
+  </div>
+
+  <div class="ph-vis">
+    <span class="ph-glow" aria-hidden="true"></span>
+    <div class="vw-win">
+      <div class="lw-top"><span class="ws"><img src="/mira-small-logo.png" alt="" />Acme Industries</span><span class="lw-s">Search documents ⌘K</span></div>
+      <div class="vw-body">
+        <div class="vw-list">
+          <div class="vw-h"><b>HR Policies &amp; Sheets</b><span class="up"><site-icon name="arrow" [size]="13" /> Upload</span></div>
+          @for (f of files; track f.n; let i = $index) {
+            <button type="button" class="vw-r" [class.on]="sel() === i" [attr.aria-pressed]="sel() === i" (click)="pickFile(i)">
+              <i class="ft {{ f.c }}">{{ f.t }}</i>
+              <span class="nm"><b>{{ f.n }}</b><small>{{ f.aud }} · {{ f.v }}</small></span>
+              <span class="chip" [class.ok]="f.st === 'Live'" [class.wait]="f.st !== 'Live'">{{ f.st }}</span>
+            </button>
+          }
+        </div>
+        <div class="vw-doc">
+          @for (k of [sel()]; track k) {
+            @if (files[k].kind === 'sheet') {
+              <div class="pg sheet-pg">
+                <span class="wm" aria-hidden="true">Karan Shah · EMP0142 · 18 Dec 2026</span>
+                <small class="pg-t">{{ files[k].t }} · {{ files[k].v }}</small>
+                <h4>{{ files[k].n }}</h4>
+                <div class="mini-sheet">
+                  <div class="ms-h"><span>#</span><span>Date</span><span>Holiday</span><span>Type</span></div>
+                  @for (row of sheetRows; track row[0]) {
+                    <div class="ms-r"><span>{{ row[0] }}</span><span>{{ row[1] }}</span><b>{{ row[2] }}</b><em>{{ row[3] }}</em></div>
+                  }
+                </div>
+                <div class="pg-ai"><site-icon name="sparkles" [size]="12" /> {{ files[k].summary }}</div>
+              </div>
+            } @else {
+              <div class="pg">
+                <span class="wm" aria-hidden="true">Karan Shah · EMP0142 · 18 Dec 2026</span>
+                <small class="pg-t">{{ files[k].t }} · {{ files[k].v }}</small>
+                <h4>{{ files[k].n }}</h4>
+                <i style="--w:92%"></i><i style="--w:84%"></i><i style="--w:96%"></i><i style="--w:60%"></i>
+                <i class="gap" style="--w:88%"></i><i style="--w:78%"></i><i style="--w:90%"></i>
+                <div class="pg-ai"><site-icon name="sparkles" [size]="12" /> {{ files[k].summary }}</div>
+              </div>
+            }
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Without / With -->
+<section class="ow wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">WHY MIRA DOCUMENT VAULT</span>
+    <h2>Stop sharing policies<br /><span class="grad">on WhatsApp and email</span></h2>
+    <p>Your documents and sheets live in the same workspace as your people, so the right file always reaches the right person.</p>
+  </div>
+  <div class="ow-grid" data-reveal>
+    <div class="ow-col old">
+      <h3>Without the Vault</h3>
+      <ul>
+        <li>Policies forwarded on WhatsApp, then forwarded again</li>
+        <li>Nobody knows which version is the latest</li>
+        <li>Confidential files reach people they shouldn't</li>
+        <li>Outdated SOPs stay in use for years</li>
+      </ul>
+    </div>
+    <div class="ow-col new">
+      <h3>With the Vault</h3>
+      <ul>
+        <li><b>One home</b> for every policy, SOP, sheet and form</li>
+        <li><b>Full version history</b> with the latest always on top</li>
+        <li><b>Audience rules and watermarks</b> on every file</li>
+        <li><b>Review and expiry dates</b> that remind you</li>
+      </ul>
+      <a class="btn-s" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="16" /></a>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Docs-style ruled rows: Targeted. Protected. Lasting. -->
+<section class="vr wrap">
+  <div class="sec-h" data-reveal>
+    <h2>A vault that works<br /><span class="grad">the way your company does</span></h2>
+    <p>Targeted. Protected. Lasting.</p>
+  </div>
+  <div class="vr-grid">
+    <div class="vr-row" data-reveal>
+      <div class="vr-copy">
+        <span class="eye">TARGETED</span>
+        <h3>The right file for the right people</h3>
+        <p>Choose who can see a document by department, location, role or grade. Anyone who matches any rule gets it, on the web and on the app.</p>
+      </div>
+      <div class="vr-ui">
+        <small class="cap">Who can see “Travel Allowance Rules”</small>
+        <div class="rules">
+          <span class="rule"><i>Department</i> Operations</span>
+          <span class="rule"><i>Location</i> Noida</span>
+          <span class="rule"><i>Role</i> Field Engineer</span>
+          <span class="rule add">+ Add rule</span>
+        </div>
+        <div class="reach"><span>Visible to</span><b class="num" data-to="64">64</b><span>people</span><div class="faces"><i class="av">K</i><i class="av g">M</i><i class="av a">R</i><i class="av">S</i><em>+60</em></div></div>
+      </div>
+    </div>
+    <div class="vr-row flip" data-reveal>
+      <div class="vr-copy">
+        <span class="eye">PROTECTED</span>
+        <h3>Every page carries the reader's name</h3>
+        <p>Documents open with a watermark of the viewer's name, employee code and date, so a screenshot or a printout always shows where it came from.</p>
+      </div>
+      <div class="vr-ui">
+        <div class="wmk">
+          <div class="wmk-pg">
+            <b>Code of Conduct</b>
+            <i style="--w:94%"></i><i style="--w:86%"></i><i style="--w:91%"></i>
+            <i style="--w:64%"></i><i style="--w:88%"></i><i style="--w:74%"></i>
+          </div>
+          <span class="wmk-t">Meera Nair · EMP0088 · 18 Dec</span>
+          <span class="wmk-t two">Meera Nair · EMP0088 · 18 Dec</span>
+          <span class="lock"><site-icon name="lock" [size]="14" /> Watermarked</span>
+        </div>
+      </div>
+    </div>
+    <div class="vr-row" data-reveal>
+      <div class="vr-copy">
+        <span class="eye">LASTING</span>
+        <h3>Nothing gets lost. Nothing gets outdated.</h3>
+        <p>Every save is a new version. Name the important ones, open any earlier one, and restore it with a click, while the old files stay safely stored.</p>
+      </div>
+      <div class="vr-ui">
+        <small class="cap">Version history · Leave Policy 2027</small>
+        <div class="tl">
+          <div class="tl-r cur"><i></i><span><b>Current version</b><small>Today, 3:27 PM · Ananya</small></span><em class="pill">Final for 2027</em></div>
+          <div class="tl-r" tabindex="0"><i></i><span><b>CL accrual updated</b><small>12 Dec, 11:04 AM · Ananya</small></span><em class="rs">Restore</em></div>
+          <div class="tl-r" tabindex="0"><i></i><span><b>Probation section added</b><small>2 Dec, 4:40 PM · Rohit</small></span><em class="rs">Restore</em></div>
+          <div class="tl-r"><i></i><span><b>Created</b><small>20 Nov, 10:12 AM · Ananya</small></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Sheets-style showcase: accessible tabs + live window -->
+<section class="sc wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">DOCUMENT VAULT</span>
+    <h2>More than <span class="grad">a shared folder</span></h2>
+    <p>Target, edit, review and audit every document and spreadsheet without leaving MIRA.</p>
+  </div>
+  <div class="sc-grid" data-reveal>
+    <div class="sc-tabs" role="tablist" aria-label="Document Vault capabilities" aria-orientation="vertical">
+      @for (t of tabs; track t.k; let i = $index) {
+        <button
+          type="button"
+          role="tab"
+          [id]="'vault-tab-' + i"
+          class="sc-tab"
+          [class.on]="tab() === i"
+          [attr.aria-selected]="tab() === i"
+          [attr.tabindex]="tab() === i ? 0 : -1"
+          (click)="pickTab(i)"
+          (keydown)="onTabKey($event, i)">
+          <span class="eye">{{ t.k }}</span>
+          <h3>{{ t.t }}</h3>
+          @if (tab() === i) { <p>{{ t.b }}</p> }
+          <span class="bar" aria-hidden="true"><u [class.run]="tab() === i && !tabPaused()"></u></span>
+        </button>
+      }
+    </div>
+    <div class="sc-view" role="tabpanel" [attr.aria-labelledby]="'vault-tab-' + tab()" tabindex="0">
+      @for (k of [tab()]; track k) {
+        <div class="sc-pane">
+          @switch (k) {
+            @case (0) {
+              <div class="aud">
+                <div class="aud-h"><b>Audience</b><small>Anyone matching any rule</small></div>
+                @for (g of [['Departments', ['Operations', 'Engineering']], ['Locations', ['Noida', 'Gurugram']], ['Roles', ['Field Engineer']], ['Grades', ['G3', 'G4']]]; track g[0]; let gi = $index) {
+                  <div class="aud-r" [style.--d]="gi"><span>{{ g[0] }}</span><div>@for (c of g[1]; track c) { <em>{{ c }}</em> }</div></div>
+                }
+                <div class="aud-f"><site-icon name="users" [size]="15" /> 64 people will see this document</div>
+              </div>
+            }
+            @case (1) {
+              <div class="ed">
+                <div class="ed-bar">
+                  <i class="ft" [class.g]="edMode() === 'sheet'" [class.b]="edMode() === 'doc'">{{ edMode() === 'sheet' ? 'XLSX' : 'DOCX' }}</i>
+                  <b>{{ edMode() === 'sheet' ? 'Holiday List · Noida' : 'Travel Allowance Rules' }}</b>
+                  <div class="ed-sw" role="group" aria-label="Editor file type">
+                    <button type="button" [class.on]="edMode() === 'doc'" (click)="edMode.set('doc')">Doc</button>
+                    <button type="button" [class.on]="edMode() === 'sheet'" (click)="edMode.set('sheet')">Sheet</button>
+                  </div>
+                  <span class="save">Ctrl+S · Save v3</span>
+                </div>
+                @if (edMode() === 'doc') {
+                  <div class="ed-tools"><span>B</span><span>I</span><span>U</span><span class="sep"></span><span>H1</span><span>≡</span><span>•</span></div>
+                  <div class="ed-pg">
+                    <h4>3. Per-km rates</h4>
+                    <i style="--w:94%"></i><i style="--w:88%"></i>
+                    <p>{{ typed() }}<span class="caret"></span></p>
+                    <i style="--w:72%"></i>
+                  </div>
+                } @else {
+                  <div class="ed-fx"><em>fx</em><code>=COUNTA(C2:C6)</code><span>5 holidays</span></div>
+                  <div class="ed-sheet">
+                    <div class="es-h"><span></span><span>A · Date</span><span>B · Occasion</span><span>C · Type</span></div>
+                    @for (r of sheetRows; track r[0]) {
+                      <div class="es-r" [class.hi]="r[0] === '3'"><span>{{ r[0] }}</span><span>{{ r[1] }}</span><b>{{ r[2] }}</b><em>{{ r[3] }}</em></div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            @case (2) {
+              <div class="rv">
+                <div class="rv-h"><b>Due for review</b><small>Next 30 days</small></div>
+                @for (r of [['Site Safety SOP', 'Expires 31 Dec', 'wait', 92], ['Travel Allowance Rules', 'Review 5 Jan', 'ip', 70], ['Leave Policy 2027', 'Review 1 Mar', 'ok', 30]]; track r[0]; let ri = $index) {
+                  <div class="rv-r" [style.--d]="ri"><span><b>{{ r[0] }}</b><small>{{ r[1] }}</small></span><i><u [style.--w.%]="r[3]" [class]="r[2]"></u></i><span class="chip {{ r[2] }}">{{ r[2] === 'wait' ? 'Urgent' : r[2] === 'ip' ? 'Soon' : 'On track' }}</span></div>
+                }
+              </div>
+            }
+            @case (3) {
+              <div class="aud-log">
+                <div class="rv-h"><b>Audit log</b><small>Code of Conduct</small></div>
+                @for (a of [['K', 'Karan Shah', 'acknowledged v7', '3:41 PM', ''], ['M', 'Meera Nair', 'downloaded', '3:12 PM', 'g'], ['A', 'Ananya Rao', 'uploaded v7', '11:04 AM', 'a'], ['R', 'Rohit Verma', 'viewed', '10:20 AM', '']]; track $index; let ai = $index) {
+                  <div class="au-r" [style.--d]="ai"><i class="av {{ a[4] }}">{{ a[0] }}</i><span><b>{{ a[1] }}</b> {{ a[2] }}</span><small>{{ a[3] }}</small></div>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- 5. AI -->
+<section class="ai wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">MIRA AI</span>
+    <h2>AI that knows your policies<br /><span class="grad">as well as HR does</span></h2>
+  </div>
+  <div class="ai2">
+    <article class="ai-c" data-reveal style="--i:0">
+      <div class="ai-v v2">
+        <div class="chat q">How many CLs do I get in my first year?</div>
+        <div class="chat a"><site-icon name="sparkles" [size]="13" /> 10 CL a year, credited 1.5 a month. On probation, leave is unpaid. <u>Leave Policy 2027 · p.3 · AI summary</u></div>
+      </div>
+      <span class="eye">ASK MIRA &amp; AI SUMMARIES</span>
+      <h3>Answers with the page they came from</h3>
+      <p>MIRA summarizes PDFs, images and scanned policies per version so employees get plain-English answers with a link to the exact source.</p>
+    </article>
+    <article class="ai-c" data-reveal style="--i:1">
+      <div class="ai-v v1">
+        <div class="nr-h"><site-icon name="bell" [size]="13" /> Vault notices &amp; reminders · this week</div>
+        <div class="nr-r"><i class="av a">!</i><span>Site Safety SOP</span><b>expires</b><em>31 Dec</em></div>
+        <div class="nr-r"><i class="av">R</i><span>Code of Conduct v7</span><b>ack 58/64</b><em>due 5 Jan</em></div>
+        <div class="nr-r"><i class="av g">✓</i><span>Holiday List 2027</span><b>uploaded</b><em>today</em></div>
+      </div>
+      <span class="eye">NOTICES &amp; REMINDERS</span>
+      <h3>Your documents, kept current and acknowledged</h3>
+      <p>Track mandatory policy acknowledgements and get notified before review or expiry dates lapse, so no outdated policy stays in use.</p>
+    </article>
+  </div>
+</section>
+
+<!-- 6. Plus, everything you need -->
+<section class="px wrap">
+  <div class="sec-h" data-reveal><h2>Plus, everything you need <span class="grad">to stay in control</span></h2></div>
+  <div class="px-grid">
+    @for (x of plus; track x.t; let i = $index) {
+      <div class="px-c" data-reveal [style.--i]="i">
+        <span class="px-i"><site-icon [name]="$any(x.i)" [size]="20" [stroke]="2" /></span>
+        <h3>{{ x.t }}</h3>
+        <p>{{ x.b }}</p>
+      </div>
+    }
+  </div>
+</section>
+
+<!-- 7. Platform -->
+<section class="pf wrap">
+  <div class="sec-h" data-reveal>
+    <span class="eye">THE MIRA PLATFORM</span>
+    <h2>The Vault is <span class="grad">just the beginning</span></h2>
+    <p>Every module reads the same employee record, so documents, people, time and pay stay connected.</p>
+  </div>
+  <div class="pf-grid">
+    @for (m of platform; track m.t; let i = $index) {
+      <a class="pf-c" [routerLink]="m.r" data-reveal [style.--i]="i">
+        <span class="pf-i"><site-icon [name]="$any(m.i)" [size]="18" [stroke]="2" /></span>
+        <span><b>{{ m.t }}</b><small>{{ m.b }}</small></span>
+        <site-icon class="go" name="arrow" [size]="16" />
+      </a>
+    }
+  </div>
+</section>
+
+<!-- 8. Dark ending (matches People product pages & Home): FAQ + beam + CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>Document Vault questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faqs; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openQ() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="openQ.set(openQ() === i ? -1 : i)" [attr.aria-expanded]="openQ() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>See Document Vault with<br /><span class="g">your own policies &amp; sheets</span></h2>
+    <p class="dk-sub" data-reveal>We set it up with your folders, watermarks and audience rules, and walk you through it.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+  </section>
+</div>

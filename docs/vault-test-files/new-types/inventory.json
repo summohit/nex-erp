@@ -1,0 +1,5 @@
+{
+  "site": "Noida",
+  "vlans": [10, 20, 30],
+  "firewall": {"model": "FG-100F"}
+}
