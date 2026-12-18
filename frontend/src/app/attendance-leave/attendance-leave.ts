@@ -4636,6 +4636,13 @@ export class AttendanceLeaveComponent implements OnInit {
           tooltip = 'On Leave';
           if (!isWeekend) workingDaysCount++;
         }
+        // 18 Dec 2026: a day saved as Present / Half Day with no punch — an
+        // approved regularization or a Team Timeline correction. The admin grid
+        // already shows these as worked; this view fell through to "Absent".
+        else if (log && !log.clockIn && (log.status === 'PRESENT' || log.status === 'HALF_DAY')) {
+          status = log.status === 'HALF_DAY' ? 'Half Day' : 'Present';
+          tooltip = log.status === 'HALF_DAY' ? 'Half Day (set by HR / regularization)' : 'Present (approved regularization / set by HR)';
+        }
         else if (log && log.clockIn) {
           const clockInDate = new Date(log.clockIn);
 
@@ -4737,6 +4744,8 @@ export class AttendanceLeaveComponent implements OnInit {
         const isHol = d.status === 'Holiday';
         const worked = ['Present', 'Late', 'Half Day'].includes(d.status);
 
+        // Same basis as the admin grid: leave days sit outside the fraction.
+        if (d.status === 'On Leave') continue;
         if (!isWeekend && !isHol) {
           totalWd++;
         } else if (worked) {
