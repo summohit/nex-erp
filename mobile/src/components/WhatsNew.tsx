@@ -23,6 +23,10 @@ const RELEASES: Release[] = [
   {
     version: '2.5.6',
     items: [
+      { text: 'New: Document Vault. Open company documents with previews, and see what is new since you last looked.' },
+      { text: 'Clocking in outside the office now asks for a live photo.' },
+      { text: 'New: Work report and WFH report.', roles: [...ADMINS, 'HR'] },
+      { text: 'New: Quotations, and Privacy (consents, data erasure, breaches).', roles: ADMINS },
       { text: 'Approvals → Extra hours: approve or reject the extra project hours and budget your PMs ask for. You get a notification when a new request comes in.', roles: ADMINS },
       { text: 'Payslips: if money is paid to you later for a month (for example a deduction refunded), its supplementary payslip shows here with a PDF to download.' },
     ],

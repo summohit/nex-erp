@@ -127,8 +127,8 @@ android {
         // Keep versionName in step with backend/uploads/app/version.json, which
         // drives the version label on the landing page's download button and the in-app
         // update check; also keep src/appVersion.ts in step.
-        versionCode 255
-        versionName "2.5.5"
+        versionCode 256
+        versionName "2.5.6"
     }
     signingConfigs {
         debug {
