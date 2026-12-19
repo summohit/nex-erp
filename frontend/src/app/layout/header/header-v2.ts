@@ -41,6 +41,7 @@ import { OutsideOfficeAnswer, OutsideOfficeService } from '../../shared/services
 import { UploadService } from '../../services/upload.service';
 import { PushNotificationsService } from '../../services/push-notifications.service';
 import { ProjectsService } from '../../services/projects';
+import { CHAT_ICON } from '../../chat/chat-icon';
 import { VaultService } from '../../services/vault.service';
 
 @Component({
@@ -672,6 +673,12 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
   openVault() {
     this.isProfileMenuOpen.set(false);
     window.open('/vault', '_blank');
+  }
+
+  readonly chatIcon = CHAT_ICON;
+  /** Chat opens as its own app in a new tab, like Vault (19 Dec 2026). */
+  openChat() {
+    window.open('/chat', '_blank');
   }
 
   /** Arrange menu now lives in the profile menu (14 Dec 2026). */

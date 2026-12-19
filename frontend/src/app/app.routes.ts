@@ -68,6 +68,8 @@ export const routes: Routes = [
   // Document Vault (14 Dec 2026): its own app in its own browser tab, with
   // its own top bar and sidebar (outside MIRA's layout). Same login.
   // OnlyOffice editor (16 Dec 2026): full tab, outside the Vault frame.
+  // Chat (19 Dec 2026): Teams-style chat, its own app in its own tab like Vault.
+  { path: 'chat', canActivate: [authGuard], loadComponent: () => import('./chat/chat-shell').then(m => m.ChatShellComponent) },
   { path: 'vault/edit/:id', canActivate: [authGuard], loadComponent: () => import('./vault/vault-editor').then(m => m.VaultEditorComponent) },
   {
     path: 'vault',

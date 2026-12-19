@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>MIRA – Work guide for juniors (19 Dec 2026)</title>
+<style>
+@page { size: A4; margin: 18mm 16mm; }
+body { font-family: Inter, -apple-system, Helvetica, Arial, sans-serif; color:#0f172a; font-size:11pt; line-height:1.5; }
+h1 { font-size:20pt; margin:0 0 4px; }
+h2 { font-size:14pt; margin:26px 0 6px; padding-top:10px; border-top:2px solid #1d4ed8; color:#1d4ed8; page-break-after:avoid; }
+h3 { font-size:11.5pt; margin:14px 0 4px; page-break-after:avoid; }
+.sub { color:#64748b; margin:0 0 14px; }
+code, pre { font-family: Menlo, Consolas, monospace; font-size:9pt; background:#f1f5f9; border-radius:4px; }
+code { padding:1px 4px; }
+pre { padding:8px 10px; white-space:pre-wrap; page-break-inside:avoid; }
+table { border-collapse:collapse; width:100%; font-size:10pt; margin:6px 0; }
+th, td { border:1px solid #e2e8f0; padding:5px 7px; text-align:left; vertical-align:top; }
+th { background:#f8fafc; }
+.box { border-left:4px solid #f59e0b; background:#fffbeb; padding:8px 12px; margin:10px 0; }
+.ok { border-left-color:#10b981; background:#ecfdf5; }
+.page { page-break-before:always; }
+ul, ol { margin:4px 0 8px; padding-left:20px; }
+</style></head><body>
+
+<h1>MIRA work guide: 3 tasks</h1>
+<p class="sub">For the junior developers · 19 Dec 2026 · Repo: nex-erp (Angular frontend, NestJS + Prisma backend)</p>
+
+<div class="box">
+<b>Rules for all three tasks</b>
+<ul>
+<li>Work on a branch, one branch per task. Do not commit to <code>main</code>.</li>
+<li>Test on localhost with the dev servers (<code>run-local.sh</code>). Do not deploy.</li>
+<li>Local <code>backend/.env</code> points to the <b>LIVE database</b>. Do not delete or bulk-edit real data while testing. Create test records and remove them afterwards.</li>
+<li>Follow the UI standard in <code>docs/UI-Standard-Prompt.md</code>: shared page header, one row of filters, AG Grid tables, Outfit and Inter fonts.</li>
+<li>When you finish, send screenshots and the branch name for review.</li>
+</ul>
+</div>
+
+<table>
+<tr><th>#</th><th>Task</th><th>Size</th><th>Where</th></tr>
+<tr><td>1</td><td>Letterhead generator in Employee Directory</td><td>Large (2–4 days)</td><td>Backend <code>letters</code> module, Prisma, new frontend page</td></tr>
+<tr><td>2</td><td>"All" option in the Tasks date dropdown</td><td>Small (1–2 hours)</td><td><code>frontend/src/app/projects/projects.html / .ts</code></td></tr>
+<tr><td>3</td><td>Expense claim popup: travel breakdown not showing properly</td><td>Small–medium (half a day)</td><td><code>frontend/src/app/payroll/payroll.html / .css</code></td></tr>
+</table>
+<p>Suggested order: <b>2, then 3, then 1</b>. Start with the quick wins.</p>
+
+<!-- ============ TASK 2 ============ -->
+<h2>Task 2: "All" option in the Tasks date dropdown</h2>
+<h3>What it is</h3>
+<p>Delivery → Tasks has a <b>Date</b> filter made of two controls: a dropdown that picks <i>which</i> date to filter on (Created / Due / Completed) and the date-range picker next to it ("Today", "This week" and so on). Users want a fourth choice, <b>All</b>.</p>
+<p><b>Meaning of "All":</b> a task matches when <b>any</b> of its Created, Due or Completed dates falls inside the chosen range. Example: range = Today, so the list shows tasks created today, tasks due today and tasks completed today, together.</p>
+
+<h3>Where the code is</h3>
+<ul>
+<li>Dropdown: <code>frontend/src/app/projects/projects.html</code>, about line 1523 (<code>select.tf-date-field</code>)</li>
+<li>Signal: <code>projects.ts</code>, about line 3431: <code>tfDateField = signal&lt;'created' | 'due' | 'completed'&gt;('created')</code></li>
+<li>Filtering: <code>projects.ts</code>, about line 3620, the block starting <code>// 14 Dec 2026: one date filter</code></li>
+<li>Reset: <code>projects.ts</code>, about line 3592 (<code>tfDateField.set('created')</code>)</li>
+</ul>
+
+<h3>How to do it</h3>
+<ol>
+<li>Add the option as the <b>first</b> item in the dropdown:
+<pre>&lt;option value="all"&gt;All dates&lt;/option&gt;
+&lt;option value="created"&gt;Created&lt;/option&gt; ...</pre></li>
+<li>Widen the signal type to <code>'all' | 'created' | 'due' | 'completed'</code>. Keep the default as <code>'created'</code>; do not change the current behaviour for existing users.</li>
+<li>Replace the date check in the filter:
+<pre>if (range) {
+  const pick = (raw: any) => {
+    if (!raw) return false;
+    const d = new Date(raw);
+    return d &gt;= range.from &amp;&amp; d &lt;= range.to;
+  };
+  const ok = field === 'all'
+    ? pick(t.createdAt) || pick(t.dueDate) || pick(t.completedAt)
+    : pick(field === 'due' ? t.dueDate : field === 'completed' ? t.completedAt : t.createdAt);
+  if (!ok) return false;
+}</pre></li>
+<li>Check that "Clear all" still resets to Created.</li>
+<li>Look for the same dropdown elsewhere: <code>projects/tickets/tickets-tab.ts</code> and <code>projects/tickets-page/tickets-page.ts</code> have a similar <code>dateField</code>. <b>Ask before changing those</b>; this task is for Tasks only.</li>
+</ol>
+
+<h3>How to test</h3>
+<ul>
+<li>Pick All + Today. The count should be at least as high as Created + Today, Due + Today and Completed + Today separately.</li>
+<li>A task that is due today and was also created today must appear <b>once</b>, not twice.</li>
+<li>With no date range picked, "All" should change nothing.</li>
+</ul>
+
+<!-- ============ TASK 3 ============ -->
+<h2 class="page">Task 3: Expense claim popup, travel breakdown not showing properly</h2>
+<h3>What it is</h3>
+<p>Payroll → Expenses: clicking a <b>Travel allowance</b> claim (example: <b>#CLM-893</b>, Prince kumar, FVR/1226/09) opens the side panel. The <b>travel breakdown</b> box near the top should show a full table: Date, From, Return, Km (going + return = total), Vehicle and rate, Amount, plus a "View route" button.</p>
+<p><b>What is wrong now (seen on live):</b></p>
+<ul>
+<li>The breakdown box is squashed to one thin strip. Only half a line of "Travel allowance : b-38/C1 bishanpura Rd…" shows, cut at the top and bottom, with a scrollbar. The table and "View route" are not visible.</li>
+<li>The dark amount bar above it is squashed the same way: the "Reimbursement Claim Amount" label and amount-in-words are hidden, and the "Under Review" card is cut on the right.</li>
+<li>The claim amount is <b>₹0.00</b> because the visit was calculated as <b>0 km</b>.</li>
+</ul>
+
+<h3>Where the code is</h3>
+<ul>
+<li>HTML: <code>frontend/src/app/payroll/payroll.html</code>, about lines 3196–3254 (<code>.expense-amount-hero</code> then <code>.travel-breakdown</code>)</li>
+<li>CSS: <code>frontend/src/app/payroll/payroll.css</code>: <code>.drawer-body</code> (about line 2298), <code>.expense-amount-hero</code> (about 4280), <code>.travel-breakdown*</code> (about 6237)</li>
+<li>Data: <code>backend/src/field-visits/travel/travel-allowance.service.ts</code>, <code>createClaim()</code> (about line 639) builds <code>travelDetail.days</code></li>
+</ul>
+
+<h3>Step A: fix the squashed boxes (the main bug)</h3>
+<ol>
+<li>Open the claim on localhost and use Chrome DevTools: select the <code>.travel-breakdown</code> element and look at its parent. The likely cause is that the parent is a <b>flex column with a fixed height</b>, so the children shrink (<code>flex-shrink: 1</code>) instead of the panel scrolling.</li>
+<li>Fix: make the cards keep their natural height, and let <code>.drawer-body</code> do the scrolling (it already has <code>overflow-y: auto</code>):
+<pre>.expense-amount-hero,
+.travel-breakdown { flex-shrink: 0; }</pre>
+If the parent has a fixed <code>height</code> or <code>overflow: hidden</code>, remove it.</li>
+<li>The table uses <code>white-space: nowrap</code> on every cell. Long addresses then force a sideways scroll. Allow the From and Return columns to wrap:
+<pre>.travel-breakdown td:nth-child(2),
+.travel-breakdown td:nth-child(3) { white-space: normal; min-width: 140px; }</pre></li>
+<li>The heading line "Travel allowance · &lt;site&gt;" should wrap too, with "View route" staying visible (use <code>display:flex; flex-wrap:wrap; gap:8px</code> on <code>.travel-breakdown-head</code>).</li>
+<li>The "Under Review" card: check <code>.amount-hero-right</code> / <code>.hero-status-card</code> for a fixed width or negative margin, and make it fit inside the bar.</li>
+</ol>
+
+<h3>Step B: the ₹0 / 0 km case</h3>
+<p>The km comes from <code>roadKm(from → site)</code> in <code>createClaim()</code>. "From" is the employee's <b>Start journey</b> point, or the office if they never tapped Start journey. You get 0 km when that point is the same as the site (for example the site address is the office, or the employee started the journey at the site).</p>
+<ul>
+<li><b>Do not change the calculation.</b> Just make the case clear to the approver: when <code>d.km === 0</code>, show an orange flag in the table: <i>"0 km: start point and site are the same place. Check before approving."</i></li>
+<li>Note down which case CLM-893 is (journey start or office fallback) and report it. Mohit will decide if the rule changes.</li>
+</ul>
+
+<h3>How to test</h3>
+<ul>
+<li>Open CLM-893 and 2–3 other travel claims, including one with a long address. The full table, "View route", the amount label and the status card must all show without anything cut off.</li>
+<li>Check desktop width and a narrow window (about 400 px). The panel should scroll; the boxes must never shrink.</li>
+<li>Open a normal (non-travel) expense claim and check that nothing changed.</li>
+<li>Do <b>not</b> click Approve or Reject on real claims while testing.</li>
+</ul>
+
+<!-- ============ TASK 1 ============ -->
+<h2 class="page">Task 1: Online letterhead generator (Employee Directory)</h2>
+<h3>What it is</h3>
+<p>A new menu, <b>Employee Directory → Letterhead</b>, where staff write any official letter on the company letterhead and download it as a PDF. Each department keeps its own running reference number.</p>
+<p><b>User flow</b></p>
+<ol>
+<li>Pick the <b>department</b>: HR, Sales, Delivery, Finance, Admin and so on. Take the list from the company's departments in master data; do not hard-code it.</li>
+<li>Enter the <b>letter name</b> (subject), for example "Experience certificate request" or "Vendor payment confirmation".</li>
+<li>The <b>reference number</b> is filled in automatically as the next number for that department, for example <code>CES/HR/2026/001</code>, then <code>CES/HR/2026/002</code>. Sales has its own series.</li>
+<li>Write the <b>description</b> (the letter body) in a rich-text editor. Optional: date, "To" (name and address).</li>
+<li><b>Save</b>. The letter goes into a list: ref no, department, letter name, created by, date.</li>
+<li><b>Download PDF</b>: the letter is printed on the official letterhead (logo, company details, footer).</li>
+</ol>
+
+<div class="box"><b>Mohit still has to confirm these</b> (build so each can be changed easily):
+<ul>
+<li>Reference format: suggested <code>CES/&lt;DEPT-CODE&gt;/&lt;YEAR&gt;/&lt;3-digit no.&gt;</code>, restarting at 001 each year.</li>
+<li>Who can use it: suggested Super Admin and HR create for all departments, and a department head creates for their own department only.</li>
+<li>Linked to an employee or free-form: suggested free-form, with an optional employee.</li>
+<li>Signature or stamp on the PDF: suggested an optional signatory name and designation at the bottom.</li>
+</ul></div>
+
+<h3>Reuse what already exists (important)</h3>
+<p>MIRA already has employee letters with the official letterhead PDF. <b>Do not build a second PDF engine.</b></p>
+<ul>
+<li><code>backend/src/letters/letters.service.ts</code>: <code>officialPdf(companyId, body, title)</code> (about line 745) renders HTML to PDF with puppeteer, using the same letterhead and footer as offer letters. Call this.</li>
+<li><code>frontend/src/app/settings/letter-templates/</code>: the existing editor and preview; copy its editor setup for the body field.</li>
+<li>Existing models <code>LetterTemplate</code> and <code>GeneratedLetter</code> in <code>backend/prisma/schema.prisma</code> (about line 1784). <code>GeneratedLetter</code> needs an employee, so use a <b>new model</b> for letterheads.</li>
+</ul>
+
+<h3>Backend</h3>
+<ol>
+<li><b>Prisma models</b> (new migration; send the SQL to Mohit, who applies migrations):
+<pre>model LetterheadSequence {
+  id           Int    @id @default(autoincrement())
+  companyId    Int
+  departmentId Int
+  year         Int
+  lastNumber   Int    @default(0)
+  @@unique([companyId, departmentId, year])
+}
+
+model Letterhead {
+  id           Int       @id @default(autoincrement())
+  companyId    Int
+  departmentId Int
+  refNo        String              // CES/HR/2026/001
+  title        String              // letter name
+  body         String    @db.Text  // HTML from the editor
+  letterDate   DateTime  @default(now())
+  toName       String?
+  toAddress    String?
+  employeeId   Int?
+  signatory    String?
+  createdById  Int
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+  @@unique([companyId, refNo])
+}</pre>
+Add the relations (company, department, employee, createdBy) the same way the other models do.</li>
+<li><b>Reference number must be safe when two people save at once.</b> Inside one <code>prisma.$transaction</code>: upsert the sequence row with <code>lastNumber: { increment: 1 }</code>, read the new number, then create the letter. Never compute "max + 1" from the letters table.</li>
+<li><b>Endpoints</b> (new <code>letterheads</code> controller, or inside the <code>letters</code> module):
+<table>
+<tr><th>Method</th><th>Path</th><th>Does</th></tr>
+<tr><td>GET</td><td>/letterheads/next-ref?departmentId=</td><td>Preview of the next number (display only, do not reserve it)</td></tr>
+<tr><td>GET</td><td>/letterheads?departmentId=&amp;search=&amp;from=&amp;to=</td><td>List</td></tr>
+<tr><td>POST</td><td>/letterheads</td><td>Create: assigns the real ref no in the transaction</td></tr>
+<tr><td>PATCH</td><td>/letterheads/:id</td><td>Edit title or body. The ref no and department never change.</td></tr>
+<tr><td>GET</td><td>/letterheads/:id/pdf</td><td>PDF through <code>officialPdf()</code></td></tr>
+<tr><td>DELETE</td><td>/letterheads/:id</td><td>Soft delete (set <code>deletedAt</code>). The number is not reused.</td></tr>
+</table></li>
+<li>In the PDF body, put the ref no and date at the top right, then "To", subject (letter name), body and signatory, all as HTML passed to <code>officialPdf()</code>.</li>
+<li>Permissions: use the existing permissions system (see <code>seed-permissions.ts</code>). Add a <code>letterhead</code> permission and seed it for Super Admin and HR.</li>
+</ol>
+
+<h3>Frontend</h3>
+<ol>
+<li>New route and menu item under Employee Directory: "Letterhead". Menus come from the database (see <code>backend/add-menu.js</code> for how a menu is added).</li>
+<li><b>List page</b>, following the UI standard: shared header with a "New letter" button; one row of filters (department, date range, search); AG Grid with columns Ref No, Department, Letter name, Created by, Date, and actions (View, Edit, Download PDF, Delete).</li>
+<li><b>Create/Edit form</b> (side panel or page), in this order: Department → Letter name → Ref No (read-only, shows the preview of the next number and updates when the department changes) → Date → To (optional) → Description (rich text) → Signatory (optional) → buttons <b>Save</b> and <b>Save &amp; download PDF</b>.</li>
+<li>Show a toast after saving with the final ref no, since it can differ from the preview if someone else saved first.</li>
+</ol>
+
+<h3>How to test</h3>
+<ul>
+<li>Create two HR letters, then one Sales letter: HR/001, HR/002, Sales/001.</li>
+<li>Open two browser tabs and save HR letters at the same moment. The numbers must be different, never duplicated.</li>
+<li>Delete HR/002 and create a new letter. It must be HR/003, not 002 again.</li>
+<li>The PDF must show the logo letterhead, ref no, date, body with formatting (bold, lists) and footer, on A4, with long text flowing onto page 2.</li>
+<li>A user without the permission must not see the menu, and the API must return 403.</li>
+<li>Clean up your test letters afterwards (the database is live).</li>
+</ul>
+
+<h2>When you are done</h2>
+<ul>
+<li>One branch per task, with screenshots before and after.</li>
+<li>Tell Mohit about any open question (marked above) before guessing.</li>
+<li>Mohit tests on localhost, then commits and deploys.</li>
+</ul>
+</body></html>

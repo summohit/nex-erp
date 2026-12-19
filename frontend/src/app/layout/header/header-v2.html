@@ -79,6 +79,11 @@
     <span class="vault-count-badge" *ngIf="vaultUnopened() > 0">{{ vaultUnopened() > 99 ? '99+' : vaultUnopened() }}</span>
   </button>
 
+  <!-- Chat (19 Dec 2026): opens as its own app in a new tab, like Vault -->
+  <button type="button" class="btn-header-chat" (click)="openChat()" title="Chat (opens in a new tab)" aria-label="Chat">
+    <img [src]="chatIcon" alt="" width="22" height="22">
+  </button>
+
   <!-- Tickets (Helpdesk) -->
   <button
     class="btn-header-tickets"

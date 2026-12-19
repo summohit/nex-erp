@@ -27,6 +27,12 @@
       "port": 4200
     },
     {
+      "name": "mockups",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4400", "--directory", "docs/mockups"],
+      "port": 4400
+    },
+    {
       "name": "ces-website",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
