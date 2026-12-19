@@ -1,54 +1,90 @@
 <div class="chat-app">
   <!-- Title bar -->
   <header class="chat-top">
-    <div class="chat-logo"><img [src]="chatIcon" alt="" width="26" height="26"><span>MIRA Chat</span></div>
+    <div class="chat-logo"><img [src]="chatIcon" alt="" width="34" height="34"><span>MIRA Chat</span></div>
     <div class="top-nav">
       <button type="button" class="icon-btn" title="Back" (click)="history.back()"><svg lucideChevronLeft size="18"></svg></button>
       <button type="button" class="icon-btn" title="Forward" (click)="history.forward()"><svg lucideChevronRight size="18"></svg></button>
     </div>
-    <label class="chat-search">
-      <svg lucideSearch size="16"></svg>
-      <input [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search" aria-label="Search chats">
-    </label>
+    <div class="search-wrap" [class.open]="searchOpen()">
+      <label class="chat-search">
+        <svg lucideSearch size="18"></svg>
+        <input [ngModel]="search()" (ngModelChange)="onSearchInput($event)" (keydown)="onSearchKey($event)" (focus)="searchOpen.set(!!search().trim())"
+               (blur)="closeSearch()" placeholder="Look for people and group chats" aria-label="Search people and chats">
+        <button *ngIf="search()" type="button" class="icon-btn" title="Clear" (mousedown)="$event.preventDefault()" (click)="clearSearch()"><svg lucideX size="18"></svg></button>
+      </label>
+      <div class="search-drop" *ngIf="searchOpen()" (mousedown)="$event.preventDefault()">
+        <div class="sd-row sd-hint"><span class="sd-ico"><svg lucideSearch size="18"></svg></span><b>{{ search() }}</b><span>Press Enter to open the first result.</span></div>
+        <ng-container *ngIf="searchPeople().length">
+          <div class="sd-head">People</div>
+          <button type="button" class="sd-row" *ngFor="let p of searchPeople(); let i = index" [class.active]="i === searchIndex()" (click)="chatWith(p.userId)">
+            <span class="avatar" [style.background]="personView(p).color[0]" [style.color]="personView(p).color[1]">
+              <img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}
+              <span class="presence" [ngClass]="personView(p).presence"></span></span>
+            <span class="sd-text"><span [innerHTML]="highlight(p.name)"></span><small>{{ p.designation }}</small></span>
+          </button>
+        </ng-container>
+        <ng-container *ngIf="searchGroups().length">
+          <div class="sd-head">Group chats</div>
+          <button type="button" class="sd-row" *ngFor="let g of searchGroups(); let j = index" [class.active]="searchPeople().length + j === searchIndex()" (click)="pickGroup(g)">
+            <span class="avatar group-av"><svg lucideUsers size="18"></svg></span>
+            <span class="sd-text"><span [innerHTML]="highlight(g.name || '')"></span><small>{{ g.members.length }} members</small></span>
+          </button>
+        </ng-container>
+        <p class="sd-empty" *ngIf="!searchCount()">No one in your organisation matches "{{ search() }}".</p>
+      </div>
+    </div>
     <div class="chat-me">
       <button type="button" class="icon-btn" title="More"><svg lucideEllipsis size="18"></svg></button>
-      <span class="avatar sm on-brand">{{ myInitials() }}<span class="presence online"></span></span>
+      <span class="avatar sm on-brand"><img *ngIf="myAvatar()" [src]="myAvatar()" alt="">{{ myAvatar() ? '' : myInitials() }}<span class="presence online"></span></span>
     </div>
   </header>
 
   <div class="chat-body">
     <!-- App rail -->
     <nav class="chat-rail" aria-label="Chat sections">
-      <button type="button" title="Activity"><svg lucideBell size="22"></svg>Activity</button>
-      <button type="button" class="on" title="Chat"><svg lucideMessageCircle size="22"></svg>Chat
-        <span class="rail-count" *ngIf="totalUnread() > 0">{{ totalUnread() }}</span></button>
-      <button type="button" title="Groups" (click)="filter.set('groups')"><svg lucideUsersRound size="22"></svg>Groups</button>
-      <button type="button" title="Files" (click)="tab.set('files')"><svg lucideFiles size="22"></svg>Files</button>
-      <button type="button" class="soon" title="Calls come in phase 2"><svg lucidePhone size="22"></svg>Calls</button>
-      <button type="button" *ngIf="isSuper()" [class.on]="orgView()" title="Super Admin: every chat in the company" (click)="toggleOrgView()"><svg lucideEye size="22"></svg>All chats</button>
+      <button type="button" class="rail-btn" [class.on]="!orgView() && filter() !== 'groups'" title="Chat" (click)="orgView() ? toggleOrgView() : null; filter.set('all')">
+        <span class="rail-fill"><svg lucideMessageCircle size="22"></svg></span>
+        <span class="rail-count" *ngIf="totalUnread() > 0">{{ totalUnread() > 99 ? '99+' : totalUnread() }}</span></button>
+      <button type="button" class="rail-btn soon" title="Calls come in phase 2"><svg lucideVideo size="26"></svg></button>
+      <button type="button" class="rail-btn" [class.on]="filter() === 'groups'" title="Groups" (click)="filter.set(filter() === 'groups' ? 'all' : 'groups')">
+        <span class="rail-fill"><svg lucideUsersRound size="22"></svg></span></button>
+      <button type="button" class="rail-btn" title="Files" (click)="tab.set('files')"><svg lucideFiles size="26"></svg></button>
+      <button type="button" class="rail-btn" title="Activity"><svg lucideBell size="26"></svg></button>
+      <button type="button" *ngIf="isSuper()" class="rail-btn" [class.on]="orgView()" title="Super Admin: every chat in the company" (click)="toggleOrgView()">
+        <span class="rail-fill"><svg lucideEye size="22"></svg></span></button>
       <span class="rail-spacer"></span>
-      <button type="button" title="Back to MIRA" (click)="backToMira()"><svg lucideLayoutGrid size="22"></svg>MIRA</button>
+      <button type="button" class="rail-btn" title="Back to MIRA" (click)="backToMira()"><svg lucideLayoutGrid size="26"></svg></button>
     </nav>
 
     <!-- Chat list -->
     <aside class="chat-list">
       <div class="list-head">
         <h1>Chat</h1>
-        <button type="button" class="icon-btn" title="Filter: unread" [class.active]="filter() === 'unread'" (click)="filter.set(filter() === 'unread' ? 'all' : 'unread')"><svg lucideFilter size="18"></svg></button>
-        <button type="button" class="box-btn" title="New group" (click)="openModal('group')"><svg lucideUserPlus size="18"></svg></button>
-        <button type="button" class="box-btn" title="New chat" (click)="openModal('chat')"><svg lucideSquarePen size="18"></svg></button>
+        <button type="button" class="icon-btn lg" title="Search people" (click)="focusSearch()"><svg lucideSearch size="22"></svg></button>
+        <button type="button" class="icon-btn lg soon" title="Video calls come in phase 2"><svg lucideVideo size="22"></svg></button>
+        <button type="button" class="icon-btn lg" title="New chat" (click)="startCompose()"><svg lucideSquarePen size="22"></svg></button>
       </div>
-      <div class="list-filters" *ngIf="filter() !== 'all'">
-        <button type="button" class="chip on" (click)="filter.set('all')">{{ filter() === 'unread' ? 'Unread' : 'Groups' }} <svg lucideX size="12"></svg></button>
+      <div class="list-filters">
+        <button type="button" class="chip" [class.on]="filter() === 'unread'" (click)="filter.set(filter() === 'unread' ? 'all' : 'unread')">Unread</button>
+        <button type="button" class="chip" [class.on]="filter() === 'groups'" (click)="filter.set(filter() === 'groups' ? 'all' : 'groups')">Group chats</button>
+        <button type="button" class="chip" [class.on]="filter() === 'unmuted'" (click)="filter.set(filter() === 'unmuted' ? 'all' : 'unmuted')">Unmuted</button>
       </div>
       <div class="list-items">
+        <ng-container *ngIf="composing()">
+          <div class="list-sec static"><svg lucideChevronDown size="16"></svg>Chats</div>
+          <div class="list-row on new-row"><span class="avatar lg new-av"><svg lucideMessageCircle size="22"></svg></span>
+            <span class="row-text"><span class="row-top"><b>{{ toPicked().length ? (toPicked().length > 1 ? toPicked().length + ' people' : toPicked()[0].name) : 'New message' }}</b></span></span>
+            <button type="button" class="row-pin show" title="Discard" (click)="cancelCompose()"><svg lucideX size="14"></svg></button>
+          </div>
+        </ng-container>
         <ng-container *ngIf="pinned().length">
-          <div class="list-sec">Pinned</div>
-          <ng-container *ngFor="let c of pinned()"><ng-container *ngTemplateOutlet="row; context: { $implicit: c }"></ng-container></ng-container>
+          <button type="button" class="list-sec" (click)="toggleSection('pinned')"><svg lucideChevronDown size="16" [class.shut]="collapsed().has('pinned')"></svg>Favourites</button>
+          <ng-container *ngFor="let c of (collapsed().has('pinned') ? [] : pinned())"><ng-container *ngTemplateOutlet="row; context: { $implicit: c }"></ng-container></ng-container>
         </ng-container>
         <ng-container *ngIf="recent().length">
-          <div class="list-sec">Recent</div>
-          <ng-container *ngFor="let c of recent()"><ng-container *ngTemplateOutlet="row; context: { $implicit: c }"></ng-container></ng-container>
+          <button type="button" class="list-sec" (click)="toggleSection('recent')"><svg lucideChevronDown size="16" [class.shut]="collapsed().has('recent')"></svg>Chats</button>
+          <ng-container *ngFor="let c of (collapsed().has('recent') ? [] : recent())"><ng-container *ngTemplateOutlet="row; context: { $implicit: c }"></ng-container></ng-container>
         </ng-container>
         <p class="list-empty" *ngIf="loading()">Loading…</p>
         <p class="list-empty" *ngIf="!loading() && !conversations().length">No chats yet. Start one with the pen button.</p>
@@ -57,15 +93,16 @@
     </aside>
 
     <ng-template #row let-c>
-      <div class="list-row" [class.on]="c.id === currentId()" [class.unread]="c.unread > 0" (click)="open(c)" role="button" tabindex="0" (keydown.enter)="open(c)">
+      <div class="list-row" [class.on]="c.id === currentId()" [class.unread]="c.unread > 0" [class.fresh]="fresh().has(c.id)" (click)="open(c)" role="button" tabindex="0" (keydown.enter)="open(c)">
         <span class="unread-dot" *ngIf="c.unread > 0"></span>
-        <span *ngIf="c.isGroup" class="avatar group-av"><svg lucideUsers size="17"></svg></span>
-        <span *ngIf="!c.isGroup" class="avatar" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">
-          {{ other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
+        <span *ngIf="c.isGroup" class="avatar lg group-av"><svg lucideUsers size="22"></svg></span>
+        <span *ngIf="!c.isGroup" class="avatar lg" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">
+          <img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
         <span class="row-text">
           <span class="row-top"><b>{{ title(c) }}</b><small>{{ c.lastMessage ? timeLabel(c.lastMessage.at) : '' }}</small></span>
           <span class="row-bottom">
             <span class="row-preview">{{ lastPreview(c) }}</span>
+            <span class="row-badge" *ngIf="c.unread > 0 && c.id !== currentId()">{{ c.unread > 99 ? '99+' : c.unread }}</span>
             <svg *ngIf="c.muted" lucideBellOff size="13" class="muted-ico" aria-label="Muted"></svg>
           </span>
         </span>
@@ -76,12 +113,50 @@
     </ng-template>
 
     <!-- Conversation -->
-    <main class="chat-main empty" *ngIf="!current() && !loading()"><p>Pick a chat, or start a new one.</p></main>
-    <main class="chat-main" *ngIf="current() as c">
+    <main class="chat-main compose-new" *ngIf="composing()">
+      <div class="to-bar">
+        <span class="to-label">To:</span>
+        <div class="to-field">
+          <span class="to-chip" *ngFor="let p of toPicked()">{{ p.name }}<button type="button" title="Remove" (click)="removeTo(p.userId)"><svg lucideX size="12"></svg></button></span>
+          <input class="to-input" [ngModel]="toQuery()" (ngModelChange)="toQuery.set($event); toOpen.set(true); toIndex.set(0)" (keydown)="onToKey($event)"
+                 (focus)="toOpen.set(true)" (blur)="toOpen.set(false)" [placeholder]="toPicked().length ? '' : 'Enter a name from your organisation'" aria-label="To">
+        </div>
+        <svg lucideChevronDown size="20" class="to-chev"></svg>
+        <div class="to-drop" *ngIf="toOpen() && toMatches().length" (mousedown)="$event.preventDefault()">
+          <button type="button" class="sd-row" *ngFor="let p of toMatches(); let i = index" [class.active]="i === toIndex()" (click)="addTo(p)">
+            <span class="avatar" [style.background]="personView(p).color[0]" [style.color]="personView(p).color[1]">
+              <img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}<span class="presence" [ngClass]="personView(p).presence"></span></span>
+            <span class="sd-text"><span>{{ p.name }}</span><small>{{ p.designation }}</small></span>
+          </button>
+        </div>
+      </div>
+      <div class="group-name-bar" *ngIf="toPicked().length > 1">
+        <input [(ngModel)]="newGroupName" placeholder="Group name (optional)" aria-label="Group name">
+      </div>
+      <div class="new-empty">
+        <img [src]="chatIcon" alt="" width="200" height="200">
+        <h3>You're starting a new conversation</h3>
+        <p>Type your first message below.</p>
+      </div>
+      <div class="compose">
+        <div class="compose-row"><div class="compose-box"><div class="compose-line">
+          <textarea rows="1" [(ngModel)]="draft" (keydown)="onComposeFirstKey($event)" placeholder="Type a message" aria-label="Message"></textarea>
+          <button type="button" class="icon-btn" title="Emoji"><svg lucideSmile size="20"></svg></button>
+          <button type="button" class="icon-btn" title="Send the first message, then attach files"><svg lucidePaperclip size="20"></svg></button>
+          <span class="compose-sep"></span>
+          <button type="button" class="icon-btn send-in" title="Send" [disabled]="sending()" (click)="sendFirst()"><svg lucideSendHorizontal size="20"></svg></button>
+        </div></div></div>
+      </div>
+    </main>
+    <main class="chat-main empty" *ngIf="!composing() && !current() && !loading()">
+      <div class="new-empty"><img [src]="chatIcon" alt="" width="160" height="160"><h3>Welcome to MIRA Chat</h3><p>Pick a chat on the left, or start a new one.</p>
+        <button type="button" class="btn-primary" (click)="startCompose()">New chat</button></div>
+    </main>
+    <main class="chat-main" *ngIf="!composing() && current() as c">
       <div class="conv-head">
         <span *ngIf="c.isGroup" class="avatar group-av"><svg lucideUsers size="17"></svg></span>
         <span *ngIf="!c.isGroup" class="avatar" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">
-          {{ other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
+          <img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
         <h2>{{ title(c) }}</h2>
         <span class="read-only" *ngIf="!c.member"><svg lucideEye size="13"></svg> Super Admin view</span>
         <div class="conv-tabs">
@@ -108,7 +183,7 @@
             <ng-container *ngFor="let m of messages(); let i = index; trackBy: trackMsg">
               <div class="day-sep" *ngIf="newDay(i)"><span>{{ dayLabel(m.at) }}</span></div>
               <div class="msg" [class.me]="isMe(m)" [class.cont]="continued(i)">
-                <span class="avatar xs" *ngIf="!isMe(m) && !continued(i)" [style.background]="person(m.senderId).color[0]" [style.color]="person(m.senderId).color[1]">{{ person(m.senderId).initials }}</span>
+                <span class="avatar xs" *ngIf="!isMe(m) && !continued(i)" [style.background]="person(m.senderId).color[0]" [style.color]="person(m.senderId).color[1]"><img *ngIf="person(m.senderId).avatarUrl" [src]="person(m.senderId).avatarUrl" alt="">{{ person(m.senderId).avatarUrl ? '' : person(m.senderId).initials }}</span>
                 <div class="msg-col">
                   <div class="msg-meta" *ngIf="!continued(i)">
                     <span *ngIf="!isMe(m)">{{ person(m.senderId).name }}</span><span class="msg-time">{{ clock(m.at) }}<ng-container *ngIf="m.editedAt && !m.deletedBy"> · Edited</ng-container></span>
@@ -184,13 +259,15 @@
                   <button type="button" class="icon-btn" title="Cancel reply" (click)="replyTo.set(null)"><svg lucideX size="14"></svg></button>
                 </div>
                 <div class="compose-line">
-                  <textarea rows="1" [(ngModel)]="draft" (keydown)="onKey($event)" placeholder="Type a new message" aria-label="Message"></textarea>
+                  <textarea rows="1" [(ngModel)]="draft" (keydown)="onKey($event)" placeholder="Type a message" aria-label="Message"></textarea>
                   <button type="button" class="icon-btn" title="Mention someone" (click)="insertMention()"><svg lucideAtSign size="18"></svg></button>
                   <button type="button" class="icon-btn" title="Emoji"><svg lucideSmile size="18"></svg></button>
-                  <button type="button" class="icon-btn" title="Attach a file (up to 50 MB)" (click)="pickFile()"><svg lucidePlus size="19"></svg></button>
+                  <button type="button" class="icon-btn" title="Attach a file (up to 50 MB)" (click)="pickFile()"><svg lucidePaperclip size="19"></svg></button>
+                  <button type="button" class="icon-btn" title="Send a photo" (click)="pickFile()"><svg lucideImage size="19"></svg></button>
+                  <span class="compose-sep"></span>
+                  <button type="button" class="icon-btn send-in" title="Send" [disabled]="sending()" (click)="send()"><svg lucideSendHorizontal size="20"></svg></button>
                 </div>
               </div>
-              <button type="button" class="send-btn" title="Send" [disabled]="sending()" (click)="send()"><svg lucideSendHorizontal size="20"></svg></button>
             </div>
             <input #fileInput type="file" hidden (change)="onFile($event)">
           </div>
@@ -201,7 +278,7 @@
           <button type="button" class="icon-btn side-close" title="Close" (click)="showSide.set(false)"><svg lucideX size="18"></svg></button>
           <div class="side-id">
             <span *ngIf="c.isGroup" class="avatar xl group-av"><svg lucideUsers size="30"></svg><em *ngIf="c.isGroup">Edit</em></span>
-            <span *ngIf="!c.isGroup" class="avatar xl" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">{{ other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
+            <span *ngIf="!c.isGroup" class="avatar xl" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]"><img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
             <ng-container *ngIf="!renaming()">
               <b>{{ title(c) }}</b>
               <button *ngIf="c.isGroup && c.member" type="button" class="icon-btn" title="Rename group" (click)="startRename()"><svg lucidePencil size="16"></svg></button>
@@ -214,11 +291,11 @@
             <div class="side-sec-head"><span>People ({{ c.members.length }})</span><button type="button" (click)="showAllPeople.set(!showAllPeople())">{{ showAllPeople() ? 'Show less' : 'See all' }}</button></div>
             <div class="people-row" *ngIf="!showAllPeople()">
               <button *ngIf="c.isGroup && c.member" type="button" class="add-person" title="Add people" (click)="openModal('add')"><svg lucidePlus size="18"></svg></button>
-              <span class="avatar" *ngFor="let p of members().slice(0, 5)" [title]="p.name" [style.background]="p.color[0]" [style.color]="p.color[1]">{{ p.initials }}<span class="presence" [ngClass]="p.presence"></span></span>
+              <span class="avatar" *ngFor="let p of members().slice(0, 5)" [title]="p.name" [style.background]="p.color[0]" [style.color]="p.color[1]"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : p.initials }}<span class="presence" [ngClass]="p.presence"></span></span>
             </div>
             <ng-container *ngIf="showAllPeople()">
               <div class="member" *ngFor="let p of members()">
-                <span class="avatar sm" [style.background]="p.color[0]" [style.color]="p.color[1]">{{ p.initials }}<span class="presence" [ngClass]="p.presence"></span></span>
+                <span class="avatar sm" [style.background]="p.color[0]" [style.color]="p.color[1]"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : p.initials }}<span class="presence" [ngClass]="p.presence"></span></span>
                 <div><span>{{ p.name }}</span><small>{{ p.designation }}</small></div>
                 <em *ngIf="p.id === c.createdById">Owner</em>
               </div>

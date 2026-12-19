@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
+import { Component, computed, effect, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -69,6 +69,10 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     return this.initials(`${e?.firstName || ''} ${e?.lastName || ''}`.trim() || this.user()?.email || 'Me');
   });
 
+  myAvatar = computed(() => this.allPeople().find(p => p.userId === this.meId())?.avatarUrl || null);
+  /** Chats that just got a message: the row flashes blue for a few seconds. */
+  fresh = signal<Set<number>>(new Set());
+
   conversations = signal<TcConversation[]>([]);
   messages = signal<TcMessage[]>([]);
   hasMore = signal(false);
@@ -80,7 +84,10 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   typing = signal<Map<number, { userId: number; until: number }>>(new Map());
 
   currentId = signal<number | null>(null);
-  filter = signal<'all' | 'unread' | 'groups'>('all');
+  filter = signal<'all' | 'unread' | 'groups' | 'unmuted'>('all');
+  searchOpen = signal(false);
+  searchIndex = signal(0);
+  collapsed = signal<Set<string>>(new Set());
   orgView = signal(false); // Super Admin: every chat in the company
   search = signal('');
   tab = signal<'chat' | 'files' | 'photos'>('chat');
@@ -100,18 +107,43 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   picked = signal<Set<number>>(new Set());
   modalError = signal('');
 
+  // Inline new chat, Teams style (19 Dec 2026): "New message" row + To: field.
+  composing = signal(false);
+  toQuery = signal('');
+  toPicked = signal<TcPerson[]>([]);
+  toOpen = signal(false);
+  toIndex = signal(0);
+  newGroupName = '';
+  toMatches = computed(() => {
+    const q = this.toQuery().trim().toLowerCase();
+    const taken = new Set(this.toPicked().map(p => p.userId));
+    return this.allPeople().filter(p => p.userId !== this.meId() && !taken.has(p.userId) &&
+      (!q || p.name.toLowerCase().includes(q) || (p.designation || '').toLowerCase().includes(q))).slice(0, 8);
+  });
+
   showAllPeople = signal(false);
   renaming = signal(false);
   renameText = '';
 
   current = computed(() => this.conversations().find(c => c.id === this.currentId()) || null);
   totalUnread = computed(() => this.conversations().reduce((s, c) => s + (c.member ? c.unread : 0), 0));
-  filtered = computed(() => {
+  filtered = computed(() => this.conversations().filter(c =>
+    this.filter() === 'all' || (this.filter() === 'unread' && c.unread > 0) ||
+    (this.filter() === 'groups' && c.isGroup) || (this.filter() === 'unmuted' && !c.muted)));
+
+  /** Top search (19 Dec 2026): people from our org (active employees) and group chats. */
+  searchPeople = computed(() => {
     const q = this.search().trim().toLowerCase();
-    return this.conversations().filter(c =>
-      (this.filter() === 'all' || (this.filter() === 'unread' && c.unread > 0) || (this.filter() === 'groups' && c.isGroup)) &&
-      (!q || this.title(c).toLowerCase().includes(q) || c.members.some(m => m.name.toLowerCase().includes(q))));
+    if (!q) return [];
+    return this.allPeople().filter(p => p.userId !== this.meId() &&
+      (p.name.toLowerCase().includes(q) || (p.designation || '').toLowerCase().includes(q))).slice(0, 8);
   });
+  searchGroups = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    if (!q) return [];
+    return this.conversations().filter(c => c.isGroup && (c.name || '').toLowerCase().includes(q)).slice(0, 5);
+  });
+  searchCount = computed(() => this.searchPeople().length + this.searchGroups().length);
   pinned = computed(() => this.filtered().filter(c => c.pinned));
   recent = computed(() => this.filtered().filter(c => !c.pinned));
   members = computed(() => (this.current()?.members || []).map(m => this.view(m)));
@@ -130,8 +162,11 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   private typingSentAt = 0;
   private typingTimer?: any;
 
+  private titleFx = effect(() => { const n = this.totalUnread(); document.title = n ? `(${n}) MIRA Chat` : 'MIRA Chat'; });
+
   ngOnInit() {
     document.title = 'MIRA Chat';
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     this.savedIcons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')).map(l => [l, l.href] as [HTMLLinkElement, string]);
     this.savedIcons.forEach(([l]) => { l.href = CHAT_TAB_ICON; l.type = 'image/png'; });
     if (!this.user()) this.auth.getMe().subscribe({ error: () => this.router.navigate(['/login'], { queryParams: { returnUrl: '/chat' } }) });
@@ -177,6 +212,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   }
 
   open(c: TcConversation) {
+    this.composing.set(false);
     this.currentId.set(c.id);
     this.tab.set('chat');
     this.replyTo.set(null);
@@ -222,6 +258,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       }
       case 'message':
         this.clearTyping(e.conversationId);
+        if (e.senderId && e.senderId !== this.meId()) this.alertNew(e.conversationId, e.senderId);
         if (e.conversationId === cur) this.fetchNew();
         this.refreshConv(e.conversationId);
         break;
@@ -238,6 +275,33 @@ export class ChatShellComponent implements OnInit, OnDestroy {
         this.refreshConv(e.conversationId);
         break;
     }
+  }
+
+  /** New message from someone else: sound, row flash, and a desktop notice when this tab is in the background. */
+  private alertNew(convId: number, senderId: number) {
+    const c = this.conversations().find(x => x.id === convId);
+    if (c?.muted) return;
+    const looking = convId === this.currentId() && !document.hidden;
+    if (!looking) {
+      const f = new Set(this.fresh()); f.add(convId); this.fresh.set(f);
+      setTimeout(() => { const g = new Set(this.fresh()); g.delete(convId); this.fresh.set(g); }, 6000);
+    }
+    this.ding();
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      const who = this.person(senderId).name;
+      const n = new Notification(c?.isGroup ? `${who} in ${c.name}` : who, { body: 'New message', icon: CHAT_TAB_ICON, tag: `chat-${convId}` });
+      n.onclick = () => { window.focus(); const x = this.conversations().find(y => y.id === convId); if (x) this.open(x); n.close(); };
+    }
+  }
+  private audio?: AudioContext;
+  private ding() {
+    try {
+      const a = this.audio ||= new AudioContext();
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(880, a.currentTime); o.frequency.setValueAtTime(1320, a.currentTime + 0.09);
+      g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.15, a.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.3);
+      o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.32);
+    } catch { /* sound is optional */ }
   }
 
   private clearTyping(convId: number) { const m = new Map(this.typing()); m.delete(convId); this.typing.set(m); }
@@ -451,6 +515,84 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       error: e => this.modalError.set(e?.error?.message || 'Could not do that. Try again.'),
     });
   }
+
+  // ── top search ───────────────────────────────────────────────────────
+
+  onSearchInput(v: string) { this.search.set(v); this.searchOpen.set(!!v.trim()); this.searchIndex.set(0); }
+  closeSearch() { this.searchOpen.set(false); }
+  clearSearch() { this.search.set(''); this.searchOpen.set(false); }
+  onSearchKey(e: KeyboardEvent) {
+    const n = this.searchCount();
+    if (e.key === 'Escape') { this.clearSearch(); (e.target as HTMLElement).blur(); return; }
+    if (!n) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); this.searchIndex.set((this.searchIndex() + 1) % n); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); this.searchIndex.set((this.searchIndex() - 1 + n) % n); }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const i = this.searchIndex(); const ppl = this.searchPeople();
+      if (i < ppl.length) this.chatWith(ppl[i].userId); else this.pickGroup(this.searchGroups()[i - ppl.length]);
+    }
+  }
+  /** Open the 1:1 chat with this person, starting it if needed. */
+  chatWith(userId: number) {
+    this.clearSearch();
+    const existing = this.conversations().find(c => !c.isGroup && c.member && c.members.some(m => m.userId === userId));
+    if (existing) { this.open(existing); return; }
+    this.api.create({ userIds: [userId] }).subscribe({
+      next: c => { this.conversations.set([c, ...this.conversations().filter(x => x.id !== c.id)]); this.open(c); },
+      error: e => this.fail(e),
+    });
+  }
+  pickGroup(c?: TcConversation) { if (!c) return; this.clearSearch(); this.open(c); }
+  highlight(name: string): string {
+    const esc = (t: string) => t.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
+    const q = this.search().trim(); const i = name.toLowerCase().indexOf(q.toLowerCase());
+    if (!q || i < 0) return esc(name);
+    return esc(name.slice(0, i)) + '<b>' + esc(name.slice(i, i + q.length)) + '</b>' + esc(name.slice(i + q.length));
+  }
+  toggleSection(k: string) { const s = new Set(this.collapsed()); if (s.has(k)) s.delete(k); else s.add(k); this.collapsed.set(s); }
+  personView(p: TcPerson) { return this.view(p); }
+
+  focusSearch() { (document.querySelector('.search-wrap input') as HTMLInputElement | null)?.focus(); }
+
+  // ── inline new chat ──────────────────────────────────────────────────
+
+  startCompose() {
+    this.composing.set(true); this.currentId.set(null); this.messages.set([]);
+    this.toPicked.set([]); this.toQuery.set(''); this.newGroupName = ''; this.draft = ''; this.toOpen.set(true);
+    setTimeout(() => (document.querySelector('.to-input') as HTMLInputElement | null)?.focus());
+  }
+  cancelCompose() { this.composing.set(false); const f = this.conversations()[0]; if (f) this.open(f); }
+  addTo(p: TcPerson) { this.toPicked.set([...this.toPicked(), p]); this.toQuery.set(''); this.toIndex.set(0); }
+  removeTo(id: number) { this.toPicked.set(this.toPicked().filter(p => p.userId !== id)); }
+  onToKey(e: KeyboardEvent) {
+    const list = this.toMatches();
+    if (e.key === 'ArrowDown') { e.preventDefault(); this.toIndex.set(Math.min(this.toIndex() + 1, list.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); this.toIndex.set(Math.max(this.toIndex() - 1, 0)); }
+    else if (e.key === 'Enter' && list[this.toIndex()]) { e.preventDefault(); this.addTo(list[this.toIndex()]); }
+    else if (e.key === 'Backspace' && !this.toQuery() && this.toPicked().length) this.toPicked.set(this.toPicked().slice(0, -1));
+    else if (e.key === 'Escape') this.toOpen.set(false);
+  }
+  /** First message: reuse the 1:1 if it exists, else create the chat or group, then send. */
+  sendFirst() {
+    const ppl = this.toPicked(); const text = this.draft.trim();
+    if (!ppl.length) { this.flash('Add at least one person in To.'); return; }
+    if (!text || this.sending()) return;
+    const isGroup = ppl.length > 1;
+    const existing = !isGroup && this.conversations().find(c => !c.isGroup && c.member && c.members.some(m => m.userId === ppl[0].userId));
+    const go = (c: TcConversation) => {
+      this.api.send(c.id, text).subscribe({
+        next: () => { this.sending.set(false); this.draft = ''; this.composing.set(false);
+          this.conversations.set([c, ...this.conversations().filter(x => x.id !== c.id)]); this.open(c); },
+        error: e => { this.sending.set(false); this.fail(e); },
+      });
+    };
+    this.sending.set(true);
+    if (existing) { go(existing); return; }
+    const name = this.newGroupName.trim() || (isGroup ? ppl.map(p => p.name.split(' ')[0]).join(', ') : undefined);
+    this.api.create({ userIds: ppl.map(p => p.userId), isGroup, name }).subscribe({ next: go, error: e => { this.sending.set(false); this.fail(e); } });
+  }
+  onComposeFirstKey(e: KeyboardEvent) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.sendFirst(); } }
 
   backToMira() { window.location.href = '/'; }
 

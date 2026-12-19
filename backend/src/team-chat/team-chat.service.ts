@@ -295,7 +295,7 @@ export class TeamChatService {
     await this.prisma.teamChatMember.update({ where: { conversationId_userId: { conversationId: id, userId: u.sub } }, data: { lastReadMessageId: m.id } });
 
     const members = this.activeIds(c);
-    this.gateway.sendTeamChat(members, { kind: 'message', conversationId: id, messageId: m.id });
+    this.gateway.sendTeamChat(members, { kind: 'message', conversationId: id, messageId: m.id, senderId: u.sub });
     this.notify(u, c, m, text, file?.originalname).catch(() => { /* push is best effort */ });
     return this.one(u, m.id);
   }
