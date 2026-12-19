@@ -195,3 +195,18 @@ svg { flex-shrink:0; }
 
 .toast { position:fixed; top:60px; left:50%; transform:translateX(-50%); background:#242424; color:#fff; font-size:13px; padding:8px 14px; border-radius:6px; z-index:60; }
 .mock-note { position:fixed; bottom:10px; left:50%; transform:translateX(-50%); background:#242424; color:#fff; font-size:12px; padding:5px 12px; border-radius:14px; opacity:.8; pointer-events:none; }
+
+/* Live data (19 Dec 2026) */
+.read-only { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#8a2333; background:#fdf3f4; border:1px solid #f1c3c9; border-radius:10px; padding:2px 8px; white-space:nowrap; }
+.load-older { align-self:center; margin:6px 0; font-size:12.5px; color:var(--brand); padding:4px 10px; border-radius:4px; }
+.load-older:hover { background:var(--brand-l); }
+.img-card { padding:0; overflow:hidden; background:#f0f0f0; height:auto; max-height:260px; }
+.img-card img { display:block; max-width:320px; max-height:260px; object-fit:cover; }
+.reactions button { background:#fff; border:1px solid var(--line); border-radius:12px; padding:1px 8px; font-size:12.5px; }
+.reactions button.mine { border-color:var(--brand); background:var(--brand-l); }
+.chat-main.empty { align-items:center; justify-content:center; color:var(--t2); }
+.side-file a { color:var(--t1); text-decoration:none; }
+.side-file a:hover { color:var(--brand); text-decoration:underline; }
+:host ::ng-deep .bubble a { color:var(--brand-d); }
+.send-btn:disabled { opacity:.5; cursor:default; }
+a.icon-btn { text-decoration:none; }

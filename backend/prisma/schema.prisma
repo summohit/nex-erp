@@ -6091,3 +6091,70 @@ model DemoRequest {
 
   @@index([createdAt])
 }
+
+/// MIRA Chat (19 Dec 2026): Teams-style chat between employees. User and company
+/// ids are plain columns (no relations) so the big User / Company models stay
+/// untouched. Messages are kept forever; only a Super Admin or the sender deletes.
+model TeamChatConversation {
+  id            Int           @id @default(autoincrement())
+  companyId     Int
+  isGroup       Boolean       @default(false)
+  name          String? // groups only; a 1:1 chat shows the other person's name
+  avatarUrl     String?
+  createdById   Int
+  lastMessageAt DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  members       TeamChatMember[]
+  messages      TeamChatMessage[]
+
+  @@index([companyId, lastMessageAt])
+}
+
+model TeamChatMember {
+  id                Int              @id @default(autoincrement())
+  conversationId    Int
+  conversation      TeamChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId            Int
+  role              String           @default("MEMBER") // OWNER, MEMBER
+  muted             Boolean          @default(false)
+  pinned            Boolean          @default(false)
+  lastReadMessageId Int?
+  joinedAt          DateTime         @default(now())
+  leftAt            DateTime?
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model TeamChatMessage {
+  id             Int              @id @default(autoincrement())
+  conversationId Int
+  conversation   TeamChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       Int
+  text           String?          @db.Text
+  attachmentUrl  String?
+  attachmentName String?
+  attachmentSize Int? // bytes, max 50 MB
+  attachmentType String? // mime type
+  replyToId      Int?
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  deletedById    Int?
+  deletedByRole  String? // SENDER, SUPER_ADMIN
+  createdAt      DateTime         @default(now())
+  reactions      TeamChatReaction[]
+
+  @@index([conversationId, id])
+}
+
+model TeamChatReaction {
+  id        Int         @id @default(autoincrement())
+  messageId Int
+  message   TeamChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    Int
+  emoji     String
+  createdAt DateTime    @default(now())
+
+  @@unique([messageId, userId, emoji])
+}

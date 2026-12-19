@@ -41,7 +41,8 @@ import { OutsideOfficeAnswer, OutsideOfficeService } from '../../shared/services
 import { UploadService } from '../../services/upload.service';
 import { PushNotificationsService } from '../../services/push-notifications.service';
 import { ProjectsService } from '../../services/projects';
-import { CHAT_ICON } from '../../chat/chat-icon';
+import { CHAT_TAB_ICON } from '../../chat/chat-icon';
+import { TeamChatService } from '../../services/team-chat.service';
 import { VaultService } from '../../services/vault.service';
 
 @Component({
@@ -675,7 +676,15 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
     window.open('/vault', '_blank');
   }
 
-  readonly chatIcon = CHAT_ICON;
+  readonly chatIcon = CHAT_TAB_ICON;
+  private teamChat = inject(TeamChatService);
+  chatUnread = this.teamChat.unread;
+  private chatUnreadInit = (() => {
+    // MIRA Chat badge: load once, then refresh on any chat event.
+    setTimeout(() => this.teamChat.refreshUnread());
+    this.notificationsService.teamChat.subscribe((e: any) => { if (e?.kind === 'message' || e?.kind === 'read') this.teamChat.refreshUnread(); });
+    return true;
+  })();
   /** Chat opens as its own app in a new tab, like Vault (19 Dec 2026). */
   openChat() {
     window.open('/chat', '_blank');

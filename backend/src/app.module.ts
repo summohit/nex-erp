@@ -42,6 +42,7 @@ import { FieldVisitsModule } from './field-visits/field-visits.module';
 import { SystemSettingsModule } from './system-settings/system-settings.module';
 import { LeadFormsModule } from './lead-forms/lead-forms.module';
 import { ChatWidgetModule } from './chat-widget/chat-widget.module';
+import { TeamChatModule } from './team-chat/team-chat.module';
 import { AppDownloadModule } from './app-download/app-download.module';
 import { TicketsModule } from './tickets/tickets.module';
 import { NoticesModule } from './notices/notices.module';
@@ -61,7 +62,7 @@ import { DemoRequestsModule } from './demo-requests/demo-requests.module';
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: seconds(60), limit: 60 }],
     }),
-    CommonModule, AuthModule, UsersModule, PrismaModule, UploadModule, MasterDataModule, CompanyModule, PermissionsModule, EmployeesModule, OnboardingModule, AttendanceModule, LettersModule, LeavesModule, PayrollModule, AppreciationModule, AssetsModule, AiModule, PublicJobsModule, RecruitmentModule, ProjectsModule, MailModule, CompanySeederModule, NotificationsModule, EventsModule, MenusModule, PerformanceModule, OffboardingModule, KioskModule, ClientsModule, CrmModule, SalesModule, DashboardModule, FieldVisitsModule, SystemSettingsModule, LeadFormsModule, AppDownloadModule, TicketsModule, TasksModule, TimesheetsModule, NoticesModule, VaultModule, WorkReportModule, ApprovalsModule, LifecycleModule, WfhModule, ChatWidgetModule, PrivacyModule, AccountControlsModule, DemoRequestsModule],
+    CommonModule, AuthModule, UsersModule, PrismaModule, UploadModule, MasterDataModule, CompanyModule, PermissionsModule, EmployeesModule, OnboardingModule, AttendanceModule, LettersModule, LeavesModule, PayrollModule, AppreciationModule, AssetsModule, AiModule, PublicJobsModule, RecruitmentModule, ProjectsModule, MailModule, CompanySeederModule, NotificationsModule, EventsModule, MenusModule, PerformanceModule, OffboardingModule, KioskModule, ClientsModule, CrmModule, SalesModule, DashboardModule, FieldVisitsModule, SystemSettingsModule, LeadFormsModule, AppDownloadModule, TicketsModule, TasksModule, TimesheetsModule, NoticesModule, VaultModule, WorkReportModule, ApprovalsModule, LifecycleModule, WfhModule, ChatWidgetModule, TeamChatModule, PrivacyModule, AccountControlsModule, DemoRequestsModule],
   controllers: [AppController],
   providers: [AppService],
 })

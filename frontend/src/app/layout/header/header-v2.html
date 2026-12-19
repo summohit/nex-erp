@@ -82,6 +82,7 @@
   <!-- Chat (19 Dec 2026): opens as its own app in a new tab, like Vault -->
   <button type="button" class="btn-header-chat" (click)="openChat()" title="Chat (opens in a new tab)" aria-label="Chat">
     <img [src]="chatIcon" alt="" width="22" height="22">
+    <span class="vault-count-badge chat-count-badge" *ngIf="chatUnread() > 0">{{ chatUnread() > 99 ? '99+' : chatUnread() }}</span>
   </button>
 
   <!-- Tickets (Helpdesk) -->

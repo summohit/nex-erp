@@ -58,6 +58,8 @@ export class NotificationsService {
   readonly payrollProgress = new Subject<any>();
   readonly websiteChat = new Subject<{ conversationId: number; kind: 'message' | 'typing' | 'read' }>();
   unreadCount = signal<number>(0);
+  /** MIRA Chat events (19 Dec 2026): message, message-updated, read, typing, presence, conversation. */
+  readonly teamChat = new Subject<any>();
 
   constructor() {
     this.initSocket();
@@ -97,6 +99,7 @@ export class NotificationsService {
       console.log('⚡ Connected to MIRA Real-Time Notification Socket');
     });
 
+    this.socket.on('team-chat', (e: any) => this.teamChat.next(e));
     this.socket.on('notice', (n: { id: number }) => this.noticePosted.next(n));
     this.socket.on('payroll-progress', (p: any) => this.payrollProgress.next(p));
     this.socket.on('website-chat', (e: { conversationId: number; kind: 'message' | 'typing' | 'read' }) => this.websiteChat.next(e));

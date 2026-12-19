@@ -1639,3 +1639,5 @@ button.menu-link {
 /* Chat (19 Dec 2026) */
 .btn-header-chat { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; color: #475569; cursor: pointer; flex-shrink: 0; }
 .btn-header-chat:hover { color: #1373e5; border-color: #bfdbfe; background: #eff6ff; }
+.btn-header-chat { position: relative; }
+.chat-count-badge { position: absolute; top: -6px; right: -7px; }

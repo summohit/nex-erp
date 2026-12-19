@@ -20,6 +20,9 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
 
   private readonly logger = new Logger(NotificationsGateway.name);
 
+  /** MIRA Chat presence (19 Dec 2026): open sockets per user. */
+  private readonly online = new Map<number, number>();
+
   constructor(private jwtService: JwtService) {}
 
   async handleConnection(client: Socket) {
@@ -40,6 +43,9 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
       client.data = { userId, companyId };
       client.join(`user_${userId}`);
       client.join(`company_${companyId}`);
+      const n = (this.online.get(userId) ?? 0) + 1;
+      this.online.set(userId, n);
+      if (n === 1) this.server.to(`company_${companyId}`).emit('team-chat', { kind: 'presence', userId, online: true });
 
       this.logger.log(`WebSocket Connected: User ${userId} (Company ${companyId})`);
     } catch (err) {
@@ -49,6 +55,14 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   }
 
   handleDisconnect(client: Socket) {
+    const { userId, companyId } = client.data || {};
+    if (userId) {
+      const n = (this.online.get(userId) ?? 1) - 1;
+      if (n <= 0) {
+        this.online.delete(userId);
+        this.server.to(`company_${companyId}`).emit('team-chat', { kind: 'presence', userId, online: false });
+      } else this.online.set(userId, n);
+    }
     this.logger.log(`WebSocket Disconnected: Client ${client.id}`);
   }
 
@@ -61,6 +75,17 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   /** 1 Dec 2026 (#17): payroll generate / email progress for the person who started it. */
   sendPayrollProgress(userId: number, payload: any) {
     if (this.server) this.server.to(`user_${userId}`).emit('payroll-progress', payload);
+  }
+
+  /** MIRA Chat: is this user connected right now? */
+  isOnline(userId: number) {
+    return this.online.has(userId);
+  }
+
+  /** MIRA Chat (19 Dec 2026): a chat event for each listed user. */
+  sendTeamChat(userIds: number[], payload: any) {
+    if (!this.server) return;
+    for (const id of new Set(userIds)) this.server.to(`user_${id}`).emit('team-chat', payload);
   }
 
   sendToCompany(companyId: number, payload: any) {
