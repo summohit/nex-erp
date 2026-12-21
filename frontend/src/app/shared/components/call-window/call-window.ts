@@ -1,11 +1,13 @@
-import { Component, Directive, ElementRef, Input, OnChanges, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, Directive, ElementRef, HostListener, Input, ViewChild, OnChanges, OnDestroy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Track } from 'livekit-client';
 import {
   LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp,
-  LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2,
+  LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize,
 } from '@lucide/angular';
-import { TeamChatCallsService, fmt } from '../../../services/team-chat-calls.service';
+import { TeamChatService, TcPerson } from '../../../services/team-chat.service';
+import { TeamChatCallsService, fmt, CALL_EMOJIS, CallChatMsg } from '../../../services/team-chat-calls.service';
 
 /** Shows a LiveKit video track in a <video> element and detaches it when it goes away. */
 @Directive({ selector: 'video[lkTrack]', standalone: true })
@@ -26,7 +28,7 @@ export class LkTrackDirective implements OnChanges, OnDestroy {
 @Component({
   selector: 'app-call-window',
   standalone: true,
-  imports: [CommonModule, LkTrackDirective, LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp, LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2],
+  imports: [CommonModule, LkTrackDirective, LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp, LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, FormsModule],
   templateUrl: './call-window.html',
   styleUrl: './call-window.css',
 })
@@ -44,14 +46,67 @@ export class CallWindowComponent {
   meTile = computed(() => this.calls.tiles().find((t) => t.local) || null);
   remotes = computed(() => this.calls.tiles().filter((t) => !t.local));
   /** Group calls (or more than two people): a grid instead of one big person. */
-  grid = computed(() => !!this.calls.call()?.isGroup || this.calls.tiles().length > 2);
+  /** People being rung right now: shown as "Calling…" tiles in the grid, like Meet/Teams. */
+  ringTiles = computed(() => (this.calls.call()?.participants || []).filter((p: any) => p.state === 'RINGING'));
+  grid = computed(() => !!this.calls.call()?.isGroup || this.calls.tiles().length + this.ringTiles().length > 2);
   /** Grid columns for 1..25 people. */
-  cols = computed(() => { const n = this.calls.tiles().length; return n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5; });
+  cols = computed(() => { const n = this.calls.tiles().length + this.ringTiles().length; return n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5; });
   showPeople = signal(false);
   hands = computed(() => this.calls.tiles().filter((t) => t.hand).length);
   bars = [1, 2, 3];
   trackTile = (_: number, t: { id: string }) => t.id;
   trackPop = (_: number, h: { key: number }) => h.key;
+  trackRing = (_: number, p: { userId: number }) => p.userId;
+  // ── add people (21 Dec 2026, like Teams) ──
+  private chatApi = inject(TeamChatService);
+  addOpen = signal(false);
+  moreOpen = signal(false);
+  // Full screen (21 Dec 2026): the call window fills the screen; Esc or the button exits.
+  @ViewChild('win') winEl?: ElementRef<HTMLElement>;
+  isFull = signal(false);
+  @HostListener('document:fullscreenchange') onFs() { this.isFull.set(!!document.fullscreenElement); }
+  toggleFull() {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    this.winEl?.nativeElement.requestFullscreen?.().catch(() => {});
+  }
+  people = signal<TcPerson[]>([]);
+  addQ = signal('');
+  picked = signal<number[]>([]);
+  /** userIds on the call or being rung. */
+  onCallIds = computed(() => new Set((this.calls.call()?.participants || []).filter((p) => p.state === 'JOINED' || p.state === 'RINGING').map((p) => p.userId)));
+  ringing = computed(() => (this.calls.call()?.participants || []).filter((p) => p.state === 'RINGING').map((p: any) => p.name || this.people().find((x) => x.userId === p.userId)?.name || 'Someone'));
+  addList = computed(() => {
+    const q = this.addQ().trim().toLowerCase(), on = this.onCallIds();
+    return this.people().filter((p) => !on.has(p.userId) && (!q || (p.name + ' ' + (p.designation || '')).toLowerCase().includes(q))).slice(0, 60);
+  });
+  openAdd() {
+    this.addOpen.set(!this.addOpen()); this.picked.set([]); this.addQ.set('');
+    if (this.addOpen() && !this.people().length) this.chatApi.people().subscribe({ next: (r) => this.people.set(r || []), error: () => {} });
+  }
+  togglePick(id: number) { const p = this.picked(); this.picked.set(p.includes(id) ? p.filter((x) => x !== id) : [...p, id]); }
+  ringPicked() { this.calls.invite(this.picked()); this.picked.set([]); this.addOpen.set(false); }
+  avatarOf(p: TcPerson) { return p.avatarUrl; }
+
+  // ── in-call chat ──
+  emojis = CALL_EMOJIS;
+  draft = signal('');
+  emojiOpen = signal(false);
+  trackMsg = (_: number, m: CallChatMsg) => m.id;
+  send() { const t = this.draft(); if (!t.trim()) return; this.calls.sendChat(t); this.draft.set(''); }
+  pickFile(ev: Event) { const i = ev.target as HTMLInputElement; const f = i.files?.[0]; if (f) this.calls.sendFile(f); i.value = ''; }
+  reactWith(e: string) { this.calls.react(e); this.emojiOpen.set(false); }
+  openChatFromBubble() { if (this.calls.minimised()) this.calls.minimised.set(false); if (!this.calls.chatOpen()) this.calls.toggleChat(); }
+  /** Splits text into plain parts and links (rendered as text nodes, never HTML). */
+  parts(t: string) {
+    const out: { t: string; url?: string }[] = [];
+    const re = /\bhttps?:\/\/[^\s<>"']+/gi; let last = 0, m: RegExpExecArray | null;
+    while ((m = re.exec(t))) { if (m.index > last) out.push({ t: t.slice(last, m.index) }); out.push({ t: m[0], url: m[0] }); last = m.index + m[0].length; }
+    if (last < t.length) out.push({ t: t.slice(last) });
+    return out;
+  }
+  size(b: number) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  time(at: number) { return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  isImg(m: CallChatMsg) { return !!m.file?.url && /^image\/(png|jpe?g|gif|webp)$/i.test(m.file.mime); }
   qualityLabel(q: number) { return q === 3 ? 'Excellent connection' : q === 2 ? 'Good connection' : q === 1 ? 'Poor connection' : 'Connection unknown'; }
 
   /** Picture-in-picture: keeps the main video on top when you switch tabs or apps. */

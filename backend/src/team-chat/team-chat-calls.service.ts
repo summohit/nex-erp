@@ -65,12 +65,13 @@ export class TeamChatCallsService implements OnModuleDestroy {
 
   private async callOut(id: number) {
     const c = await this.prisma.teamChatCall.findUnique({ where: { id }, include: { participants: true, conversation: { select: { isGroup: true, name: true, avatarUrl: true } } } });
+    const who = c ? await this.names(c.participants.map((p) => p.userId)) : new Map<number, { name: string; avatarUrl: string | null }>();
     if (!c) throw new NotFoundException('Call not found');
     return {
       id: c.id, conversationId: c.conversationId, kind: c.kind, status: c.status, startedById: c.startedById,
       createdAt: c.createdAt, answeredAt: c.answeredAt, endedAt: c.endedAt, durationSec: c.durationSec,
       isGroup: c.conversation.isGroup, groupName: c.conversation.name, groupAvatar: c.conversation.avatarUrl,
-      participants: c.participants.map((p) => ({ userId: p.userId, state: p.state, joinedAt: p.joinedAt, leftAt: p.leftAt })),
+      participants: c.participants.map((p) => ({ userId: p.userId, state: p.state, joinedAt: p.joinedAt, leftAt: p.leftAt, name: who.get(p.userId)?.name || null, avatarUrl: who.get(p.userId)?.avatarUrl || null })),
     };
   }
 
@@ -146,6 +147,55 @@ export class TeamChatCallsService implements OnModuleDestroy {
     }
     this.timers.set(call.id, setTimeout(() => this.timeout(call.id).catch((e) => this.log.warn(e?.message)), RING_MS));
     return { call: out, token: await this.token(call.roomName, u.sub, me?.name || 'Me'), url: this.publicUrl() };
+  }
+
+  /**
+   * Add people to a call that is going on (21 Dec 2026, like Teams). Anyone on the call can add anyone active in the
+   * company, up to 25 on the call. They are rung like a normal call; in a 1:1 chat the call simply gets more people
+   * (the chat itself does not change). Unanswered invites stop ringing after the usual ring time.
+   */
+  async invite(u: ChatUser, callId: number, body: { userIds?: number[] }) {
+    const { call, me } = await this.mine(u, callId);
+    if (!LIVE.includes(call.status)) throw new BadRequestException('This call has ended.');
+    if (me.state !== 'JOINED') throw new ForbiddenException('Join the call first to add people.');
+    const ids = Array.from(new Set((body?.userIds || []).map(Number).filter((x) => x > 0 && x !== u.sub))).slice(0, MAX_GROUP);
+    if (!ids.length) throw new BadRequestException('Pick someone to add.');
+    const valid = await this.prisma.user.findMany({ where: { id: { in: ids }, companyId: u.companyId, status: 'ACTIVE' }, select: { id: true } });
+    const ok = valid.map((x) => x.id);
+    const current = new Map(call.participants.map((p) => [p.userId, p]));
+    const onCall = call.participants.filter((p) => p.state === 'JOINED' || p.state === 'RINGING').length;
+    const fresh = ok.filter((x) => !['JOINED', 'RINGING'].includes(current.get(x)?.state || ''));
+    if (onCall + fresh.length > MAX_GROUP) throw new BadRequestException(`A call can have up to ${MAX_GROUP} people.`);
+    const busy = await this.busy(fresh, callId);
+    const ring = fresh.filter((x) => !busy.has(x));
+    for (const userId of ring) {
+      const row = current.get(userId);
+      if (row) await this.prisma.teamChatCallParticipant.update({ where: { id: row.id }, data: { state: 'RINGING', leftAt: null } });
+      else await this.prisma.teamChatCallParticipant.create({ data: { callId, userId, state: 'RINGING' } });
+    }
+    const people = await this.names([u.sub]);
+    const by = people.get(u.sub);
+    const out = await this.callOut(callId);
+    const conv = await this.prisma.teamChatConversation.findUnique({ where: { id: call.conversationId }, select: { isGroup: true, name: true } });
+    // Ring only the new people; tell everyone else who was added.
+    if (ring.length) this.gateway.sendTeamChat(ring, { kind: 'call', what: 'ring', call: out, byId: u.sub, byName: by?.name, byAvatar: by?.avatarUrl || null, added: true });
+    const others = out.participants.map((p) => p.userId).filter((x) => !ring.includes(x));
+    this.gateway.sendTeamChat(others, { kind: 'call', what: 'invited', call: out, userIds: ring, byId: u.sub });
+    for (const userId of ring) {
+      this.push.sendToUser(userId, {
+        title: `${by?.name || 'Someone'}${conv?.isGroup ? ` · ${conv.name || 'Group'}` : ''}`,
+        message: `${call.kind === 'VIDEO' ? '🎥' : '📞'} ${by?.name || 'Someone'} added you to a call`,
+        type: 'TEAM_CHAT', linkUrl: `/chat?call=${callId}`,
+        data: { callId: String(callId), callKind: call.kind, call: 'ring', icon: [by?.avatarUrl].find((x) => typeof x === 'string' && /^https?:\/\//.test(x!)) || '' },
+      }).catch(() => undefined);
+    }
+    if (ring.length) setTimeout(() => this.inviteTimeout(callId, ring).catch((e) => this.log.warn(e?.message)), RING_MS);
+    return { call: out, added: ring, busy: fresh.filter((x) => busy.has(x)), already: ok.filter((x) => !fresh.includes(x)) };
+  }
+
+  private async inviteTimeout(callId: number, userIds: number[]) {
+    const n = await this.prisma.teamChatCallParticipant.updateMany({ where: { callId, userId: { in: userIds }, state: 'RINGING' }, data: { state: 'MISSED', leftAt: new Date() } });
+    if (n.count) await this.emit(callId, 'ring-ended');
   }
 
   /** Group calls: anyone in the group may join late, even if they missed or declined the ring. */

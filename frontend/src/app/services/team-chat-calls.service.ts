@@ -8,7 +8,7 @@ import { NotificationsService } from './notifications.service';
 import { AuthService } from './auth.service';
 
 /** Shapes match backend/src/team-chat/team-chat-calls.service.ts (21 Dec 2026). */
-export interface CallPart { userId: number; state: string; joinedAt?: string | null; leftAt?: string | null }
+export interface CallPart { userId: number; state: string; name?: string | null; avatarUrl?: string | null; joinedAt?: string | null; leftAt?: string | null }
 export interface CallInfo {
   id: number; conversationId: number; kind: 'AUDIO' | 'VIDEO'; status: string; startedById: number;
   createdAt: string; answeredAt: string | null; endedAt: string | null; durationSec: number | null;
@@ -30,6 +30,17 @@ export interface CallTile {
 export interface LiveCall { id: number; conversationId: number; kind: 'AUDIO' | 'VIDEO'; status: string; startedById: number; answeredAt: string | null; joined: number[] }
 export interface Devices { mic: MediaDeviceInfo[]; cam: MediaDeviceInfo[]; spk: MediaDeviceInfo[] }
 const DEV_KEY = 'miraCallDevices';
+
+/** In-call chat (21 Dec 2026): only during the call, sent person-to-person over LiveKit's data channel, never saved. */
+export interface CallChatMsg {
+  id: string; fromId: string; name: string; local: boolean; at: number; text?: string;
+  file?: { name: string; size: number; mime: string; url: string | null; progress: number };
+}
+export interface CallReaction { key: number; emoji: string; name: string; x: number }
+export const CALL_EMOJIS = ['👍', '❤️', '😂', '👏', '🎉', '😮'];
+const MAX_FILE = 10 * 1024 * 1024;
+const CHUNK = 12000;
+const enc = new TextEncoder(), dec = new TextDecoder();
 type Phase = 'idle' | 'incoming' | 'outgoing' | 'connecting' | 'live';
 
 /**
@@ -60,6 +71,15 @@ export class TeamChatCallsService {
   /** Calls going on in my chats (for "Join" banners). */
   live = signal<LiveCall[]>([]);
   handUp = signal(false);
+  /** "Asha added you to a call" on the ring card when you were added mid-call. */
+  ringNote = signal('');
+  // in-call chat
+  chatMsgs = signal<CallChatMsg[]>([]);
+  chatOpen = signal(false);
+  chatUnread = signal(0);
+  chatBubbles = signal<CallChatMsg[]>([]);
+  reactions = signal<CallReaction[]>([]);
+  private incomingFiles = new Map<string, { meta: any; parts: string[]; got: number }>();
   /** Pop-ups for hands just raised: "✋ Asha raised their hand". */
   handPops = signal<{ key: number; name: string }[]>([]);
   private handsBefore = new Set<string>();
@@ -138,6 +158,7 @@ export class TeamChatCallsService {
       if (this.phase() !== 'idle') return; // busy here; the server has already checked
       this.call.set(c);
       this.peer.set({ name: e.byName || 'Someone', avatarUrl: c.isGroup ? (c.groupAvatar || null) : (e.byAvatar || null) });
+      this.ringNote.set(e.added ? `${e.byName || 'Someone'} added you to a call` : '');
       this.phase.set('incoming');
       this.minimised.set(false);
       this.startRing();
@@ -151,6 +172,7 @@ export class TeamChatCallsService {
       if (this.phase() === 'outgoing') { this.stopRing(); this.phase.set(this.room ? 'live' : 'connecting'); this.startClock(); }
     }
     if (e.what === 'ring-ended' && this.phase() === 'incoming' && mine?.state === 'MISSED') { this.reset('Missed call'); return; }
+    if (e.what === 'invited') return;
     if (e.what === 'declined') {
       if (e.userId === me && this.phase() === 'incoming') { this.stopRing(); this.reset(); }
     }
@@ -201,6 +223,20 @@ export class TeamChatCallsService {
     this.reset();
   }
 
+  /** Add people to the call that is going on (rings them). */
+  invite(userIds: number[]) {
+    const c = this.call();
+    if (!c || !userIds.length) return;
+    this.http.post<{ call: CallInfo; added: number[]; busy: number[]; already: number[] }>(`${this.api}/${c.id}/invite`, { userIds }).subscribe({
+      next: (r) => {
+        if (r.call) this.call.set(r.call);
+        const msg = [r.added.length ? `Ringing ${r.added.length} ${r.added.length === 1 ? 'person' : 'people'}` : '', r.busy.length ? `${r.busy.length} on another call` : ''].filter(Boolean).join(' · ');
+        this.toast.show(msg || 'They are already on this call.');
+      },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not add them.'),
+    });
+  }
+
   hangup() {
     const c = this.call();
     if (c) this.http.post(`${this.api}/${c.id}/leave`, {}).subscribe({ error: () => {} });
@@ -228,6 +264,98 @@ export class TeamChatCallsService {
     try { await this.room.localParticipant.setScreenShareEnabled(on, { audio: false }); } catch { /* cancelled the picker */ }
     this.sharing.set(this.room.localParticipant.isScreenShareEnabled);
     this.refresh();
+  }
+
+  // ── in-call chat ──
+  private sendData(topic: string, obj: any) {
+    return this.room?.localParticipant.publishData(enc.encode(JSON.stringify(obj)), { reliable: true, topic });
+  }
+  private myName() { return this.room?.localParticipant.name || 'You'; }
+  private uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  async sendChat(text: string) {
+    const t = text.trim().slice(0, 2000);
+    if (!t || !this.room) return;
+    const m: CallChatMsg = { id: this.uid(), fromId: this.room.localParticipant.identity, name: 'You', local: true, at: Date.now(), text: t };
+    this.chatMsgs.set([...this.chatMsgs(), m]);
+    await this.sendData('mira-chat', { id: m.id, text: t, name: this.myName() })?.catch(() => this.toast.error('Message not sent. Check your connection.'));
+  }
+
+  async sendFile(f: File) {
+    if (!this.room) return;
+    if (f.size > MAX_FILE) { this.toast.error('Files up to 10 MB can be shared in a call.'); return; }
+    const id = this.uid();
+    const m: CallChatMsg = { id, fromId: this.room.localParticipant.identity, name: 'You', local: true, at: Date.now(), file: { name: f.name, size: f.size, mime: f.type || 'application/octet-stream', url: URL.createObjectURL(f), progress: 0 } };
+    this.chatMsgs.set([...this.chatMsgs(), m]);
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
+    try {
+      await this.sendData('mira-file', { t: 'meta', id, name: f.name, size: f.size, mime: m.file!.mime, chunks, from: this.myName() });
+      for (let i = 0; i < chunks; i++) {
+        let bin = ''; const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK);
+        for (let j = 0; j < part.length; j++) bin += String.fromCharCode(part[j]);
+        await this.sendData('mira-file', { t: 'part', id, i, d: btoa(bin) });
+        if (i % 10 === 0 || i === chunks - 1) this.setFileProgress(id, Math.round(((i + 1) / chunks) * 100));
+      }
+    } catch { this.toast.error('The file could not be sent.'); }
+  }
+  private setFileProgress(id: string, progress: number, url?: string) {
+    this.chatMsgs.set(this.chatMsgs().map((x) => x.id === id && x.file ? { ...x, file: { ...x.file, progress, url: url ?? x.file.url } } : x));
+  }
+
+  react(emoji: string) {
+    if (!this.room || !CALL_EMOJIS.includes(emoji)) return;
+    this.showReaction(emoji, 'You');
+    this.sendData('mira-react', { e: emoji, name: this.myName() })?.catch(() => {});
+  }
+  private showReaction(emoji: string, name: string) {
+    const r: CallReaction = { key: Date.now() + Math.random(), emoji, name, x: 8 + Math.random() * 30 };
+    this.reactions.set([...this.reactions(), r].slice(-20));
+    setTimeout(() => this.reactions.set(this.reactions().filter((x) => x.key !== r.key)), 3200);
+  }
+
+  toggleChat() { const o = !this.chatOpen(); this.chatOpen.set(o); if (o) { this.chatUnread.set(0); this.chatBubbles.set([]); } }
+
+  private onData(payload: Uint8Array, p?: Participant, topic?: string) {
+    if (!p || !topic?.startsWith('mira-')) return;
+    let d: any; try { d = JSON.parse(dec.decode(payload)); } catch { return; }
+    const name = p.name || d.name || d.from || 'Someone';
+    if (topic === 'mira-react') { if (CALL_EMOJIS.includes(d.e)) this.showReaction(d.e, name); return; }
+    if (topic === 'mira-chat' && typeof d.text === 'string') { this.addIncoming({ id: String(d.id || this.uid()), fromId: p.identity, name, local: false, at: Date.now(), text: d.text.slice(0, 2000) }); return; }
+    if (topic === 'mira-file') {
+      if (d.t === 'meta') {
+        if (!(d.size > 0 && d.size <= MAX_FILE && d.chunks > 0 && d.chunks <= Math.ceil(MAX_FILE / CHUNK) + 1)) return;
+        this.incomingFiles.set(d.id, { meta: d, parts: new Array(d.chunks), got: 0 });
+        this.addIncoming({ id: d.id, fromId: p.identity, name, local: false, at: Date.now(), file: { name: String(d.name || 'file').slice(0, 200), size: d.size, mime: String(d.mime || 'application/octet-stream'), url: null, progress: 0 } });
+      } else if (d.t === 'part') {
+        const f = this.incomingFiles.get(d.id);
+        if (!f || f.parts[d.i] !== undefined || d.i < 0 || d.i >= f.parts.length) return;
+        f.parts[d.i] = d.d; f.got++;
+        if (f.got === f.parts.length) {
+          const bin = f.parts.map((x) => atob(x)).join('');
+          const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          // Never render received files as HTML/SVG in the page; they are offered as downloads.
+          const safeMime = /^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/i.test(f.meta.mime) ? f.meta.mime : 'application/octet-stream';
+          this.setFileProgress(d.id, 100, URL.createObjectURL(new Blob([arr], { type: safeMime })));
+          this.incomingFiles.delete(d.id);
+        } else if (f.got % 10 === 0) this.setFileProgress(d.id, Math.round((f.got / f.parts.length) * 100));
+      }
+    }
+  }
+  private addIncoming(m: CallChatMsg) {
+    this.chatMsgs.set([...this.chatMsgs(), m].slice(-300));
+    if (!this.chatOpen() || this.minimised()) {
+      this.chatUnread.update((n) => n + 1);
+      this.chatBubbles.set([...this.chatBubbles(), m].slice(-3));
+      setTimeout(() => this.chatBubbles.set(this.chatBubbles().filter((x) => x.id !== m.id)), 5000);
+      this.blip();
+    }
+  }
+  private blip() {
+    try { const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+      o.frequency.value = 920; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.2); setTimeout(() => ctx.close().catch(() => {}), 400);
+    } catch { /* no sound */ }
   }
 
   /** Raise or lower my hand (shown to everyone on the call). */
@@ -355,6 +483,7 @@ export class TeamChatCallsService {
       .on(RoomEvent.ActiveSpeakersChanged, r)
       .on(RoomEvent.ConnectionQualityChanged, r)
       .on(RoomEvent.ParticipantAttributesChanged, r)
+      .on(RoomEvent.DataReceived, (payload: Uint8Array, p?: Participant, _k?: any, topic?: string) => this.zone.run(() => this.onData(payload, p, topic)))
       .on(RoomEvent.MediaDevicesChanged, () => this.zone.run(() => this.loadDevices()))
       .on(RoomEvent.ConnectionStateChanged, (s: ConnectionState) => this.zone.run(() => this.reconnecting.set(s === ConnectionState.Reconnecting)))
       .on(RoomEvent.Disconnected, (why?: DisconnectReason) => this.zone.run(() => {
@@ -437,7 +566,10 @@ export class TeamChatCallsService {
     clearInterval(this.tick); this.tick = null;
     this.phase.set('idle'); this.call.set(null); this.peer.set(null); this.tiles.set([]);
     this.micOn.set(true); this.camOn.set(false); this.sharing.set(false); this.minimised.set(false);
-    this.startedAt.set(null); this.reconnecting.set(false); this.handUp.set(false); this.handPops.set([]); this.handsBefore = new Set();
+    this.startedAt.set(null); this.reconnecting.set(false); this.handUp.set(false); this.handPops.set([]); this.ringNote.set('');
+    // In-call chat ends with the call: nothing is kept.
+    for (const m of this.chatMsgs()) if (m.file?.url) URL.revokeObjectURL(m.file.url);
+    this.chatMsgs.set([]); this.chatOpen.set(false); this.chatUnread.set(0); this.chatBubbles.set([]); this.reactions.set([]); this.incomingFiles.clear(); this.handsBefore = new Set();
     this.stopMeter(); this.devicesOpen.set(false);
     if (message) this.toast.show(message, { duration: 3500 });
   }

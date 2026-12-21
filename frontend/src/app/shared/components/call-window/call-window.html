@@ -45,9 +45,9 @@
       <span *ngIf="calls.call()?.isGroup">{{ calls.peer()?.name }} started a {{ isVideo() ? 'video' : '' }} call</span>
     </div>
     <div class="cw-ring-btns">
-      <button type="button" class="cw-round red" title="Decline" aria-label="Decline" (click)="calls.decline()"><svg lucidePhoneOff size="20"></svg></button>
-      <button type="button" class="cw-round green" *ngIf="isVideo()" title="Accept with video" aria-label="Accept with video" (click)="calls.accept(true)"><svg lucideVideo size="20"></svg></button>
-      <button type="button" class="cw-round green" [title]="isVideo() ? 'Accept audio only' : 'Accept'" [attr.aria-label]="isVideo() ? 'Accept audio only' : 'Accept'" (click)="calls.accept(false)"><svg lucidePhone size="20"></svg></button>
+      <button type="button" class="cw-round red" title="Decline" aria-label="Decline" (click)="calls.decline()"><svg lucidePhoneOff size="18"></svg></button>
+      <button type="button" class="cw-round green" *ngIf="isVideo()" title="Accept with video" aria-label="Accept with video" (click)="calls.accept(true)"><svg lucideVideo size="18"></svg></button>
+      <button type="button" class="cw-round green" [title]="isVideo() ? 'Accept audio only' : 'Accept'" [attr.aria-label]="isVideo() ? 'Accept audio only' : 'Accept'" (click)="calls.accept(false)"><svg lucidePhone size="18"></svg></button>
     </div>
   </div>
 
@@ -56,11 +56,12 @@
     <span class="cw-pill-dot"></span>
     <b>{{ title() }}</b>
     <span>{{ calls.phase() === 'live' ? fmt(calls.elapsed()) : 'Calling…' }}</span>
+    <i class="cw-pill-unread" *ngIf="calls.chatUnread()">💬 {{ calls.chatUnread() }}</i>
     <svg lucideMaximize2 size="15"></svg>
   </button>
 
   <!-- Calling / in call -->
-  <div class="cw-win" *ngIf="calls.phase() !== 'incoming' && !calls.minimised()" role="dialog" aria-label="Call">
+  <div #win class="cw-win" *ngIf="calls.phase() !== 'incoming' && !calls.minimised()" role="dialog" aria-label="Call">
     <div class="cw-top">
       <div class="cw-top-txt">
         <b>{{ title() }}</b>
@@ -69,11 +70,64 @@
         <span *ngIf="calls.phase() === 'live'">{{ calls.reconnecting() ? 'Reconnecting…' : fmt(calls.elapsed()) }}</span>
       </div>
       <span class="cw-q" *ngIf="meTile() as me" [title]="qualityLabel(me.quality)" [ngClass]="'q' + me.quality"><i *ngFor="let b of bars" [class.lit]="me.quality >= b"></i></span>
-      <span class="cw-hands" *ngIf="hands()"><svg lucideHand size="14"></svg> {{ hands() }}</span>
-      <button type="button" class="cw-icon" *ngIf="grid()" [class.on]="showPeople()" title="People" aria-label="People" (click)="showPeople.set(!showPeople())"><svg lucideUsers size="17"></svg><small>{{ calls.tiles().length }}</small></button>
-      <button type="button" class="cw-icon" *ngIf="pipOk" title="Picture-in-picture" aria-label="Picture-in-picture" (click)="pip()"><svg lucidePictureInPicture2 size="17"></svg></button>
-      <button type="button" class="cw-icon" title="Audio &amp; video settings" aria-label="Audio and video settings" (click)="calls.openDevices()"><svg lucideSettings size="17"></svg></button>
-      <button type="button" class="cw-icon" title="Minimise, keep chatting" aria-label="Minimise" (click)="calls.minimised.set(true)"><svg lucideMinimize2 size="17"></svg></button>
+      <!-- Teams-style toolbar: icon over label (21 Dec 2026) -->
+      <nav class="cw-tb" aria-label="Call controls">
+        <button type="button" class="cw-tb-btn" [class.on]="calls.chatOpen()" (click)="calls.toggleChat()" title="Chat during the call">
+          <span class="cw-tb-ic"><svg lucideMessageSquare size="18"></svg><small class="cw-unread" *ngIf="calls.chatUnread() && !calls.chatOpen()">{{ calls.chatUnread() > 9 ? '9+' : calls.chatUnread() }}</small></span><span>Chat</span>
+        </button>
+        <button type="button" class="cw-tb-btn" [class.on]="showPeople()" (click)="showPeople.set(!showPeople())" title="People on the call">
+          <span class="cw-tb-ic"><svg lucideUsers size="18"></svg><small class="cw-tb-count">{{ calls.tiles().length }}</small></span><span>People</span>
+        </button>
+        <button type="button" class="cw-tb-btn" [class.on]="addOpen()" [disabled]="calls.phase() !== 'live' && calls.phase() !== 'outgoing'" (click)="openAdd()" title="Add people to the call">
+          <span class="cw-tb-ic"><svg lucideUserPlus size="18"></svg></span><span>Add</span>
+        </button>
+        <button type="button" class="cw-tb-btn" [class.on]="calls.handUp()" [disabled]="calls.phase() !== 'live'" (click)="calls.toggleHand()" [title]="calls.handUp() ? 'Lower hand' : 'Raise hand'">
+          <span class="cw-tb-ic"><svg lucideHand size="18"></svg><small class="cw-tb-count" *ngIf="hands()">{{ hands() }}</small></span><span>{{ calls.handUp() ? 'Lower' : 'Raise' }}</span>
+        </button>
+        <div class="cw-emoji-wrap">
+          <button type="button" class="cw-tb-btn" [class.on]="emojiOpen()" [disabled]="calls.phase() !== 'live'" (click)="emojiOpen.set(!emojiOpen())" title="Send a reaction">
+            <span class="cw-tb-ic"><svg lucideSmile size="18"></svg></span><span>React</span>
+          </button>
+          <div class="cw-emoji-pop" *ngIf="emojiOpen()"><button type="button" *ngFor="let e of emojis" (click)="reactWith(e)" [attr.aria-label]="'React ' + e">{{ e }}</button></div>
+        </div>
+        <div class="cw-emoji-wrap">
+          <button type="button" class="cw-tb-btn" [class.on]="moreOpen()" (click)="moreOpen.set(!moreOpen())" title="More options">
+            <span class="cw-tb-ic"><svg lucideEllipsis size="18"></svg></span><span>More</span>
+          </button>
+          <div class="cw-more-pop" *ngIf="moreOpen()" (click)="moreOpen.set(false)">
+            <button type="button" *ngIf="calls.canBlur" [disabled]="!calls.camOn()" (click)="calls.toggleBlur()"><svg lucideSparkles size="16"></svg>{{ calls.blurOn() ? 'Turn blur off' : 'Blur my background' }}</button>
+            <button type="button" *ngIf="pipOk" (click)="pip()"><svg lucidePictureInPicture2 size="16"></svg>Picture-in-picture</button>
+            <button type="button" (click)="calls.openDevices()"><svg lucideSettings size="16"></svg>Audio &amp; video settings</button>
+            <button type="button" (click)="calls.minimised.set(true)"><svg lucideMinimize2 size="16"></svg>Minimise, keep chatting</button>
+          </div>
+        </div>
+        <button type="button" class="cw-tb-btn" [class.on]="isFull()" (click)="toggleFull()" [title]="isFull() ? 'Exit full screen' : 'Full screen'">
+          <span class="cw-tb-ic"><svg *ngIf="!isFull()" lucideMaximize size="18"></svg><svg *ngIf="isFull()" lucideMinimize size="18"></svg></span><span>{{ isFull() ? 'Exit full' : 'Full screen' }}</span>
+        </button>
+        <i class="cw-tb-sep"></i>
+        <button type="button" class="cw-tb-btn" [class.muted]="!calls.camOn()" (click)="calls.toggleCam()" [title]="calls.camOn() ? 'Turn camera off' : 'Turn camera on'">
+          <span class="cw-tb-ic"><svg *ngIf="calls.camOn()" lucideVideo size="18"></svg><svg *ngIf="!calls.camOn()" lucideVideoOff size="18"></svg></span><span>Camera</span>
+        </button>
+        <button type="button" class="cw-tb-btn" [class.muted]="!calls.micOn()" (click)="calls.toggleMic()" [title]="calls.micOn() ? 'Mute' : 'Unmute'">
+          <span class="cw-tb-ic"><svg *ngIf="calls.micOn()" lucideMic size="18"></svg><svg *ngIf="!calls.micOn()" lucideMicOff size="18" class="cw-red"></svg></span><span>Mic</span>
+        </button>
+        <button type="button" class="cw-tb-btn" [class.on]="calls.sharing()" [disabled]="calls.phase() !== 'live'" (click)="calls.toggleShare()" [title]="calls.sharing() ? 'Stop sharing' : 'Share your screen'">
+          <span class="cw-tb-ic cw-share-ic"><svg lucideArrowUp size="16"></svg></span><span>{{ calls.sharing() ? 'Stop' : 'Share' }}</span>
+        </button>
+        <i class="cw-tb-sep"></i>
+        <button type="button" class="cw-tb-btn cw-leave" (click)="calls.hangup()" title="Leave the call">
+          <span class="cw-tb-ic"><svg lucidePhoneOff size="18"></svg></span><span>Leave</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="cw-reacts" aria-hidden="true">
+      <span class="cw-react" *ngFor="let r of calls.reactions(); trackBy: trackPop" [style.left.%]="r.x">{{ r.emoji }}<small>{{ r.name }}</small></span>
+    </div>
+    <div class="cw-bubbles" *ngIf="!calls.chatOpen() && calls.chatBubbles().length" aria-live="polite">
+      <button type="button" class="cw-bubble" *ngFor="let m of calls.chatBubbles(); trackBy: trackMsg" (click)="openChatFromBubble()">
+        <b>{{ m.name }}</b><span>{{ m.text || ('📎 ' + m.file?.name) }}</span>
+      </button>
     </div>
 
     <div class="cw-hand-pops" aria-live="polite">
@@ -92,8 +146,13 @@
           <span class="cw-cell-name"><svg *ngIf="t.hand" lucideHand size="13" class="cw-hand"></svg><svg *ngIf="!t.micOn" lucideMicOff size="12"></svg>{{ t.local ? 'You' : t.name }}</span>
           <span class="cw-q cell" *ngIf="!t.local && t.quality === 1" title="Poor connection" ngClass="q1"><i class="lit"></i><i></i><i></i></span>
         </div>
+        <div class="cw-cell cw-ring-cell" *ngFor="let p of ringTiles(); trackBy: trackRing">
+          <span class="cw-ring-av"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span>
+          <span class="cw-ring-label">Calling…</span>
+          <span class="cw-cell-name">{{ p.name || 'Someone' }}</span>
+        </div>
       </div>
-      <small class="cw-wait" *ngIf="calls.tiles().length <= 1">{{ calls.phase() === 'outgoing' ? 'Ringing everyone…' : 'Waiting for others to join…' }}</small>
+      <small class="cw-wait" *ngIf="calls.tiles().length <= 1 && !ringTiles().length">{{ calls.phase() === 'outgoing' ? 'Ringing everyone…' : 'Waiting for others to join…' }}</small>
     </div>
 
     <div class="cw-stage" *ngIf="!grid() || stage().kind === 'screen'">
@@ -130,8 +189,9 @@
     </div>
 
     <!-- People list -->
-    <aside class="cw-people" *ngIf="grid() && showPeople()">
+    <aside class="cw-people" *ngIf="showPeople()">
       <b>On the call · {{ calls.tiles().length }}</b>
+      <div class="cw-person ringing" *ngFor="let p of ringTiles(); trackBy: trackRing"><span class="cw-p-av"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span><span class="cw-p-name">{{ p.name || 'Someone' }}</span><small>Ringing</small></div>
       <div class="cw-person" *ngFor="let t of calls.tiles(); trackBy: trackTile">
         <span class="cw-p-av" [class.speaking]="t.speaking">{{ initials(t.name) }}</span>
         <span class="cw-p-name">{{ t.local ? 'You' : t.name }}</span>
@@ -140,25 +200,50 @@
         <span class="cw-q" [ngClass]="'q' + t.quality" [title]="qualityLabel(t.quality)"><i *ngFor="let b of bars" [class.lit]="t.quality >= b"></i></span>
       </div>
     </aside>
+
+    <!-- Add people to the call -->
+    <aside class="cw-add" *ngIf="addOpen()" aria-label="Add people">
+      <div class="cw-chat-head"><b>Add people</b><button type="button" class="cw-icon" aria-label="Close" (click)="addOpen.set(false)"><svg lucideX size="16"></svg></button></div>
+      <p class="cw-chat-note">They'll be rung now and can join this call. Up to 25 people.</p>
+      <label class="cw-add-find"><svg lucideSearch size="15"></svg><input [ngModel]="addQ()" (ngModelChange)="addQ.set($event)" placeholder="Search people" aria-label="Search people"></label>
+      <div class="cw-add-list">
+        <button type="button" class="cw-add-row" *ngFor="let p of addList()" [class.on]="picked().includes(p.userId)" (click)="togglePick(p.userId)">
+          <span class="cw-p-av"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span>
+          <span class="cw-add-txt"><b>{{ p.name }}</b><small>{{ p.workLabel || p.designation }}</small></span>
+          <i class="cw-add-dot" *ngIf="p.online" title="Online"></i>
+          <span class="cw-add-check"><svg *ngIf="picked().includes(p.userId)" lucideCheck size="13"></svg></span>
+        </button>
+        <p class="cw-chat-empty" *ngIf="!addList().length">{{ people().length ? 'Nobody matches.' : 'Loading…' }}</p>
+      </div>
+      <div class="cw-add-foot">
+        <button type="button" class="cw-dev-btn on" [disabled]="!picked().length" (click)="ringPicked()"><svg lucidePhone size="15"></svg> {{ picked().length ? 'Ring ' + picked().length + (picked().length === 1 ? ' person' : ' people') : 'Pick people to ring' }}</button>
+      </div>
+    </aside>
+
+    <!-- In-call chat: only during this call, never saved -->
+    <aside class="cw-chat" *ngIf="calls.chatOpen()" aria-label="Chat during the call">
+      <div class="cw-chat-head"><b>In-call messages</b><button type="button" class="cw-icon" aria-label="Close chat" (click)="calls.toggleChat()"><svg lucideX size="16"></svg></button></div>
+      <p class="cw-chat-note">Only people on the call see these. They're not saved and disappear when the call ends.</p>
+      <div class="cw-chat-list">
+        <div class="cw-msg" *ngFor="let m of calls.chatMsgs(); trackBy: trackMsg" [class.me]="m.local">
+          <span class="cw-msg-who">{{ m.local ? 'You' : m.name }} · {{ time(m.at) }}</span>
+          <div class="cw-msg-body" *ngIf="m.text"><ng-container *ngFor="let x of parts(m.text)"><a *ngIf="x.url" [href]="x.url" target="_blank" rel="noopener noreferrer">{{ x.t }}</a><ng-container *ngIf="!x.url">{{ x.t }}</ng-container></ng-container></div>
+          <div class="cw-msg-file" *ngIf="m.file as f">
+            <img *ngIf="isImg(m)" [src]="f.url" alt="" class="cw-msg-img">
+            <div class="cw-file-row"><svg lucideFile size="16"></svg><span class="cw-file-name">{{ f.name }}<small>{{ size(f.size) }}{{ f.progress < 100 ? ' · ' + f.progress + '%' : '' }}</small></span>
+              <a *ngIf="f.url && f.progress >= 100" class="cw-icon" [href]="f.url" [attr.download]="f.name" title="Download" aria-label="Download"><svg lucideDownload size="15"></svg></a></div>
+            <div class="cw-prog" *ngIf="f.progress < 100"><i [style.width.%]="f.progress"></i></div>
+          </div>
+        </div>
+        <p class="cw-chat-empty" *ngIf="!calls.chatMsgs().length">No messages yet. Say hi, share a link or a file.</p>
+      </div>
+      <div class="cw-chat-box">
+        <label class="cw-icon cw-attach" title="Share a file (up to 10 MB)" aria-label="Share a file"><svg lucidePaperclip size="16"></svg><input type="file" (change)="pickFile($event)" hidden></label>
+        <input [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown.enter)="send()" maxlength="2000" placeholder="Send a message to everyone" aria-label="Message">
+        <button type="button" class="cw-icon cw-send" [disabled]="!draft().trim()" (click)="send()" aria-label="Send"><svg lucideSendHorizontal size="16"></svg></button>
+      </div>
+    </aside>
     </div>
 
-    <div class="cw-bar">
-      <button type="button" class="cw-ctl" [class.off]="!calls.micOn()" (click)="calls.toggleMic()" [title]="calls.micOn() ? 'Mute' : 'Unmute'">
-        <svg *ngIf="calls.micOn()" lucideMic size="20"></svg><svg *ngIf="!calls.micOn()" lucideMicOff size="20"></svg>
-      </button>
-      <button type="button" class="cw-ctl" [class.off]="!calls.camOn()" (click)="calls.toggleCam()" [title]="calls.camOn() ? 'Turn camera off' : 'Turn camera on'">
-        <svg *ngIf="calls.camOn()" lucideVideo size="20"></svg><svg *ngIf="!calls.camOn()" lucideVideoOff size="20"></svg>
-      </button>
-      <button type="button" class="cw-ctl" [class.on]="calls.sharing()" [disabled]="calls.phase() !== 'live'" (click)="calls.toggleShare()" [title]="calls.sharing() ? 'Stop sharing' : 'Share your screen'">
-        <svg lucideMonitorUp size="20"></svg>
-      </button>
-      <button type="button" class="cw-ctl" *ngIf="calls.canBlur" [class.on]="calls.blurOn()" [disabled]="!calls.camOn()" (click)="calls.toggleBlur()" [title]="calls.blurOn() ? 'Turn blur off' : 'Blur my background'">
-        <svg lucideSparkles size="20"></svg>
-      </button>
-      <button type="button" class="cw-ctl" [class.on]="calls.handUp()" [disabled]="calls.phase() !== 'live'" (click)="calls.toggleHand()" [title]="calls.handUp() ? 'Lower hand' : 'Raise hand'">
-        <svg lucideHand size="20"></svg>
-      </button>
-      <button type="button" class="cw-ctl hang" (click)="calls.hangup()" title="Hang up"><svg lucidePhoneOff size="20"></svg></button>
-    </div>
   </div>
 </ng-container>

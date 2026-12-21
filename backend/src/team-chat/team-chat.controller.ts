@@ -20,6 +20,7 @@ export class TeamChatCallsController {
   @Post(':id/accept') accept(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.calls.accept(req.user, id); }
   @Post(':id/decline') decline(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.calls.decline(req.user, id); }
   @Post(':id/leave') leave(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.calls.leave(req.user, id); }
+  @Post(':id/invite') invite(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.calls.invite(req.user, id, b || {}); }
 }
 
 @Controller('team-chat')
