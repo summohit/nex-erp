@@ -4275,6 +4275,10 @@
   gap: 18px;
   background: #FAFBFD;
 }
+/* 21 Dec 2026: the cards keep their natural height and the panel scrolls (they were squashed to thin strips). */
+.expense-drawer-body > * {
+  flex-shrink: 0;
+}
 
 /* Executive Amount Hero Banner */
 .expense-amount-hero {
@@ -4286,6 +4290,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
+  flex-wrap: wrap;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
   position: relative;
   overflow: hidden;
@@ -4302,7 +4307,8 @@
   pointer-events: none;
 }
 .amount-hero-left {
-  flex: 1;
+  flex: 1 1 220px;
+  min-width: 0;
   z-index: 1;
 }
 .hero-label {
@@ -4332,6 +4338,8 @@
 }
 .amount-hero-right {
   z-index: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 .hero-status-card {
   display: flex;
@@ -6235,10 +6243,13 @@
 
 /* Travel allowance breakdown on an expense claim */
 .travel-breakdown { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin: 14px 0; overflow-x: auto; }
-.travel-breakdown-head { font-weight: 600; color: #0f172a; margin-bottom: 8px; }
+.travel-breakdown-head { font-weight: 600; color: #0f172a; margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; line-height: 1.4; }
 .travel-breakdown table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .travel-breakdown th { text-align: left; color: #64748b; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
-.travel-breakdown td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+.travel-breakdown td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; vertical-align: top; }
+.travel-breakdown td:nth-child(2), .travel-breakdown td:nth-child(3) { white-space: normal; min-width: 140px; }
+.travel-zero { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 12.5px; line-height: 1.45; }
+.travel-zero-km { color: #c2410c; font-weight: 600; }
 .travel-breakdown-note { margin: 8px 0 0; font-size: 12px; color: #64748b; }
 .travel-breakdown-flag { color: #b45309; font-size: 11.5px; white-space: normal; }
 

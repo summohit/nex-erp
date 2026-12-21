@@ -53,7 +53,7 @@ export class TicketsPageComponent {
   priority = signal<string | null>(null);
   raisedBy = signal<number | null>(null);
   assignee = signal<number | null>(null);
-  dateField = signal<'created' | 'due'>('created');
+  dateField = signal<'all' | 'created' | 'due'>('created');
   datePreset = signal<DatePreset>('ALL');
   dateRange = signal<DateRange>(null);
   group = signal<Group | ''>('');
@@ -112,10 +112,11 @@ export class TicketsPageComponent {
       if (rb && t.raisedBy?.id !== rb) return false;
       if (as && t.proposedAssignee?.id !== as) return false;
       if (range) {
-        const raw = field === 'due' ? t.dueDate : t.createdAt;
-        if (!raw) return false;
-        const d = new Date(raw);
-        if (d < range.from || d > range.to) return false;
+        const inRange = (raw: any) => { if (!raw) return false; const d = new Date(raw); return d >= range.from && d <= range.to; };
+        const ok = field === 'all'
+          ? inRange(t.createdAt) || inRange(t.dueDate) || inRange((t as any).startDate) || inRange((t as any).completedAt)
+          : inRange(field === 'due' ? t.dueDate : t.createdAt);
+        if (!ok) return false;
       }
       return true;
     });

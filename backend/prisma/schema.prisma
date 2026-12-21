@@ -6179,3 +6179,49 @@ model TeamChatStatus {
 
   @@index([companyId])
 }
+
+/// Letterhead generator (21 Dec 2026, Super Admin only): one running number per department per year.
+model LetterheadSequence {
+  id           Int @id @default(autoincrement())
+  companyId    Int
+  departmentId Int
+  year         Int
+  lastNumber   Int @default(0)
+
+  @@unique([companyId, departmentId, year])
+}
+
+/// A saved signature or stamp image, uploaded once and picked on each letter.
+model LetterheadSignature {
+  id          Int       @id @default(autoincrement())
+  companyId   Int
+  name        String
+  designation String?
+  imageUrl    String
+  createdById Int
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime?
+}
+
+/// A free-form official letter on the company letterhead (ref CES/<DEPT>/<YEAR>/001).
+model Letterhead {
+  id             Int       @id @default(autoincrement())
+  companyId      Int
+  departmentId   Int
+  refNo          String
+  title          String
+  body           String    @db.Text
+  letterDate     DateTime  @default(now())
+  toName         String?
+  toAddress      String?
+  signatory      String?
+  signatoryTitle String?
+  signatureId    Int?
+  createdById    Int
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  @@unique([companyId, refNo])
+  @@index([companyId, departmentId, letterDate])
+}

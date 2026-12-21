@@ -443,6 +443,18 @@ export class MailService {
     });
   }
 
+  /** Letterhead letter by email (21 Dec 2026): To/CC/BCC, own subject and message, PDF attached. SMTP only. */
+  async sendLetterheadEmail(params: { to: string[]; cc?: string[]; bcc?: string[]; replyTo?: string; subject: string; html: string; companyName: string; pdf: Buffer; fileName: string; isPdf: boolean }) {
+    const { to, cc = [], bcc = [], replyTo, subject, html, companyName, pdf, fileName, isPdf } = params;
+    return this.sendWithRetry({
+      from: `"${companyName}" <${this.fromEmail}>`, to, cc: cc.length ? cc : undefined, bcc: bcc.length ? bcc : undefined,
+      replyTo: replyTo || undefined,
+      envelope: { from: this.fromEmail, to: [...to, ...cc, ...bcc] },
+      subject, html,
+      attachments: [{ filename: fileName, content: pdf, contentType: isPdf ? 'application/pdf' : 'text/html' }],
+    });
+  }
+
   /** Nightly work report (14 Dec 2026): summary in the body, full Excel attached. SMTP only — Brevo drops attachments. */
   async sendNightlyWorkReportEmail(params: { to: string[]; subject: string; html: string; xlsx: Buffer; fileName: string }) {
     const { to, subject, html, xlsx, fileName } = params;

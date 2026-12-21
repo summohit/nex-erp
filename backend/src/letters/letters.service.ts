@@ -713,7 +713,7 @@ export class LettersService {
     };
   }
 
-  private async imageDataUri(url?: string | null) {
+  async imageDataUri(url?: string | null) {
     if (!url) return null;
     if (url.startsWith('data:')) return url;
     try {
@@ -742,7 +742,13 @@ export class LettersService {
    * 5 Dec 2026: the official look — company logo letterhead, company details,
    * stamp above the signatory block, A4 portrait. Used for download and email.
    */
-  async officialPdf(companyId: number, body: string, title: string) {
+  async officialPdf(companyId: number, body: string, title: string, opts: { noStamp?: boolean } = {}) {
+    const { html, header, footer } = await this.officialHtml(companyId, body, title, opts);
+    return this.letterPdf(html, header, footer);
+  }
+
+  /** The letterhead page as HTML (header, body, footer), shared by the PDF and the live preview (21 Dec 2026). */
+  async officialHtml(companyId: number, body: string, title: string, opts: { noStamp?: boolean } = {}) {
     const company: any = await this.prisma.company.findUnique({ where: { id: companyId } });
     const settings: any = await this.prisma.systemSetting.findUnique({ where: { companyId } }).catch(() => null);
     // Same letterhead and footer as offer letters (company settings → offer letter config).
@@ -750,7 +756,7 @@ export class LettersService {
     // Stamp: the CEO stamp, else the company stamp used on quotations.
     const [logo, stamp] = await Promise.all([
       this.imageDataUri(company?.logoUrl),
-      this.imageDataUri(settings?.ceoStampUrl || settings?.quotationSignatureUrl),
+      opts.noStamp ? Promise.resolve(null) : this.imageDataUri(settings?.ceoStampUrl || settings?.quotationSignatureUrl),
     ]);
     let content = String(body || '').replace(/&nbsp;|\u00a0/g, ' ').replace(/(<p>(\s|<br\s*\/?>)*<\/p>\s*)+/g, '<p style="margin:0;line-height:0.8"><br></p>');
     const stampHtml = stamp ? `<div class="stamp"><img src="${stamp}"></div>` : '';
@@ -783,7 +789,7 @@ export class LettersService {
       .wm{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;z-index:-1;pointer-events:none}
       .wm img{width:62%;opacity:0.06;transform:rotate(-28deg)}
     </style></head><body>${watermark}<div class="page">${content}</div></body></html>`;
-    return this.letterPdf(html, header, footer);
+    return { html, header, footer };
   }
 
   /** The official PDF for download (5 Dec 2026). */

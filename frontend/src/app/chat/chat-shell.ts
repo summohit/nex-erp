@@ -12,10 +12,12 @@ import {
   LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
   LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
   LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
+  LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { NotificationsService } from '../services/notifications.service';
-import { ChatSettings, DEFAULT_CHAT_SETTINGS, TcActivity, TcAdminStats, TcConversation, TcFile, TcGlobalHit, TcHit, TcInfo, TcLink, TcMessage, TcPerson, TcPin, TcProfile, TcStatus, TeamChatService } from '../services/team-chat.service';
+import { PushNotificationsService } from '../services/push-notifications.service';
+import { ChatSettings, DEFAULT_CHAT_SETTINGS, fileLabel, TcActivity, TcAdminStats, TcConversation, TcFile, TcGlobalHit, TcHit, TcInfo, TcLink, TcMessage, TcPerson, TcPin, TcProfile, TcStatus, TeamChatService } from '../services/team-chat.service';
 import { CHAT_ICON, CHAT_TAB_ICON } from './chat-icon';
 
 const MAX_FILE_MB = 50;
@@ -61,7 +63,7 @@ export interface ViewPerson { id: number; name: string; initials: string; design
 @Component({
   selector: 'app-chat-shell',
   standalone: true,
-  host: { '[class.dark]': 'isDark()' },
+  host: { '[class.dark]': 'isDark()', '(document:keydown.escape)': 'onDocEsc()' },
   imports: [
     CommonModule, FormsModule,
     LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
@@ -71,6 +73,7 @@ export interface ViewPerson { id: number; name: string; initials: string; design
     LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
     LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
     LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
+    LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
   ],
   templateUrl: './chat-shell.html',
   styleUrl: './chat-shell.css',
@@ -211,6 +214,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   @ViewChild('newPhotoInput') newPhotoInput?: ElementRef<HTMLInputElement>;
   /** Profile card (modal) and the delete-group warning. */
   profileCard = signal<TcProfile | null>(null);
+  mobileDetail = signal(false);
   profileLoading = signal(false);
   confirmDelete = signal(false);
   /** Group photo upload in progress: preview with a spinner on top. */
@@ -314,7 +318,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   readonly themes: { key: 'light' | 'dark' | 'system'; label: string }[] = [{ key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }, { key: 'system', label: 'Same as computer' }];
   readonly positions: { key: 'br' | 'tr' | 'bl' | 'tl'; label: string }[] = [{ key: 'tl', label: 'Top left' }, { key: 'tr', label: 'Top right' }, { key: 'bl', label: 'Bottom left' }, { key: 'br', label: 'Bottom right' }];
   sectionLabel() { return this.settingsNav.find(n => n.key === this.settingsSection())?.label || 'Settings'; }
-  pickSection(k: 'general' | 'appearance' | 'chats' | 'notifications' | 'status' | 'admin' | 'about') { this.settingsSection.set(k); if (k === 'admin') this.loadAdminStats(); }
+  pickSection(k: 'general' | 'appearance' | 'chats' | 'notifications' | 'status' | 'admin' | 'about') { this.settingsSection.set(k); this.mobileDetail.set(true); if (k === 'admin') this.loadAdminStats(); }
   loadAdminStats() { if (!this.isSuper()) return; this.api.adminStats().subscribe({ next: x => this.adminStats.set(x), error: () => {} }); }
   openAllChats() { this.page.set('chats'); if (!this.orgView()) this.toggleOrgView(); }
   mb(bytes: number) { return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GB' : (bytes / 1048576).toFixed(1) + ' MB'; }
@@ -384,6 +388,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       (!q || f.name.toLowerCase().includes(q) || f.chat.toLowerCase().includes(q) || f.from.toLowerCase().includes(q)));
   });
   loadingPage = signal(false);
+  loadingActivity = signal(false);
   highlightId = signal<number | null>(null);
 
   // Search inside the open chat
@@ -411,7 +416,10 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   private titleFx = effect(() => { const n = this.totalUnread(); document.title = n ? `(${n}) MIRA Chat` : 'MIRA Chat'; });
 
+  private push = inject(PushNotificationsService);
   ngOnInit() {
+    // The chat tab has no MIRA header, which is where push is normally kept registered (21 Dec 2026).
+    void this.push.resumeIfAlreadyGranted();
     document.title = 'MIRA Chat';
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     this.savedIcons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')).map(l => [l, l.href] as [HTMLLinkElement, string]);
@@ -455,7 +463,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
         this.loading.set(false);
         const keep = this.currentId() && list.find(c => c.id === this.currentId()) ? this.currentId() : null;
         const target = openId && list.find(c => c.id === openId) ? openId : keep ?? list[0]?.id ?? null;
-        if (target && target !== this.currentId()) this.open(list.find(c => c.id === target)!);
+        if (target && target !== this.currentId()) this.open(list.find(c => c.id === target)!, !!openId);
         if (!target) { this.currentId.set(null); this.messages.set([]); }
       },
       error: () => { this.loading.set(false); this.flash('Could not load chats. Refresh to try again.'); },
@@ -475,7 +483,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     });
   }
 
-  open(c: TcConversation) {
+  open(c: TcConversation, focusMobile = true) {
+    if (focusMobile) this.mobileDetail.set(true);
     this.saveDraft();
     this.composing.set(false);
     this.trackVisit(c.id);
@@ -602,6 +611,13 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       case 'conversation':
         this.refreshConv(e.conversationId);
         break;
+      case 'membership':
+        // "Mohit added you to Sales Team", removed, made owner (21 Dec 2026).
+        this.loadList(cur);
+        if (this.quiet()) break;
+        this.showNotice({ conversationId: e.what === 'removed' ? 0 : e.conversationId, messageId: 0, userId: e.byId, text: e.text });
+        this.ding();
+        break;
       case 'pin':
         if (e.conversationId === cur) this.api.pinned(e.conversationId).subscribe({ next: p => this.pinnedMsg.set(p), error: () => {} });
         this.refreshConv(e.conversationId);
@@ -623,7 +639,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     if (document.hidden && this.api.otherVisible('mira')) return;
     this.ding();
     const who = this.person(senderId).name;
-    const prev = c?.lastMessage?.senderId === senderId ? (c.lastMessage.text || c.lastMessage.attachmentName || 'New message') : 'New message';
+    const prev = c?.lastMessage?.senderId === senderId ? (c.lastMessage.text || fileLabel(c.lastMessage.attachmentType, c.lastMessage.attachmentName)) : 'New message';
     this.desktopNote(c?.isGroup ? `${who} in ${c.name}` : who, prev, () => { const x = this.conversations().find(y => y.id === convId); if (x) this.open(x); }, `chat-${convId}`);
   }
   private audio?: AudioContext;
@@ -763,7 +779,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     if (!m) return c.isGroup ? 'Group created' : 'Say hello';
     if (m.deleted) return 'Message deleted';
     const who = m.senderId === this.meId() ? 'You: ' : (c.isGroup ? (c.members.find(x => x.userId === m.senderId)?.name.split(' ')[0] || '') + ': ' : '');
-    return who + (m.text || m.attachmentName || '');
+    return who + (m.text || fileLabel(m.attachmentType, m.attachmentName));
   }
   timeLabel(iso: string): string {
     const d = new Date(iso), now = new Date();
@@ -1111,11 +1127,16 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   startCompose() {
     this.emojiFor.set(null);
-    this.composing.set(true); this.currentId.set(null); this.messages.set([]);
+    this.composing.set(true); this.mobileDetail.set(true); this.currentId.set(null); this.messages.set([]);
     this.toPicked.set([]); this.toQuery.set(''); this.newGroupName = ''; this.clearNewPhoto(); this.draft = ''; this.toOpen.set(true);
     setTimeout(() => (document.querySelector('.to-input') as HTMLInputElement | null)?.focus());
   }
-  cancelCompose() { this.composing.set(false); const f = this.conversations()[0]; if (f) this.open(f); }
+  cancelCompose() { this.composing.set(false); this.mobileDetail.set(false); const f = this.conversations()[0]; if (f) this.open(f, false); }
+  backToList() {
+    this.mobileDetail.set(false);
+    this.showSide.set(false);
+    if (this.composing()) { this.composing.set(false); const f = this.conversations()[0]; if (f) this.open(f, false); }
+  }
   addTo(p: TcPerson) { this.toPicked.set([...this.toPicked(), p]); this.toQuery.set(''); this.toIndex.set(0); }
   removeTo(id: number) { this.toPicked.set(this.toPicked().filter(p => p.userId !== id)); }
   onToKey(e: KeyboardEvent) {
@@ -1185,6 +1206,13 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     });
   }
   messageFromProfile(p: TcProfile) { this.profileCard.set(null); if (p.userId !== this.meId()) this.chatWith(p.userId); }
+  copyProfileField(value: string, label: string) {
+    navigator.clipboard?.writeText(value);
+    this.flash(`${label} copied`);
+  }
+  onDocEsc() {
+    if (this.profileCard()) this.profileCard.set(null);
+  }
 
   // ── delete group ────────────────────────────────────────────────────
 
@@ -1202,12 +1230,15 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   showPage(p: 'chats' | 'activity' | 'files' | 'settings') {
     this.page.set(p);
+    this.mobileDetail.set(false);
+    this.showSide.set(false);
     if (p === 'chats' && this.orgView()) this.toggleOrgView();
     if (p === 'activity') { this.activitySeenAtOpen.set(this.activitySeen()); this.loadActivity(); this.markActivitySeen(); }
     if (p === 'files') this.loadFiles();
   }
   private activityPrimed = false;
   loadActivity() {
+    if (!this.activity().length) this.loadingActivity.set(true);
     this.api.activity().subscribe({ next: a => {
       const first = !this.activityPrimed; this.activityPrimed = true;
       for (const x of a) {
@@ -1221,8 +1252,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
         this.showNotice({ conversationId: x.conversationId, messageId: x.messageId, userId: x.from.userId, text: `${x.from.name} ${what}${x.text ? ': ' + x.text.slice(0, 60) : ''}` });
         this.desktopNote(`${x.from.name} ${what}`, x.text || '', () => this.jumpTo(x.conversationId, x.messageId), `act-${x.messageId}`);
       }
-      this.activity.set(a); if (this.page() === 'activity') this.markActivitySeen();
-    }, error: () => {} });
+      this.activity.set(a); this.loadingActivity.set(false); if (this.page() === 'activity') this.markActivitySeen();
+    }, error: () => this.loadingActivity.set(false) });
   }
   private markActivitySeen() { const t = Date.now(); this.activitySeen.set(t); localStorage.setItem('miraChatActivitySeen', String(t)); }
   loadFiles() {
@@ -1463,7 +1494,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.api.setRole(c.id, p.id, p.owner ? 'MEMBER' : 'OWNER').subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
   }
 
-  openNotice() { const n = this.notice(); if (!n) return; this.notice.set(null); if (!n.conversationId) return; this.showPage('chats'); this.jumpTo(n.conversationId, n.messageId); }
+  openNotice() { const n = this.notice(); if (!n) return; this.notice.set(null); if (!n.conversationId) return; this.showPage('chats'); if (!n.messageId) { const c = this.conversations().find(x => x.id === n.conversationId); if (c) this.open(c); return; } this.jumpTo(n.conversationId, n.messageId); }
   /** Clicking a reply's quote: go to the original; a photo opens in the viewer as well. */
   openQuote(m: TcMessage, e: Event) {
     e.stopPropagation();

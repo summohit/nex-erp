@@ -119,10 +119,11 @@ export class TicketsTabComponent {
       if (as && t.proposedAssignee?.id !== as) return false;
       if (rb && t.raisedBy?.id !== rb) return false;
       if (range) {
-        const raw = field === 'due' ? t.dueDate : field === 'start' ? t.startDate : t.createdAt;
-        if (!raw) return false;
-        const d = new Date(raw);
-        if (d < range.from || d > range.to) return false;
+        const inRange = (raw: any) => { if (!raw) return false; const d = new Date(raw); return d >= range.from && d <= range.to; };
+        const ok = field === 'all'
+          ? inRange(t.createdAt) || inRange(t.dueDate) || inRange(t.startDate) || inRange((t as any).completedAt)
+          : inRange(field === 'due' ? t.dueDate : field === 'start' ? t.startDate : t.createdAt);
+        if (!ok) return false;
       }
       return true;
     });
@@ -132,7 +133,7 @@ export class TicketsTabComponent {
   // ── 14 Dec 2026: one row of filters on the project tab ──
   assigneeFilter = signal<number | null>(null); // 0 = unassigned
   raisedByFilter = signal<number | null>(null);
-  dateField = signal<'created' | 'due' | 'start'>('created');
+  dateField = signal<'all' | 'created' | 'due' | 'start'>('created');
   datePreset = signal<DatePreset>('ALL');
   dateRange = signal<DateRange>(null);
   statusOptions = computed<SearchableSelectOption[]>(() =>

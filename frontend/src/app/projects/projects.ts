@@ -3428,7 +3428,7 @@ export class ProjectsComponent implements OnInit {
   /** The task's location, as "City, State". */
   tfLocation = signal<string>('ALL');
   /** Which date the date filter looks at (14 Dec 2026). */
-  tfDateField = signal<'created' | 'due' | 'completed'>('created');
+  tfDateField = signal<'all' | 'created' | 'due' | 'completed'>('created');
   tfDatePreset = signal<DatePreset>('ALL');
   tfDateRange = signal<DateRange>(null);
 
@@ -3621,10 +3621,12 @@ export class ProjectsComponent implements OnInit {
       // 14 Dec 2026: one date filter — the shared date dropdown on the task's
       // Created, Due or Completed date. A task without that date drops out.
       if (range) {
-        const raw = field === 'due' ? t.dueDate : field === 'completed' ? t.completedAt : t.createdAt;
-        if (!raw) return false;
-        const d = new Date(raw);
-        if (d < range.from || d > range.to) return false;
+        const inRange = (raw: any) => { if (!raw) return false; const d = new Date(raw); return d >= range.from && d <= range.to; };
+        // "All dates" (21 Dec 2026): created, due or completed inside the range.
+        const ok = field === 'all'
+          ? inRange(t.createdAt) || inRange(t.dueDate) || inRange(t.completedAt)
+          : inRange(field === 'due' ? t.dueDate : field === 'completed' ? t.completedAt : t.createdAt);
+        if (!ok) return false;
       }
 
       return true;

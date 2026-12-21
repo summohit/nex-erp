@@ -1,0 +1,420 @@
+<div class="lh-page">
+  <app-page-header icon="documents" section="Employees" heading="Letterhead"
+    subtitle="Official letters on the company letterhead · Super Admin only">
+    <button type="button" class="btn-refresh" (click)="load(); loadSigs()" [disabled]="loading()" title="Refresh letters">
+      <svg lucideRefreshCw size="14" [class.spin-anim]="loading()"></svg>
+      <span>Refresh</span>
+    </button>
+    <button type="button" class="lh-btn ghost" (click)="showSigs.set(true)">
+      <svg lucidePenTool size="14"></svg>
+      <span>Signatures &amp; stamps</span>
+      <span class="lh-btn-pill" *ngIf="sigs().length">{{ sigs().length }}</span>
+    </button>
+    <button type="button" class="lh-btn primary" (click)="openNew()">
+      <svg lucidePlus size="15"></svg>
+      <span>New letter</span>
+    </button>
+  </app-page-header>
+
+  <!-- Metric Stat Cards Grid (matches Onboarding UI) -->
+  <div class="lh-stats-grid">
+    <div class="metric-stat-card" (click)="activeTab.set('all')">
+      <div class="squircle-icon-badge squircle-blue">
+        <svg lucideFileText size="20"></svg>
+      </div>
+      <div class="metric-card-content">
+        <div class="metric-big-num">{{ rows().length }}</div>
+        <div class="metric-card-label">TOTAL LETTERS</div>
+        <div class="metric-card-sub">All official letters issued on letterhead</div>
+      </div>
+    </div>
+
+    <div class="metric-stat-card" (click)="activeTab.set('month')">
+      <div class="squircle-icon-badge squircle-sky">
+        <svg lucideCalendar size="20"></svg>
+      </div>
+      <div class="metric-card-content">
+        <div class="metric-big-num">{{ thisMonthCount() }}</div>
+        <div class="metric-card-label">THIS MONTH</div>
+        <div class="metric-card-sub">Letters dated in the current month</div>
+      </div>
+    </div>
+
+    <div class="metric-stat-card clickable" (click)="showSigs.set(true)">
+      <div class="squircle-icon-badge squircle-green">
+        <svg lucidePenTool size="20"></svg>
+      </div>
+      <div class="metric-card-content">
+        <div class="metric-big-num">{{ sigs().length }}</div>
+        <div class="metric-card-label">SIGNATURES &amp; STAMPS</div>
+        <div class="metric-card-sub">Saved and ready to attach to letters</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Panel Card (matches Onboarding UI) -->
+  <div class="filters-panel">
+    <div class="filter-search-box">
+      <svg lucideSearch size="14" class="filter-search-icon"></svg>
+      <input type="search" [ngModel]="fSearch()" (ngModelChange)="fSearch.set($event)"
+             placeholder="Search ref no., letter, recipient...">
+    </div>
+
+    <div class="filter-dropdown-wrapper">
+      <app-searchable-select class="lh-ss" [options]="deptOpts()" [value]="fDept()" (valueChange)="fDept.set($event)" placeholder="All departments" [clearable]="true"></app-searchable-select>
+    </div>
+
+    <app-date-preset-filter label="Date" [preset]="datePreset()" (presetChange)="datePreset.set($event)" (rangeChange)="dateRange.set($event)"></app-date-preset-filter>
+
+    <button type="button" class="clear-all-filters" *ngIf="hasActiveFilters()" (click)="resetFilters()">Clear all</button>
+    <span class="lh-count">{{ shown().length }} shown</span>
+  </div>
+
+  <!-- Section Tabs (matches Onboarding UI) -->
+  <div class="ob-tabs" role="tablist" aria-label="Letterhead sections">
+    <button type="button" role="tab" class="ob-tab" [class.active]="activeTab() === 'all'" [attr.aria-selected]="activeTab() === 'all'" (click)="activeTab.set('all')">
+      All letters <span class="ob-tab-count">{{ rows().length }}</span>
+    </button>
+    <button type="button" role="tab" class="ob-tab" [class.active]="activeTab() === 'signed'" [attr.aria-selected]="activeTab() === 'signed'" (click)="activeTab.set('signed')">
+      Signed <span class="ob-tab-count">{{ signedCount() }}</span>
+    </button>
+    <button type="button" role="tab" class="ob-tab" [class.active]="activeTab() === 'month'" [attr.aria-selected]="activeTab() === 'month'" (click)="activeTab.set('month')">
+      This month <span class="ob-tab-count">{{ thisMonthCount() }}</span>
+    </button>
+  </div>
+
+  <!-- Table Card -->
+  <div class="lh-table-card">
+    <!-- Loading Skeleton -->
+    <div class="lh-skel-wrap" *ngIf="loading()" aria-busy="true" aria-label="Loading letters">
+      <div class="lh-skel-head">
+        <span class="lh-skel" style="width:90px"></span>
+        <span class="lh-skel" style="width:140px"></span>
+        <span class="lh-skel" style="width:110px"></span>
+        <span class="lh-skel" style="width:100px"></span>
+        <span class="lh-skel" style="width:70px"></span>
+      </div>
+      <div class="lh-skel-row" *ngFor="let r of [1,2,3,4,5]">
+        <span class="lh-skel" style="width:120px; height:22px; border-radius:999px"></span>
+        <span class="lh-skel" style="width:32%"></span>
+        <span class="lh-skel" style="width:16%"></span>
+        <span class="lh-skel" style="width:14%"></span>
+        <span class="lh-skel" style="width:80px; margin-left:auto"></span>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div class="lh-empty-state" *ngIf="!loading() && !shown().length">
+      <div class="lh-empty-ico">
+        <svg lucideFileText size="24"></svg>
+      </div>
+      <h3>{{ rows().length ? 'No matching letters' : 'No letters yet' }}</h3>
+      <p>{{ rows().length ? 'Try adjusting your search, department, or date filter.' : 'Create official letters on the company letterhead with automatic reference numbers and PDF export.' }}</p>
+      <div class="lh-empty-actions">
+        <button *ngIf="rows().length" type="button" class="lh-btn ghost" (click)="resetFilters()">Clear filters</button>
+        <button type="button" class="lh-btn primary" (click)="openNew()">
+          <svg lucidePlus size="15"></svg>
+          <span>New letter</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Data Grid -->
+    <ag-grid-angular *ngIf="!loading() && shown().length" class="ag-theme-quartz lh-grid" [theme]="'legacy'"
+      [rowData]="shown()" [columnDefs]="columnDefs" [defaultColDef]="defaultColDef" [gridOptions]="gridOptions"
+      [rowHeight]="56"></ag-grid-angular>
+  </div>
+</div>
+
+<!-- Write / edit a letter -->
+<div class="lh-scrim" *ngIf="form() as f" (click)="form.set(null)">
+  <div class="lh-drawer" [class.wide]="live()" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Letter">
+    <div class="lh-drawer-head">
+      <div class="lh-head-left">
+        <div class="lh-head-ico blue"><svg lucideFileText size="18"></svg></div>
+        <div>
+          <div class="lh-title-row">
+            <h3>{{ f.id ? 'Edit letter' : 'New letter' }}</h3>
+            <span class="lh-ref-pill" *ngIf="nextRef()">{{ nextRef() }}</span>
+          </div>
+          <p class="lh-ref-line">{{ nextRef() ? (!f.id ? 'Reference number assigned automatically on save' : 'Official letterhead document') : 'Pick a department to preview the reference number' }}</p>
+        </div>
+      </div>
+      <div class="lh-head-actions">
+        <button type="button" class="lh-live-btn" [class.on]="live()" (click)="toggleLive()" [attr.aria-pressed]="live()">
+          <svg lucideEye size="14"></svg><span>{{ live() ? 'Hide preview' : 'Live preview' }}</span>
+        </button>
+        <button type="button" class="lh-x" (click)="form.set(null)" aria-label="Close"><svg lucideX size="16"></svg></button>
+      </div>
+    </div>
+
+    <div class="lh-split">
+    <div class="lh-drawer-body">
+      <!-- Letter Details -->
+      <section class="lh-sec">
+        <div class="lh-sec-title">Letter details</div>
+        <div class="lh-grid2">
+          <label class="lh-field">
+            <span class="lh-lbl">Department <b>*</b></span>
+            <app-searchable-select class="lh-ss" [options]="deptOpts()" [value]="f.departmentId" (valueChange)="pickDept($event)" placeholder="Choose department" [disabled]="!!f.id" [fullWidth]="true"></app-searchable-select>
+          </label>
+          <label class="lh-field">
+            <span class="lh-lbl">Date</span>
+            <input class="lh-input" type="date" [ngModel]="f.letterDate" (ngModelChange)="patch({ letterDate: $event })">
+          </label>
+        </div>
+        <label class="lh-field">
+          <span class="lh-lbl">Letter name / subject <b>*</b></span>
+          <input class="lh-input" maxlength="200" placeholder="e.g. Experience letter, Address proof, Vendor notice" [ngModel]="f.title" (ngModelChange)="patch({ title: $event })">
+        </label>
+      </section>
+
+      <!-- Recipient -->
+      <section class="lh-sec">
+        <div class="lh-sec-title">Recipient <span class="lh-opt">Optional</span></div>
+        <div class="lh-grid2 lh-align-start">
+          <label class="lh-field">
+            <span class="lh-lbl">To (name)</span>
+            <input class="lh-input" maxlength="200" placeholder="Recipient name or company" [ngModel]="f.toName" (ngModelChange)="patch({ toName: $event })">
+          </label>
+          <label class="lh-field">
+            <span class="lh-lbl">Address</span>
+            <textarea class="lh-input lh-addr" rows="2" maxlength="1000" placeholder="Recipient address" [ngModel]="f.toAddress" (ngModelChange)="patch({ toAddress: $event })"></textarea>
+          </label>
+        </div>
+      </section>
+
+      <!-- Letter Body -->
+      <section class="lh-sec">
+        <div class="lh-field">
+          <span class="lh-lbl">Letter content <b>*</b></span>
+          <quill-editor class="lh-quill" [ngModel]="f.body" (ngModelChange)="patch({ body: $event || '' })" [modules]="quillModules"
+            placeholder="Dear Sir / Madam, …" [styles]="{ 'min-height': '220px' }"></quill-editor>
+        </div>
+      </section>
+
+      <!-- Signatory -->
+      <section class="lh-sign">
+        <div class="lh-sign-head">
+          <svg lucidePenTool size="14"></svg>
+          <span>Signed by</span>
+        </div>
+        <div class="lh-grid2 lh-align-center">
+          <label class="lh-field">
+            <span class="lh-lbl">Signature / stamp</span>
+            <app-searchable-select class="lh-ss" [options]="sigOpts()" [value]="f.signatureId" (valueChange)="pickSig($event)" placeholder="None" [clearable]="true" [fullWidth]="true"></app-searchable-select>
+          </label>
+          <div class="lh-sig-preview" [class.has-img]="!!sigOf(f.signatureId)">
+            <img *ngIf="sigOf(f.signatureId) as s" [src]="s.imageUrl" [alt]="s.name">
+            <span class="lh-sig-placeholder" *ngIf="!sigOf(f.signatureId) && sigs().length">Select a signature to preview</span>
+          </div>
+        </div>
+        <!-- 21 Dec 2026: upload a signature / stamp right here; it is saved to the list and picked. -->
+        <input #inlineIn type="file" accept="image/png,image/jpeg,image/webp" hidden (change)="inlineUpload($event, inlineIn)">
+        <div class="lh-inline-up" [class.drag]="inlineDrag()" [class.busy]="inlineBusy()"
+             (click)="!inlineBusy() && inlineIn.click()"
+             (dragover)="$event.preventDefault(); inlineDrag.set(true)"
+             (dragleave)="inlineDrag.set(false)"
+             (drop)="inlineDrop($event)">
+          <svg lucideUpload size="15"></svg>
+          <span *ngIf="!inlineBusy()"><b>{{ sigs().length ? 'Upload a new signature or stamp' : 'Upload a signature or stamp' }}</b> · click or drop · PNG, JPG, WebP up to 2 MB</span>
+          <span *ngIf="inlineBusy()">Uploading…</span>
+        </div>
+        <div class="lh-grid2">
+          <label class="lh-field">
+            <span class="lh-lbl">Signatory name</span>
+            <input class="lh-input" maxlength="120" placeholder="e.g. Suraj Sharma" [ngModel]="f.signatory" (ngModelChange)="patch({ signatory: $event })">
+          </label>
+          <label class="lh-field">
+            <span class="lh-lbl">Designation</span>
+            <input class="lh-input" maxlength="120" placeholder="e.g. Director" [ngModel]="f.signatoryTitle" (ngModelChange)="patch({ signatoryTitle: $event })">
+          </label>
+        </div>
+      </section>
+    </div>
+    <!-- Live preview (21 Dec 2026): the same page as the PDF, redrawn while typing. -->
+    <div class="lh-live" *ngIf="live()">
+      <div class="lh-live-bar"><span class="lh-live-dot" [class.busy]="liveBusy()"></span>{{ liveBusy() ? 'Updating…' : 'Live preview · how the PDF will look' }}</div>
+      <iframe class="lh-live-frame" [srcdoc]="liveHtml()" title="Live letter preview" sandbox=""></iframe>
+    </div>
+    </div>
+
+    <div class="lh-drawer-foot">
+      <button type="button" class="lh-btn ghost" (click)="form.set(null)">Cancel</button>
+      <button type="button" class="lh-btn ghost" [disabled]="saving()" (click)="save(true)">
+        <svg lucideExternalLink size="14"></svg>
+        <span>Save &amp; view PDF</span>
+      </button>
+      <button type="button" class="lh-btn primary" [disabled]="saving()" (click)="save()">
+        <svg lucideCheck size="15"></svg>
+        <span>{{ saving() ? 'Saving…' : (f.id ? 'Save changes' : 'Save letter') }}</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Saved signatures and stamps -->
+<div class="lh-scrim center" *ngIf="showSigs()" (click)="showSigs.set(false)">
+  <div class="lh-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Signatures and stamps">
+    <div class="lh-drawer-head">
+      <div class="lh-head-left">
+        <div class="lh-head-ico green"><svg lucidePenTool size="18"></svg></div>
+        <div>
+          <h3>Signatures &amp; stamps</h3>
+          <p class="lh-ref-line">Upload once, then attach to any letter. Transparent PNG works best.</p>
+        </div>
+      </div>
+      <button type="button" class="lh-x" (click)="showSigs.set(false)" aria-label="Close"><svg lucideX size="16"></svg></button>
+    </div>
+
+    <div class="lh-sig-list">
+      <div class="lh-sig-row" *ngFor="let s of sigs()">
+        <div class="lh-sig-thumb"><img [src]="s.imageUrl" [alt]="s.name"></div>
+        <div class="lh-sig-txt"><b>{{ s.name }}</b><span>{{ s.designation || 'No designation' }}</span></div>
+        <button type="button" class="lh-btn ghost danger lh-btn-sm" (click)="removeSig(s)">
+          <svg lucideTrash2 size="13"></svg>
+          <span>Remove</span>
+        </button>
+      </div>
+      <div class="lh-sig-empty" *ngIf="!sigs().length">
+        <div class="lh-sig-empty-ico"><svg lucideImage size="20"></svg></div>
+        <b>No signatures or stamps saved yet</b>
+        <span>Upload a signature or company stamp below to reuse across letters.</span>
+      </div>
+    </div>
+
+    <div class="lh-sig-add">
+      <div class="lh-sig-add-title">Add new signature or stamp</div>
+      <div class="lh-grid2">
+        <label class="lh-field">
+          <span class="lh-lbl">Name <b>*</b></span>
+          <input class="lh-input" placeholder="e.g. Suraj Sharma signature" [(ngModel)]="sigForm.name">
+        </label>
+        <label class="lh-field">
+          <span class="lh-lbl">Designation <span class="lh-opt">Optional</span></span>
+          <input class="lh-input" placeholder="e.g. Director" [(ngModel)]="sigForm.designation">
+        </label>
+      </div>
+
+      <input #fileIn type="file" accept="image/png,image/jpeg,image/webp" hidden (change)="onSigFile($event)">
+      <div class="lh-dropzone" [class.drag]="sigDragging()" [class.has-file]="!!sigPreview()"
+           (click)="fileIn.click()"
+           (dragover)="$event.preventDefault(); sigDragging.set(true)"
+           (dragleave)="sigDragging.set(false)"
+           (drop)="onSigDrop($event)">
+        <ng-container *ngIf="!sigPreview()">
+          <div class="lh-drop-ico"><svg lucideUpload size="18"></svg></div>
+          <div class="lh-drop-txt">
+            <b>Click to upload</b> or drag and drop
+            <span>PNG, JPG or WebP (transparent PNG recommended)</span>
+          </div>
+        </ng-container>
+        <div class="lh-drop-preview" *ngIf="sigPreview() as url" (click)="$event.stopPropagation()">
+          <img [src]="url" alt="Selected signature preview">
+          <div class="lh-drop-file">
+            <b>{{ sigFile?.name }}</b>
+            <button type="button" class="lh-link" (click)="fileIn.click()">Change image</button>
+          </div>
+          <button type="button" class="lh-x" title="Remove file" (click)="clearSigFile(fileIn)"><svg lucideX size="15"></svg></button>
+        </div>
+      </div>
+
+      <div class="lh-sig-foot">
+        <button type="button" class="lh-btn ghost" (click)="showSigs.set(false)">Close</button>
+        <button type="button" class="lh-btn primary" [disabled]="sigUploading()" (click)="addSig(fileIn)">
+          <svg lucideUpload size="14"></svg>
+          <span>{{ sigUploading() ? 'Uploading…' : 'Add signature' }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Delete warning -->
+<div class="lh-scrim center" *ngIf="confirmDel() as r" (click)="confirmDel.set(null)">
+  <div class="lh-modal small" (click)="$event.stopPropagation()" role="alertdialog" aria-modal="true">
+    <div class="lh-del-head">
+      <div class="lh-head-ico red"><svg lucideAlertTriangle size="18"></svg></div>
+      <div>
+        <h3>Delete {{ r.refNo }}?</h3>
+        <p class="lh-muted">“{{ r.title }}” will be removed from the list. Its reference number is never reused.</p>
+      </div>
+    </div>
+    <div class="lh-drawer-foot">
+      <button type="button" class="lh-btn ghost" (click)="confirmDel.set(null)">Cancel</button>
+      <button type="button" class="lh-btn primary danger" (click)="doDelete()">
+        <svg lucideTrash2 size="14"></svg>
+        <span>Delete letter</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- PDF preview (21 Dec 2026) -->
+<div class="lh-scrim center lh-scrim-top" *ngIf="preview() as p" (click)="closePreview()">
+  <div class="lh-pdf" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="'Preview ' + p.letter.refNo">
+    <div class="lh-pdf-head">
+      <div class="lh-pdf-title">
+        <b>{{ p.letter.title }}</b>
+        <span>{{ p.letter.refNo }} · {{ fmt(p.letter.letterDate) }}</span>
+      </div>
+      <button type="button" class="lh-btn ghost" (click)="closePreview(); openMail(p.letter)">
+        <svg lucideMail size="14"></svg><span>Email</span>
+      </button>
+      <button type="button" class="lh-btn primary" [disabled]="!p.blob" (click)="downloadPreview()">
+        <svg lucideDownload size="14"></svg><span>Download</span>
+      </button>
+      <button type="button" class="lh-x" (click)="closePreview()" aria-label="Close"><svg lucideX size="16"></svg></button>
+    </div>
+    <div class="lh-pdf-body">
+      <iframe *ngIf="p.url" [src]="p.url" title="Letter preview"></iframe>
+      <div class="lh-pdf-loading" *ngIf="!p.url"><span class="lh-spin"></span>Preparing preview…</div>
+    </div>
+  </div>
+</div>
+
+<!-- Send by email (21 Dec 2026) -->
+<div class="lh-scrim center" *ngIf="mailFor() as r" (click)="mailFor.set(null)">
+  <div class="lh-modal lh-mail" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Send letter by email">
+    <div class="lh-drawer-head">
+      <div class="lh-head-left">
+        <div class="lh-head-ico blue"><svg lucideMail size="18"></svg></div>
+        <div><h3>Send by email</h3><p class="lh-ref-line">{{ r.refNo }} · PDF attached automatically</p></div>
+      </div>
+      <button type="button" class="lh-x" (click)="mailFor.set(null)" aria-label="Close"><svg lucideX size="16"></svg></button>
+    </div>
+    <div class="lh-mail-body">
+      <label class="lh-mail-row">
+        <span class="lh-mail-lbl">To</span>
+        <input class="lh-input" placeholder="name@company.com, another@company.com" [(ngModel)]="mailForm.to" autocomplete="off">
+        <button type="button" class="lh-link" *ngIf="!mailShowCc()" (click)="mailShowCc.set(true)">Cc / Bcc</button>
+      </label>
+      <ng-container *ngIf="mailShowCc()">
+        <label class="lh-mail-row"><span class="lh-mail-lbl">Cc</span><input class="lh-input" placeholder="Comma separated" [(ngModel)]="mailForm.cc" autocomplete="off"></label>
+        <label class="lh-mail-row"><span class="lh-mail-lbl">Bcc</span><input class="lh-input" placeholder="Hidden from other recipients" [(ngModel)]="mailForm.bcc" autocomplete="off"></label>
+        <label class="lh-mail-row"><span class="lh-mail-lbl">Reply-to</span><input class="lh-input" placeholder="Optional, where replies should go" [(ngModel)]="mailForm.replyTo" autocomplete="off"></label>
+      </ng-container>
+      <label class="lh-mail-row"><span class="lh-mail-lbl">Subject</span><input class="lh-input" maxlength="250" [(ngModel)]="mailForm.subject"></label>
+      <textarea class="lh-input lh-mail-msg" rows="8" maxlength="10000" [(ngModel)]="mailForm.message" placeholder="Message"></textarea>
+      <div class="lh-mail-att">
+        <svg lucideFileText size="16"></svg>
+        <div><b>{{ r.refNo.split('/').join('-') }}.pdf</b><span>{{ r.title }}</span></div>
+        <button type="button" class="lh-link" (click)="pdf(r)">Preview</button>
+      </div>
+      <div class="lh-mail-hist" *ngIf="mailHistory().length">
+        <div class="lh-mail-hist-title">Sent before</div>
+        <div class="lh-mail-hist-row" *ngFor="let h of mailHistory()">
+          <span class="lh-mail-st" [class.fail]="h.status === 'FAILED'">{{ h.status === 'FAILED' ? 'Failed' : 'Sent' }}</span>
+          <span class="lh-mail-to">{{ joinList(h.to) }}<ng-container *ngIf="h.cc?.length"> · Cc {{ joinList(h.cc) }}</ng-container><ng-container *ngIf="h.bcc?.length"> · Bcc {{ h.bcc.length }}</ng-container></span>
+          <span class="lh-mail-at">{{ h.at | date:'d MMM, h:mm a' }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="lh-drawer-foot">
+      <button type="button" class="lh-btn ghost" (click)="mailFor.set(null)">Cancel</button>
+      <button type="button" class="lh-btn primary" [disabled]="mailSending()" (click)="sendMail()">
+        <svg lucideSend size="14"></svg><span>{{ mailSending() ? 'Sending…' : 'Send' }}</span>
+      </button>
+    </div>
+  </div>
+</div>

@@ -5,12 +5,22 @@ import { PushService } from '../notifications/push/push.service';
 import { storeUploadedFile } from '../upload/store-uploaded-file';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
+import { createHmac, timingSafeEqual } from 'crypto';
 
 /** 50 MB, decided 19 Dec 2026. */
 export const TEAM_CHAT_MAX_BYTES = 50 * 1024 * 1024;
 export const teamChatUpload = { limits: { fileSize: TEAM_CHAT_MAX_BYTES, files: 1 } };
 
 export interface ChatUser { sub: number; companyId: number; role?: string }
+
+/** How a file reads in previews, pop-ups and pushes (21 Dec 2026). */
+export function fileLabel(type?: string | null, name?: string | null) {
+  const t = String(type || '');
+  if (t.startsWith('audio/')) return '🎤 Voice message';
+  if (t.startsWith('image/')) return '📷 Photo';
+  if (t.startsWith('video/')) return '🎬 Video';
+  return `📎 ${fixName(name) || 'File'}`;
+}
 
 const isSuper = (u: ChatUser) => ['SUPERADMIN', 'SUPER_ADMIN'].includes(String(u.role || '').toUpperCase());
 const PAGE = 50;
@@ -294,7 +304,7 @@ export class TeamChatService {
   }
 
   private previewOf(m: any) {
-    return { id: m.id, senderId: m.senderId, at: m.createdAt, text: m.deletedAt ? null : m.text, attachmentName: m.deletedAt ? null : fixName(m.attachmentName), deleted: !!m.deletedAt };
+    return { id: m.id, senderId: m.senderId, at: m.createdAt, text: m.deletedAt ? null : m.text, attachmentName: m.deletedAt ? null : fixName(m.attachmentName), attachmentType: m.deletedAt ? null : m.attachmentType, deleted: !!m.deletedAt };
   }
 
   async getOne(u: ChatUser, id: number) {
@@ -385,6 +395,7 @@ export class TeamChatService {
     this.gateway.sendTeamChat([...this.activeIds(c), ...ids], { kind: 'conversation', conversationId: id });
     const added = await this.peopleById(ids);
     await this.system(u, id, `{me} added ${ids.map((x) => added.get(x)?.name || 'someone').join(', ')}`);
+    this.membership(u, c, ids.filter((x) => x !== u.sub), 'added').catch(() => {});
     return this.getOne(u, id);
   }
 
@@ -495,7 +506,8 @@ export class TeamChatService {
     const people = await this.peopleById(members);
     const sender = people.get(u.sub);
     const isImg = !!file?.mimetype?.startsWith('image/');
-    const preview = text ? text.slice(0, 200) : isImg ? 'Sent a photo' : `Sent a file: ${fixName(file?.originalname) || 'file'}`;
+    const preview = text ? text.slice(0, 200) : fileLabel(file?.mimetype, file?.originalname);
+    void isImg;
     const live = c.members.filter((x: any) => !x.leftAt);
     const mentioned = live.filter((x: any) => { const n = people.get(x.userId)?.name; return text.includes('@Everyone') || (!!n && text.includes(`@${n}`)); }).map((x: any) => x.userId);
     this.gateway.sendTeamChat(members, {
@@ -504,15 +516,15 @@ export class TeamChatService {
       isGroup: c.isGroup, groupName: c.isGroup ? c.name || null : null, preview,
       mutedFor: live.filter((x: any) => x.muted).map((x: any) => x.userId), mentioned,
     });
-    this.notify(u, c, m, text, fixName(file?.originalname) || undefined).catch(() => { /* push is best effort */ });
+    this.notify(u, c, m, text, preview, sender?.avatarUrl || null).catch(() => { /* push is best effort */ });
     return this.one(u, m.id);
   }
 
   /** Push to members who aren't the sender and haven't muted the chat (a @mention gets through a mute). */
-  private async notify(u: ChatUser, c: any, m: any, text: string, fileName?: string) {
+  private async notify(u: ChatUser, c: any, m: any, text: string, preview: string, senderAvatar: string | null) {
     const people = await this.peopleById(c.members.map((x: any) => x.userId));
     const sender = people.get(u.sub)?.name || 'Someone';
-    const body = text ? text.slice(0, 140) : `Sent a file: ${fileName}`;
+    const body = preview.slice(0, 140);
     for (const mem of c.members) {
       if (mem.leftAt || mem.userId === u.sub) continue;
       const name = people.get(mem.userId)?.name || '';
@@ -523,11 +535,17 @@ export class TeamChatService {
       if (pref?.settings?.muteAll || pref?.status === 'DND') continue;
       if (pref?.settings?.notifyMessages === 'off' && !mentioned) continue;
       await this.push.sendToUser(mem.userId, {
-        title: c.isGroup ? `${sender} in ${c.name}` : sender,
-        message: body,
+        title: c.isGroup ? `${sender} in ${c.name || 'a group'}` : sender,
+        message: mentioned && c.isGroup ? `@ ${body}` : body,
         type: 'TEAM_CHAT',
         linkUrl: `/chat?c=${c.id}`,
-        data: { conversationId: String(c.id), messageId: String(m.id) },
+        data: {
+          conversationId: String(c.id), messageId: String(m.id), isGroup: c.isGroup ? '1' : '0',
+          // Group photo for groups, the sender's photo for 1:1 (only public web addresses).
+          icon: [c.isGroup ? c.avatarUrl : senderAvatar].find((x) => typeof x === 'string' && /^https?:\/\//.test(x)) || '',
+          // Lets the notification's Reply / Mark as read buttons act without a login (valid 3 days, this chat only).
+          actionToken: this.actionToken(mem.userId, u.companyId, c.id),
+        },
       });
     }
   }
@@ -623,6 +641,7 @@ export class TeamChatService {
     this.gateway.sendTeamChat([...this.activeIds(c)], { kind: 'conversation', conversationId: id });
     const who = (await this.peopleById([userId])).get(userId)?.name || 'someone';
     await this.system(u, id, `{me} removed ${who}`);
+    this.membership(u, c, [userId], 'removed').catch(() => {});
     return this.getOne(u, id);
   }
 
@@ -639,6 +658,7 @@ export class TeamChatService {
     this.gateway.sendTeamChat(this.activeIds(c), { kind: 'conversation', conversationId: id });
     const who = (await this.peopleById([userId])).get(userId)?.name || 'someone';
     await this.system(u, id, r === 'OWNER' ? `{me} made ${who} an owner` : `{me} removed ${who} as owner`);
+    if (userId !== u.sub) this.membership(u, c, [userId], r === 'OWNER' ? 'owner' : 'not-owner').catch(() => {});
     return this.getOne(u, id);
   }
 
@@ -699,12 +719,63 @@ export class TeamChatService {
       await this.prisma.teamChatConversation.update({ where: { id }, data: { lastMessageAt: m.createdAt } });
       await this.prisma.teamChatMember.update({ where: { conversationId_userId: { conversationId: id, userId: u.sub } }, data: { lastReadMessageId: m.id } });
       this.gateway.sendTeamChat(this.activeIds(c), { kind: 'message', conversationId: id, messageId: m.id, senderId: u.sub });
-      this.notify(u, c, m, src.text || '', src.attachmentName || undefined).catch(() => {});
+      this.notify(u, c, m, src.text || '', src.text ? src.text.slice(0, 200) : fileLabel(src.attachmentType, src.attachmentName), null).catch(() => {});
     }
     return { ok: true, count: ids.length };
   }
 
   /** Messages in one chat that contain the words, newest first. */
+  // ── membership alerts and notification buttons (21 Dec 2026) ─────────
+
+  /** "Mohit added you to Sales Team" (also removed / made owner): live notice + push. */
+  private async membership(u: ChatUser, c: any, userIds: number[], what: 'added' | 'removed' | 'owner' | 'not-owner') {
+    if (!userIds.length) return;
+    const me = (await this.peopleById([u.sub])).get(u.sub);
+    const by = me?.name || 'Someone';
+    const group = c.name || 'a group';
+    const text = { added: `${by} added you to ${group}`, removed: `${by} removed you from ${group}`, owner: `${by} made you an owner of ${group}`, 'not-owner': `${by} removed you as an owner of ${group}` }[what];
+    this.gateway.sendTeamChat(userIds, { kind: 'membership', what, conversationId: c.id, text, byId: u.sub, byName: by, byAvatar: me?.avatarUrl || null, groupName: c.name || null, groupAvatar: c.avatarUrl || null });
+    await this.loadStatuses();
+    for (const id of userIds) {
+      const pref = this.statuses.get(id);
+      if (pref?.settings?.muteAll || pref?.status === 'DND') continue;
+      await this.push.sendToUser(id, {
+        title: 'MIRA Chat', message: text, type: 'TEAM_CHAT',
+        linkUrl: what === 'removed' ? '/chat' : `/chat?c=${c.id}`,
+        data: { conversationId: String(c.id), kind: 'membership', icon: typeof c.avatarUrl === 'string' && /^https?:\/\//.test(c.avatarUrl) ? c.avatarUrl : '' },
+      });
+    }
+  }
+
+  private secret() { return process.env.JWT_SECRET || 'mira-chat'; }
+  private actionToken(userId: number, companyId: number, conversationId: number) {
+    const body = Buffer.from(JSON.stringify({ u: userId, co: companyId, c: conversationId, exp: Date.now() + 3 * 86400_000 })).toString('base64url');
+    return `${body}.${createHmac('sha256', this.secret()).update(body).digest('base64url')}`;
+  }
+  private readToken(token: string) {
+    const [body, sig] = String(token || '').split('.');
+    if (!body || !sig) throw new ForbiddenException('This notification has expired. Open the chat instead.');
+    const want = createHmac('sha256', this.secret()).update(body).digest();
+    const got = Buffer.from(sig, 'base64url');
+    if (got.length !== want.length || !timingSafeEqual(got, want)) throw new ForbiddenException('This notification has expired. Open the chat instead.');
+    const t = JSON.parse(Buffer.from(body, 'base64url').toString());
+    if (!t.exp || t.exp < Date.now()) throw new ForbiddenException('This notification has expired. Open the chat instead.');
+    return { user: { sub: Number(t.u), companyId: Number(t.co) } as ChatUser, conversationId: Number(t.c) };
+  }
+  /** Reply typed into a desktop notification. */
+  async pushReply(token: string, text: string) {
+    const { user, conversationId } = this.readToken(token);
+    await this.send(user, conversationId, { text });
+    return { ok: true };
+  }
+  /** "Mark as read" on a desktop notification. */
+  async pushRead(token: string) {
+    const { user, conversationId } = this.readToken(token);
+    const last = await this.prisma.teamChatMessage.findFirst({ where: { conversationId }, orderBy: { id: 'desc' }, select: { id: true } });
+    if (last) await this.read(user, conversationId, last.id);
+    return { ok: true };
+  }
+
   // ── pinned message (21 Dec 2026) ─────────────────────────────────────
 
   async pinned(u: ChatUser, id: number) {

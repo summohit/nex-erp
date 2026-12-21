@@ -18,6 +18,11 @@
  * a classic worker, and this file has to remain plain JS served from the web
  * root, outside the Angular build.
  */
+// A new version of this worker takes over at once instead of waiting for every MIRA tab to close
+// (21 Dec 2026): otherwise a deploy leaves people on the old notification code for days.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
 importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js');
 
@@ -36,6 +41,7 @@ if (config.projectId && config.messagingSenderId) {
   const messaging = firebase.messaging();
 
   messaging.onBackgroundMessage((payload) => {
+    if (payload.data?.type === 'TEAM_CHAT') return showChat(payload.data);
     const title = payload.notification?.title || 'MIRA';
     self.registration.showNotification(title, {
       body: payload.notification?.body || '',
@@ -51,6 +57,50 @@ if (config.projectId && config.messagingSenderId) {
 }
 
 /*
+ * MIRA Chat (21 Dec 2026). The server sends chat pushes as data only so this worker draws them:
+ * one notification per chat that counts new messages ("3 new messages", last lines shown),
+ * the group or sender photo, and Reply / Mark as read buttons.
+ */
+const API = params.get('apiUrl') || '/api';
+const shownIds = new Set();
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'mira-chat-push' && event.data.data) event.waitUntil(showChat(event.data.data));
+});
+async function showChat(d) {
+  const conv = d.conversationId || '';
+  // Several MIRA tabs can each pass on the same push; draw it once.
+  const once = d.messageId ? `m${d.messageId}` : '';
+  if (once) { if (shownIds.has(once)) return; shownIds.add(once); if (shownIds.size > 500) shownIds.clear(); }
+  if (d.kind === 'membership') {
+    return self.registration.showNotification(d.title || 'MIRA Chat', {
+      body: d.body || '', icon: d.icon || '/images/mira-chat-icon-64.png', badge: '/icon.png',
+      tag: `chat-member-${conv}`, data: { linkUrl: d.linkUrl || '/chat' },
+    });
+  }
+  const tag = `chat-${conv}`;
+  const old = (await self.registration.getNotifications({ tag }))[0];
+  const prev = old?.data || {};
+  const count = (prev.count || 0) + 1;
+  const lines = [...(prev.lines || []), d.body || ''].slice(-3);
+  const title = count > 1 ? `${d.title} · ${count} new messages` : d.title;
+  const body = count > 1 ? lines.join('\n') : (d.body || '');
+  const actions = d.actionToken ? [
+    { action: 'reply', type: 'text', title: 'Reply', placeholder: 'Type a reply' },
+    { action: 'read', title: 'Mark as read' },
+  ] : [];
+  return self.registration.showNotification(title || 'MIRA Chat', {
+    body, icon: d.icon || '/images/mira-chat-icon-64.png', badge: '/icon.png',
+    tag, renotify: true, actions,
+    data: { linkUrl: d.linkUrl || `/chat?c=${conv}`, token: d.actionToken || '', count, lines, title: d.title, icon: d.icon || '' },
+  });
+}
+
+async function chatAction(path, body) {
+  const res = await fetch(`${API}/team-chat-push/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(String(res.status));
+}
+
+/*
  * Focus the tab that is already open rather than launching a second one — the
  * app holds a websocket and in-memory state, and a duplicate tab throws both
  * away for no reason.
@@ -58,6 +108,18 @@ if (config.projectId && config.messagingSenderId) {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = event.notification.data?.linkUrl || '/';
+  const n = event.notification;
+  // Chat buttons: Mark as read, or Reply (typed in the notification where the system supports it;
+  // elsewhere the Reply button just opens the chat).
+  if (event.action === 'read' && n.data?.token) {
+    event.waitUntil(chatAction('read', { token: n.data.token }).catch(() => {}));
+    return;
+  }
+  if (event.action === 'reply' && n.data?.token && event.reply) {
+    event.waitUntil(chatAction('reply', { token: n.data.token, text: event.reply }).catch(() =>
+      self.registration.showNotification('Reply not sent', { body: 'Open MIRA Chat to try again.', tag: n.tag, data: { linkUrl: target } })));
+    return;
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {

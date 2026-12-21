@@ -128,3 +128,18 @@ export class TeamChatController {
   @Post('messages/:id/react')
   react(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.chat.react(req.user, id, body?.emoji); }
 }
+
+/**
+ * Buttons on a desktop notification (21 Dec 2026). The service worker has no login, so these
+ * take the short-lived, chat-only token that came inside the push instead of the usual guard.
+ */
+@Controller('team-chat-push')
+export class TeamChatPushController {
+  constructor(private readonly chat: TeamChatService) {}
+
+  @Post('reply')
+  reply(@Body() body: any) { return this.chat.pushReply(String(body?.token || ''), String(body?.text || '')); }
+
+  @Post('read')
+  read(@Body() body: any) { return this.chat.pushRead(String(body?.token || '')); }
+}

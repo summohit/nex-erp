@@ -11,7 +11,7 @@
   <b>MIRA Chat</b>
   <small>Loading your chats…</small>
 </div>
-<div class="chat-app" [class.compact]="st().density === 'compact'" [class.no-preview]="!st().previews" [class.rail-labels]="st().railLabels">
+<div class="chat-app" [class.compact]="st().density === 'compact'" [class.no-preview]="!st().previews" [class.rail-labels]="st().railLabels" [class.mobile-detail]="mobileDetail()">
   <!-- Title bar -->
   <header class="chat-top">
     <div class="chat-logo">
@@ -144,7 +144,16 @@
         <button type="button" class="chip" [class.on]="activityKind() === 'reaction'" (click)="activityKind.set('reaction')">Reactions <em *ngIf="activityCount('reaction')">{{ activityCount('reaction') }}</em></button>
       </div>
       <div class="list-items">
-        <div class="list-blank" *ngIf="!activityShown().length">
+        <div class="skel-list" *ngIf="loadingActivity() && !activity().length" aria-busy="true" aria-label="Loading activity">
+          <div class="skel-act-row" *ngFor="let w of ['68%', '54%', '76%', '60%', '72%']">
+            <span class="skel skel-av sm"></span>
+            <span class="skel-col">
+              <span class="skel-top"><span class="skel skel-bar" [style.width]="w"></span><span class="skel skel-time"></span></span>
+              <span class="skel skel-quote"></span>
+            </span>
+          </div>
+        </div>
+        <div class="list-blank" *ngIf="!loadingActivity() && !activityShown().length">
           <span class="blank-ico"><svg lucideBell size="26"></svg></span>
           <b>{{ activity().length ? 'Nothing here' : "You're all caught up" }}</b>
           <small>When someone @mentions you, replies to you or reacts to your message, it shows here.</small>
@@ -177,7 +186,16 @@
       <label class="files-find"><svg lucideSearch size="15"></svg><input [ngModel]="filesQuery()" (ngModelChange)="filesQuery.set($event)" placeholder="Filter by file, chat or person" aria-label="Filter files">
         <button *ngIf="filesQuery()" type="button" class="icon-btn" title="Clear" (click)="filesQuery.set('')"><svg lucideX size="14"></svg></button></label>
       <div class="list-items">
-        <p class="list-empty" *ngIf="loadingPage()">Loading…</p>
+        <div class="skel-list" *ngIf="loadingPage()" aria-busy="true" aria-label="Loading files">
+          <div class="skel-file-row" *ngFor="let w of ['72%', '58%', '80%', '64%', '50%', '76%']">
+            <span class="skel skel-thumb"></span>
+            <span class="skel-col">
+              <span class="skel skel-bar" [style.width]="w"></span>
+              <span class="skel skel-sub" style="width:52%"></span>
+              <span class="skel skel-sub" style="width:36%"></span>
+            </span>
+          </div>
+        </div>
         <div class="list-blank" *ngIf="!loadingPage() && !filesShown().length">
           <span class="blank-ico"><svg lucideFiles size="26"></svg></span>
           <b>{{ allFiles().length ? 'No files match' : 'No files yet' }}</b>
@@ -227,7 +245,15 @@
           <button type="button" class="list-sec" (click)="toggleSection('recent')"><svg lucideChevronDown size="16" [class.shut]="collapsed().has('recent')"></svg>Chats</button>
           <ng-container *ngFor="let c of (collapsed().has('recent') ? [] : recent())"><ng-container *ngTemplateOutlet="row; context: { $implicit: c }"></ng-container></ng-container>
         </ng-container>
-        <p class="list-empty" *ngIf="loading()">Loading…</p>
+        <div class="skel-list" *ngIf="loading()" aria-busy="true" aria-label="Loading chats">
+          <div class="skel-chat-row" *ngFor="let r of [{a:'54%',b:'78%'},{a:'42%',b:'64%'},{a:'60%',b:'82%'},{a:'48%',b:'70%'},{a:'56%',b:'60%'},{a:'44%',b:'74%'}]">
+            <span class="skel skel-av"></span>
+            <span class="skel-col">
+              <span class="skel-top"><span class="skel skel-bar" [style.width]="r.a"></span><span class="skel skel-time"></span></span>
+              <span class="skel skel-sub" [style.width]="r.b"></span>
+            </span>
+          </div>
+        </div>
         <p class="list-empty" *ngIf="!loading() && !conversations().length">No chats yet. Start one with the pen button.</p>
         <p class="list-empty" *ngIf="!loading() && conversations().length && !filtered().length">No chats match.</p>
       </div>
@@ -269,7 +295,15 @@
       <div class="modal info-modal" (click)="$event.stopPropagation()" role="dialog" aria-label="Message info">
         <div class="modal-head"><h3>Message info</h3><button type="button" class="icon-btn" title="Close" (click)="closeInfo()"><svg lucideX size="18"></svg></button></div>
         <div class="info-quote"><span>{{ im.text || (isImage(im) ? 'Photo' : isAudio(im) ? 'Voice message' : im.attachment?.name) }}</span><small>Sent {{ timeLabel(im.at) }} · {{ clock(im.at) }}</small></div>
-        <p class="sd-empty" *ngIf="!info()">Loading…</p>
+        <div class="skel-info" *ngIf="!info()" aria-busy="true" aria-label="Loading message info">
+          <div class="skel-info-sec" *ngFor="let n of [1, 2]">
+            <span class="skel skel-bar" style="width:110px; height:12px"></span>
+            <div class="skel-info-row" *ngFor="let w of ['58%', '44%']">
+              <span class="skel skel-av xs"></span>
+              <span class="skel skel-bar" [style.width]="w"></span>
+            </div>
+          </div>
+        </div>
         <ng-container *ngIf="info() as inf">
           <div class="info-sec"><b><svg lucideCheckCheck size="15" class="tick read"></svg> Seen by {{ inf.seen.length }}</b>
             <div class="info-row" *ngFor="let p of inf.seen"><ng-container *ngTemplateOutlet="infoAv; context: { $implicit: infoPerson(p) }"></ng-container>{{ p.name }}</div>
@@ -288,6 +322,7 @@
     <ng-container *ngIf="page() !== 'settings'">
     <main class="chat-main compose-new" *ngIf="composing()">
       <div class="to-bar">
+        <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
         <span class="to-label">To:</span>
         <div class="to-field">
           <span class="to-chip" *ngFor="let p of toPicked()">{{ p.name }}<button type="button" title="Remove" (click)="removeTo(p.userId)"><svg lucideX size="12"></svg></button></span>
@@ -338,6 +373,7 @@
     </main>
     <main class="chat-main" *ngIf="!composing() && current() as c">
       <div class="conv-head">
+        <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
         <span *ngIf="c.isGroup" class="avatar group-av"><img *ngIf="c.avatarUrl" [src]="c.avatarUrl" alt=""><svg *ngIf="!c.avatarUrl" lucideUsers size="17"></svg></span>
         <span *ngIf="!c.isGroup" class="avatar clickable" (click)="clickPerson(other(c).id)" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">
           <img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
@@ -403,7 +439,36 @@
           <!-- Messages -->
           <div class="msgs" #msgList *ngIf="tab() === 'chat'" (scroll)="onMsgScroll()">
             <button type="button" class="load-older" *ngIf="hasMore()" (click)="loadOlder()">Load older messages</button>
-            <p class="msgs-empty" *ngIf="loadingMsgs()">Loading…</p>
+            <div class="skel-msgs" *ngIf="loadingMsgs()" aria-busy="true" aria-label="Loading messages">
+              <div class="skel-msg">
+                <span class="skel skel-av xs"></span>
+                <div class="skel-msg-col">
+                  <span class="skel skel-sub" style="width:110px"></span>
+                  <span class="skel skel-bubble" style="width:240px; height:38px"></span>
+                  <span class="skel skel-bubble" style="width:180px; height:34px"></span>
+                </div>
+              </div>
+              <div class="skel-msg me">
+                <div class="skel-msg-col">
+                  <span class="skel skel-sub" style="width:64px"></span>
+                  <span class="skel skel-bubble" style="width:210px; height:38px"></span>
+                </div>
+              </div>
+              <div class="skel-msg">
+                <span class="skel skel-av xs"></span>
+                <div class="skel-msg-col">
+                  <span class="skel skel-sub" style="width:96px"></span>
+                  <span class="skel skel-bubble" style="width:280px; height:52px"></span>
+                </div>
+              </div>
+              <div class="skel-msg me">
+                <div class="skel-msg-col">
+                  <span class="skel skel-sub" style="width:58px"></span>
+                  <span class="skel skel-bubble" style="width:150px; height:36px"></span>
+                  <span class="skel skel-bubble" style="width:230px; height:36px"></span>
+                </div>
+              </div>
+            </div>
             <p class="msgs-empty" *ngIf="!loadingMsgs() && !messages().length">Say hello to start the conversation.</p>
             <ng-container *ngFor="let m of messages(); let i = index; trackBy: trackMsg">
               <div class="day-sep" *ngIf="newDay(i)"><span>{{ dayLabel(m.at) }}</span></div>
@@ -509,21 +574,35 @@
 
           <!-- Files / Photos tabs -->
           <div class="tab-files" *ngIf="tab() === 'photos'">
-            <div class="photo-grid" *ngIf="sharedPhotos().length">
+            <div class="photo-grid" *ngIf="loadingMsgs()" aria-busy="true" aria-label="Loading photos">
+              <span class="skel skel-photo" *ngFor="let i of [1,2,3,4,5,6,7,8,9]"></span>
+            </div>
+            <div class="photo-grid" *ngIf="!loadingMsgs() && sharedPhotos().length">
               <a *ngFor="let m of sharedPhotos()" [href]="m.attachment!.url" (click)="openViewer(m, $event)" [title]="m.attachment!.name + ' · ' + person(m.senderId).name">
                 <img [src]="m.attachment!.url" [alt]="m.attachment!.name" loading="lazy">
               </a>
             </div>
-            <p class="msgs-empty" *ngIf="!sharedPhotos().length">Photos shared in this chat show here.</p>
+            <p class="msgs-empty" *ngIf="!loadingMsgs() && !sharedPhotos().length">Photos shared in this chat show here.</p>
           </div>
           <div class="tab-files" *ngIf="tab() === 'files'">
-            <div class="file-card" *ngFor="let m of sharedDocs()">
-              <svg lucideFileText size="26" class="file-ico"></svg>
-              <div><b>{{ m.attachment!.name }}</b><small>{{ person(m.senderId).name }} · {{ timeLabel(m.at) }} · {{ sizeMb(m.attachment!.size) }} MB</small></div>
-              <a class="icon-btn" [href]="m.attachment!.url" target="_blank" rel="noopener" title="Open or download"><svg lucideDownload size="16"></svg></a>
+            <div class="skel-docs" *ngIf="loadingMsgs()" aria-busy="true" aria-label="Loading shared files">
+              <div class="skel-doc-card" *ngFor="let w of ['62%', '48%', '74%', '56%']">
+                <span class="skel skel-doc-ico"></span>
+                <span class="skel-col">
+                  <span class="skel skel-bar" [style.width]="w"></span>
+                  <span class="skel skel-sub" style="width:42%"></span>
+                </span>
+              </div>
             </div>
-            <p class="msgs-empty" *ngIf="!sharedDocs().length">Documents shared in this chat show here.</p>
-            <p class="msgs-empty" *ngIf="hasMore()">Only files from loaded messages show here. <button type="button" class="link" (click)="loadOlder()">Load older</button></p>
+            <ng-container *ngIf="!loadingMsgs()">
+              <div class="file-card" *ngFor="let m of sharedDocs()">
+                <svg lucideFileText size="26" class="file-ico"></svg>
+                <div><b>{{ m.attachment!.name }}</b><small>{{ person(m.senderId).name }} · {{ timeLabel(m.at) }} · {{ sizeMb(m.attachment!.size) }} MB</small></div>
+                <a class="icon-btn" [href]="m.attachment!.url" target="_blank" rel="noopener" title="Open or download"><svg lucideDownload size="16"></svg></a>
+              </div>
+              <p class="msgs-empty" *ngIf="!sharedDocs().length">Documents shared in this chat show here.</p>
+              <p class="msgs-empty" *ngIf="hasMore()">Only files from loaded messages show here. <button type="button" class="link" (click)="loadOlder()">Load older</button></p>
+            </ng-container>
           </div>
 
           <!-- Compose -->
@@ -559,7 +638,7 @@
                   <button type="button" class="icon-btn" title="Mention someone" (click)="insertMention()"><svg lucideAtSign size="18"></svg></button>
                   <button type="button" class="icon-btn" title="Emoji" [class.active]="emojiFor() === 'compose'" (click)="toggleEmoji('compose')"><svg lucideSmile size="18"></svg></button>
                   <button type="button" class="icon-btn" title="Attach a file (up to 50 MB)" (click)="pickFile()"><svg lucidePaperclip size="19"></svg></button>
-                  <button type="button" class="icon-btn" title="Send a photo" (click)="pickFile()"><svg lucideImage size="19"></svg></button>
+                  <button type="button" class="icon-btn compose-photo-btn" title="Send a photo" (click)="pickFile()"><svg lucideImage size="19"></svg></button>
                   <button type="button" class="icon-btn" title="Record a voice message" *ngIf="!editing()" (click)="startRecord()"><svg lucideMic size="19"></svg></button>
                   <span class="compose-sep"></span>
                   <button type="button" class="icon-btn send-in" title="Send" [disabled]="sending()" (click)="send()"><svg lucideSendHorizontal size="20"></svg></button>
@@ -571,6 +650,7 @@
         </div>
 
         <!-- Details panel -->
+        <div class="side-scrim" *ngIf="showSide()" (click)="showSide.set(false)"></div>
         <aside class="side" *ngIf="showSide()">
           <button type="button" class="icon-btn side-close" title="Close" (click)="showSide.set(false)"><svg lucideX size="18"></svg></button>
           <div class="side-id">
@@ -666,7 +746,10 @@
       </div>
     </aside>
     <main class="chat-main set-main" *ngIf="page() === 'settings'">
-      <div class="set-head"><h2>{{ sectionLabel() }}</h2></div>
+      <div class="set-head">
+        <button type="button" class="icon-btn mobile-back" title="Back to settings" aria-label="Back to settings" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
+        <h2>{{ sectionLabel() }}</h2>
+      </div>
       <div class="set-scroll" [ngSwitch]="settingsSection()">
 
         <ng-container *ngSwitchCase="'general'">
@@ -756,7 +839,12 @@
               <button type="button" class="btn primary" (click)="openAllChats()"><svg lucideEye size="15"></svg> Open</button></div>
           </section>
           <section class="set-card"><h3><svg lucideChartColumn size="17"></svg>Usage</h3>
-            <p class="list-empty" *ngIf="!adminStats()">Loading…</p>
+            <div class="stat-grid" *ngIf="!adminStats()" aria-busy="true" aria-label="Loading usage stats">
+              <div class="skel-stat" *ngFor="let i of [1,2,3,4,5,6]">
+                <span class="skel skel-bar" style="width:46px; height:22px"></span>
+                <span class="skel skel-sub" style="width:82px; margin-top:4px"></span>
+              </div>
+            </div>
             <div class="stat-grid" *ngIf="adminStats() as a">
               <div><b>{{ a.chats }}</b><small>Chats</small></div><div><b>{{ a.groups }}</b><small>Group chats</small></div>
               <div><b>{{ a.messages }}</b><small>Messages</small></div><div><b>{{ a.messagesThisWeek }}</b><small>Messages this week</small></div>
@@ -854,33 +942,141 @@
 </button>
 
 <!-- Profile card -->
-<div class="modal-bg" *ngIf="profileCard() as pc" (click)="profileCard.set(null)">
-  <div class="modal profile-modal" (click)="$event.stopPropagation()" role="dialog" [attr.aria-label]="pc.name + ' profile'">
-    <button type="button" class="icon-btn pm-close" title="Close" (click)="profileCard.set(null)"><svg lucideX size="18"></svg></button>
-    <div class="pm-head">
-      <span class="avatar xl" [style.background]="person(pc.userId).color[0]" [style.color]="person(pc.userId).color[1]"><img *ngIf="pc.avatarUrl" [src]="pc.avatarUrl" alt="">{{ pc.avatarUrl ? '' : initials(pc.name) }}<span class="presence" [ngClass]="presenceOf(pc.userId)"></span></span>
-      <b>{{ pc.name }}</b>
-      <small>{{ pc.designation }}</small>
-      <span class="pm-status"><span class="status-dot" [ngClass]="presenceOf(pc.userId)"></span>{{ presenceLabel(pc.userId) }}</span>
-      <span class="pm-msg" *ngIf="person(pc.userId).statusMessage">“{{ person(pc.userId).statusMessage }}”</span>
+<div class="modal-bg pm-backdrop" *ngIf="profileCard() as pc" (click)="profileCard.set(null)">
+  <div class="modal profile-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+    <div class="pm-banner">
+      <button type="button" class="icon-btn pm-close" title="Close" aria-label="Close profile" (click)="profileCard.set(null)"><svg lucideX size="16"></svg></button>
     </div>
-    <p class="msgs-empty" *ngIf="profileLoading()">Loading…</p>
-    <dl class="pm-list" *ngIf="!profileLoading()">
-      <ng-container *ngIf="pc.department"><dt>Department</dt><dd>{{ pc.department }}</dd></ng-container>
-      <ng-container *ngIf="pc.office"><dt>Office</dt><dd>{{ pc.office }}</dd></ng-container>
-      <ng-container *ngIf="pc.email"><dt>Work email</dt><dd><a [href]="'mailto:' + pc.email">{{ pc.email }}</a></dd></ng-container>
-      <ng-container *ngIf="pc.phone"><dt>Phone</dt><dd><a [href]="'tel:' + pc.phone">{{ pc.phone }}</a></dd></ng-container>
-      <ng-container *ngIf="pc.employeeCode"><dt>Employee ID</dt><dd>{{ pc.employeeCode }}</dd></ng-container>
-      <ng-container *ngIf="pc.employmentType"><dt>Employment</dt><dd>{{ pc.employmentType }}</dd></ng-container>
-      <ng-container *ngIf="pc.joiningDate"><dt>Joined</dt><dd>{{ pc.joiningDate | date:'d MMM y' }}</dd></ng-container>
-      <ng-container *ngIf="pc.manager"><dt>Reports to</dt>
-        <dd><button type="button" class="pm-manager" (click)="openProfile(pc.manager.userId)">
-          <span class="avatar xs" [style.background]="person(pc.manager.userId).color[0]" [style.color]="person(pc.manager.userId).color[1]"><img *ngIf="pc.manager.avatarUrl" [src]="pc.manager.avatarUrl" alt="">{{ pc.manager.avatarUrl ? '' : initials(pc.manager.name) }}</span>
-          <span>{{ pc.manager.name }}<small>{{ pc.manager.designation }}</small></span></button></dd></ng-container>
-    </dl>
-    <p class="pm-note" *ngIf="!profileLoading() && !pc.fullAccess">Only work details are shown. HR and admins see more.</p>
-    <div class="modal-foot" *ngIf="pc.userId !== meId()">
-      <button type="button" class="btn primary" (click)="messageFromProfile(pc)"><svg lucideMessageCircle size="15"></svg> Message</button>
+
+    <div class="pm-scroll">
+      <div class="pm-head">
+        <span class="avatar xl" [style.background]="person(pc.userId).color[0]" [style.color]="person(pc.userId).color[1]">
+          <img *ngIf="pc.avatarUrl" [src]="pc.avatarUrl" alt="">{{ pc.avatarUrl ? '' : initials(pc.name) }}
+          <span class="presence" [ngClass]="presenceOf(pc.userId)"></span>
+        </span>
+        <h2 class="pm-name" id="pm-title">{{ pc.name }}</h2>
+        <span class="pm-role" *ngIf="pc.designation">{{ pc.designation }}</span>
+        <span class="pm-status" [ngClass]="presenceOf(pc.userId)">
+          <span class="status-dot" [ngClass]="presenceOf(pc.userId)"></span>
+          {{ presenceLabel(pc.userId) }}
+        </span>
+        <span class="pm-msg" *ngIf="person(pc.userId).statusMessage">“{{ person(pc.userId).statusMessage }}”</span>
+      </div>
+
+      <div class="pm-actions" *ngIf="pc.userId !== meId()">
+        <button type="button" class="btn primary pm-primary-btn" (click)="messageFromProfile(pc)">
+          <svg lucideMessageCircle size="15"></svg>
+          <span>Message</span>
+        </button>
+        <a class="pm-quick-btn" *ngIf="!profileLoading() && pc.email" [href]="'mailto:' + pc.email" title="Send email" aria-label="Send email">
+          <svg lucideMail size="15"></svg>
+        </a>
+        <a class="pm-quick-btn" *ngIf="!profileLoading() && pc.phone" [href]="'tel:' + pc.phone" title="Call" aria-label="Call">
+          <svg lucidePhone size="15"></svg>
+        </a>
+      </div>
+
+      <!-- Skeleton loading state -->
+      <div class="pm-card pm-skel-card" *ngIf="profileLoading()" aria-busy="true" aria-label="Loading profile details">
+        <div class="pm-skel-row" *ngFor="let w of ['62%', '74%', '82%', '48%', '56%']">
+          <span class="pm-skel pm-skel-ico"></span>
+          <span class="pm-skel-lines">
+            <span class="pm-skel pm-skel-lbl"></span>
+            <span class="pm-skel pm-skel-val" [style.width]="w"></span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Loaded details -->
+      <dl class="pm-card pm-list" *ngIf="!profileLoading()">
+        <div class="pm-row" *ngIf="pc.department">
+          <span class="pm-ico"><svg lucideBuilding2 size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Department</dt>
+            <dd>{{ pc.department }}</dd>
+          </div>
+        </div>
+
+        <div class="pm-row" *ngIf="pc.office">
+          <span class="pm-ico"><svg lucideMapPin size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Office</dt>
+            <dd>{{ pc.office }}</dd>
+          </div>
+        </div>
+
+        <div class="pm-row" *ngIf="pc.email">
+          <span class="pm-ico"><svg lucideMail size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Work email</dt>
+            <dd><a [href]="'mailto:' + pc.email">{{ pc.email }}</a></dd>
+          </div>
+          <button type="button" class="icon-btn pm-copy" title="Copy email" aria-label="Copy email" (click)="copyProfileField(pc.email, 'Email')">
+            <svg lucideCopy size="13"></svg>
+          </button>
+        </div>
+
+        <div class="pm-row" *ngIf="pc.phone">
+          <span class="pm-ico"><svg lucidePhone size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Phone</dt>
+            <dd><a [href]="'tel:' + pc.phone">{{ pc.phone }}</a></dd>
+          </div>
+          <button type="button" class="icon-btn pm-copy" title="Copy phone" aria-label="Copy phone" (click)="copyProfileField(pc.phone, 'Phone')">
+            <svg lucideCopy size="13"></svg>
+          </button>
+        </div>
+
+        <div class="pm-row" *ngIf="pc.employeeCode">
+          <span class="pm-ico"><svg lucideIdCard size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Employee ID</dt>
+            <dd class="pm-mono">{{ pc.employeeCode }}</dd>
+          </div>
+        </div>
+
+        <div class="pm-row" *ngIf="pc.employmentType">
+          <span class="pm-ico"><svg lucideBriefcase size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Employment</dt>
+            <dd>
+              <span class="pm-badge" [class.warn]="pc.employmentType.toLowerCase().includes('notice')">{{ pc.employmentType }}</span>
+            </dd>
+          </div>
+        </div>
+
+        <div class="pm-row" *ngIf="pc.joiningDate">
+          <span class="pm-ico"><svg lucideCalendar size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Joined</dt>
+            <dd>{{ pc.joiningDate | date:'d MMM y' }}</dd>
+          </div>
+        </div>
+
+        <div class="pm-row pm-row-mgr" *ngIf="pc.manager">
+          <span class="pm-ico"><svg lucideUsers size="15"></svg></span>
+          <div class="pm-field">
+            <dt>Reports to</dt>
+            <dd>
+              <button type="button" class="pm-manager" (click)="openProfile(pc.manager.userId)">
+                <span class="avatar xs" [style.background]="person(pc.manager.userId).color[0]" [style.color]="person(pc.manager.userId).color[1]">
+                  <img *ngIf="pc.manager.avatarUrl" [src]="pc.manager.avatarUrl" alt="">{{ pc.manager.avatarUrl ? '' : initials(pc.manager.name) }}
+                </span>
+                <span class="pm-mgr-info">
+                  <b>{{ pc.manager.name }}</b>
+                  <small>{{ pc.manager.designation }}</small>
+                </span>
+                <svg lucideChevronRight size="14" class="pm-mgr-chev"></svg>
+              </button>
+            </dd>
+          </div>
+        </div>
+      </dl>
+
+      <p class="pm-note" *ngIf="!profileLoading() && !pc.fullAccess">
+        <svg lucideInfo size="13"></svg>
+        <span>Only work details are shown. HR and admins see more.</span>
+      </p>
     </div>
   </div>
 </div>

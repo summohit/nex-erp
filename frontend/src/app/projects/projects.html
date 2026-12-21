@@ -1173,6 +1173,24 @@
         </div>
 
         <div class="my-tasks-toolbar-right">
+          <!-- 21 Dec 2026: date filter sits in the toolbar, not inside the Filters panel. -->
+          <div class="tf-date-combo tf-date-outside" title="Date filter">
+              <select
+                class="tf-select-control tf-date-field"
+                [class.is-active]="!!tfDateRange()"
+                [ngModel]="tfDateField()"
+                (ngModelChange)="tfDateField.set($event)"
+                aria-label="Which date to filter on">
+                <option value="all">All dates</option>
+                <option value="created">Created</option>
+                <option value="due">Due</option>
+                <option value="completed">Completed</option>
+              </select>
+              <app-date-preset-filter
+                [preset]="tfDatePreset()"
+                (presetChange)="tfDatePreset.set($event)"
+                (rangeChange)="tfDateRange.set($event)"></app-date-preset-filter>
+            </div>
           <button
             type="button"
             class="toggle-done-pill"
@@ -1517,25 +1535,6 @@
           </div>
 
           <!-- 7. Date filter (14 Dec 2026): Created / Due / Completed + the shared date dropdown -->
-          <div class="tf-field-group tf-date-group">
-            <label class="tf-field-label">Date</label>
-            <div class="tf-date-combo">
-              <select
-                class="tf-select-control tf-date-field"
-                [class.is-active]="!!tfDateRange()"
-                [ngModel]="tfDateField()"
-                (ngModelChange)="tfDateField.set($event)"
-                aria-label="Which date to filter on">
-                <option value="created">Created</option>
-                <option value="due">Due</option>
-                <option value="completed">Completed</option>
-              </select>
-              <app-date-preset-filter
-                [preset]="tfDatePreset()"
-                (presetChange)="tfDatePreset.set($event)"
-                (rangeChange)="tfDateRange.set($event)"></app-date-preset-filter>
-            </div>
-          </div>
         </div>
       </div>
     </div>

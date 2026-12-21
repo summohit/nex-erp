@@ -149,6 +149,8 @@ export class PushNotificationsService {
         storageBucket: config.storageBucket ?? '',
         messagingSenderId: config.messagingSenderId ?? '',
         appId: config.appId ?? '',
+        // MIRA Chat notification buttons (Reply / Mark as read) call the API from the worker.
+        apiUrl: environment.apiUrl,
       });
       const registration = await navigator.serviceWorker.register(
         `/firebase-messaging-sw.js?${params.toString()}`,
@@ -175,7 +177,14 @@ export class PushNotificationsService {
       // page is visible, so it is the app's job. The existing socket already
       // updates the bell, so this deliberately does nothing beyond leaving the
       // hook in place rather than raising a second, duplicate toast.
-      onMessage(messaging, () => {});
+      onMessage(messaging, (payload: any) => {
+        // MIRA Chat (21 Dec 2026): Firebase hands a push to the page whenever any MIRA tab is still on
+        // screen — e.g. Chrome open behind another app — and then shows nothing. If this window is not
+        // the one being used, the worker draws the chat notification instead (it ignores repeats).
+        const d = payload?.data;
+        if (d?.type !== 'TEAM_CHAT' || (document.hasFocus() && !document.hidden)) return;
+        registration.active?.postMessage({ type: 'mira-chat-push', data: d });
+      });
 
       return true;
     } catch (err) {

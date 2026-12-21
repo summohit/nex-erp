@@ -20,7 +20,7 @@
       <button type="button" class="tcp-send" [disabled]="!c.reply.trim() || c.sending" title="Send" (click)="send(c)"><svg lucideSend size="15"></svg></button>
     </div>
     <footer class="tcp-actions" *ngIf="!c.replyOpen">
-      <button type="button" (click)="startReply(c)">Reply</button>
+      <button type="button" *ngIf="!c.notice" (click)="startReply(c)">Reply</button>
       <button type="button" class="primary" (click)="open(c)"><svg lucideExternalLink size="13"></svg> Open chat</button>
     </footer>
   </article>

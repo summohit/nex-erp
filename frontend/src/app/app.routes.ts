@@ -175,6 +175,12 @@ export const routes: Routes = [
         loadComponent: loadEmployeeList
       },
       {
+        // Letterhead generator (21 Dec 2026): Super Admin only.
+        path: 'employees/letterhead',
+        canActivate: [superAdminGuard],
+        loadComponent: () => import('./employees/letterhead/letterhead').then(m => m.LetterheadComponent)
+      },
+      {
         path: 'employees/onboarding',
         canActivate: [permissionGuard],
         data: { module: 'employees/onboarding' },

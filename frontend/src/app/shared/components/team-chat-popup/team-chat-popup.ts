@@ -11,6 +11,7 @@ import { CHAT_TAB_ICON } from '../../../chat/chat-icon';
 interface Card {
   key: string; conversationId: number; senderId: number; name: string; avatar: string | null;
   group: string | null; lines: string[]; at: number; reply: string; sending: boolean; replyOpen: boolean;
+  notice?: boolean; // membership notice: no reply box
 }
 const MAX_CARDS = 3;
 
@@ -59,6 +60,7 @@ export class TeamChatPopupComponent {
   private onEvent(e: any) {
     if (e?.kind === 'status' && e.userId === this.me()) { this.dnd = e.status === 'DND'; return; }
     if (e?.kind === 'read' && e.userId === this.me()) { this.drop(String(e.conversationId)); return; }
+    if (e?.kind === 'membership') return this.membership(e);
     if (e?.kind !== 'message' || e.system || !e.senderName || e.senderId === this.me()) return;
     const st = this.st();
     const mentioned = (e.mentioned || []).includes(this.me());
@@ -79,6 +81,18 @@ export class TeamChatPopupComponent {
     this.ding(st);
   }
 
+  /** "Mohit added you to Sales Team" and the like (21 Dec 2026). */
+  private membership(e: any) {
+    const st = this.st();
+    if (st.muteAll || this.dnd || document.visibilityState !== 'visible' || this.api.otherVisible('chat')) return;
+    const key = 'm-' + e.conversationId;
+    const card: Card = { key, conversationId: e.what === 'removed' ? 0 : e.conversationId, senderId: e.byId, name: e.byName, avatar: e.byAvatar,
+      group: e.groupName || 'Group chat', lines: [e.text], at: Date.now(), reply: '', sending: false, replyOpen: false, notice: true };
+    this.cards.set([card, ...this.cards().filter(c => c.key !== key)]);
+    this.arm(card);
+    this.ding(st);
+  }
+
   /** Auto-dismiss after the chosen time, unless the person is typing a reply. */
   private arm(c: Card) {
     clearTimeout(this.timers.get(c.key));
@@ -93,7 +107,7 @@ export class TeamChatPopupComponent {
   open(c: Card) {
     this.drop(c.key);
     // A named window: reuses the MIRA Chat tab if this browser already has one open from MIRA.
-    const w = window.open(`/chat?c=${c.conversationId}`, 'mira-chat');
+    const w = window.open(c.conversationId ? `/chat?c=${c.conversationId}` : '/chat', 'mira-chat');
     w?.focus();
   }
   startReply(c: Card) { this.patch(c.key, { replyOpen: true }); this.hold(c); setTimeout(() => (document.getElementById('tcp-reply-' + c.key) as HTMLInputElement | null)?.focus()); }

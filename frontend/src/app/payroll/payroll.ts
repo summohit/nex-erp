@@ -3637,6 +3637,9 @@ export class PayrollComponent implements OnInit {
     });
   }
 
+  /** 21 Dec 2026: a travel day counted as 0 km gets an orange warning for the approver (calculation unchanged). */
+  hasZeroKm(ex: any): boolean { return (ex?.travelDetail?.days || []).some((d: any) => Number(d.km) === 0); }
+
   openRoute(claimId: number) {
     this.routeOpen.set(true);
     this.routeLoading.set(true);

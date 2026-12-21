@@ -235,7 +235,9 @@ export class PushService implements OnModuleInit {
       apns: {
         payload: { aps: { alert: { title: payload.title, body: payload.message }, sound: 'default', badge: unread } },
       },
-      webpush: {
+      // MIRA Chat (21 Dec 2026): the browser gets data only and the service worker draws it,
+      // so it can count new messages per chat and add Reply / Mark as read buttons.
+      webpush: payload.type === 'TEAM_CHAT' ? { headers: { Urgency: 'high' } } : {
         notification: {
           title: payload.title, body: payload.message, requireInteraction: false, icon: '/icon.png',
           // MIRA Chat: one notification per chat, replaced by the newest message instead of stacking.

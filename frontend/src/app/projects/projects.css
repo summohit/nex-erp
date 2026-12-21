@@ -8356,3 +8356,6 @@ a.team-avatar-circle:hover {
 .tf-date-combo .tf-date-field { width: 128px; flex-shrink: 0; }
 .tf-date-combo app-date-preset-filter { flex: 1; min-width: 0; }
 @media (max-width: 560px) { .tf-date-group { grid-column: auto; } .tf-date-combo { flex-wrap: wrap; } }
+/* 21 Dec 2026: date filter moved out of the Filters panel into the toolbar row. */
+.tf-date-outside { width: auto; }
+.tf-date-outside .tf-date-field { height: 36px; }

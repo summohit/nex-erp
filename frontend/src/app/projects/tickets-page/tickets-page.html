@@ -69,6 +69,7 @@
     </div>
     <div class="tp-date">
       <select class="tp-date-field" [ngModel]="dateField()" (ngModelChange)="dateField.set($event)" aria-label="Which date to filter on">
+        <option value="all">All dates</option>
         <option value="created">Raised</option>
         <option value="due">Due</option>
       </select>

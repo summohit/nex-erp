@@ -9,7 +9,7 @@ export interface TcConversation {
   id: number; isGroup: boolean; name: string | null; avatarUrl: string | null; createdById: number; lastMessageAt: string;
   member: boolean; pinned: boolean; muted: boolean; unread: number; members: TcPerson[];
   archived?: boolean; markedUnread?: boolean; pinnedMessageId?: number | null; onlyOwnersSend?: boolean; onlyOwnersAdd?: boolean;
-  lastMessage: { id: number; senderId: number; at: string; text: string | null; attachmentName: string | null; deleted: boolean } | null;
+  lastMessage: { id: number; senderId: number; at: string; text: string | null; attachmentName: string | null; attachmentType?: string | null; deleted: boolean } | null;
 }
 export interface TcMessage {
   id: number; conversationId: number; senderId: number; at: string; text: string | null;
@@ -20,6 +20,14 @@ export interface TcMessage {
   kind?: 'TEXT' | 'SYSTEM'; forwarded?: boolean;
 }
 
+/** How a file reads in previews and alerts (matches the server). */
+export function fileLabel(type?: string | null, name?: string | null) {
+  const t = String(type || '');
+  if (t.startsWith('audio/')) return '🎤 Voice message';
+  if (t.startsWith('image/')) return '📷 Photo';
+  if (t.startsWith('video/')) return '🎬 Video';
+  return `📎 ${name || 'File'}`;
+}
 export interface TcPin { id: number; senderId: number; name: string; at: string; text: string | null; attachment: { url: string; name: string; type: string } | null }
 export interface TcInfoPerson { userId: number; name: string; avatarUrl: string | null }
 export interface TcInfo { messageId: number; sentAt: string; seen: TcInfoPerson[]; notSeen: TcInfoPerson[]; hidden: TcInfoPerson[] }
@@ -117,7 +125,11 @@ export class TeamChatService {
     if (file) fd.append('file', file);
     return this.http.post<TcMessage>(`${this.api}/conversations/${id}/messages`, fd, { reportProgress: true, observe: 'events' });
   }
-  read(id: number, messageId: number) { return this.http.post(`${this.api}/conversations/${id}/read`, { messageId }).pipe(tap(() => this.refreshUnread())); }
+  read(id: number, messageId: number) { this.closePushes(id); return this.http.post(`${this.api}/conversations/${id}/read`, { messageId }).pipe(tap(() => this.refreshUnread())); }
+  /** Once a chat is read here, its system notifications are cleared too. */
+  closePushes(id: number) {
+    navigator.serviceWorker?.getRegistrations?.().then(rs => rs.forEach(r => r.getNotifications({ tag: `chat-${id}` }).then(ns => ns.forEach(n => n.close())))).catch(() => {});
+  }
   typing(id: number) { return this.http.post(`${this.api}/conversations/${id}/typing`, {}); }
   edit(messageId: number, text: string) { return this.http.patch<TcMessage>(`${this.api}/messages/${messageId}`, { text }); }
   remove(messageId: number) { return this.http.delete<TcMessage>(`${this.api}/messages/${messageId}`); }
