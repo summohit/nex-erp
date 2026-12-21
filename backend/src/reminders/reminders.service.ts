@@ -142,7 +142,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
     const emp = await this.prisma.employee.findFirst({ where: { userId }, select: { id: true } });
     if (!emp) return false;
     const day = istDateKey(at);
-    const leave = await this.prisma.leaveRequest.count({ where: { employeeId: emp.id, status: 'APPROVED', startDate: { lte: day }, endDate: { gte: day } } });
+    const leave = await this.prisma.leaveRequest.count({ where: { employeeId: emp.id, status: 'APPROVED', deletedAt: null, startDate: { lte: day }, endDate: { gte: day } } });
     if (leave) return true;
     try { return !!(await this.roster.getEffectiveShift(emp.id, day)).isDayOff; } catch { return false; }
   }

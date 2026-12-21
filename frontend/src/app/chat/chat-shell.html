@@ -512,15 +512,19 @@
         </button>
         <input #newPhotoInput type="file" accept="image/*" hidden (change)="onNewPhoto($event)">
         <div class="new-name">
-          <input [(ngModel)]="newGroupName" maxlength="120" placeholder="Group name" aria-label="Group name">
+          <input [(ngModel)]="newGroupName" (keydown.enter)="createGroupOnly()" maxlength="120" placeholder="Group name" aria-label="Group name">
           <small>{{ toPicked().length + 1 }} members · leave the name blank to use first names</small>
         </div>
         <button *ngIf="newGroupPhoto()" type="button" class="icon-btn" title="Remove photo" (click)="clearNewPhoto()"><svg lucideX size="16"></svg></button>
+        <button type="button" class="btn primary create-grp-btn" [disabled]="sending()" (click)="createGroupOnly()">
+          <svg lucideUsers size="15"></svg>
+          <span>{{ sending() ? 'Creating…' : 'Create group' }}</span>
+        </button>
       </div>
       <div class="new-empty">
         <img [src]="chatIcon" alt="" width="200" height="200">
-        <h3>You're starting a new conversation</h3>
-        <p>Type your first message below.</p>
+        <h3>{{ toPicked().length > 1 ? 'Ready to create your group' : "You're starting a new conversation" }}</h3>
+        <p>{{ toPicked().length > 1 ? 'Click Create group above, or type your first message below.' : 'Type your first message below.' }}</p>
       </div>
       <div class="compose">
         <ng-container *ngTemplateOutlet="emojiPop; context: { $implicit: 'compose' }"></ng-container>
@@ -555,6 +559,8 @@
           <button type="button" [class.on]="tab() === 'chat'" (click)="tab.set('chat')">Chat</button>
           <button type="button" [class.on]="tab() === 'files'" (click)="tab.set('files')">Files</button>
           <button type="button" [class.on]="tab() === 'photos'" (click)="tab.set('photos')">Photos</button>
+          <button type="button" [class.on]="tab() === 'links'" (click)="tab.set('links')">Links</button>
+          <button type="button" *ngIf="c.member && !orgView()" [class.on]="tab() === 'reminders'" (click)="tab.set('reminders')">Reminders<span class="tab-count" *ngIf="chatRemindersFor(c.id).length">{{ chatRemindersFor(c.id).length }}</span></button>
         </div>
         <div class="conv-actions">
           <div class="btn-group call-btns" *ngIf="c.member && !orgView()">
@@ -730,14 +736,43 @@
                       <a class="icon-btn" [href]="m.attachment.url" target="_blank" rel="noopener" [attr.download]="m.attachment.name" title="Download" (click)="$event.stopPropagation()"><svg lucideDownload size="16"></svg></a>
                     </div>
                     <div class="voice-card" *ngIf="m.attachment && isAudio(m)"><svg lucideMic size="18" class="voice-ico"></svg><audio controls preload="metadata" [src]="m.attachment.url" (loadedmetadata)="fixDuration($event)"></audio></div>
-                    <a class="link-card" *ngIf="linkFor(m) as lk" [href]="lk.url" target="_blank" rel="noopener">
-                      <img *ngIf="lk.image" [src]="lk.image" alt="" loading="lazy" referrerpolicy="no-referrer" (error)="$any($event.target).remove()">
-                      <span><small>{{ lk.site }}</small><b>{{ lk.title }}</b><em *ngIf="lk.description">{{ lk.description }}</em></span>
+                    <a class="mira-card" *ngIf="linkFor(m) as lk; else noLink" [class.is-mira]="lk.mira" [href]="lk.url" target="_blank" rel="noopener">
+                      <ng-container *ngIf="lk.mira; else extLink">
+                        <span class="mc-ico" [ngClass]="'mc-' + (lk.module || 'mira')">
+                          <img *ngIf="lk.image" [src]="lk.image" alt="">
+                          <ng-container *ngIf="!lk.image" [ngSwitch]="lk.module">
+                            <svg *ngSwitchCase="'vault'" lucideFiles size="17"></svg>
+                            <svg *ngSwitchCase="'employee'" lucideUsers size="17"></svg>
+                            <svg *ngSwitchCase="'reminder'" lucideAlarmClock size="17"></svg>
+                            <svg *ngSwitchCase="'chat'" lucideMessageCircle size="17"></svg>
+                            <svg *ngSwitchCase="'doc'" lucideFileText size="17"></svg>
+                            <svg *ngSwitchDefault lucideLayoutGrid size="17"></svg>
+                          </ng-container>
+                        </span>
+                        <span class="mc-body">
+                          <span class="mc-top">
+                            <small>{{ lk.site }}</small>
+                            <i class="mc-badge" *ngIf="lk.badge">{{ lk.badge }}</i>
+                          </span>
+                          <b>{{ lk.title }}</b>
+                          <em *ngIf="lk.description">{{ lk.description }}</em>
+                        </span>
+                        <svg lucideExternalLink size="14" class="mc-open"></svg>
+                      </ng-container>
+                      <ng-template #extLink>
+                        <img *ngIf="lk.image" class="ext-img" [src]="lk.image" alt="" loading="lazy" referrerpolicy="no-referrer" (error)="$any($event.target).remove()">
+                        <span class="ext-body"><small>{{ lk.site }}</small><b>{{ lk.title }}</b><em *ngIf="lk.description">{{ lk.description }}</em></span>
+                      </ng-template>
                     </a>
+                    <ng-template #noLink></ng-template>
                     <a class="img-card" *ngIf="m.attachment && isImage(m) && !albums().map.has(i)" [href]="m.attachment.url" (click)="openViewer(m, $event)"><img [src]="m.attachment.url" [alt]="m.attachment.name"></a>
                     <div class="reactions" *ngIf="m.reactions?.length">
                       <button type="button" *ngFor="let r of m.reactions" [class.mine]="r.mine" (click)="react(m, r.emoji)">{{ r.emoji }} {{ r.count }}</button>
                     </div>
+                    <button type="button" class="msg-rem-pill" *ngIf="msgReminder(m.id) as mr" (click)="openEditReminder(mr)" title="Click to change reminder time">
+                      <svg lucideAlarmClock size="12"></svg>
+                      <span>Reminder · {{ fmtRemWhen(mr.dueAt) }}</span>
+                    </button>
                   </ng-container>
                   <div class="msg-status" *ngIf="m.id === lastMine()">
                     <svg *ngIf="seen(m)" lucideCheckCheck size="14" class="tick read"></svg>
@@ -758,7 +793,7 @@
                     <button type="button" *ngIf="isMe(m) || isSuper()" title="Message info: who has seen it" (click)="openInfo(m)"><svg lucideInfo size="15"></svg></button>
                   </ng-container>
                   <button type="button" [class.saved-on]="isSaved(m.id)" [title]="isSaved(m.id) ? 'Remove bookmark' : 'Save message'" (click)="toggleSave(m)"><svg lucideBookmark size="15"></svg></button>
-                  <button type="button" title="Remind me about this" (click)="openRemind(m)"><svg lucideAlarmClock size="15"></svg></button>
+                  <button type="button" [class.saved-on]="!!msgReminder(m.id)" [title]="msgReminder(m.id) ? 'Change reminder time' : 'Remind me about this'" (click)="openRemind(m)"><svg lucideAlarmClock size="15"></svg></button>
                   <button type="button" *ngIf="m.text" title="Copy text" (click)="copyText(m)"><svg lucideFiles size="15"></svg></button>
                   <button type="button" *ngIf="canDelete(m)" class="del" [title]="isMe(m) ? 'Delete' : 'Delete (Super Admin)'" (click)="remove(m)"><svg lucideTrash2 size="15"></svg></button>
                 </div>
@@ -787,19 +822,30 @@
             </div>
           </div>
 
-          <!-- Files / Photos tabs -->
+          <!-- Files / Photos / Links tabs -->
           <div class="tab-files" *ngIf="tab() === 'photos'">
+            <div class="tab-filter-bar" *ngIf="!loadingMsgs() && sharedPhotos().length">
+              <app-date-preset-filter label="Shared" [preset]="tabDatePreset()" (presetChange)="tabDatePreset.set($event)" (rangeChange)="tabDateRange.set($event)"></app-date-preset-filter>
+              <span class="tf-count">{{ filteredPhotos().length }} of {{ sharedPhotos().length }} {{ sharedPhotos().length === 1 ? 'photo' : 'photos' }}</span>
+              <button type="button" class="tf-clear" *ngIf="tabDatePreset() !== 'ALL'" (click)="resetTabDateFilter()">Clear filter</button>
+            </div>
             <div class="photo-grid" *ngIf="loadingMsgs()" aria-busy="true" aria-label="Loading photos">
               <span class="skel skel-photo" *ngFor="let i of [1,2,3,4,5,6,7,8,9]"></span>
             </div>
-            <div class="photo-grid" *ngIf="!loadingMsgs() && sharedPhotos().length">
-              <a *ngFor="let m of sharedPhotos()" [href]="m.attachment!.url" (click)="openViewer(m, $event)" [title]="m.attachment!.name + ' · ' + person(m.senderId).name">
+            <div class="photo-grid" *ngIf="!loadingMsgs() && filteredPhotos().length">
+              <a *ngFor="let m of filteredPhotos()" [href]="m.attachment!.url" (click)="openViewer(m, $event)" [title]="m.attachment!.name + ' · ' + person(m.senderId).name">
                 <img [src]="m.attachment!.url" [alt]="m.attachment!.name" loading="lazy">
               </a>
             </div>
             <p class="msgs-empty" *ngIf="!loadingMsgs() && !sharedPhotos().length">Photos shared in this chat show here.</p>
+            <p class="msgs-empty" *ngIf="!loadingMsgs() && sharedPhotos().length && !filteredPhotos().length">No photos in this date range. <button type="button" class="link" (click)="resetTabDateFilter()">Show all</button></p>
           </div>
           <div class="tab-files" *ngIf="tab() === 'files'">
+            <div class="tab-filter-bar" *ngIf="!loadingMsgs() && sharedDocs().length">
+              <app-date-preset-filter label="Shared" [preset]="tabDatePreset()" (presetChange)="tabDatePreset.set($event)" (rangeChange)="tabDateRange.set($event)"></app-date-preset-filter>
+              <span class="tf-count">{{ filteredDocs().length }} of {{ sharedDocs().length }} {{ sharedDocs().length === 1 ? 'file' : 'files' }}</span>
+              <button type="button" class="tf-clear" *ngIf="tabDatePreset() !== 'ALL'" (click)="resetTabDateFilter()">Clear filter</button>
+            </div>
             <div class="skel-docs" *ngIf="loadingMsgs()" aria-busy="true" aria-label="Loading shared files">
               <div class="skel-doc-card" *ngFor="let w of ['62%', '48%', '74%', '56%']">
                 <span class="skel skel-doc-ico"></span>
@@ -810,15 +856,111 @@
               </div>
             </div>
             <ng-container *ngIf="!loadingMsgs()">
-              <div class="file-card" *ngFor="let m of sharedDocs()" [class.pdf-clickable]="isPdf(m.attachment)" (click)="isPdf(m.attachment) && openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at)">
+              <div class="file-card" *ngFor="let m of filteredDocs()" [class.pdf-clickable]="isPdf(m.attachment)" (click)="isPdf(m.attachment) && openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at)">
                 <svg lucideFileText size="26" class="file-ico"></svg>
                 <div><b>{{ m.attachment!.name }}</b><small>{{ person(m.senderId).name }} · {{ timeLabel(m.at) }} · {{ sizeMb(m.attachment!.size) }} MB</small></div>
                 <button *ngIf="isPdf(m.attachment)" type="button" class="icon-btn" title="Preview PDF" (click)="openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at, $event)"><svg lucideEye size="15"></svg></button>
                 <a class="icon-btn" [href]="m.attachment!.url" target="_blank" rel="noopener" [attr.download]="m.attachment!.name" title="Download" (click)="$event.stopPropagation()"><svg lucideDownload size="16"></svg></a>
               </div>
               <p class="msgs-empty" *ngIf="!sharedDocs().length">Documents shared in this chat show here.</p>
+              <p class="msgs-empty" *ngIf="sharedDocs().length && !filteredDocs().length">No files in this date range. <button type="button" class="link" (click)="resetTabDateFilter()">Show all</button></p>
               <p class="msgs-empty" *ngIf="hasMore()">Only files from loaded messages show here. <button type="button" class="link" (click)="loadOlder()">Load older</button></p>
             </ng-container>
+          </div>
+          <div class="tab-files tab-links" *ngIf="tab() === 'links'">
+            <div class="tab-filter-bar" *ngIf="!loadingMsgs() && sharedLinks().length">
+              <app-date-preset-filter label="Shared" [preset]="tabDatePreset()" (presetChange)="tabDatePreset.set($event)" (rangeChange)="tabDateRange.set($event)"></app-date-preset-filter>
+              <span class="tf-count">{{ filteredLinks().length }} of {{ sharedLinks().length }} {{ sharedLinks().length === 1 ? 'link' : 'links' }}</span>
+              <button type="button" class="tf-clear" *ngIf="tabDatePreset() !== 'ALL'" (click)="resetTabDateFilter()">Clear filter</button>
+            </div>
+            <div class="skel-docs" *ngIf="loadingMsgs()" aria-busy="true" aria-label="Loading shared links">
+              <div class="skel-doc-card" *ngFor="let w of ['68%', '52%', '76%', '60%']">
+                <span class="skel skel-doc-ico"></span>
+                <span class="skel-col">
+                  <span class="skel skel-bar" [style.width]="w"></span>
+                  <span class="skel skel-sub" style="width:46%"></span>
+                </span>
+              </div>
+            </div>
+            <ng-container *ngIf="!loadingMsgs()">
+              <div class="link-tab-list" *ngIf="filteredLinks().length">
+                <a class="link-tab-card" *ngFor="let item of filteredLinks()" [href]="item.url" target="_blank" rel="noopener">
+                  <span class="link-tab-ico" [ngClass]="linkFor(item.msg)?.mira ? ('mc-' + (linkFor(item.msg)?.module || 'mira')) : ''">
+                    <img *ngIf="linkFor(item.msg)?.image && linkFor(item.msg)?.url === item.url" [src]="linkFor(item.msg)!.image" alt="" (error)="$any($event.target).remove()">
+                    <svg *ngIf="!(linkFor(item.msg)?.image && linkFor(item.msg)?.url === item.url)" lucideLink size="16"></svg>
+                  </span>
+                  <div class="link-tab-main">
+                    <div class="link-tab-top">
+                      <b>{{ (linkFor(item.msg)?.url === item.url && linkFor(item.msg)?.title) ? linkFor(item.msg)!.title : item.host }}</b>
+                      <span class="link-tab-badge" *ngIf="linkFor(item.msg)?.url === item.url && linkFor(item.msg)?.badge">{{ linkFor(item.msg)!.badge }}</span>
+                    </div>
+                    <span class="link-tab-url">{{ item.url }}</span>
+                    <small class="link-tab-meta">{{ person(item.msg.senderId).name }} · {{ timeLabel(item.msg.at) }}</small>
+                  </div>
+                  <div class="link-tab-acts">
+                    <button type="button" class="icon-btn" title="Jump to message" (click)="jumpToTabMsg(c.id, item.msg.id, $event)"><svg lucideMessageCircle size="15"></svg></button>
+                    <button type="button" class="icon-btn" title="Copy link" (click)="copyRawLink(item.url, $event)"><svg lucideCopy size="15"></svg></button>
+                    <span class="icon-btn link-ext-ico" title="Open link"><svg lucideExternalLink size="15"></svg></span>
+                  </div>
+                </a>
+              </div>
+              <div class="rem-tab-empty" *ngIf="!sharedLinks().length">
+                <span class="rem-tab-empty-ico"><svg lucideLink size="22"></svg></span>
+                <b>No links shared yet</b>
+                <small>Web links and MIRA links shared in this chat show here.</small>
+              </div>
+              <p class="msgs-empty" *ngIf="sharedLinks().length && !filteredLinks().length">No links in this date range. <button type="button" class="link" (click)="resetTabDateFilter()">Show all</button></p>
+              <p class="msgs-empty" *ngIf="hasMore()">Only links from loaded messages show here. <button type="button" class="link" (click)="loadOlder()">Load older</button></p>
+            </ng-container>
+          </div>
+          <div class="tab-files tab-reminders" *ngIf="tab() === 'reminders'">
+            <div class="rem-tab-head">
+              <div class="rem-tab-h-txt">
+                <b>Private reminders</b>
+                <small>Only visible to you · synced with MIRA Reminders</small>
+              </div>
+              <button type="button" class="btn primary rem-tab-add" (click)="openChatRemind(c)">
+                <svg lucideAlarmClock size="14"></svg>
+                <span>New reminder</span>
+              </button>
+            </div>
+            <div class="rem-tab-list" *ngIf="chatRemindersFor(c.id).length; else noChatRems">
+              <div class="rem-tab-card" *ngFor="let r of chatRemindersFor(c.id)">
+                <span class="rem-tab-ico"><svg lucideAlarmClock size="16"></svg></span>
+                <div class="rem-tab-main">
+                  <div class="rem-tab-title">{{ r.title }}</div>
+                  <div class="rem-tab-meta">
+                    <span class="rem-tab-when"><svg lucideCalendar size="12"></svg> {{ fmtRemWhen(r.dueAt) }}</span>
+                    <span class="rem-tab-tag" *ngIf="reminderRepeatLabel(r) as rep">{{ rep }}</span>
+                    <span class="rem-tab-tag" *ngIf="r.workdaysOnly">Working days</span>
+                  </div>
+                </div>
+                <div class="rem-tab-acts">
+                  <button type="button" class="rem-act-btn" *ngIf="reminderMsgId(r)" title="Jump to message" (click)="jumpToReminderMsg(c.id, r)">
+                    <svg lucideMessageCircle size="13"></svg>
+                    <span>Message</span>
+                  </button>
+                  <button type="button" class="rem-act-btn primary-soft" title="Change reminder time" (click)="openEditReminder(r)">
+                    <svg lucidePencil size="12"></svg>
+                    <span>Change time</span>
+                  </button>
+                  <button type="button" class="icon-btn rem-act-del" title="Remove reminder" aria-label="Remove reminder" (click)="cancelChatReminder(r, $event)">
+                    <svg lucideTrash2 size="14"></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <ng-template #noChatRems>
+              <div class="rem-tab-empty">
+                <span class="rem-tab-empty-ico"><svg lucideAlarmClock size="22"></svg></span>
+                <b>No reminders for this chat</b>
+                <small>Set a follow-up reminder for this chat or click the alarm icon on any message.</small>
+                <button type="button" class="btn primary rem-tab-add" (click)="openChatRemind(c)">
+                  <svg lucideAlarmClock size="14"></svg>
+                  <span>Set a reminder</span>
+                </button>
+              </div>
+            </ng-template>
           </div>
 
           <!-- Compose -->
@@ -834,6 +976,50 @@
             </div>
             <ng-container *ngTemplateOutlet="emojiPop; context: { $implicit: 'compose' }"></ng-container>
             <p class="compose-error" *ngIf="error()">{{ error() }}</p>
+            <div class="shift-banner" *ngIf="shiftAwayFor(c) as sb" [ngClass]="sb.state === 'ON_LEAVE' ? 'sb-leave' : 'sb-out'">
+              <span class="sb-ico">
+                <svg *ngIf="sb.state === 'ON_LEAVE'" lucideCalendar size="14"></svg>
+                <svg *ngIf="sb.state !== 'ON_LEAVE'" lucideAlarmClock size="14"></svg>
+              </span>
+              <span class="sb-txt">
+                <b>{{ sb.name }} {{ sb.state === 'ON_LEAVE' ? 'is ' + sb.label : 'has clocked out' }}</b>
+                <small>{{ sb.state === 'ON_LEAVE' ? 'Messages won’t interrupt their time off — or set a reminder instead.' : 'They’ll see your message on their next shift.' }}</small>
+              </span>
+              <button type="button" class="sb-remind" [disabled]="remindSaving()" (click)="openScheduleModal(c)">
+                <svg lucideSendHorizontal size="13"></svg>
+                <span>Schedule send</span>
+              </button>
+              <button type="button" class="sb-remind" [disabled]="remindSaving()" (click)="openChatRemind(c)">
+                <svg lucideAlarmClock size="13"></svg>
+                <span>Set reminder</span>
+              </button>
+              <button type="button" class="icon-btn sb-x" title="Dismiss" aria-label="Dismiss notice" (click)="dismissShiftBanner(c.id)"><svg lucideX size="13"></svg></button>
+            </div>
+            <ng-container *ngIf="scheduledForConv(c.id) as sList">
+              <div class="sched-bar" *ngIf="sList.length">
+                <div class="sched-head" (click)="schedOpen.set(!schedOpen())">
+                  <span class="sched-ico"><svg lucideAlarmClock size="14"></svg></span>
+                  <span class="sched-txt">
+                    <b>{{ sList.length }} scheduled {{ sList.length === 1 ? 'message' : 'messages' }}</b>
+                    <small>Next: {{ fmtRemWhen(sList[0].scheduledFor) }}</small>
+                  </span>
+                  <button type="button" class="sched-toggle">{{ schedOpen() ? 'Hide' : 'Manage' }} <svg lucideChevronDown size="13" [class.rot]="schedOpen()"></svg></button>
+                </div>
+                <div class="sched-list" *ngIf="schedOpen()">
+                  <div class="sched-item" *ngFor="let s of sList">
+                    <div class="sched-item-main">
+                      <span class="sched-item-when">{{ fmtRemWhen(s.scheduledFor) }}</span>
+                      <p>{{ s.text }}</p>
+                    </div>
+                    <div class="sched-item-acts">
+                      <button type="button" class="sched-btn primary-soft" title="Send immediately" (click)="sendScheduledNow(s, $event)">Send now</button>
+                      <button type="button" class="icon-btn" title="Edit or reschedule" (click)="openScheduleModal(c, s)"><svg lucidePencil size="13"></svg></button>
+                      <button type="button" class="icon-btn rem-act-del" title="Cancel scheduled message" (click)="cancelScheduled(s, $event)"><svg lucideTrash2 size="13"></svg></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
             <div class="compose-row">
               <div class="compose-box">
                 <div class="replying" *ngIf="editing()">
@@ -851,14 +1037,15 @@
                   <button type="button" class="icon-btn send-in" title="Send voice message" (click)="stopRecord(true)"><svg lucideSendHorizontal size="20"></svg></button>
                 </div>
                 <div class="compose-line" [hidden]="recording()">
-                  <textarea #box rows="1" [(ngModel)]="draft" (ngModelChange)="onDraftInput()" (click)="onDraftInput()" (keydown)="onKey($event)" (paste)="onPaste($event)" placeholder="Type a message. Paste or drop a file to send it." aria-label="Message"></textarea>
-                  <button type="button" class="icon-btn" title="Mention someone" (click)="insertMention()"><svg lucideAtSign size="18"></svg></button>
-                  <button type="button" class="icon-btn" title="Emoji" [class.active]="emojiFor() === 'compose'" (click)="toggleEmoji('compose')"><svg lucideSmile size="18"></svg></button>
+                  <textarea #box rows="1" [(ngModel)]="draft" (ngModelChange)="onDraftInput()" (click)="onDraftInput()" (keydown)="onKey($event)" (paste)="onPaste($event)" placeholder="Type a message or drop a file…" aria-label="Message"></textarea>
+                  <button type="button" class="icon-btn" title="Mention someone" (click)="insertMention()"><svg lucideAtSign size="19"></svg></button>
+                  <button type="button" class="icon-btn" title="Emoji" [class.active]="emojiFor() === 'compose'" (click)="toggleEmoji('compose')"><svg lucideSmile size="19"></svg></button>
                   <button type="button" class="icon-btn" title="Attach a file (up to 50 MB)" (click)="pickFile()"><svg lucidePaperclip size="19"></svg></button>
                   <button type="button" class="icon-btn compose-photo-btn" title="Send a photo" (click)="pickFile()"><svg lucideImage size="19"></svg></button>
                   <button type="button" class="icon-btn" title="Record a voice message" *ngIf="!editing()" (click)="startRecord()"><svg lucideMic size="19"></svg></button>
                   <span class="compose-sep"></span>
-                  <button type="button" class="icon-btn send-in" title="Send" [disabled]="sending()" (click)="send()"><svg lucideSendHorizontal size="20"></svg></button>
+                  <button type="button" class="icon-btn sched-in" *ngIf="!editing()" title="Schedule send (send later)" [disabled]="sending()" (click)="openScheduleModal(c)"><svg lucideAlarmClock size="19"></svg></button>
+                  <button type="button" class="icon-btn send-in" title="Send" [disabled]="sending()" (click)="send()"><svg lucideSendHorizontal size="19"></svg></button>
                 </div>
               </div>
             </div>
@@ -1379,20 +1566,20 @@
   </div>
 </div>
 
-<!-- Message → Reminder modal -->
-<div class="modal-bg pm-backdrop" *ngIf="remindMsg() as rm" (click)="remindMsg.set(null)">
+<!-- Message / Chat → Reminder modal -->
+<div class="modal-bg pm-backdrop" *ngIf="remindModal() as rctx" (click)="remindModal.set(null)">
   <div class="modal rm-chat-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Remind me">
     <div class="rmc-head">
       <div class="rmc-ico"><svg lucideAlarmClock size="18"></svg></div>
       <div class="rmc-title">
-        <h2>Remind me</h2>
+        <h2>{{ rctx.kind === 'edit' ? 'Change reminder' : 'Remind me' }}</h2>
         <small>Private to you · links back to this chat</small>
       </div>
-      <button type="button" class="icon-btn rmc-x" title="Close" (click)="remindMsg.set(null)"><svg lucideX size="16"></svg></button>
+      <button type="button" class="icon-btn rmc-x" title="Close" (click)="remindModal.set(null)"><svg lucideX size="16"></svg></button>
     </div>
 
     <div class="rmc-body">
-      <div class="rmc-quote" [class.has-thumb]="isImage(rm)">
+      <div class="rmc-quote" *ngIf="rctx.msg as rm" [class.has-thumb]="isImage(rm)">
         <img *ngIf="isImage(rm)" class="rmc-thumb" [src]="rm.attachment!.url" [alt]="rm.attachment!.name">
         <div class="rmc-quote-txt">
           <b>{{ rm.senderId === meId() ? 'You' : person(rm.senderId).name }} <small>· {{ clock(rm.at) }}</small></b>
@@ -1435,10 +1622,58 @@
     </div>
 
     <div class="rmc-foot">
-      <button type="button" class="btn rmc-btn" (click)="remindMsg.set(null)">Cancel</button>
+      <button type="button" class="btn rmc-btn" (click)="remindModal.set(null)">Cancel</button>
       <button type="button" class="btn primary rmc-btn" [disabled]="remindSaving()" (click)="saveMessageReminder()">
         <svg lucideAlarmClock size="14"></svg>
-        <span>{{ remindSaving() ? 'Saving…' : 'Set reminder' }}</span>
+        <span>{{ remindSaving() ? 'Saving…' : (rctx.kind === 'edit' ? 'Update reminder' : 'Set reminder') }}</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Schedule Send (Send Later) modal -->
+<div class="modal-bg pm-backdrop" *ngIf="schedModal() as sctx" (click)="schedModal.set(null)">
+  <div class="modal rm-chat-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Schedule send">
+    <div class="rmc-head">
+      <div class="rmc-ico"><svg lucideSendHorizontal size="17"></svg></div>
+      <div class="rmc-title">
+        <h2>{{ sctx.edit ? 'Edit scheduled message' : 'Schedule send' }}</h2>
+        <small>Delivers automatically to {{ title(sctx.conv) }}</small>
+      </div>
+      <button type="button" class="icon-btn rmc-x" title="Close" (click)="schedModal.set(null)"><svg lucideX size="16"></svg></button>
+    </div>
+
+    <div class="rmc-body">
+      <label class="rmc-field">
+        <span>Message</span>
+        <textarea class="sched-textarea" rows="3" [ngModel]="schedText()" (ngModelChange)="schedText.set($event)" maxlength="10000" placeholder="Write the message to send later…"></textarea>
+      </label>
+
+      <div class="rmc-presets">
+        <button type="button" class="rmc-preset" *ngFor="let p of schedPresetItems()" [class.selected]="schedPicked() === p.key" [disabled]="schedSaving()" (click)="selectSchedPreset(p)">
+          <span class="rmc-p-txt">
+            <b>{{ p.label }}</b>
+            <small>{{ p.sub }}</small>
+          </span>
+          <span class="rmc-p-check" *ngIf="schedPicked() === p.key"><svg lucideCheck size="13"></svg></span>
+        </button>
+      </div>
+
+      <div class="rmc-sep"><span>Or pick a custom date &amp; time</span></div>
+
+      <div class="rmc-custom">
+        <div class="rmc-two">
+          <label class="rmc-field"><span>Date</span><input type="date" [ngModel]="schedDate()" (ngModelChange)="schedDate.set($event); schedPicked.set('')"></label>
+          <label class="rmc-field"><span>Time</span><input type="time" [ngModel]="schedTime()" (ngModelChange)="schedTime.set($event); schedPicked.set('')"></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="rmc-foot">
+      <button type="button" class="btn rmc-btn" (click)="schedModal.set(null)">Cancel</button>
+      <button type="button" class="btn primary rmc-btn" [disabled]="schedSaving() || !schedText().trim()" (click)="saveScheduled()">
+        <svg lucideAlarmClock size="14"></svg>
+        <span>{{ schedSaving() ? 'Scheduling…' : (sctx.edit ? 'Save changes' : 'Schedule send') }}</span>
       </button>
     </div>
   </div>

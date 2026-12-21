@@ -31,7 +31,7 @@ export function fileLabel(type?: string | null, name?: string | null) {
 export interface TcPin { id: number; senderId: number; name: string; at: string; text: string | null; attachment: { url: string; name: string; type: string } | null }
 export interface TcInfoPerson { userId: number; name: string; avatarUrl: string | null }
 export interface TcInfo { messageId: number; sentAt: string; seen: TcInfoPerson[]; notSeen: TcInfoPerson[]; hidden: TcInfoPerson[] }
-export interface TcLink { url: string; title: string; description: string; image: string | null; site: string }
+export interface TcLink { url: string; title: string; description: string; image: string | null; site: string; mira?: boolean; module?: string; badge?: string | null }
 export interface TcGlobalHit { id: number; conversationId: number; at: string; senderId: number; name: string; text: string; file: boolean }
 
 export interface TcActivity {
@@ -62,6 +62,16 @@ export interface TcProfile {
 }
 export interface TcFile { id: number; conversationId: number; chat: string; at: string; from: string; mine: boolean; url: string; name: string; size: number; type: string }
 export interface TcHit { id: number; at: string; senderId: number; name: string; text: string }
+
+export interface TcScheduled {
+  id: number;
+  conversationId: number;
+  text: string;
+  replyToId: number | null;
+  scheduledFor: string;
+  status: string;
+  createdAt: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class TeamChatService {
@@ -154,4 +164,19 @@ export class TeamChatService {
   setRole(id: number, userId: number, role: 'OWNER' | 'MEMBER') { return this.http.patch<TcConversation>(`${this.api}/conversations/${id}/members/${userId}`, { role }); }
   setPhoto(id: number, file: File) { const f = new FormData(); f.append('file', file); return this.http.post<TcConversation>(`${this.api}/conversations/${id}/photo`, f); }
   react(messageId: number, emoji: string) { return this.http.post<TcMessage>(`${this.api}/messages/${messageId}/react`, { emoji }); }
+  listScheduled(conversationId?: number) {
+    return this.http.get<TcScheduled[]>(`${this.api}/scheduled${conversationId ? '?conversationId=' + conversationId : ''}`);
+  }
+  scheduleMessage(conversationId: number, body: { text: string; replyToId?: number; scheduledFor: string }) {
+    return this.http.post<TcScheduled>(`${this.api}/conversations/${conversationId}/scheduled`, body);
+  }
+  updateScheduled(id: number, body: { text?: string; scheduledFor?: string }) {
+    return this.http.patch<TcScheduled>(`${this.api}/scheduled/${id}`, body);
+  }
+  sendScheduledNow(id: number) {
+    return this.http.post<TcMessage>(`${this.api}/scheduled/${id}/send-now`, {});
+  }
+  cancelScheduled(id: number) {
+    return this.http.delete<{ ok: boolean }>(`${this.api}/scheduled/${id}`);
+  }
 }

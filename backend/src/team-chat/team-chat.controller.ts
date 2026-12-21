@@ -98,7 +98,7 @@ export class TeamChatController {
   searchAll(@Request() req, @Query('q') q?: string) { return this.chat.searchAll(req.user, q || ''); }
 
   @Get('link-preview')
-  linkPreview(@Query('url') url?: string) { return this.chat.linkPreview(url || ''); }
+  linkPreview(@Request() req, @Query('url') url?: string) { return this.chat.linkPreview(req.user, url || ''); }
 
   @Get('conversations/:id/pin')
   pinned(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chat.pinned(req.user, id); }
@@ -143,6 +143,31 @@ export class TeamChatController {
 
   @Post('messages/:id/react')
   react(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.chat.react(req.user, id, body?.emoji); }
+
+  @Get('scheduled')
+  listScheduled(@Request() req, @Query('conversationId') conversationId?: string) {
+    return this.chat.listScheduled(req.user, conversationId ? Number(conversationId) : undefined);
+  }
+
+  @Post('conversations/:id/scheduled')
+  scheduleMessage(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
+    return this.chat.scheduleMessage(req.user, id, body || {});
+  }
+
+  @Patch('scheduled/:id')
+  updateScheduled(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
+    return this.chat.updateScheduled(req.user, id, body || {});
+  }
+
+  @Post('scheduled/:id/send-now')
+  sendScheduledNow(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    return this.chat.sendScheduledNow(req.user, id);
+  }
+
+  @Delete('scheduled/:id')
+  cancelScheduled(@Request() req, @Param('id', ParseIntPipe) id: number) {
+    return this.chat.cancelScheduled(req.user, id);
+  }
 }
 
 /**

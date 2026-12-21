@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { PushService } from '../notifications/push/push.service';
@@ -41,12 +41,27 @@ export function fixName(n?: string | null) {
  * - messages are kept forever; files up to 50 MB; calls come later.
  */
 @Injectable()
-export class TeamChatService {
+export class TeamChatService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger(TeamChatService.name);
+  private schedTimer?: NodeJS.Timeout;
+
   constructor(
     private prisma: PrismaService,
     private gateway: NotificationsGateway,
     private push: PushService,
   ) {}
+
+  onModuleInit() {
+    if (process.env.NODE_ENV !== 'test') {
+      this.schedTimer = setInterval(() => {
+        this.sweepScheduled().catch((e) => this.log.error(`Scheduled sweep error: ${e?.message}`));
+      }, 15000);
+    }
+  }
+
+  onModuleDestroy() {
+    if (this.schedTimer) clearInterval(this.schedTimer);
+  }
 
   // ── people ──────────────────────────────────────────────────────────
 
@@ -886,10 +901,12 @@ export class TeamChatService {
   private previews = new Map<string, { at: number; data: any }>();
 
   /** Title, description and image of a public web page. Private and local addresses are refused. */
-  async linkPreview(url: string) {
+  async linkPreview(u: ChatUser, url: string) {
     let target: URL;
     try { target = new URL(String(url || '')); } catch { return null; }
     if (!/^https?:$/.test(target.protocol)) return null;
+    const mira = await this.miraLinkPreview(u, target);
+    if (mira) return mira;
     const key = target.toString();
     const hit = this.previews.get(key);
     if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.data;
@@ -927,6 +944,51 @@ export class TeamChatService {
     this.previews.set(key, { at: Date.now(), data });
     if (this.previews.size > 2000) this.previews.delete(this.previews.keys().next().value!);
     return data;
+  }
+
+  private async miraLinkPreview(u: ChatUser, target: URL) {
+    const allowedHosts = new Set(['localhost', '127.0.0.1']);
+    for (const envUrl of [process.env.FRONTEND_URL, process.env.APP_URL, process.env.PUBLIC_URL]) {
+      try { if (envUrl) allowedHosts.add(new URL(envUrl).hostname); } catch {}
+    }
+    if (!allowedHosts.has(target.hostname)) return null;
+    const p = target.pathname.replace(/\/+$/, '') || '/';
+    const url = target.toString();
+    try {
+      const projM = p.match(/^\/projects\/(\d+)$/);
+      if (projM) {
+        const pr = await (this.prisma as any).project.findFirst({ where: { id: Number(projM[1]), companyId: u.companyId }, select: { name: true, code: true, status: true } });
+        if (pr) return { url, site: 'MIRA · Project', title: pr.name, description: pr.code ? `Project ${pr.code}` : 'Project workspace', image: null, mira: true, module: 'project', badge: pr.status || null };
+      }
+      const empM = p.match(/^\/employees\/(\d+)\/profile$/);
+      if (empM) {
+        const e = await this.prisma.employee.findFirst({
+          where: { id: Number(empM[1]), companyId: u.companyId },
+          select: { firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } }, department: { select: { name: true } } },
+        });
+        if (e) {
+          const name = `${e.firstName || ''} ${e.lastName || ''}`.trim();
+          const desc = [e.designation?.name, e.department?.name].filter(Boolean).join(' · ') || 'Employee profile';
+          return { url, site: 'MIRA · Employee', title: name, description: desc, image: e.avatarUrl || null, mira: true, module: 'employee' };
+        }
+      }
+      const vaultM = p.match(/^\/vault\/(?:doc|edit)\/(\d+)$/);
+      if (vaultM) {
+        const d = await (this.prisma as any).vaultDocument?.findFirst?.({ where: { id: Number(vaultM[1]), companyId: u.companyId }, select: { title: true, category: true } });
+        if (d) return { url, site: 'MIRA · Document Vault', title: d.title, description: d.category || 'Vault document', image: null, mira: true, module: 'vault', badge: 'Vault' };
+      }
+      const tickId = Number(p.match(/^\/crm\/tickets\/(\d+)$/)?.[1] || (p === '/crm/tickets' ? target.searchParams.get('id') : 0) || 0);
+      if (tickId) {
+        const t = await (this.prisma as any).ticket?.findFirst?.({ where: { id: tickId, companyId: u.companyId }, select: { subject: true, title: true, status: true, priority: true } });
+        if (t) return { url, site: `MIRA · Ticket #${tickId}`, title: t.subject || t.title || `Ticket #${tickId}`, description: t.priority ? `Priority: ${t.priority}` : 'Support ticket', image: null, mira: true, module: 'ticket', badge: t.status || null };
+      }
+      const leadM = p.match(/^\/crm\/leads\/(\d+)$/);
+      if (leadM) {
+        const l = await (this.prisma as any).lead?.findFirst?.({ where: { id: Number(leadM[1]), companyId: u.companyId }, select: { name: true, companyName: true, status: true } });
+        if (l) return { url, site: 'MIRA · Lead', title: l.name || l.companyName || `Lead #${leadM[1]}`, description: l.companyName && l.name ? l.companyName : 'CRM lead', image: null, mira: true, module: 'crm', badge: l.status || null };
+      }
+    } catch { /* fall back to client-side route card */ }
+    return null;
   }
 
   private async publicHost(host: string) {
@@ -1028,5 +1090,150 @@ export class TeamChatService {
       });
     }
     return { unread: total };
+  }
+
+  // ── Scheduled Send (Send Later, 21 Dec 2026) ─────────────────────────
+
+  private scheduledOut(row: any) {
+    return {
+      id: row.id,
+      conversationId: row.conversationId,
+      text: row.text,
+      replyToId: row.replyToId,
+      scheduledFor: row.scheduledFor,
+      status: row.status,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async listScheduled(u: ChatUser, conversationId?: number) {
+    const rows = await this.prisma.teamChatScheduledMessage.findMany({
+      where: {
+        senderId: u.sub,
+        companyId: u.companyId,
+        status: 'PENDING',
+        ...(conversationId ? { conversationId } : {}),
+      },
+      orderBy: { scheduledFor: 'asc' },
+      take: 100,
+    });
+    return rows.map((r) => this.scheduledOut(r));
+  }
+
+  async scheduleMessage(u: ChatUser, conversationId: number, body: { text?: string; replyToId?: number; scheduledFor?: string }) {
+    const { c, me } = await this.member(u, conversationId);
+    if (c.isGroup && c.onlyOwnersSend && me.role !== 'OWNER' && !isSuper(u)) {
+      throw new ForbiddenException('Only group owners can send messages in this group.');
+    }
+    const text = (body.text || '').trim();
+    if (!text) throw new BadRequestException('Type a message to schedule.');
+    if (text.length > 10000) throw new BadRequestException('That message is too long.');
+    const when = body.scheduledFor ? new Date(body.scheduledFor) : null;
+    if (!when || isNaN(when.getTime())) throw new BadRequestException('Pick a valid date and time.');
+    if (when.getTime() < Date.now() + 25_000) throw new BadRequestException('Schedule time must be in the future.');
+    let replyToId: number | null = null;
+    if (body.replyToId) {
+      const r = await this.prisma.teamChatMessage.findFirst({ where: { id: Number(body.replyToId), conversationId } });
+      replyToId = r?.id ?? null;
+    }
+    const row = await this.prisma.teamChatScheduledMessage.create({
+      data: {
+        companyId: u.companyId,
+        conversationId,
+        senderId: u.sub,
+        text,
+        replyToId,
+        scheduledFor: when,
+      },
+    });
+    return this.scheduledOut(row);
+  }
+
+  async updateScheduled(u: ChatUser, id: number, body: { text?: string; scheduledFor?: string }) {
+    const row = await this.prisma.teamChatScheduledMessage.findFirst({
+      where: { id, senderId: u.sub, companyId: u.companyId, status: 'PENDING' },
+    });
+    if (!row) throw new NotFoundException('Scheduled message not found.');
+    const data: any = {};
+    if (body.text !== undefined) {
+      const text = String(body.text || '').trim();
+      if (!text) throw new BadRequestException('Message cannot be empty.');
+      if (text.length > 10000) throw new BadRequestException('That message is too long.');
+      data.text = text;
+    }
+    if (body.scheduledFor !== undefined) {
+      const when = new Date(body.scheduledFor);
+      if (isNaN(when.getTime()) || when.getTime() < Date.now() + 25_000) {
+        throw new BadRequestException('Schedule time must be in the future.');
+      }
+      data.scheduledFor = when;
+    }
+    const updated = await this.prisma.teamChatScheduledMessage.update({ where: { id }, data });
+    return this.scheduledOut(updated);
+  }
+
+  async cancelScheduled(u: ChatUser, id: number) {
+    const res = await this.prisma.teamChatScheduledMessage.deleteMany({
+      where: { id, senderId: u.sub, companyId: u.companyId, status: 'PENDING' },
+    });
+    if (!res.count) throw new NotFoundException('Scheduled message not found.');
+    return { ok: true };
+  }
+
+  async sendScheduledNow(u: ChatUser, id: number) {
+    const claim = await this.prisma.teamChatScheduledMessage.updateMany({
+      where: { id, senderId: u.sub, companyId: u.companyId, status: 'PENDING' },
+      data: { status: 'SENDING' },
+    });
+    if (!claim.count) throw new NotFoundException('Scheduled message not found.');
+    const row = await this.prisma.teamChatScheduledMessage.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Scheduled message not found.');
+    try {
+      const sent = await this.send(u, row.conversationId, { text: row.text, replyToId: row.replyToId ?? undefined });
+      await this.prisma.teamChatScheduledMessage.update({
+        where: { id },
+        data: { status: 'SENT', sentMessageId: sent?.id ?? null },
+      });
+      return sent;
+    } catch (e: any) {
+      await this.prisma.teamChatScheduledMessage.update({
+        where: { id },
+        data: { status: 'PENDING' },
+      });
+      throw e;
+    }
+  }
+
+  private async sweepScheduled() {
+    const due = await this.prisma.teamChatScheduledMessage.findMany({
+      where: { status: 'PENDING', scheduledFor: { lte: new Date() } },
+      orderBy: { scheduledFor: 'asc' },
+      take: 25,
+    });
+    for (const row of due) {
+      const claimed = await this.prisma.teamChatScheduledMessage.updateMany({
+        where: { id: row.id, status: 'PENDING' },
+        data: { status: 'SENDING' },
+      });
+      if (!claimed.count) continue;
+      try {
+        const sent = await this.send(
+          { sub: row.senderId, companyId: row.companyId, role: '' },
+          row.conversationId,
+          { text: row.text, replyToId: row.replyToId ?? undefined },
+        );
+        await this.prisma.teamChatScheduledMessage.update({
+          where: { id: row.id },
+          data: { status: 'SENT', sentMessageId: sent?.id ?? null },
+        });
+        this.gateway.sendTeamChat([row.senderId], { kind: 'scheduled-updated', conversationId: row.conversationId, scheduledId: row.id });
+      } catch (e: any) {
+        await this.prisma.teamChatScheduledMessage.update({
+          where: { id: row.id },
+          data: { status: 'FAILED', error: String(e?.message || 'Failed to send').slice(0, 300) },
+        });
+        this.gateway.sendTeamChat([row.senderId], { kind: 'scheduled-updated', conversationId: row.conversationId, scheduledId: row.id });
+      }
+    }
   }
 }

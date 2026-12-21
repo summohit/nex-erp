@@ -19,11 +19,12 @@ import {
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { NotificationsService } from '../services/notifications.service';
-import { RRepeat, RemindersService } from '../services/reminders.service';
+import { Reminder, RRepeat, RemindersService } from '../services/reminders.service';
 import { TeamChatCallsService, LiveCall, CallHistoryRow, fmt as fmtCall } from '../services/team-chat-calls.service';
 import { PushNotificationsService } from '../services/push-notifications.service';
-import { ChatSettings, DEFAULT_CHAT_SETTINGS, fileLabel, TcActivity, TcAdminStats, TcConversation, TcFile, TcGlobalHit, TcHit, TcInfo, TcLink, TcMessage, TcPerson, TcPin, TcProfile, TcStatus, TeamChatService } from '../services/team-chat.service';
+import { ChatSettings, DEFAULT_CHAT_SETTINGS, fileLabel, TcActivity, TcAdminStats, TcConversation, TcFile, TcGlobalHit, TcHit, TcInfo, TcLink, TcMessage, TcPerson, TcPin, TcProfile, TcScheduled, TcStatus, TeamChatService } from '../services/team-chat.service';
 import { CHAT_ICON, CHAT_TAB_ICON } from './chat-icon';
+import { DatePreset, DatePresetFilterComponent, DateRange } from '../shared/components/date-preset-filter/date-preset-filter';
 
 const MAX_FILE_MB = 50;
 /** Emoji picker (19 Dec 2026): a fixed set, grouped like Teams. */
@@ -70,7 +71,7 @@ export interface ViewPerson { id: number; name: string; initials: string; design
   standalone: true,
   host: { '[class.dark]': 'isDark()', '(document:keydown.escape)': 'onDocEsc()', '(document:keydown)': 'onDocKey($event)' },
   imports: [
-    CommonModule, FormsModule,
+    CommonModule, FormsModule, DatePresetFilterComponent,
     LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
     LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
     LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
@@ -162,8 +163,22 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     }
     return { map, inside };
   });
+  tabDatePreset = signal<DatePreset>('ALL');
+  tabDateRange = signal<DateRange>(null);
+  private inTabDateRange(iso: string): boolean {
+    const r = this.tabDateRange();
+    if (!r) return true;
+    const t = new Date(iso).getTime();
+    return t >= r.from.getTime() && t <= r.to.getTime();
+  }
+  resetTabDateFilter() {
+    this.tabDatePreset.set('ALL');
+    this.tabDateRange.set(null);
+  }
   sharedPhotos = computed(() => this.messages().filter(m => !m.deletedBy && this.isImage(m)).reverse());
+  filteredPhotos = computed(() => this.sharedPhotos().filter(m => this.inTabDateRange(m.at)));
   sharedDocs = computed(() => this.messages().filter(m => !m.deletedBy && m.attachment && !this.isImage(m)).reverse());
+  filteredDocs = computed(() => this.sharedDocs().filter(m => this.inTabDateRange(m.at)));
   chatImages = computed(() => this.messages().filter(m => !m.deletedBy && this.isImage(m)));
   /** "N unread messages" line: the first message I hadn't read when I opened the chat. */
   unreadFrom = signal<number | null>(null);
@@ -202,7 +217,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   collapsed = signal<Set<string>>(new Set());
   orgView = signal(false); // Super Admin: every chat in the company
   search = signal('');
-  tab = signal<'chat' | 'files' | 'photos'>('chat');
+  tab = signal<'chat' | 'files' | 'photos' | 'links' | 'reminders'>('chat');
   showSide = signal(true);
   draft = '';
   replyTo = signal<TcMessage | null>(null);
@@ -274,6 +289,38 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   recent = computed(() => this.filtered().filter(c => !c.pinned));
   members = computed(() => (this.current()?.members || []).map(m => this.view(m)));
   sharedFiles = computed(() => this.messages().filter(m => m.attachment && !m.deletedBy));
+  sharedLinks = computed(() => {
+    const out: { url: string; host: string; msg: TcMessage }[] = [];
+    const re = /https?:\/\/[^\s<>"')]+/gi;
+    for (const m of [...this.messages()].reverse()) {
+      if (m.deletedBy || !m.text || m.kind === 'SYSTEM' || m.kind === 'CALL') continue;
+      const matches = m.text.match(re);
+      if (!matches) continue;
+      const seenInMsg = new Set<string>();
+      for (const raw of matches) {
+        const url = raw.replace(/[.,;:!?]+$/, '');
+        if (!url || seenInMsg.has(url)) continue;
+        seenInMsg.add(url);
+        let host = url;
+        try { host = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+        out.push({ url, host, msg: m });
+      }
+    }
+    return out;
+  });
+  filteredLinks = computed(() => this.sharedLinks().filter(item => this.inTabDateRange(item.msg.at)));
+  copyRawLink(url: string, e?: Event) {
+    e?.stopPropagation();
+    e?.preventDefault();
+    navigator.clipboard?.writeText(url).then(() => this.flash('Link copied'), () => this.flash('Could not copy link'));
+  }
+  jumpToTabMsg(convId: number, msgId: number, e?: Event) {
+    e?.stopPropagation();
+    e?.preventDefault();
+    this.tab.set('chat');
+    this.resetTabDateFilter();
+    this.jumpTo(convId, msgId);
+  }
   pickable = computed(() => {
     const q = this.pickSearch().trim().toLowerCase();
     const inChat = new Set(this.modalMode() === 'add' ? (this.current()?.members || []).map(m => m.userId) : []);
@@ -405,17 +452,241 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     else if (e.key === 'Enter' && list[this.quickIdx()]) { e.preventDefault(); this.pickQuick(list[this.quickIdx()]); }
     else if (e.key === 'Escape') { e.preventDefault(); this.quickOpen.set(false); }
   }
+  // ── Shift-Aware Smart Send & Active Reminder Indicators (21 Dec 2026) ──
+  activeReminders = signal<Reminder[]>([]);
+  dismissedShiftBanner = signal<Set<number>>(new Set());
+  private loadMyReminders() {
+    this.reminders.list().subscribe({
+      next: (list) => this.activeReminders.set((list || []).filter(r => r.status === 'ACTIVE')),
+      error: () => {},
+    });
+  }
+  chatRemindersFor(convId: number): Reminder[] {
+    const re = new RegExp(`[?&]c=${convId}(?:&|\\s|$)`);
+    return this.activeReminders().filter(r => !!r.notes && re.test(r.notes));
+  }
+  msgReminder(msgId: number): Reminder | null {
+    const re = new RegExp(`[?&]m=${msgId}(?:&|\\s|$)`);
+    return this.activeReminders().find(r => !!r.notes && re.test(r.notes)) || null;
+  }
+  fmtRemWhen(iso: string): string {
+    const d = new Date(iso);
+    const h24 = this.st().timeFormat === '24';
+    const t = d.toLocaleTimeString(h24 ? 'en-GB' : 'en-US', { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !h24 });
+    const now = new Date();
+    const days = Math.round((new Date(d.toDateString()).getTime() - new Date(now.toDateString()).getTime()) / 86400000);
+    if (days === 0) return `Today, ${t}`;
+    if (days === 1) return `Tomorrow, ${t}`;
+    return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${t}`;
+  }
+  shiftAwayFor(c: TcConversation): { state: 'ON_LEAVE' | 'CLOCKED_OUT'; label: string; name: string } | null {
+    if (!c || c.isGroup || !c.member || this.dismissedShiftBanner().has(c.id)) return null;
+    if (this.chatRemindersFor(c.id).length) return null;
+    const o = this.other(c);
+    const w = this.workMap().get(o.id);
+    if (!w || (w.state !== 'ON_LEAVE' && w.state !== 'CLOCKED_OUT')) return null;
+    return { state: w.state as 'ON_LEAVE' | 'CLOCKED_OUT', label: w.label, name: o.name };
+  }
+  dismissShiftBanner(convId: number) {
+    const next = new Set(this.dismissedShiftBanner());
+    next.add(convId);
+    this.dismissedShiftBanner.set(next);
+  }
+  openChatRemind(c: TcConversation) {
+    const draftText = this.draft.trim();
+    let title: string;
+    let workdaysOnly = false;
+    if (c.isGroup) {
+      title = draftText ? `${this.title(c)}: ${draftText.slice(0, 120)}` : `Follow up in ${this.title(c)}`;
+    } else {
+      const o = this.other(c);
+      const st = this.workMap().get(o.id)?.state;
+      const away = st === 'ON_LEAVE' || st === 'CLOCKED_OUT';
+      workdaysOnly = away;
+      title = draftText
+        ? `Message ${o.name.split(' ')[0]}: ${draftText.slice(0, 120)}`
+        : (away ? `Message ${o.name} when back on shift` : `Follow up with ${o.name}`);
+    }
+    this.initRemindModal({ kind: 'conv', conv: c, editId: null, title, repeat: 'NONE', workdaysOnly });
+  }
+  reminderMsgId(r: Reminder): number | null {
+    const m = r.notes?.match(/[?&]m=(\d+)(?:&|\s|$)/);
+    return m ? Number(m[1]) : null;
+  }
+  reminderRepeatLabel(r: Reminder): string {
+    if (!r.repeat || r.repeat === 'NONE') return '';
+    if (r.repeat === 'EVERY_N_DAYS') return `Every ${r.repeatEvery || 7} days`;
+    const found = this.remindRepeats.find(o => o.key === r.repeat);
+    return found ? found.label : '';
+  }
+  jumpToReminderMsg(convId: number, r: Reminder) {
+    const mid = this.reminderMsgId(r);
+    this.tab.set('chat');
+    this.resetTabDateFilter();
+    if (mid) this.jumpTo(convId, mid);
+  }
+  openEditReminder(r: Reminder) {
+    const d = new Date(r.dueAt);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    this.initRemindModal({
+      kind: 'edit', editId: r.id, existing: r, title: r.title,
+      repeat: r.repeat || 'NONE', repeatEvery: r.repeatEvery || 7,
+      date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+      time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+      workdaysOnly: r.workdaysOnly,
+    });
+  }
+  cancelChatReminder(r: Reminder, e?: Event) {
+    e?.stopPropagation();
+    this.reminders.remove(r.id).subscribe({
+      next: () => { this.activeReminders.set(this.activeReminders().filter(x => x.id !== r.id)); this.reminders.refreshCount(); this.flash('Reminder removed'); },
+      error: (err) => this.fail(err),
+    });
+  }
+
+  // ── Scheduled Send (Send Later, 21 Dec 2026) ─────────────────────────
+  scheduledMsgs = signal<TcScheduled[]>([]);
+  schedOpen = signal(false);
+  schedModal = signal<{ conv: TcConversation; edit: TcScheduled | null } | null>(null);
+  schedText = signal('');
+  schedDate = signal('');
+  schedTime = signal('09:00');
+  schedPicked = signal('');
+  schedSaving = signal(false);
+  schedPresetItems = signal<{ key: string; label: string; sub: string; at: Date }[]>([]);
+
+  private loadScheduled() {
+    this.api.listScheduled().subscribe({
+      next: list => this.scheduledMsgs.set(list || []),
+      error: () => {},
+    });
+  }
+  scheduledForConv(convId: number): TcScheduled[] {
+    return this.scheduledMsgs().filter(s => s.conversationId === convId);
+  }
+  private buildTimePresets(): { key: string; label: string; sub: string; at: Date }[] {
+    const now = new Date();
+    const in1h = new Date(now.getTime() + 3600000);
+    const in4h = new Date(now.getTime() + 4 * 3600000);
+    const tom = new Date(now); tom.setDate(tom.getDate() + 1); tom.setHours(9, 0, 0, 0);
+    const mon = new Date(now);
+    const add = ((8 - mon.getDay()) % 7) || 7;
+    mon.setDate(mon.getDate() + add); mon.setHours(9, 0, 0, 0);
+    const h24 = this.st().timeFormat === '24';
+    const fmtT = (d: Date) => d.toLocaleTimeString(h24 ? 'en-GB' : 'en-US', { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !h24 });
+    const fmtD = (d: Date) => d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    return [
+      { key: '1h', label: 'In 1 hour', sub: fmtT(in1h), at: in1h },
+      { key: '4h', label: 'In 4 hours', sub: fmtT(in4h), at: in4h },
+      { key: 'tom9', label: 'Tomorrow', sub: `${fmtD(tom)} · ${fmtT(tom)}`, at: tom },
+      { key: 'mon9', label: 'Next Monday', sub: `${fmtD(mon)} · ${fmtT(mon)}`, at: mon },
+    ];
+  }
+  openScheduleModal(c: TcConversation, edit: TcScheduled | null = null) {
+    const presets = this.buildTimePresets();
+    this.schedPresetItems.set(presets);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const setFromDate = (d: Date) => {
+      this.schedDate.set(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+      this.schedTime.set(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
+    };
+    this.schedText.set(edit ? edit.text : this.draft.trim());
+    if (edit) {
+      this.schedPicked.set('');
+      setFromDate(new Date(edit.scheduledFor));
+    } else {
+      const def = presets.find(p => p.key === 'tom9') || presets[0];
+      this.schedPicked.set(def.key);
+      setFromDate(def.at);
+    }
+    this.schedModal.set({ conv: c, edit });
+  }
+  selectSchedPreset(p: { key: string; at: Date }) {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    this.schedPicked.set(p.key);
+    this.schedDate.set(`${p.at.getFullYear()}-${pad(p.at.getMonth() + 1)}-${pad(p.at.getDate())}`);
+    this.schedTime.set(`${pad(p.at.getHours())}:${pad(p.at.getMinutes())}`);
+  }
+  saveScheduled() {
+    const ctx = this.schedModal();
+    if (!ctx || this.schedSaving()) return;
+    const text = this.schedText().trim();
+    if (!text) { this.flash('Type a message to schedule.'); return; }
+    const due = new Date(`${this.schedDate()}T${this.schedTime() || '09:00'}:00`);
+    if (isNaN(due.getTime()) || due.getTime() < Date.now() + 30_000) {
+      this.flash('Pick a future date and time.');
+      return;
+    }
+    this.schedSaving.set(true);
+    if (ctx.edit) {
+      this.api.updateScheduled(ctx.edit.id, { text, scheduledFor: due.toISOString() }).subscribe({
+        next: updated => {
+          this.schedSaving.set(false);
+          this.schedModal.set(null);
+          this.scheduledMsgs.set(this.scheduledMsgs().map(s => s.id === updated.id ? updated : s).sort((a, b) => +new Date(a.scheduledFor) - +new Date(b.scheduledFor)));
+          this.flash(`Rescheduled for ${this.fmtRemWhen(updated.scheduledFor)}`);
+        },
+        error: err => { this.schedSaving.set(false); this.fail(err); },
+      });
+      return;
+    }
+    this.api.scheduleMessage(ctx.conv.id, {
+      text,
+      replyToId: this.replyTo()?.id,
+      scheduledFor: due.toISOString(),
+    }).subscribe({
+      next: created => {
+        this.schedSaving.set(false);
+        this.schedModal.set(null);
+        if (this.draft.trim() === text || !ctx.edit) {
+          this.draft = '';
+          this.saveDraft();
+        }
+        this.replyTo.set(null);
+        this.scheduledMsgs.set([...this.scheduledMsgs(), created].sort((a, b) => +new Date(a.scheduledFor) - +new Date(b.scheduledFor)));
+        this.flash(`Scheduled for ${this.fmtRemWhen(created.scheduledFor)}`);
+      },
+      error: err => { this.schedSaving.set(false); this.fail(err); },
+    });
+  }
+  sendScheduledNow(s: TcScheduled, e?: Event) {
+    e?.stopPropagation();
+    this.api.sendScheduledNow(s.id).subscribe({
+      next: () => {
+        this.scheduledMsgs.set(this.scheduledMsgs().filter(x => x.id !== s.id));
+        if (this.currentId() === s.conversationId) this.fetchNew();
+        this.refreshConv(s.conversationId);
+        this.flash('Scheduled message sent');
+      },
+      error: err => this.fail(err),
+    });
+  }
+  cancelScheduled(s: TcScheduled, e?: Event) {
+    e?.stopPropagation();
+    this.api.cancelScheduled(s.id).subscribe({
+      next: () => {
+        this.scheduledMsgs.set(this.scheduledMsgs().filter(x => x.id !== s.id));
+        this.flash('Scheduled message cancelled');
+      },
+      error: err => this.fail(err),
+    });
+  }
+
   // ── Workplace communication & privacy notice (one-time per user) ──
   showPolicyNotice = signal(false);
   private policyKey() { return `miraChatPolicyAck:${this.meId() || 'me'}`; }
   private checkPolicyNotice() {
     try {
-      if (!localStorage.getItem(this.policyKey())) this.showPolicyNotice.set(true);
+      if (localStorage.getItem('miraChatPolicyAck') === '1' || localStorage.getItem(this.policyKey()) === '1') return;
+      this.showPolicyNotice.set(true);
     } catch {}
   }
   ackPolicyNotice() {
     this.showPolicyNotice.set(false);
-    try { localStorage.setItem(this.policyKey(), '1'); } catch {}
+    try {
+      localStorage.setItem('miraChatPolicyAck', '1');
+      localStorage.setItem(this.policyKey(), '1');
+    } catch {}
   }
   openPolicySettings() {
     this.ackPolicyNotice();
@@ -437,8 +708,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.pdfViewer.set({ url, safeUrl, name, sender, at });
   }
 
-  // ── Message → Reminder (21 Dec 2026) ──
-  remindMsg = signal<TcMessage | null>(null);
+  // ── Message / Chat → Reminder (21 Dec 2026) ──
+  remindModal = signal<{ kind: 'msg' | 'conv' | 'edit'; msg?: TcMessage; conv?: TcConversation; editId: number | null; existing?: Reminder; workdaysOnly?: boolean } | null>(null);
   remindTitle = signal('');
   remindDate = signal('');
   remindTime = signal('09:00');
@@ -458,13 +729,21 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   ];
 
   openRemind(m: TcMessage) {
+    const existing = this.msgReminder(m.id);
+    if (existing) { this.openEditReminder(existing); return; }
     const raw = (m.text || '').replace(/\s+/g, ' ').trim();
     const attach = m.attachment ? (this.isImage(m) ? 'photo' : this.isAudio(m) ? 'voice message' : m.attachment.name) : '';
     const who = m.senderId === this.meId() ? '' : this.person(m.senderId).name.split(' ')[0];
     const title = raw
       ? (who ? `${who}: ${raw.slice(0, 140)}` : raw.slice(0, 140))
       : (who ? `Review ${attach} from ${who}` : `Review ${attach || 'message'}`);
-    this.remindTitle.set(title);
+    this.initRemindModal({ kind: 'msg', msg: m, editId: null, title, repeat: 'NONE', workdaysOnly: false });
+  }
+  private initRemindModal(opts: {
+    kind: 'msg' | 'conv' | 'edit'; msg?: TcMessage; conv?: TcConversation; editId: number | null; existing?: Reminder;
+    title: string; repeat: RRepeat; repeatEvery?: number; date?: string; time?: string; workdaysOnly?: boolean;
+  }) {
+    this.remindTitle.set(opts.title);
     const now = new Date();
     const in1h = new Date(now.getTime() + 3600000);
     const in4h = new Date(now.getTime() + 4 * 3600000);
@@ -482,10 +761,16 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       { key: 'monday', label: 'Next Monday', sub: `${fmtD(mon)} · ${fmtT(mon)}`, due: mon },
     ];
     this.remindPresetItems.set(presets);
-    this.remindRepeat.set('NONE');
-    this.remindEvery.set(7);
-    this.selectRemindPreset(presets[2]);
-    this.remindMsg.set(m);
+    this.remindRepeat.set(opts.repeat || 'NONE');
+    this.remindEvery.set(opts.repeatEvery || 7);
+    if (opts.date && opts.time) {
+      this.remindPicked.set('');
+      this.remindDate.set(opts.date);
+      this.remindTime.set(opts.time);
+    } else {
+      this.selectRemindPreset(presets[2]);
+    }
+    this.remindModal.set({ kind: opts.kind, msg: opts.msg, conv: opts.conv, editId: opts.editId, existing: opts.existing, workdaysOnly: opts.workdaysOnly });
   }
   selectRemindPreset(p: { key: string; due: Date }) {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -495,8 +780,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.remindTime.set(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
   }
   saveMessageReminder(customDue?: Date) {
-    const m = this.remindMsg();
-    if (!m || this.remindSaving()) return;
+    const ctx = this.remindModal();
+    if (!ctx || this.remindSaving()) return;
     let due = customDue;
     if (!due) {
       const d = this.remindDate(), t = this.remindTime();
@@ -505,33 +790,65 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       const [h, mi] = t.split(':').map(Number);
       due = new Date(y, mo - 1, da, h, mi);
     }
-    const title = this.remindTitle().trim() || 'Follow up on chat message';
-    const c = this.current();
-    const chatName = c ? this.title(c) : this.convTitle(m.conversationId);
-    const sender = m.senderId === this.meId() ? 'You' : this.person(m.senderId).name;
-    const link = `${location.origin}/chat?c=${m.conversationId}&m=${m.id}`;
-    const excerpt = (m.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    const lines = [`From MIRA Chat (${chatName} · ${sender})`];
-    if (excerpt) lines.push(`"${excerpt}"`);
-    if (m.attachment) {
-      if (this.isImage(m)) lines.push(`Media: ${m.attachment.url}`);
-      else lines.push(`File: ${m.attachment.name} (${m.attachment.url})`);
-    }
-    lines.push(link);
-    const notes = lines.join('\n');
-    this.remindSaving.set(true);
+    const title = this.remindTitle().trim() || 'Follow up on chat';
     const repeat = this.remindRepeat();
+    const repeatEvery = repeat === 'EVERY_N_DAYS' ? Math.max(1, Number(this.remindEvery()) || 7) : null;
+    this.remindSaving.set(true);
+
+    if (ctx.kind === 'edit' && ctx.editId) {
+      this.reminders.update(ctx.editId, {
+        title, dueAt: due.toISOString(), repeat, repeatEvery,
+        notes: ctx.existing?.notes ?? undefined,
+        category: ctx.existing?.category || 'OTHER',
+        warnDays: ctx.existing?.warnDays || [],
+        workdaysOnly: ctx.existing?.workdaysOnly ?? false,
+        emailOn: ctx.existing?.emailOn ?? true,
+      }).subscribe({
+        next: () => {
+          this.remindSaving.set(false);
+          this.remindModal.set(null);
+          this.reminders.refreshCount();
+          this.loadMyReminders();
+          this.flash(`Reminder updated to ${this.fmtRemWhen(due!.toISOString())}`);
+        },
+        error: (e) => { this.remindSaving.set(false); this.fail(e); },
+      });
+      return;
+    }
+
+    let notes = '';
+    if (ctx.kind === 'msg' && ctx.msg) {
+      const m = ctx.msg;
+      const c = this.current();
+      const chatName = c ? this.title(c) : this.convTitle(m.conversationId);
+      const sender = m.senderId === this.meId() ? 'You' : this.person(m.senderId).name;
+      const link = `${location.origin}/chat?c=${m.conversationId}&m=${m.id}`;
+      const excerpt = (m.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      const lines = [`From MIRA Chat (${chatName} · ${sender})`];
+      if (excerpt) lines.push(`"${excerpt}"`);
+      if (m.attachment) {
+        if (this.isImage(m)) lines.push(`Media: ${m.attachment.url}`);
+        else lines.push(`File: ${m.attachment.name} (${m.attachment.url})`);
+      }
+      lines.push(link);
+      notes = lines.join('\n');
+    } else if (ctx.kind === 'conv' && ctx.conv) {
+      const o = this.other(ctx.conv);
+      const draftText = this.draft.trim();
+      const link = `${location.origin}/chat?c=${ctx.conv.id}`;
+      notes = `From MIRA Chat (${o.name})\n${draftText ? `"${draftText.slice(0, 300)}"\n` : ''}${link}`;
+    }
+
     this.reminders.create({
       title, notes, category: 'OTHER', dueAt: due.toISOString(),
-      repeat, repeatEvery: repeat === 'EVERY_N_DAYS' ? Math.max(1, Number(this.remindEvery()) || 7) : null,
-      warnDays: [], workdaysOnly: false, emailOn: true,
+      repeat, repeatEvery, warnDays: [], workdaysOnly: !!ctx.workdaysOnly, emailOn: true,
     }).subscribe({
       next: () => {
         this.remindSaving.set(false);
-        this.remindMsg.set(null);
+        this.remindModal.set(null);
         this.reminders.refreshCount();
-        const when = due!.toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-        this.flash(`Reminder set for ${when}`);
+        this.loadMyReminders();
+        this.flash(`Reminder set for ${this.fmtRemWhen(due!.toISOString())}`);
       },
       error: (e) => { this.remindSaving.set(false); this.fail(e); },
     });
@@ -774,6 +1091,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.live.teamChat.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(e => this.onLive(e));
     this.loadActivity();
     this.loadSaved();
+    this.loadMyReminders();
+    this.loadScheduled();
     setTimeout(() => this.checkPolicyNotice(), 900);
     this.typingTimer = setInterval(() => this.typing.set(new Map(this.typing())), 2000);
   }
@@ -822,6 +1141,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.trackVisit(c.id);
     this.currentId.set(c.id);
     this.tab.set('chat');
+    this.resetTabDateFilter();
     this.replyTo.set(null);
     this.editing.set(null);
     this.renaming.set(false);
@@ -918,6 +1238,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
         const m = new Map(this.statusMap()); m.set(e.userId, st); this.statusMap.set(m); break;
       }
       case 'receipts': this.loadList(); if (this.current()) this.refreshConv(this.current()!.id); break;
+      case 'scheduled-updated': this.loadScheduled(); break;
       case 'typing': {
         const m = new Map(this.typing()); m.set(e.conversationId, { userId: e.userId, until: Date.now() + 4000 }); this.typing.set(m); break;
       }
@@ -941,8 +1262,6 @@ export class ChatShellComponent implements OnInit, OnDestroy {
         if (e.conversationId === cur && !document.hidden) { /* already visible on screen; still show the card */ }
         this.seenActivity.add(`reaction-${e.messageId}-${e.userId}`);
         this.loadActivity();
-    this.loadSaved();
-    setTimeout(() => this.checkPolicyNotice(), 900);
         if (this.quiet() || this.st().notifyReactions !== 'banner') break;
         this.showNotice({ conversationId: e.conversationId, messageId: e.messageId, userId: e.userId, text: `${e.name} reacted ${e.emoji} to ${e.what}` });
         this.ding();
@@ -1634,6 +1953,33 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     else if (e.key === 'Escape') this.toOpen.set(false);
   }
   /** First message: reuse the 1:1 if it exists, else create the chat or group, then send. */
+  createGroupOnly() {
+    const ppl = this.toPicked();
+    if (ppl.length < 2 || this.sending()) return;
+    const text = this.draft.trim();
+    if (text) { this.sendFirst(); return; }
+    this.sending.set(true);
+    const name = this.newGroupName.trim() || ppl.map(p => p.name.split(' ')[0]).join(', ');
+    const photo = this.newGroupPhoto();
+    const finish = (c: TcConversation) => {
+      this.sending.set(false);
+      this.composing.set(false);
+      this.conversations.set([c, ...this.conversations().filter(x => x.id !== c.id)]);
+      this.open(c);
+      this.flash(`Created "${this.title(c)}"`);
+    };
+    this.api.create({ userIds: ppl.map(p => p.userId), isGroup: true, name }).subscribe({
+      next: c => {
+        if (!photo) { finish(c); return; }
+        this.photoUploading.set(photo.url);
+        this.api.setPhoto(c.id, photo.file).subscribe({
+          next: x => { this.photoUploading.set(null); this.clearNewPhoto(); finish(x); },
+          error: () => { this.photoUploading.set(null); this.clearNewPhoto(); this.flash('Group created, but the photo did not upload.'); finish(c); },
+        });
+      },
+      error: e => { this.sending.set(false); this.fail(e); },
+    });
+  }
   sendFirst() {
     const ppl = this.toPicked(); const text = this.draft.trim();
     if (!ppl.length) { this.flash('Add at least one person in To.'); return; }
@@ -1698,7 +2044,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   }
   onDocEsc() {
     if (this.pdfViewer()) { this.pdfViewer.set(null); return; }
-    if (this.remindMsg()) { this.remindMsg.set(null); return; }
+    if (this.schedModal()) { this.schedModal.set(null); return; }
+    if (this.remindModal()) { this.remindModal.set(null); return; }
     if (this.quickOpen()) { this.quickOpen.set(false); return; }
     if (this.profileCard()) this.profileCard.set(null);
   }
@@ -1889,9 +2236,34 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     if (!url) return null;
     if (!this.asked.has(url)) {
       this.asked.add(url);
-      this.api.linkPreview(url).subscribe({ next: r => { const n = new Map(this.links()); n.set(url, r); this.links.set(n); }, error: () => {} });
+      this.api.linkPreview(url).subscribe({ next: r => { if (r) { const n = new Map(this.links()); n.set(url, r); this.links.set(n); } }, error: () => {} });
     }
-    return this.links().get(url) || null;
+    return this.links().get(url) || this.miraFallbackLink(url);
+  }
+  private miraFallbackLink(url: string): TcLink | null {
+    let u: URL;
+    try { u = new URL(url); } catch { return null; }
+    if (u.origin !== location.origin) return null;
+    const p = u.pathname.replace(/\/+$/, '') || '/';
+    const routes: [RegExp, string, string, string, string][] = [
+      [/^\/crm\/tickets/, 'MIRA · Helpdesk', 'Support Tickets', 'View and manage helpdesk tickets', 'ticket'],
+      [/^\/crm\/leads/, 'MIRA · CRM', 'Leads Pipeline', 'View leads and customer inquiries', 'crm'],
+      [/^\/projects/, 'MIRA · Projects', 'Project Workspace', 'Tasks, timelines, and deliverables', 'project'],
+      [/^\/vault/, 'MIRA · Document Vault', 'Document Vault', 'Official policies, folders, and files', 'vault'],
+      [/^\/employees\/letterhead/, 'MIRA · Employees', 'Letterhead', 'Official letters on company letterhead', 'doc'],
+      [/^\/employees\/onboarding/, 'MIRA · Employees', 'Onboarding', 'New hires and onboarding checklists', 'employee'],
+      [/^\/employees/, 'MIRA · Employees', 'Employee Directory', 'Profiles, org chart, and employee records', 'employee'],
+      [/^\/reminders/, 'MIRA · Reminders', 'Personal Reminders', 'Renewals and scheduled alerts', 'reminder'],
+      [/^\/approvals/, 'MIRA · Approvals', 'Approvals', 'Pending leave and request approvals', 'approval'],
+      [/^\/attendance/, 'MIRA · Attendance', 'Attendance', 'Shifts, clock-ins, and logs', 'attendance'],
+      [/^\/payroll/, 'MIRA · Payroll', 'Payroll', 'Salary runs and payslips', 'payroll'],
+      [/^\/chat/, 'MIRA · Chat', 'MIRA Chat Conversation', 'Jump to this conversation in MIRA Chat', 'chat'],
+      [/^\/dashboard/, 'MIRA · Workspace', 'Dashboard', 'Company overview and daily summary', 'mira'],
+    ];
+    for (const [re, site, title, description, module] of routes) {
+      if (re.test(p)) return { url, site, title, description, image: null, mira: true, module };
+    }
+    return null;
   }
 
   // ── chat row menu: mark unread, archive (21 Dec 2026) ─────────────────
@@ -1945,6 +2317,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       return;
     }
     this.tab.set('chat');
+    this.resetTabDateFilter();
     setTimeout(() => go(10), 120);
   }
 
