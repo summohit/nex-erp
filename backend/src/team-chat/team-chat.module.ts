@@ -6,10 +6,12 @@ import { TeamChatMeetingsService } from './team-chat-meetings.service';
 import { MailModule } from '../mail/mail.module';
 import { TeamChatService } from './team-chat.service';
 import { TeamChatCallsService } from './team-chat-calls.service';
+import { TeamChatAiService } from './team-chat-ai.service';
+import { AiModule } from '../ai/ai.module';
 
 @Module({
-  imports: [PrismaModule, NotificationsModule, MailModule],
+  imports: [PrismaModule, NotificationsModule, MailModule, AiModule],
   controllers: [TeamChatMeetingsController, TeamChatMeetGuestController, TeamChatCallsController, TeamChatController, TeamChatPushController],
-  providers: [TeamChatService, TeamChatCallsService, TeamChatMeetingsService],
+  providers: [TeamChatAiService, TeamChatService, TeamChatCallsService, TeamChatMeetingsService],
 })
 export class TeamChatModule {}

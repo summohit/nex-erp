@@ -144,6 +144,10 @@ export class TeamChatService {
   edit(messageId: number, text: string) { return this.http.patch<TcMessage>(`${this.api}/messages/${messageId}`, { text }); }
   remove(messageId: number) { return this.http.delete<TcMessage>(`${this.api}/messages/${messageId}`); }
   profile(userId: number) { return this.http.get<TcProfile>(`${this.api}/people/${userId}`); }
+  // MIRA Chat AI (21 Dec 2026)
+  aiCatchUp(id: number) { return this.http.post<CatchUp>(`${this.api}/conversations/${id}/ai/catch-up`, {}); }
+  aiSuggest(id: number) { return this.http.post<{ replies: string[] }>(`${this.api}/conversations/${id}/ai/suggest`, {}); }
+  aiRewrite(text: string, style: string) { return this.http.post<{ text: string }>(`${this.api}/ai/rewrite`, { text, style }); }
   mySettings() { return this.http.get<Partial<ChatSettings>>(`${this.api}/me/settings`); }
   saveSettings(body: Partial<ChatSettings>) { return this.http.patch<Partial<ChatSettings>>(`${this.api}/me/settings`, body); }
   adminStats() { return this.http.get<TcAdminStats>(`${this.api}/admin/stats`); }
@@ -180,3 +184,5 @@ export class TeamChatService {
     return this.http.delete<{ ok: boolean }>(`${this.api}/scheduled/${id}`);
   }
 }
+
+export interface CatchUp { scope: 'unread' | 'recent'; count: number; summary: string; decisions: string[]; questions: string[]; actions: { who: string; what: string; due: string }[] }

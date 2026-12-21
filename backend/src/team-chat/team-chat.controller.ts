@@ -5,6 +5,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { TeamChatCallsService } from './team-chat-calls.service';
 import { TeamChatMeetingsService } from './team-chat-meetings.service';
 import { AuthGuard } from '../auth/auth.guard';
+import { TeamChatAiService } from './team-chat-ai.service';
 import { TeamChatService, teamChatUpload } from './team-chat.service';
 
 /** MIRA Chat (19 Dec 2026). Every logged-in employee can use it; access rules live in the service. */
@@ -27,7 +28,7 @@ export class TeamChatCallsController {
 @Controller('team-chat')
 @UseGuards(AuthGuard)
 export class TeamChatController {
-  constructor(private readonly chat: TeamChatService) {}
+  constructor(private readonly chat: TeamChatService, private readonly chatAi: TeamChatAiService) {}
 
   @Get('me/settings')
   mySettings(@Request() req) { return this.chat.mySettings(req.user); }
@@ -116,6 +117,16 @@ export class TeamChatController {
 
   @Patch('conversations/:id/settings')
   settings(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.chat.settings(req.user, id, body || {}); }
+
+  // MIRA Chat AI (21 Dec 2026)
+  @Post('conversations/:id/ai/catch-up')
+  aiCatchUp(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chatAi.catchUp(req.user, id); }
+
+  @Post('conversations/:id/ai/suggest')
+  aiSuggest(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chatAi.suggest(req.user, id); }
+
+  @Post('ai/rewrite')
+  aiRewrite(@Request() req, @Body() body: any) { return this.chatAi.rewrite(req.user, body?.text, body?.style); }
 
   @Get('conversations/:id/messages')
   messages(@Request() req, @Param('id', ParseIntPipe) id: number, @Query('before') before?: string) {

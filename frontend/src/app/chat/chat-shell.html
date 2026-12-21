@@ -593,10 +593,35 @@
             <button type="button" title="Video call" aria-label="Video call" (click)="startCall(c, 'VIDEO')" [disabled]="calls.phase() !== 'idle'"><svg lucideVideo size="18"></svg></button>
             <button type="button" title="Audio call" aria-label="Audio call" (click)="startCall(c, 'AUDIO')" [disabled]="calls.phase() !== 'idle'"><svg lucidePhone size="17"></svg></button>
           </div>
+          <button type="button" class="box-btn ai-cu-btn" [class.loading]="catchUp()?.loading" *ngIf="c.member && !orgView()" [class.active]="!!catchUp()" title="Catch me up: MIRA AI summary" aria-label="Catch me up" (click)="catchUp() ? catchUp.set(null) : runCatchUp()"><svg lucideSparkles size="17"></svg><span>Catch me up</span></button>
           <button type="button" class="box-btn" [class.active]="findOpen()" title="Search in this chat" (click)="toggleFind()"><svg lucideSearch size="17"></svg></button>
           <button type="button" class="box-btn" [class.active]="showSide()" title="Chat details" (click)="showSide.set(!showSide())"><svg lucidePanelRight size="18"></svg></button>
         </div>
       </div>
+
+      <!-- MIRA AI: Catch me up (21 Dec 2026) -->
+      <section class="ai-cu" *ngIf="catchUp() as cu" aria-live="polite">
+        <header>
+          <span class="ai-cu-ic"><svg lucideSparkles size="15"></svg></span>
+          <b>Catch me up</b>
+          <small *ngIf="cu.data">{{ cu.data.scope === 'unread' ? 'Your ' + cu.data.count + ' unread messages' : 'Last ' + cu.data.count + ' messages' }}</small>
+          <span class="ai-cu-sp"></span>
+          <button type="button" class="icon-btn" *ngIf="cu.data" title="Copy summary" (click)="copyCatchUp()"><svg lucideCopy size="15"></svg></button>
+          <button type="button" class="icon-btn" *ngIf="!cu.loading" title="Summarise again" (click)="runCatchUp()"><svg lucideRefreshCw size="15"></svg></button>
+          <button type="button" class="icon-btn" title="Close" (click)="catchUp.set(null)"><svg lucideX size="15"></svg></button>
+        </header>
+        <div class="ai-cu-load" *ngIf="cu.loading"><i></i><i></i><i></i><span>MIRA AI is reading the chat…</span></div>
+        <p class="ai-cu-err" *ngIf="cu.error">{{ cu.error }}</p>
+        <div class="ai-cu-body" *ngIf="cu.data as d">
+          <p class="ai-cu-sum">{{ d.summary }}</p>
+          <div class="ai-cu-cols">
+            <div *ngIf="d.decisions.length"><h4>Decisions</h4><ul><li *ngFor="let x of d.decisions">{{ x }}</li></ul></div>
+            <div *ngIf="d.questions.length"><h4>Open questions</h4><ul><li *ngFor="let x of d.questions">{{ x }}</li></ul></div>
+            <div *ngIf="d.actions.length"><h4>Who owes what</h4><ul><li *ngFor="let a of d.actions"><b>{{ a.who }}</b> {{ a.what }}<em *ngIf="a.due"> · {{ a.due }}</em></li></ul></div>
+          </div>
+          <small class="ai-cu-note">Made by MIRA AI. It can miss things, so check the messages for anything important.</small>
+        </div>
+      </section>
 
       <button type="button" class="pin-bar" *ngIf="pinnedMsg() as pm" (click)="jumpTo(c.id, pm.id)" title="Go to the pinned message">
         <svg lucidePin size="15" class="pin-ico"></svg>
@@ -735,7 +760,7 @@
                         <img *ngIf="quoteIsImage(m.replyTo)" class="quote-thumb" [src]="m.replyTo.attachment!.url" alt="">
                         <svg *ngIf="m.replyTo.attachment && !quoteIsImage(m.replyTo)" lucideFileText size="16" class="quote-ico"></svg>
                         <span><b>{{ m.replyTo.name }}</b>{{ quoteIsImage(m.replyTo) && m.replyTo.text === m.replyTo.attachment?.name ? 'Photo' : m.replyTo.text }}</span></div>
-                      <span [innerHTML]="html(m.text)"></span>
+                      <div class="md" [innerHTML]="html(m.text)"></div>
                     </div>
                     <div class="fwd" *ngIf="m.forwarded && !m.text"><svg lucideReply size="12" class="flip"></svg> Forwarded</div>
                     <ng-container *ngIf="albums().map.get(i) as g">
@@ -819,20 +844,30 @@
                 </div>
 
                 <ng-container *ngIf="emojiFor() === m.id"><ng-container *ngTemplateOutlet="emojiPop; context: { $implicit: m.id }"></ng-container></ng-container>
-                <div class="msg-tools" *ngIf="!m.deletedBy">
+                <div class="msg-tools" *ngIf="!m.deletedBy" [class.open]="toolMenu() === m.id">
                   <ng-container *ngIf="c.member && !orgView()">
-                    <button type="button" *ngFor="let r of quickReactions" [title]="'React ' + r" (click)="react(m, r)">{{ r }}</button>
+                    <button type="button" *ngFor="let r of quickReactions.slice(0, 5)" [title]="'React ' + r" (click)="react(m, r)">{{ r }}</button>
                     <button type="button" title="More reactions" (click)="toggleEmoji(m.id)"><svg lucideSmile size="15"></svg></button>
                     <button type="button" title="Reply" (click)="reply(m)"><svg lucideReply size="15"></svg></button>
                     <button type="button" *ngIf="isMe(m) && m.text" title="Edit" (click)="startEdit(m)"><svg lucidePencil size="15"></svg></button>
-                    <button type="button" title="Forward" (click)="startForward(m)"><svg lucideReply size="15" class="flip"></svg></button>
-                    <button type="button" *ngIf="canPin()" [title]="pinnedMsg()?.id === m.id ? 'Unpin' : 'Pin to top of chat'" (click)="pinMessage(pinnedMsg()?.id === m.id ? null : m)"><svg *ngIf="pinnedMsg()?.id !== m.id" lucidePin size="15"></svg><svg *ngIf="pinnedMsg()?.id === m.id" lucidePinOff size="15"></svg></button>
-                    <button type="button" *ngIf="isMe(m) || isSuper()" title="Message info: who has seen it" (click)="openInfo(m)"><svg lucideInfo size="15"></svg></button>
                   </ng-container>
-                  <button type="button" [class.saved-on]="isSaved(m.id)" [title]="isSaved(m.id) ? 'Remove bookmark' : 'Save message'" (click)="toggleSave(m)"><svg lucideBookmark size="15"></svg></button>
-                  <button type="button" [class.saved-on]="!!msgReminder(m.id)" [title]="msgReminder(m.id) ? 'Change reminder time' : 'Remind me about this'" (click)="openRemind(m)"><svg lucideAlarmClock size="15"></svg></button>
-                  <button type="button" *ngIf="m.text" title="Copy text" (click)="copyText(m)"><svg lucideFiles size="15"></svg></button>
-                  <button type="button" *ngIf="canDelete(m)" class="del" [title]="isMe(m) ? 'Delete' : 'Delete (Super Admin)'" (click)="remove(m)"><svg lucideTrash2 size="15"></svg></button>
+                  <span class="mt-more-wrap">
+                    <button type="button" title="More options" [class.active]="toolMenu() === m.id" (click)="toolMenu.set(toolMenu() === m.id ? null : m.id)"><svg lucideEllipsis size="16"></svg></button>
+                    <ng-container *ngIf="toolMenu() === m.id">
+                      <div class="tm-scrim" (click)="toolMenu.set(null)"></div>
+                      <div class="tool-menu" role="menu" (click)="toolMenu.set(null)">
+                        <ng-container *ngIf="c.member && !orgView()">
+                          <button type="button" role="menuitem" (click)="startForward(m)"><svg lucideReply size="15" class="flip"></svg>Forward</button>
+                          <button type="button" role="menuitem" *ngIf="canPin()" (click)="pinMessage(pinnedMsg()?.id === m.id ? null : m)"><svg *ngIf="pinnedMsg()?.id !== m.id" lucidePin size="15"></svg><svg *ngIf="pinnedMsg()?.id === m.id" lucidePinOff size="15"></svg>{{ pinnedMsg()?.id === m.id ? 'Unpin' : 'Pin to top of chat' }}</button>
+                        </ng-container>
+                        <button type="button" role="menuitem" (click)="toggleSave(m)"><svg lucideBookmark size="15"></svg>{{ isSaved(m.id) ? 'Remove bookmark' : 'Save message' }}</button>
+                        <button type="button" role="menuitem" (click)="openRemind(m)"><svg lucideAlarmClock size="15"></svg>{{ msgReminder(m.id) ? 'Change reminder' : 'Remind me about this' }}</button>
+                        <button type="button" role="menuitem" *ngIf="m.text" (click)="copyText(m)"><svg lucideFiles size="15"></svg>Copy text</button>
+                        <button type="button" role="menuitem" *ngIf="c.member && !orgView() && (isMe(m) || isSuper())" (click)="openInfo(m)"><svg lucideInfo size="15"></svg>Message info</button>
+                        <ng-container *ngIf="canDelete(m)"><hr><button type="button" role="menuitem" class="danger" (click)="remove(m)"><svg lucideTrash2 size="15"></svg>{{ isMe(m) ? 'Delete' : 'Delete (Super Admin)' }}</button></ng-container>
+                      </div>
+                    </ng-container>
+                  </span>
                 </div>
               </div>
             </ng-container>
@@ -1057,8 +1092,17 @@
                 </div>
               </div>
             </ng-container>
+            <div class="ai-replies" *ngIf="aiReplies().length && !draft.trim() && !editing()">
+              <span class="ai-rp-ic" title="Reply ideas from MIRA AI"><svg lucideSparkles size="13"></svg></span>
+              <button type="button" *ngFor="let r of aiReplies()" (click)="useReply(r)">{{ r }}</button>
+              <button type="button" class="icon-btn ai-rp-x" title="Hide reply ideas" (click)="hideReplies()"><svg lucideX size="13"></svg></button>
+            </div>
             <div class="compose-row">
               <div class="compose-box">
+                <div class="replying ai-undo" *ngIf="canUndoRewrite()">
+                  <span><svg lucideWandSparkles size="13"></svg> MIRA AI rewrote your message.</span>
+                  <button type="button" class="link-btn" (click)="undoRewrite()">Undo</button>
+                </div>
                 <div class="replying" *ngIf="editing()">
                   <span><svg lucidePencil size="13"></svg> Editing message. Press Esc to cancel.</span>
                   <button type="button" class="icon-btn" title="Cancel edit" (click)="editing.set(null); draft = ''"><svg lucideX size="14"></svg></button>
@@ -1073,8 +1117,36 @@
                   <small>Recording… up to 5 minutes</small>
                   <button type="button" class="icon-btn send-in" title="Send voice message" (click)="stopRecord(true)"><svg lucideSendHorizontal size="20"></svg></button>
                 </div>
-                <div class="compose-line" [hidden]="recording()">
+                <div class="ai-rw-busy" *ngIf="rewriting()" aria-live="polite">
+                  <span class="ai-cu-ic"><svg lucideWandSparkles size="13"></svg></span>
+                  <span>{{ rewriteLabel() }}<i>…</i></span>
+                  <span class="ai-rw-bar"></span>
+                </div>
+                <div class="compose-line" [hidden]="recording()" [class.ai-busy]="rewriting()" [class.tall]="composeTall()">
                   <textarea #box rows="1" [(ngModel)]="draft" (ngModelChange)="onDraftInput()" (click)="onDraftInput()" (keydown)="onKey($event)" (paste)="onPaste($event)" placeholder="Type a message or drop a file…" aria-label="Message"></textarea>
+                  <span class="ai-rw-wrap">
+                    <button type="button" class="icon-btn" [class.active]="rewriteOpen()" [class.spin]="rewriting()" [disabled]="rewriting()" title="Rewrite with MIRA AI" aria-label="Rewrite with MIRA AI" (click)="rewriteOpen.set(!rewriteOpen())"><svg lucideWandSparkles size="19"></svg></button>
+                    <div class="ai-rw-scrim" *ngIf="rewriteOpen()" (click)="rewriteOpen.set(false)"></div>
+                    <span class="ai-rw-menu" *ngIf="rewriteOpen()" role="menu">
+                      <span class="ai-rw-head"><span class="ai-cu-ic"><svg lucideWandSparkles size="14"></svg></span><span><b>Rewrite with MIRA AI</b><small>{{ draft.trim() ? 'Pick how to change your message' : 'Type a message first' }}</small></span></span>
+                      <ng-container *ngFor="let r of rewriteStyles; let i = index">
+                        <hr *ngIf="i && rewriteStyles[i - 1].group !== r.group">
+                        <button type="button" role="menuitem" [disabled]="!draft.trim()" (click)="rewrite(r.key)">
+                          <span class="ai-rw-ic" [ngClass]="r.group">
+                            <ng-container [ngSwitch]="r.key">
+                              <svg *ngSwitchCase="'polite'" lucideHeartHandshake size="15"></svg>
+                              <svg *ngSwitchCase="'friendly'" lucideSmile size="15"></svg>
+                              <svg *ngSwitchCase="'formal'" lucideBriefcase size="15"></svg>
+                              <svg *ngSwitchCase="'shorter'" lucideScissors size="15"></svg>
+                              <svg *ngSwitchCase="'fix'" lucideSpellCheck size="15"></svg>
+                              <svg *ngSwitchDefault lucideLanguages size="15"></svg>
+                            </ng-container>
+                          </span>
+                          <span class="ai-rw-txt"><b>{{ r.label }}</b><small>{{ r.hint }}</small></span>
+                        </button>
+                      </ng-container>
+                    </span>
+                  </span>
                   <button type="button" class="icon-btn" title="Mention someone" (click)="insertMention()"><svg lucideAtSign size="19"></svg></button>
                   <button type="button" class="icon-btn" title="Emoji" [class.active]="emojiFor() === 'compose'" (click)="toggleEmoji('compose')"><svg lucideSmile size="19"></svg></button>
                   <button type="button" class="icon-btn" title="Attach a file (up to 50 MB)" (click)="pickFile()"><svg lucidePaperclip size="19"></svg></button>

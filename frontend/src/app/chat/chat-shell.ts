@@ -1,6 +1,7 @@
+import type { CatchUp } from '../services/team-chat.service';
 import { MeetComponent } from './meet/meet';
 import { MeetingsService, Rsvp } from '../services/meetings.service';
-import { ChangeDetectorRef, Component, computed, effect, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DoCheck, computed, effect, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpEventType } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
@@ -12,7 +13,7 @@ import {
   LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
   LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
   LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
-  LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
+  LucideSparkles, LucideWandSparkles, LucideRefreshCw, LucideHeartHandshake, LucideScissors, LucideSpellCheck, LucideLanguages, LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
   LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
   LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
   LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
@@ -78,7 +79,7 @@ MeetComponent,     CommonModule, FormsModule, DatePresetFilterComponent,
     LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
     LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
     LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
-    LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
+    LucideSparkles, LucideWandSparkles, LucideRefreshCw, LucideHeartHandshake, LucideScissors, LucideSpellCheck, LucideLanguages, LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
     LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
     LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
     LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
@@ -88,7 +89,7 @@ MeetComponent,     CommonModule, FormsModule, DatePresetFilterComponent,
   templateUrl: './chat-shell.html',
   styleUrl: './chat-shell.css',
 })
-export class ChatShellComponent implements OnInit, OnDestroy {
+export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   private auth = inject(AuthService);
   private sanitizer = inject(DomSanitizer);
   private reminders = inject(RemindersService);
@@ -919,8 +920,69 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   private hostEl = inject(ElementRef);
   /** Phones: the "More" sheet holds Calendar, Groups, Files, Saved and Reminders (21 Dec 2026). */
   moreOpen = signal(false);
+  /** Message hover bar: the ⋯ menu that holds Forward, Pin, Save, Remind, Copy, Info and Delete. */
+  toolMenu = signal<number | null>(null);
   isExtraPage = computed(() => (this.page() === 'meet' && this.meetTab() === 'calendar') || (this.page() === 'chats' && this.filter() === 'groups') || this.page() === 'files' || this.page() === 'saved');
   /** Header switch (21 Dec 2026): flips light/dark with a circle that grows from the button (View Transitions), plain switch where not supported. */
+  // ── MIRA AI in chat (21 Dec 2026): Catch me up, reply ideas, rewrite ──
+  catchUp = signal<{ loading: boolean; data: CatchUp | null; error: string } | null>(null);
+  runCatchUp() {
+    const id = this.currentId(); if (!id) return;
+    this.catchUp.set({ loading: true, data: null, error: '' });
+    this.api.aiCatchUp(id).subscribe({
+      next: (d) => { if (this.currentId() === id) this.catchUp.set({ loading: false, data: d, error: '' }); },
+      error: (e) => this.catchUp.set({ loading: false, data: null, error: e?.error?.message || 'MIRA AI could not summarise this chat. Please try again.' }),
+    });
+  }
+  copyCatchUp() {
+    const d = this.catchUp()?.data; if (!d) return;
+    const t = [d.summary, d.decisions.length ? '\nDecisions:\n' + d.decisions.map((x) => '• ' + x).join('\n') : '', d.questions.length ? '\nOpen questions:\n' + d.questions.map((x) => '• ' + x).join('\n') : '', d.actions.length ? '\nWho owes what:\n' + d.actions.map((a) => `• ${a.who}: ${a.what}${a.due ? ' (' + a.due + ')' : ''}`).join('\n') : ''].join('');
+    navigator.clipboard?.writeText(t); this.flash('Summary copied');
+  }
+  private cuWatch = effect(() => { this.currentId(); this.catchUp.set(null); this.rewriteOpen?.set(false); }, { allowSignalWrites: true } as any);
+  aiReplies = signal<string[]>([]);
+  private aiReplyFor = '';
+  private aiReplyTimer: any;
+  private aiReplyWatch = effect(() => {
+    const id = this.currentId(); const list = this.messages(); const me = this.meId();
+    const last = [...list].reverse().find((m: any) => !m.deleted && (m.kind || 'TEXT') === 'TEXT');
+    const key = id && last ? `${id}:${last.id}` : '';
+    clearTimeout(this.aiReplyTimer);
+    if (!key || last!.senderId === me || !last!.text) { this.aiReplies.set([]); this.aiReplyFor = key; return; }
+    if (key === this.aiReplyFor) return;
+    this.aiReplies.set([]);
+    this.aiReplyTimer = setTimeout(() => {
+      this.aiReplyFor = key;
+      if (localStorage.getItem('miraAiReplies') === 'off') return;
+      this.api.aiSuggest(id!).subscribe({ next: (r) => { if (this.aiReplyFor === key && !this.draft.trim()) this.aiReplies.set(r.replies || []); }, error: () => {} });
+    }, 900);
+  });
+  useReply(t: string) { this.draft = t; this.growSoon(); this.aiReplies.set([]); setTimeout(() => this.box?.nativeElement?.focus()); }
+  hideReplies() { this.aiReplies.set([]); }
+  readonly rewriteStyles = [
+    { key: 'polite', label: 'Make it polite', hint: 'Kind and professional', group: 'tone' },
+    { key: 'friendly', label: 'Make it friendly', hint: 'Warm and casual', group: 'tone' },
+    { key: 'formal', label: 'Make it formal', hint: 'For a manager or client', group: 'tone' },
+    { key: 'shorter', label: 'Make it shorter', hint: 'Same meaning, fewer words', group: 'edit' },
+    { key: 'fix', label: 'Fix spelling & grammar', hint: 'Only the mistakes', group: 'edit' },
+    { key: 'hindi', label: 'Translate to Hindi', hint: 'हिंदी में', group: 'lang' },
+    { key: 'english', label: 'Translate to English', hint: 'In simple English', group: 'lang' },
+  ];
+  rewriteOpen = signal(false);
+  rewriting = signal(false);
+  private beforeRewrite: string | null = null;
+  rewrite(style: string) {
+    const t = this.draft.trim(); this.rewriteOpen.set(false); this.rewriteLabel.set(this.rewriteStyles.find((x) => x.key === style)?.label || 'Rewriting');
+    if (!t) { this.flash('Type a message first, then MIRA AI can rewrite it'); return; }
+    this.rewriting.set(true);
+    this.api.aiRewrite(t, style).subscribe({
+      next: (r) => { this.beforeRewrite = this.draft; this.draft = r.text; this.growSoon(); this.rewriting.set(false); this.canUndoRewrite.set(true); setTimeout(() => this.box?.nativeElement?.focus()); },
+      error: (e) => { this.rewriting.set(false); this.flash(e?.error?.message || 'MIRA AI could not rewrite it. Please try again.'); },
+    });
+  }
+  canUndoRewrite = signal(false);
+  rewriteLabel = signal('');
+  undoRewrite() { this.growSoon(); if (this.beforeRewrite !== null) this.draft = this.beforeRewrite; this.beforeRewrite = null; this.canUndoRewrite.set(false); }
   toggleTheme(ev: MouseEvent) {
     const next = this.isDark() ? 'light' : 'dark';
     const doc: any = document;
@@ -1638,13 +1700,76 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     out = out.replace(/\*\*([^\n*]+?)\*\*/g, '<strong>$1</strong>');
     out = out.replace(/(^|[\s(])\*([^\s*\n][^*\n]*?)\*(?=[\s).,!?]|$)/g, '$1<em>$2</em>');
     out = out.replace(/~~([^\n~]+?)~~/g, '<del>$1</del>');
+    out = this.mdBlocks(out);
     return out.replace(/\u0000SLOT(\d+)\u0000/g, (_, i) => slots[Number(i)]);
+  }
+  /** Lines → paragraphs, bullet and numbered lists (nested by indent) and headings, like Teams (21 Dec 2026). */
+  private mdBlocks(src: string): string {
+    const lines = src.replace(/\r/g, '').split('\n');
+    let html = ''; const stack: { tag: 'ul' | 'ol'; ind: number }[] = []; let para: string[] = [];
+    const flushPara = () => { if (para.length) { html += `<p>${para.join('<br>')}</p>`; para = []; } };
+    const closeTo = (ind: number) => { while (stack.length && stack[stack.length - 1].ind >= ind) { html += `</li></${stack.pop()!.tag}>`; } };
+    for (const raw of lines) {
+      const li = raw.match(/^(\s*)(?:[-*•◦▪]|(\d{1,3})[.)])\s+(.*)$/);
+      if (li) {
+        flushPara();
+        const ind = li[1].replace(/\t/g, '    ').length; const tag: 'ul' | 'ol' = li[2] ? 'ol' : 'ul';
+        const top = stack[stack.length - 1];
+        if (!top || ind > top.ind) { html += `<${tag}${tag === 'ol' && li[2] !== '1' ? ` start="${li[2]}"` : ''}><li>`; stack.push({ tag, ind }); }
+        else {
+          closeTo(ind + 1);
+          const t2 = stack[stack.length - 1];
+          if (t2 && t2.ind === ind && t2.tag === tag) html += '</li><li>';
+          else { if (t2 && t2.ind === ind) html += `</li></${stack.pop()!.tag}>`; html += `<${tag}><li>`; stack.push({ tag, ind }); }
+        }
+        html += li[3]; continue;
+      }
+      if (stack.length && /^\s{2,}\S/.test(raw)) { html += '<br>' + raw.trim(); continue; }
+      closeTo(-1);
+      const h = raw.match(/^(#{1,3})\s+(.*)$/);
+      if (h) { flushPara(); html += `<h${h[1].length + 2} class="md-h">${h[2]}</h${h[1].length + 2}>`; continue; }
+      if (!raw.trim()) { flushPara(); continue; }
+      para.push(raw);
+    }
+    closeTo(-1); flushPara();
+    return html;
+  }
+  /** Paste from Teams, Word, Outlook or a web page: keep bold, italic, lists and headings as MIRA markdown. */
+  private htmlToMd(h: string): string {
+    const doc = new DOMParser().parseFromString(h, 'text/html');
+    const walk = (n: Node, depth: number): string => {
+      if (n.nodeType === 3) return (n.textContent || '').replace(/\s+/g, ' ');
+      if (n.nodeType !== 1) return '';
+      const el = n as HTMLElement; const tag = el.tagName.toLowerCase();
+      if (['style', 'script', 'head', 'meta', 'title'].includes(tag)) return '';
+      const kids = (d = depth) => Array.from(el.childNodes).map((c) => walk(c, d)).join('');
+      const st = (el.getAttribute('style') || '').toLowerCase();
+      if (tag === 'br') return '\n';
+      if (/^h[1-6]$/.test(tag)) return `\n\n**${kids().trim()}**\n`;
+      if (tag === 'strong' || tag === 'b' || /font-weight:\s*(bold|[6-9]00)/.test(st)) { const t = kids(); return t.trim() ? `**${t.trim()}**${/\s$/.test(t) ? ' ' : ''}` : t; }
+      if (tag === 'em' || tag === 'i') { const t = kids(); return t.trim() ? `*${t.trim()}*` : t; }
+      if (tag === 'ul' || tag === 'ol') {
+        let k = 0;
+        return '\n' + Array.from(el.children).filter((c) => c.tagName.toLowerCase() === 'li').map((li) => {
+          k++;
+          const inner = Array.from(li.childNodes).map((c) => walk(c, depth + 1)).join('');
+          const [first, ...rest] = inner.replace(/^\n+/, '').split('\n');
+          return '  '.repeat(depth) + (tag === 'ol' ? `${k}. ` : '- ') + first.trim() + (rest.length ? '\n' + rest.filter((r) => r.trim()).join('\n') : '');
+        }).join('\n') + '\n';
+      }
+      if (tag === 'p' || tag === 'div') return `\n${kids()}\n`;
+      if (tag === 'a') { const href = el.getAttribute('href') || ''; const t = kids().trim(); return /^https?:/.test(href) && href !== t ? `${t} ${href}` : t; }
+      return kids();
+    };
+    return walk(doc.body, 0).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
   emojiOnly(text = '') { return /^(\p{Extended_Pictographic}|\s|\u200d|\ufe0f)+$/u.test(text) && text.trim().length <= 12; }
 
   // ── sending ──────────────────────────────────────────────────────────
 
   send() {
+    this.growSoon();
+    this.canUndoRewrite.set(false); this.beforeRewrite = null;
     const c = this.current(); const text = this.draft.trim();
     if (!c || !text || this.sending()) return;
     const ed = this.editing();
@@ -1721,7 +1846,15 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   /** Paste a screenshot or file straight into the message box. */
   onPaste(e: ClipboardEvent) {
     const fs = Array.from(e.clipboardData?.files || []);
-    if (fs.length) { e.preventDefault(); this.uploadAll(fs); }
+    if (fs.length) { e.preventDefault(); this.uploadAll(fs); return; }
+    const h = e.clipboardData?.getData('text/html') || '';
+    if (h && /<(b|strong|li|h[1-6]|em|i)\b|font-weight/i.test(h)) {
+      const md = this.htmlToMd(h); if (!md) return;
+      e.preventDefault();
+      const el = e.target as HTMLTextAreaElement; const a = el.selectionStart ?? this.draft.length, b = el.selectionEnd ?? a;
+      this.draft = this.draft.slice(0, a) + md + this.draft.slice(b);
+      setTimeout(() => { el.selectionStart = el.selectionEnd = a + md.length; this.onDraftInput(); });
+    }
   }
   onDragOver(e: DragEvent) { if (this.current()?.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); this.dragging.set(true); } }
   onDragLeave(e: DragEvent) { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) this.dragging.set(false); }
@@ -1813,7 +1946,24 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   insertMention() { this.insertText((this.draft && !this.draft.endsWith(' ') ? ' ' : '') + '@'); this.onDraftInput(); }
   /** Watches the text before the cursor for "@name" to show suggestions. */
+  /** Message box grows with the text like Teams (up to about half the screen); long text puts the buttons on their own row. */
+  composeTall = signal(false);
+  autoGrow() {
+    const el = this.box?.nativeElement; if (!el) return;
+    el.style.height = 'auto';
+    const max = Math.round(window.innerHeight * 0.45);
+    el.style.height = Math.min(el.scrollHeight, max) + 'px';
+    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+    const tall = !!(this.draft || '').trim() && (el.scrollHeight > 46 || (this.draft || '').includes('\n'));
+    if (tall !== this.composeTall()) { this.composeTall.set(tall); setTimeout(() => this.autoGrow()); }
+  }
+  private growSoon() { setTimeout(() => this.autoGrow()); }
+  /** Any change to the draft (edit, cancel edit, send, rewrite, paste) resizes the box. */
+  private grownFor: string | null = null;
+  ngDoCheck() { if (this.draft !== this.grownFor) { this.grownFor = this.draft; this.growSoon(); } }
   onDraftInput() {
+    this.growSoon();
+    if (!this.draft.trim() && this.canUndoRewrite()) this.canUndoRewrite.set(false);
     const el = this.box?.nativeElement; const pos = el?.selectionStart ?? this.draft.length;
     const m = /(?:^|\s)@([^\s@]{0,30})$/.exec(this.draft.slice(0, pos));
     this.mentionQuery.set(m ? m[1] : null); this.mentionIndex.set(0);
