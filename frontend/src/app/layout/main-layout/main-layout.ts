@@ -15,13 +15,14 @@ import { onboardingPreviewStep } from '../../shared/components/self-onboarding-g
 import { DialogHostComponent } from '../../shared/components/dialog-host/dialog-host.component';
 import { NoticePopupComponent } from '../../shared/components/notice-popup/notice-popup';
 import { AskMiraComponent } from '../../shared/components/ask-mira/ask-mira';
+import { TeamChatPopupComponent } from '../../shared/components/team-chat-popup/team-chat-popup';
 import { ChatMessagePopupComponent } from '../../shared/components/chat-message-popup/chat-message-popup';
 
 import { PrivacyConsentComponent } from '../../shared/components/privacy-consent/privacy-consent';
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [CommonModule, RouterModule, SidebarComponent, SidebarComponentV2, HeaderComponent, HeaderComponentV2, DialogHostComponent, NoticePopupComponent, ProfileReminderComponent, ExitHandoverReminderComponent, ProfileModalComponent, ChatMessagePopupComponent, SelfOnboardingGateComponent, AskMiraComponent, PrivacyConsentComponent],
+  imports: [CommonModule, RouterModule, SidebarComponent, SidebarComponentV2, HeaderComponent, HeaderComponentV2, DialogHostComponent, NoticePopupComponent, ProfileReminderComponent, ExitHandoverReminderComponent, ProfileModalComponent, ChatMessagePopupComponent, TeamChatPopupComponent, SelfOnboardingGateComponent, AskMiraComponent, PrivacyConsentComponent],
   templateUrl: './main-layout.html',
   styleUrls: ['./main-layout.css']
 })

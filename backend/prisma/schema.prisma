@@ -6103,6 +6103,9 @@ model TeamChatConversation {
   avatarUrl     String?
   createdById   Int
   lastMessageAt DateTime      @default(now())
+  pinnedMessageId Int? // one pinned message shown at the top of the chat (21 Dec 2026)
+  onlyOwnersSend  Boolean     @default(false) // announcement group: only owners can send
+  onlyOwnersAdd   Boolean     @default(false) // only owners can add people
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   members       TeamChatMember[]
@@ -6119,6 +6122,8 @@ model TeamChatMember {
   role              String           @default("MEMBER") // OWNER, MEMBER
   muted             Boolean          @default(false)
   pinned            Boolean          @default(false)
+  archived          Boolean          @default(false) // hidden from the list until a new message comes
+  markedUnread      Boolean          @default(false) // "Mark as unread", cleared when opened
   lastReadMessageId Int?
   joinedAt          DateTime         @default(now())
   leftAt            DateTime?
@@ -6142,10 +6147,13 @@ model TeamChatMessage {
   deletedAt      DateTime?
   deletedById    Int?
   deletedByRole  String? // SENDER, SUPER_ADMIN
+  kind           String           @default("TEXT") // TEXT, SYSTEM (e.g. "Mohit added Bheem")
+  forwarded      Boolean          @default(false)
   createdAt      DateTime         @default(now())
   reactions      TeamChatReaction[]
 
   @@index([conversationId, id])
+  @@index([senderId])
 }
 
 model TeamChatReaction {
@@ -6157,4 +6165,17 @@ model TeamChatReaction {
   createdAt DateTime    @default(now())
 
   @@unique([messageId, userId, emoji])
+}
+
+/// MIRA Chat (19 Dec 2026): status a person picks (Busy, Do not disturb…) and an optional status message.
+model TeamChatStatus {
+  userId       Int       @id
+  companyId    Int
+  status       String    @default("AUTO") // AUTO, AVAILABLE, BUSY, DND, BRB, AWAY, OFFLINE
+  message      String?
+  messageUntil DateTime?
+  settings     Json?     // MIRA Chat Settings page (theme, read receipts, notifications…)
+  updatedAt    DateTime  @updatedAt
+
+  @@index([companyId])
 }

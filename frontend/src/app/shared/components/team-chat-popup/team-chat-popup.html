@@ -1,0 +1,27 @@
+<div class="tcp-stack" *ngIf="cards().length" [ngClass]="'at-' + position()" role="region" aria-label="New chat messages">
+  <div class="tcp-more" *ngIf="more() > 0">
+    <span>+{{ more() }} more {{ more() === 1 ? 'chat' : 'chats' }}</span>
+    <button type="button" (click)="clearAll()">Dismiss all</button>
+  </div>
+  <article class="tcp-card" *ngFor="let c of shown(); trackBy: trackKey" (mouseenter)="hold(c)">
+    <header class="tcp-head">
+      <span class="tcp-av"><img *ngIf="c.avatar" [src]="c.avatar" alt="">{{ c.avatar ? '' : initials(c.name) }}
+        <img class="tcp-app" [src]="icon" alt=""></span>
+      <span class="tcp-who"><b>{{ c.name }}</b>
+        <small><ng-container *ngIf="c.group"><svg lucideUsers size="11"></svg>{{ c.group }} · </ng-container>MIRA Chat</small></span>
+      <button type="button" class="tcp-x" title="Dismiss" (click)="drop(c.key)"><svg lucideX size="15"></svg></button>
+    </header>
+    <div class="tcp-body" (click)="open(c)" title="Open in MIRA Chat">
+      <p *ngFor="let l of c.lines">{{ l }}</p>
+    </div>
+    <div class="tcp-reply" *ngIf="c.replyOpen">
+      <input [id]="'tcp-reply-' + c.key" [ngModel]="c.reply" (ngModelChange)="patch(c.key, { reply: $event })" (keydown)="onKey($event, c)"
+             [disabled]="c.sending" maxlength="2000" placeholder="Reply…" aria-label="Quick reply">
+      <button type="button" class="tcp-send" [disabled]="!c.reply.trim() || c.sending" title="Send" (click)="send(c)"><svg lucideSend size="15"></svg></button>
+    </div>
+    <footer class="tcp-actions" *ngIf="!c.replyOpen">
+      <button type="button" (click)="startReply(c)">Reply</button>
+      <button type="button" class="primary" (click)="open(c)"><svg lucideExternalLink size="13"></svg> Open chat</button>
+    </footer>
+  </article>
+</div>

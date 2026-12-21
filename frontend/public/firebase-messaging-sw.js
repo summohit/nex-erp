@@ -43,7 +43,7 @@ if (config.projectId && config.messagingSenderId) {
       badge: '/icon.png',
       // Collapse repeats of the same thing. Three shift reminders in ten
       // minutes should replace each other in the tray, not stack up.
-      tag: payload.data?.type || 'mira-erp',
+      tag: payload.data?.conversationId ? `chat-${payload.data.conversationId}` : (payload.data?.type || 'mira-erp'),
       renotify: true,
       data: { linkUrl: payload.data?.linkUrl || '/' },
     });
@@ -61,6 +61,13 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      // MIRA Chat links go to the MIRA Chat tab if one is open, otherwise its own new tab,
+      // so the MIRA page you were on is left alone.
+      if (target.startsWith('/chat')) {
+        const chat = clients.find((c) => new URL(c.url).pathname.startsWith('/chat'));
+        if (chat) { chat.navigate(target).catch(() => {}); return chat.focus(); }
+        return self.clients.openWindow(target);
+      }
       for (const client of clients) {
         if ('focus' in client) {
           client.navigate(target).catch(() => {});

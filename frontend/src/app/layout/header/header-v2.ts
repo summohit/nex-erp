@@ -687,7 +687,7 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
   })();
   /** Chat opens as its own app in a new tab, like Vault (19 Dec 2026). */
   openChat() {
-    window.open('/chat', '_blank');
+    window.open('/chat', 'mira-chat')?.focus();
   }
 
   /** Arrange menu now lives in the profile menu (14 Dec 2026). */

@@ -11,11 +11,35 @@ import { TeamChatService, teamChatUpload } from './team-chat.service';
 export class TeamChatController {
   constructor(private readonly chat: TeamChatService) {}
 
+  @Get('me/settings')
+  mySettings(@Request() req) { return this.chat.mySettings(req.user); }
+
+  @Patch('me/settings')
+  saveSettings(@Request() req, @Body() body: any) { return this.chat.saveSettings(req.user, body); }
+
+  @Get('admin/stats')
+  adminStats(@Request() req) { return this.chat.adminStats(req.user); }
+
+  @Get('me/status')
+  myStatus(@Request() req) { return this.chat.myStatus(req.user); }
+
+  @Patch('me/status')
+  setStatus(@Request() req, @Body() body: { status?: string; message?: string | null; clearAfter?: string }) { return this.chat.setStatus(req.user, body); }
+
   @Get('people')
   people(@Request() req) { return this.chat.people(req.user.companyId); }
 
   @Get('unread')
   unread(@Request() req) { return this.chat.unreadTotal(req.user); }
+
+  @Get('people/:userId')
+  profile(@Request() req, @Param('userId', ParseIntPipe) userId: number) { return this.chat.profile(req.user, userId); }
+
+  @Get('activity')
+  activity(@Request() req) { return this.chat.activity(req.user); }
+
+  @Get('files')
+  files(@Request() req) { return this.chat.files(req.user); }
 
   @Get('conversations')
   list(@Request() req, @Query('all') all?: string) { return this.chat.list(req.user, all === '1' || all === 'true'); }
@@ -34,6 +58,43 @@ export class TeamChatController {
 
   @Post('conversations/:id/leave')
   leave(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chat.leave(req.user, id); }
+
+  @Delete('conversations/:id/members/:userId')
+  removeMember(@Request() req, @Param('id', ParseIntPipe) id: number, @Param('userId', ParseIntPipe) userId: number) {
+    return this.chat.removeMember(req.user, id, userId);
+  }
+
+  @Patch('conversations/:id/members/:userId')
+  setRole(@Request() req, @Param('id', ParseIntPipe) id: number, @Param('userId', ParseIntPipe) userId: number, @Body() body: any) {
+    return this.chat.setRole(req.user, id, userId, body?.role);
+  }
+
+  @Delete('conversations/:id')
+  deleteGroup(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chat.deleteGroup(req.user, id); }
+
+  @Post('conversations/:id/photo')
+  @UseInterceptors(FileInterceptor('file', teamChatUpload))
+  photo(@Request() req, @Param('id', ParseIntPipe) id: number, @UploadedFile() file?: Express.Multer.File) {
+    return this.chat.setPhoto(req.user, id, file, req);
+  }
+
+  @Get('search')
+  searchAll(@Request() req, @Query('q') q?: string) { return this.chat.searchAll(req.user, q || ''); }
+
+  @Get('link-preview')
+  linkPreview(@Query('url') url?: string) { return this.chat.linkPreview(url || ''); }
+
+  @Get('conversations/:id/pin')
+  pinned(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chat.pinned(req.user, id); }
+
+  @Post('conversations/:id/pin')
+  pin(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.chat.pin(req.user, id, Number(body?.messageId) || null); }
+
+  @Get('messages/:id/info')
+  info(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chat.info(req.user, id); }
+
+  @Get('conversations/:id/search')
+  search(@Request() req, @Param('id', ParseIntPipe) id: number, @Query('q') q?: string) { return this.chat.search(req.user, id, q || ''); }
 
   @Patch('conversations/:id/settings')
   settings(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.chat.settings(req.user, id, body || {}); }
@@ -60,6 +121,9 @@ export class TeamChatController {
 
   @Delete('messages/:id')
   remove(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chat.remove(req.user, id); }
+
+  @Post('messages/:id/forward')
+  forward(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.chat.forward(req.user, id, body?.conversationIds || [], req); }
 
   @Post('messages/:id/react')
   react(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() body: any) { return this.chat.react(req.user, id, body?.emoji); }

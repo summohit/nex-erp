@@ -236,7 +236,11 @@ export class PushService implements OnModuleInit {
         payload: { aps: { alert: { title: payload.title, body: payload.message }, sound: 'default', badge: unread } },
       },
       webpush: {
-        notification: { title: payload.title, body: payload.message, requireInteraction: false },
+        notification: {
+          title: payload.title, body: payload.message, requireInteraction: false, icon: '/icon.png',
+          // MIRA Chat: one notification per chat, replaced by the newest message instead of stacking.
+          ...(payload.type === 'TEAM_CHAT' && payload.data?.conversationId ? { tag: `chat-${payload.data.conversationId}`, renotify: true, icon: '/images/mira-chat-icon-64.png' } : {}),
+        },
         fcmOptions: payload.linkUrl ? { link: payload.linkUrl } : undefined,
       },
     };

@@ -82,6 +82,11 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
     return this.online.has(userId);
   }
 
+  /** MIRA Chat: an event for everyone in the company (status changes). */
+  sendTeamChatCompany(companyId: number, payload: any) {
+    if (this.server) this.server.to(`company_${companyId}`).emit('team-chat', payload);
+  }
+
   /** MIRA Chat (19 Dec 2026): a chat event for each listed user. */
   sendTeamChat(userIds: number[], payload: any) {
     if (!this.server) return;

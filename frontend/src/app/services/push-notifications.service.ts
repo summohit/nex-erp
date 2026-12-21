@@ -118,6 +118,7 @@ export class PushNotificationsService {
   async disable(): Promise<void> {
     const token = this.registeredToken;
     this.registeredToken = null;
+    localStorage.removeItem('miraPushOn');
     if (!token) return;
     try {
       await firstValueFrom(
@@ -168,6 +169,7 @@ export class PushNotificationsService {
         }),
       );
       this.registeredToken = token;
+      localStorage.setItem('miraPushOn', '1');
 
       // Foreground messages. FCM does NOT show a notification for these — the
       // page is visible, so it is the app's job. The existing socket already

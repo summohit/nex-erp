@@ -1,29 +1,56 @@
 import { Component, computed, effect, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpEventType } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
-  LucideAtSign, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
+  LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
   LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
   LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
   LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
   LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
   LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
+  LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { NotificationsService } from '../services/notifications.service';
-import { TcConversation, TcMessage, TcPerson, TeamChatService } from '../services/team-chat.service';
+import { ChatSettings, DEFAULT_CHAT_SETTINGS, TcActivity, TcAdminStats, TcConversation, TcFile, TcGlobalHit, TcHit, TcInfo, TcLink, TcMessage, TcPerson, TcPin, TcProfile, TcStatus, TeamChatService } from '../services/team-chat.service';
 import { CHAT_ICON, CHAT_TAB_ICON } from './chat-icon';
 
 const MAX_FILE_MB = 50;
+/** Emoji picker (19 Dec 2026): a fixed set, grouped like Teams. */
+export const EMOJI_GROUPS: { name: string; list: string[] }[] = [
+  { name: 'Smileys', list: ['😀','😃','😄','😁','😆','😅','🤣','😂','🙂','😉','😊','😇','🥰','😍','🤩','😘','😋','😛','😜','🤪','🤗','🤭','🤔','🤐','😐','😑','😶','😏','😒','🙄','😬','😌','😔','😪','😴','😷','🤒','🤕','🥵','🥶','😵','🤯','🥳','😎','🤓','🧐','😕','😟','🙁','😮','😯','😲','😳','🥺','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','😤','😡','😠','🤬'] },
+  { name: 'Gestures', list: ['👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','✋','🤚','🖐️','🖖','👋','🤝','🙏','👏','🙌','👐','💪','✍️','🫡','🫶'] },
+  { name: 'Hearts', list: ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','❣️','💕','💞','💓','💗','💖','💘','💝'] },
+  { name: 'Work', list: ['✅','❌','⚠️','❓','❗','💯','🔥','⭐','🎉','🎊','🚀','💡','📌','📎','📅','⏰','📞','💻','📊','📈','📝','📁','🔒','☕','🍵','🍕','🎂','🏆'] },
+];
+/** Reactions shown on hover; the + opens the full picker. */
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const COLORS: [string, string][] = [
   ['#dbe9fb', '#0b5cc0'], ['#fde7d2', '#8a4a0b'], ['#e6e0fa', '#4b2fb0'], ['#e3f4ea', '#0b6b3a'],
   ['#fbe3ea', '#8a1f45'], ['#e0f2f1', '#00695c'], ['#fff3c4', '#7a5b00'],
 ];
 
 /** What the template draws for a person. */
-export interface ViewPerson { id: number; name: string; initials: string; designation: string; presence: 'online' | 'offline'; color: [string, string]; avatarUrl: string | null }
+export interface Pending {
+  tempId: number; conversationId: number; text: string; replyToId?: number;
+  file?: File; fileName?: string; fileSize?: number; preview?: string | null;
+  progress: number; status: 'sending' | 'failed';
+}
+let tempSeq = 0;
+
+export type Presence = 'online' | 'busy' | 'dnd' | 'away' | 'offline';
+export const STATUS_OPTIONS: { key: string; label: string; cls: Presence }[] = [
+  { key: 'AVAILABLE', label: 'Available', cls: 'online' },
+  { key: 'BUSY', label: 'Busy', cls: 'busy' },
+  { key: 'DND', label: 'Do not disturb', cls: 'dnd' },
+  { key: 'BRB', label: 'Be right back', cls: 'away' },
+  { key: 'AWAY', label: 'Appear away', cls: 'away' },
+  { key: 'OFFLINE', label: 'Appear offline', cls: 'offline' },
+];
+export interface ViewPerson { id: number; name: string; initials: string; designation: string; presence: Presence; statusMessage: string | null; color: [string, string]; avatarUrl: string | null; owner: boolean }
 
 /**
  * MIRA Chat (19 Dec 2026): Teams-style chat, its own app in its own browser
@@ -34,14 +61,16 @@ export interface ViewPerson { id: number; name: string; initials: string; design
 @Component({
   selector: 'app-chat-shell',
   standalone: true,
+  host: { '[class.dark]': 'isDark()' },
   imports: [
     CommonModule, FormsModule,
-    LucideAtSign, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
+    LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
     LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
     LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
     LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
     LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
     LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
+    LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
   ],
   templateUrl: './chat-shell.html',
   styleUrl: './chat-shell.css',
@@ -60,6 +89,24 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   @ViewChild('msgList') msgList?: ElementRef<HTMLDivElement>;
   @ViewChild('fileInput') fileInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('box') box?: ElementRef<HTMLTextAreaElement>;
+
+  readonly emojiGroups = EMOJI_GROUPS;
+  readonly quickReactions = QUICK_REACTIONS;
+  /** 'compose' = picker for the message box; a number = picker reacting to that message. */
+  emojiFor = signal<'compose' | number | null>(null);
+  mentionQuery = signal<string | null>(null);
+  mentionIndex = signal(0);
+  dragging = signal(false);
+  mentionList = computed(() => {
+    const q = this.mentionQuery(); const c = this.current();
+    if (q === null || !c) return [];
+    const ql = q.toLowerCase();
+    const ppl = c.members.filter(m => m.userId !== this.meId() && m.name.toLowerCase().includes(ql)).slice(0, 6)
+      .map(m => ({ key: String(m.userId), name: m.name, sub: m.designation, person: m as TcPerson | null }));
+    const all = c.isGroup && 'everyone'.includes(ql) ? [{ key: 'all', name: 'Everyone', sub: 'Notify everyone in this chat', person: null }] : [];
+    return [...all, ...ppl];
+  });
 
   user = this.auth.currentUser;
   meId = computed(() => Number(this.user()?.id || 0));
@@ -72,11 +119,57 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   myAvatar = computed(() => this.allPeople().find(p => p.userId === this.meId())?.avatarUrl || null);
   /** Chats that just got a message: the row flashes blue for a few seconds. */
   fresh = signal<Set<number>>(new Set());
+  /** Messages on their way: shown at once with a clock and upload progress, like WhatsApp. */
+  pending = signal<Pending[]>([]);
+  /** WhatsApp-style preview before sending: picked files wait here with a caption box. */
+  staged = signal<{ file: File; url: string | null }[]>([]);
+  stagedIndex = signal(0);
+  caption = '';
+  /** Full-screen photo viewer. */
+  viewer = signal<{ url: string; name: string; senderId: number; at: string } | null>(null);
+  /**
+   * WhatsApp-style albums: back-to-back photos (or files) from one person within 3 minutes
+   * show as one grid (or one stacked card). Key = index of the first message; value = the group.
+   */
+  albums = computed(() => {
+    const ms = this.messages(); const map = new Map<number, TcMessage[]>(); const inside = new Set<number>();
+    const kindOf = (m: TcMessage) => (m.deletedBy || !m.attachment || m.kind === 'SYSTEM' || this.isAudio(m) ? null : this.isImage(m) ? 'img' : 'file');
+    for (let i = 0; i < ms.length; i++) {
+      const k = kindOf(ms[i]); if (!k) continue;
+      const g = [ms[i]]; let j = i + 1;
+      while (j < ms.length && kindOf(ms[j]) === k && ms[j].senderId === ms[i].senderId && !ms[j].text && !ms[j].replyTo &&
+        +new Date(ms[j].at) - +new Date(ms[j - 1].at) < 3 * 60000) { g.push(ms[j]); j++; }
+      if (g.length > 1) { map.set(i, g); for (let x = i + 1; x < j; x++) inside.add(x); i = j - 1; }
+    }
+    return { map, inside };
+  });
+  sharedPhotos = computed(() => this.messages().filter(m => !m.deletedBy && this.isImage(m)).reverse());
+  sharedDocs = computed(() => this.messages().filter(m => !m.deletedBy && m.attachment && !this.isImage(m)).reverse());
+  chatImages = computed(() => this.messages().filter(m => !m.deletedBy && this.isImage(m)));
+  /** "N unread messages" line: the first message I hadn't read when I opened the chat. */
+  unreadFrom = signal<number | null>(null);
+  unreadCount = signal(0);
+  /** New messages that arrived while I was scrolled up: the round ↓ button with a count. */
+  newBelow = signal(0);
+  firstNewId = signal<number | null>(null);
+  atBottom = signal(true);
+  /** Small card at the bottom-left: "Mohit reacted 👍 to your photo". Click opens that message. */
+  notice = signal<{ conversationId: number; messageId: number; userId: number; text: string } | null>(null);
+  private noticeTimer?: any;
+  pendingHere = computed(() => this.pending().filter(p => p.conversationId === this.currentId()));
 
   conversations = signal<TcConversation[]>([]);
   messages = signal<TcMessage[]>([]);
   hasMore = signal(false);
   loading = signal(true);
+  /** Full-page splash while chat first loads; fades out, shown at least 700 ms so it doesn't flicker. */
+  booting = signal(true);
+  bootFade = signal(false);
+  private bootStart = Date.now();
+  private bootFx = effect(() => {
+    if (this.loading() || !this.booting() || this.bootFade()) return;
+    setTimeout(() => { this.bootFade.set(true); setTimeout(() => this.booting.set(false), 350); }, Math.max(0, 700 - (Date.now() - this.bootStart)));
+  });
   loadingMsgs = signal(false);
   sending = signal(false);
   allPeople = signal<TcPerson[]>([]);
@@ -84,7 +177,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   typing = signal<Map<number, { userId: number; until: number }>>(new Map());
 
   currentId = signal<number | null>(null);
-  filter = signal<'all' | 'unread' | 'groups' | 'unmuted'>('all');
+  filter = signal<'all' | 'unread' | 'groups' | 'unmuted' | 'archived'>('all');
   searchOpen = signal(false);
   searchIndex = signal(0);
   collapsed = signal<Set<string>>(new Set());
@@ -114,6 +207,14 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   toOpen = signal(false);
   toIndex = signal(0);
   newGroupName = '';
+  newGroupPhoto = signal<{ file: File; url: string } | null>(null);
+  @ViewChild('newPhotoInput') newPhotoInput?: ElementRef<HTMLInputElement>;
+  /** Profile card (modal) and the delete-group warning. */
+  profileCard = signal<TcProfile | null>(null);
+  profileLoading = signal(false);
+  confirmDelete = signal(false);
+  /** Group photo upload in progress: preview with a spinner on top. */
+  photoUploading = signal<string | null>(null);
   toMatches = computed(() => {
     const q = this.toQuery().trim().toLowerCase();
     const taken = new Set(this.toPicked().map(p => p.userId));
@@ -128,8 +229,13 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   current = computed(() => this.conversations().find(c => c.id === this.currentId()) || null);
   totalUnread = computed(() => this.conversations().reduce((s, c) => s + (c.member ? c.unread : 0), 0));
   filtered = computed(() => this.conversations().filter(c =>
-    this.filter() === 'all' || (this.filter() === 'unread' && c.unread > 0) ||
-    (this.filter() === 'groups' && c.isGroup) || (this.filter() === 'unmuted' && !c.muted)));
+    this.filter() === 'archived' ? !!c.archived : !c.archived && (
+    this.filter() === 'all' || (this.filter() === 'unread' && (c.unread > 0 || !!c.markedUnread)) ||
+    (this.filter() === 'groups' && c.isGroup) || (this.filter() === 'unmuted' && !c.muted))));
+  archivedCount = computed(() => this.conversations().filter(c => c.archived).length);
+  /** Announcement groups: only owners (and Super Admin) can write. */
+  canSend = computed(() => { const c = this.current(); return !!c?.member && (!c.isGroup || !c.onlyOwnersSend || this.amOwner() || this.isSuper()); });
+  canAdd = computed(() => { const c = this.current(); return !!c?.member && c.isGroup && (!c.onlyOwnersAdd || this.amOwner() || this.isSuper()); });
 
   /** Top search (19 Dec 2026): people from our org (active employees) and group chats. */
   searchPeople = computed(() => {
@@ -157,7 +263,148 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     const t = this.typing().get(this.currentId() || 0);
     return t && t.until > Date.now() ? this.person(t.userId).name : '';
   });
-  lastMine = computed(() => [...this.messages()].reverse().find(m => this.isMe(m) && !m.deletedBy)?.id ?? 0);
+  lastMine = computed(() => [...this.messages()].reverse().find(m => this.isMe(m) && !m.deletedBy && m.kind !== 'SYSTEM')?.id ?? 0);
+
+  // Activity and Files pages (rail), 19 Dec 2026
+  page = signal<'chats' | 'activity' | 'files' | 'settings'>('chats');
+
+  // ── Settings page (19 Dec 2026), saved per person on the server ───
+  st = signal<ChatSettings>({ ...DEFAULT_CHAT_SETTINGS, ...JSON.parse(localStorage.getItem('miraChatSettings') || '{}') });
+  settingsSection = signal<'general' | 'appearance' | 'chats' | 'notifications' | 'status' | 'admin' | 'about'>('general');
+  settingsFind = signal('');
+  adminStats = signal<TcAdminStats | null>(null);
+  private systemDark = signal(window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false);
+  isDark = computed(() => this.st().theme === 'dark' || (this.st().theme === 'system' && this.systemDark()));
+  readonly settingsNav: { key: 'general' | 'appearance' | 'chats' | 'notifications' | 'status' | 'admin' | 'about'; label: string; words: string }[] = [
+    { key: 'general', label: 'General', words: 'date time format enter send keyboard' },
+    { key: 'appearance', label: 'Appearance', words: 'theme dark light system rail labels' },
+    { key: 'chats', label: 'Chats', words: 'preview time stamps filters density compact read receipts seen' },
+    { key: 'notifications', label: 'Notifications and activity', words: 'mute sound desktop banner mentions reactions position test' },
+    { key: 'status', label: 'Status', words: 'presence away busy status message idle' },
+    { key: 'admin', label: 'Super Admin', words: 'all company chats usage storage' },
+    { key: 'about', label: 'About MIRA Chat', words: 'version help' },
+  ];
+  settingsNavShown = computed(() => {
+    const q = this.settingsFind().trim().toLowerCase();
+    return this.settingsNav.filter(n => (n.key !== 'admin' || this.isSuper()) && (!q || (n.label + ' ' + n.words).toLowerCase().includes(q)));
+  });
+  private saveTimer?: any;
+  private pendingSave: Partial<ChatSettings> = {};
+  setSetting<K extends keyof ChatSettings>(k: K, v: ChatSettings[K]) {
+    const next = { ...this.st(), [k]: v };
+    this.st.set(next); localStorage.setItem('miraChatSettings', JSON.stringify(next));
+    this.pendingSave[k] = v;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      const body = this.pendingSave; this.pendingSave = {};
+      this.api.saveSettings(body).subscribe({
+        next: () => { if ('readReceipts' in body) this.loadList(); },
+        error: e => this.fail(e),
+      });
+    }, 400);
+    if (k === 'sound') this.soundOn.set(!!v);
+    if (k === 'desktop' && v && this.notifPerm() === 'default') this.askNotifications();
+  }
+  openSettings(section?: 'general' | 'appearance' | 'chats' | 'notifications' | 'status' | 'admin' | 'about') {
+    this.menuOpen.set(false); this.meMenu.set(null);
+    if (section) this.settingsSection.set(section);
+    this.page.set('settings');
+    if (this.settingsSection() === 'admin') this.loadAdminStats();
+  }
+  readonly themes: { key: 'light' | 'dark' | 'system'; label: string }[] = [{ key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }, { key: 'system', label: 'Same as computer' }];
+  readonly positions: { key: 'br' | 'tr' | 'bl' | 'tl'; label: string }[] = [{ key: 'tl', label: 'Top left' }, { key: 'tr', label: 'Top right' }, { key: 'bl', label: 'Bottom left' }, { key: 'br', label: 'Bottom right' }];
+  sectionLabel() { return this.settingsNav.find(n => n.key === this.settingsSection())?.label || 'Settings'; }
+  pickSection(k: 'general' | 'appearance' | 'chats' | 'notifications' | 'status' | 'admin' | 'about') { this.settingsSection.set(k); if (k === 'admin') this.loadAdminStats(); }
+  loadAdminStats() { if (!this.isSuper()) return; this.api.adminStats().subscribe({ next: x => this.adminStats.set(x), error: () => {} }); }
+  openAllChats() { this.page.set('chats'); if (!this.orgView()) this.toggleOrgView(); }
+  mb(bytes: number) { return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GB' : (bytes / 1048576).toFixed(1) + ' MB'; }
+  testNotification() {
+    this.playSound(true);
+    this.notice.set({ conversationId: 0, messageId: 0, userId: this.meId(), text: 'This is how new chat alerts look' });
+    clearTimeout(this.noticeTimer);
+    const secs = Number(this.st().toastSeconds); if (secs) this.noticeTimer = setTimeout(() => this.notice.set(null), secs * 1000);
+    if (this.st().desktop && 'Notification' in window && Notification.permission === 'granted') new Notification('MIRA Chat', { body: 'Desktop notifications are working', icon: CHAT_TAB_ICON });
+  }
+  /** Shows the small bottom card, honouring the position and how long it stays. */
+  private showNotice(n: { conversationId: number; messageId: number; userId: number; text: string }) {
+    clearTimeout(this.noticeTimer);
+    this.notice.set(n);
+    const secs = Number(this.st().toastSeconds);
+    if (secs) this.noticeTimer = setTimeout(() => this.notice.set(null), secs * 1000);
+  }
+  private quiet() { return this.st().muteAll || this.myStatus().status === 'DND'; }
+  private desktopNote(title: string, body: string, onClick: () => void, tag: string) {
+    if (!this.st().desktop || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    // This browser already gets MIRA push notifications for chat; don't show a second one.
+    if (localStorage.getItem('miraPushOn') === '1' && !tag.startsWith('react-') && !tag.startsWith('act-')) return;
+    const n = new Notification(title, { body: this.st().notifyPreview ? body : 'New activity in MIRA Chat', icon: CHAT_TAB_ICON, tag });
+    n.onclick = () => { window.focus(); onClick(); n.close(); };
+  }
+  // Auto "Away" after the chosen idle time (only while your status is automatic).
+  private lastActive = Date.now();
+  private autoAwayOn = false;
+  private idleTimer = setInterval(() => this.checkIdle(), 30000);
+  private markActive = () => {
+    this.lastActive = Date.now();
+    if (this.autoAwayOn) { this.autoAwayOn = false; this.api.setStatus({ status: 'AUTO' }).subscribe({ next: st => this.myStatus.set(st), error: () => {} }); }
+  };
+  private checkIdle() {
+    const mins = Number(this.st().autoAway);
+    if (!mins || this.autoAwayOn || this.myStatus().status !== 'AUTO') return;
+    if (Date.now() - this.lastActive > mins * 60000) {
+      this.autoAwayOn = true;
+      this.api.setStatus({ status: 'AWAY' }).subscribe({ next: st => this.myStatus.set(st), error: () => { this.autoAwayOn = false; } });
+    }
+  }
+  private seenActivity = new Set<string>();
+  activity = signal<TcActivity[]>([]);
+  activitySeen = signal<number>(Number(localStorage.getItem('miraChatActivitySeen') || 0));
+  /** What counted as "new" when Activity was opened, so new items stay highlighted while you look. */
+  activitySeenAtOpen = signal(0);
+  activityKind = signal<'all' | 'mention' | 'reply' | 'reaction'>('all');
+  activityShown = computed(() => this.activity().filter(a => this.activityKind() === 'all' || a.type === this.activityKind()));
+  activitySections = computed(() => this.byDay(this.activityShown(), a => a.at));
+  filesSections = computed(() => this.byDay(this.filesShown(), f => f.at));
+  // Top bar: back/forward between the chats you opened, and the ⋯ menu.
+  private visited: number[] = [];
+  private visitPos = -1;
+  private navigating = false;
+  canBack = signal(false);
+  canForward = signal(false);
+  menuOpen = signal(false);
+  soundOn = signal(localStorage.getItem('miraChatSound') !== 'off');
+  notifPerm = signal<string>('Notification' in window ? Notification.permission : 'unsupported');
+  activityNew = computed(() => this.activity().filter(a => +new Date(a.at) > this.activitySeen()).length);
+  allFiles = signal<TcFile[]>([]);
+  filesQuery = signal('');
+  filesKind = signal<'all' | 'docs' | 'photos'>('all');
+  filesShown = computed(() => {
+    const q = this.filesQuery().trim().toLowerCase();
+    return this.allFiles().filter(f => (this.filesKind() === 'all' || (this.filesKind() === 'photos') === String(f.type || '').startsWith('image/')) &&
+      (!q || f.name.toLowerCase().includes(q) || f.chat.toLowerCase().includes(q) || f.from.toLowerCase().includes(q)));
+  });
+  loadingPage = signal(false);
+  highlightId = signal<number | null>(null);
+
+  // Search inside the open chat
+  findOpen = signal(false);
+  findQuery = signal('');
+  findHits = signal<TcHit[]>([]);
+  private findTimer?: any;
+
+  // Forward
+  forwardMsg = signal<TcMessage | null>(null);
+  forwardPick = signal<Set<number>>(new Set());
+  forwardQuery = signal('');
+  forwardList = computed(() => {
+    const q = this.forwardQuery().trim().toLowerCase();
+    return this.conversations().filter(c => c.member && (!q || this.title(c).toLowerCase().includes(q)));
+  });
+
+  // Groups
+  amOwner = computed(() => !!this.current()?.members.find(m => m.userId === this.meId())?.role?.toUpperCase().includes('OWNER'));
+  canManage = computed(() => !!this.current()?.isGroup && (this.amOwner() || this.isSuper()));
+  @ViewChild('photoInput') photoInput?: ElementRef<HTMLInputElement>;
 
   private typingSentAt = 0;
   private typingTimer?: any;
@@ -171,15 +418,30 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.savedIcons.forEach(([l]) => { l.href = CHAT_TAB_ICON; l.type = 'image/png'; });
     if (!this.user()) this.auth.getMe().subscribe({ error: () => this.router.navigate(['/login'], { queryParams: { returnUrl: '/chat' } }) });
 
-    this.api.people().subscribe({ next: p => { this.allPeople.set(p); this.onlineIds.set(new Set(p.filter(x => x.online).map(x => x.userId))); } });
+    this.api.people().subscribe({ next: p => {
+      this.allPeople.set(p); this.onlineIds.set(new Set(p.filter(x => x.online).map(x => x.userId)));
+      this.statusMap.set(new Map(p.map(x => [x.userId, { status: x.status || 'AUTO', statusMessage: x.statusMessage || null, statusUntil: x.statusUntil || null }])));
+    } });
+    this.api.myStatus().subscribe({ next: st => this.myStatus.set(st), error: () => {} });
+    this.api.announce('chat');
+    window.name = 'mira-chat';
+    this.api.mySettings().subscribe({ next: x => { const v = { ...DEFAULT_CHAT_SETTINGS, ...x }; this.st.set(v); this.soundOn.set(v.sound); localStorage.setItem('miraChatSettings', JSON.stringify(v)); }, error: () => {} });
+    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', e => this.systemDark.set(e.matches));
+    for (const ev of ['mousemove', 'keydown', 'mousedown', 'touchstart', 'focus']) window.addEventListener(ev, this.markActive, { passive: true });
+    this.destroyRef.onDestroy(() => { clearInterval(this.idleTimer); for (const ev of ['mousemove', 'keydown', 'mousedown', 'touchstart', 'focus']) window.removeEventListener(ev, this.markActive); });
     const wanted = Number(this.route.snapshot.queryParamMap.get('c')) || null;
+    const wantedMsg = Number(this.route.snapshot.queryParamMap.get('m')) || null;
+    if (wanted && wantedMsg) setTimeout(() => this.jumpTo(wanted, wantedMsg), 1200);
     this.loadList(wanted);
 
     this.live.teamChat.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(e => this.onLive(e));
+    this.loadActivity();
     this.typingTimer = setInterval(() => this.typing.set(new Map(this.typing())), 2000);
   }
 
   ngOnDestroy() {
+    this.saveDraft();
+    this.cancelRecord();
     this.savedIcons.forEach(([l, href]) => { l.href = href; l.type = 'image/png'; });
     clearInterval(this.typingTimer);
   }
@@ -202,8 +464,10 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   private refreshConv(id: number) {
     this.api.one(id).subscribe({
-      next: c => {
+      next: fresh => {
         const list = this.conversations();
+        // Read positions only move forward: a refresh that started before a live "read" event must not undo it.
+        const c = this.keepReads(fresh);
         const next = list.some(x => x.id === id) ? list.map(x => (x.id === id ? c : x)) : [c, ...list];
         this.conversations.set(next.sort((a, b) => +new Date(b.lastMessageAt) - +new Date(a.lastMessageAt)));
       },
@@ -212,19 +476,66 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   }
 
   open(c: TcConversation) {
+    this.saveDraft();
     this.composing.set(false);
+    this.trackVisit(c.id);
     this.currentId.set(c.id);
     this.tab.set('chat');
     this.replyTo.set(null);
     this.editing.set(null);
     this.renaming.set(false);
     this.messages.set([]);
+    this.draft = this.drafts.get(c.id) || '';
+    this.pinnedMsg.set(null);
+    this.api.pinned(c.id).subscribe({ next: p => { if (this.currentId() === c.id) this.pinnedMsg.set(p); }, error: () => {} });
+    this.cancelRecord();
     this.loadingMsgs.set(true);
+    this.stickBound = false;
+    this.newBelow.set(0); this.firstNewId.set(null); this.unreadFrom.set(null); this.unreadCount.set(0); this.atBottom.set(true);
+    const lastRead = c.members.find(m => m.userId === this.meId())?.lastReadMessageId ?? 0;
     this.router.navigate([], { queryParams: { c: c.id }, replaceUrl: true });
     this.api.messages(c.id).subscribe({
-      next: r => { this.messages.set(r.messages); this.hasMore.set(r.hasMore); this.loadingMsgs.set(false); this.markRead(); this.scrollDown(); },
+      next: r => {
+        this.messages.set(r.messages); this.hasMore.set(r.hasMore); this.loadingMsgs.set(false);
+        // Open at the first unread message (like WhatsApp), not at the bottom.
+        const unread = c.member && c.unread > 0 ? r.messages.filter(m => m.id > lastRead && m.senderId !== this.meId()) : [];
+        this.markRead();
+        if (unread.length) {
+          this.unreadFrom.set(unread[0].id); this.unreadCount.set(c.unread);
+          this.stickUntil = 0; setTimeout(() => { document.getElementById('unread-line')?.scrollIntoView({ block: 'start' }); this.onMsgScroll(); this.watchUnreadLine(); });
+        } else this.scrollDown();
+      },
       error: () => { this.loadingMsgs.set(false); this.flash('Could not load messages.'); },
     });
+  }
+
+  /** The unread pill fades away once it has been on screen for a few seconds (WhatsApp-like). */
+  private unreadObs?: IntersectionObserver;
+  private watchUnreadLine() {
+    this.unreadObs?.disconnect();
+    const el = document.getElementById('unread-line'); const id = this.unreadFrom();
+    if (!el || !id) return;
+    let t: any;
+    this.unreadObs = new IntersectionObserver(([en]) => {
+      clearTimeout(t);
+      if (en.isIntersecting) t = setTimeout(() => { if (this.unreadFrom() === id) this.unreadFrom.set(null); this.unreadObs?.disconnect(); }, 4000);
+    }, { root: this.msgList?.nativeElement || null });
+    this.unreadObs.observe(el);
+  }
+
+  onMsgScroll() {
+    const el = this.msgList?.nativeElement; if (!el) return;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    this.atBottom.set(bottom);
+    if (bottom) { this.newBelow.set(0); this.firstNewId.set(null); }
+  }
+  /** ↓ button: go to the first new message, or to the bottom if there is none. */
+  goDown() {
+    const id = this.firstNewId();
+    const el = id ? document.getElementById('msg-' + id) : null;
+    if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); this.highlightId.set(id); setTimeout(() => this.highlightId.set(null), 2000); }
+    else { const box = this.msgList?.nativeElement; box?.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); }
+    this.newBelow.set(0); this.firstNewId.set(null);
   }
 
   loadOlder() {
@@ -241,7 +552,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   private markRead() {
     const c = this.current(); const last = this.messages()[this.messages().length - 1];
     if (!c || !c.member || !last) return;
-    if (c.unread) this.conversations.set(this.conversations().map(x => (x.id === c.id ? { ...x, unread: 0 } : x)));
+    if (c.unread || c.markedUnread) this.conversations.set(this.conversations().map(x => (x.id === c.id ? { ...x, unread: 0, markedUnread: false } : x)));
     this.api.read(c.id, last.id).subscribe({ error: () => {} });
   }
 
@@ -253,12 +564,19 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       case 'presence': {
         const s = new Set(this.onlineIds()); e.online ? s.add(e.userId) : s.delete(e.userId); this.onlineIds.set(s); break;
       }
+      case 'status': {
+        const st = { status: e.status, statusMessage: e.statusMessage, statusUntil: e.statusUntil };
+        if (e.userId === this.meId()) this.myStatus.set(st);
+        const m = new Map(this.statusMap()); m.set(e.userId, st); this.statusMap.set(m); break;
+      }
+      case 'receipts': this.loadList(); if (this.current()) this.refreshConv(this.current()!.id); break;
       case 'typing': {
         const m = new Map(this.typing()); m.set(e.conversationId, { userId: e.userId, until: Date.now() + 4000 }); this.typing.set(m); break;
       }
       case 'message':
         this.clearTyping(e.conversationId);
-        if (e.senderId && e.senderId !== this.meId()) this.alertNew(e.conversationId, e.senderId);
+        if (e.senderId && e.senderId !== this.meId() && !e.system) this.alertNew(e.conversationId, e.senderId);
+        if (e.senderId !== this.meId()) this.loadActivity();
         if (e.conversationId === cur) this.fetchNew();
         this.refreshConv(e.conversationId);
         break;
@@ -268,10 +586,24 @@ export class ChatShellComponent implements OnInit, OnDestroy {
         break;
       case 'read':
         this.conversations.set(this.conversations().map(c => c.id !== e.conversationId ? c : {
-          ...c, members: c.members.map(m => (m.userId === e.userId ? { ...m, lastReadMessageId: e.messageId } : m)),
+          ...c, members: c.members.map(m => (m.userId === e.userId ? { ...m, lastReadMessageId: Math.max(m.lastReadMessageId ?? 0, e.messageId) } : m)),
         }));
         break;
+      case 'reaction': {
+        if (e.conversationId === cur && !document.hidden) { /* already visible on screen; still show the card */ }
+        this.seenActivity.add(`reaction-${e.messageId}-${e.userId}`);
+        this.loadActivity();
+        if (this.quiet() || this.st().notifyReactions !== 'banner') break;
+        this.showNotice({ conversationId: e.conversationId, messageId: e.messageId, userId: e.userId, text: `${e.name} reacted ${e.emoji} to ${e.what}` });
+        this.ding();
+        this.desktopNote(`${e.name} reacted ${e.emoji}`, `to ${e.what}`, () => this.jumpTo(e.conversationId, e.messageId), `react-${e.messageId}`);
+        break;
+      }
       case 'conversation':
+        this.refreshConv(e.conversationId);
+        break;
+      case 'pin':
+        if (e.conversationId === cur) this.api.pinned(e.conversationId).subscribe({ next: p => this.pinnedMsg.set(p), error: () => {} });
         this.refreshConv(e.conversationId);
         break;
     }
@@ -280,27 +612,40 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   /** New message from someone else: sound, row flash, and a desktop notice when this tab is in the background. */
   private alertNew(convId: number, senderId: number) {
     const c = this.conversations().find(x => x.id === convId);
-    if (c?.muted) return;
+    if (c?.muted || this.quiet() || this.st().notifyMessages === 'off') return;
     const looking = convId === this.currentId() && !document.hidden;
     if (!looking) {
       const f = new Set(this.fresh()); f.add(convId); this.fresh.set(f);
       setTimeout(() => { const g = new Set(this.fresh()); g.delete(convId); this.fresh.set(g); }, 6000);
     }
+    if (this.st().notifyMessages !== 'banner') return;
+    // A MIRA tab in front already pops up and chimes; don't alert twice.
+    if (document.hidden && this.api.otherVisible('mira')) return;
     this.ding();
-    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-      const who = this.person(senderId).name;
-      const n = new Notification(c?.isGroup ? `${who} in ${c.name}` : who, { body: 'New message', icon: CHAT_TAB_ICON, tag: `chat-${convId}` });
-      n.onclick = () => { window.focus(); const x = this.conversations().find(y => y.id === convId); if (x) this.open(x); n.close(); };
-    }
+    const who = this.person(senderId).name;
+    const prev = c?.lastMessage?.senderId === senderId ? (c.lastMessage.text || c.lastMessage.attachmentName || 'New message') : 'New message';
+    this.desktopNote(c?.isGroup ? `${who} in ${c.name}` : who, prev, () => { const x = this.conversations().find(y => y.id === convId); if (x) this.open(x); }, `chat-${convId}`);
   }
   private audio?: AudioContext;
   private ding() {
+    if (this.quiet() || !this.st().sound) return;
+    const st = this.myStatus().status;
+    if ((st === 'BUSY') && !this.st().soundWhenBusy) return;
+    this.playSound();
+  }
+  /** Three short tones made in the browser (no sound files). */
+  playSound(force = false) {
+    if (!force && !this.st().sound) return;
     try {
       const a = this.audio ||= new AudioContext();
+      const notes: Record<string, [number, number][]> = { ding: [[880, 0], [1320, 0.09]], chime: [[660, 0], [880, 0.12], [1175, 0.24]], pop: [[520, 0], [260, 0.05]] };
+      const seq = notes[this.st().soundName] || notes['ding'];
+      const end = seq[seq.length - 1][1] + 0.25;
       const o = a.createOscillator(), g = a.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(880, a.currentTime); o.frequency.setValueAtTime(1320, a.currentTime + 0.09);
-      g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.15, a.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.3);
-      o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.32);
+      o.type = this.st().soundName === 'pop' ? 'triangle' : 'sine';
+      for (const [f, t] of seq) o.frequency.setValueAtTime(f, a.currentTime + t);
+      g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.15, a.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + end);
+      o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + end + 0.02);
     } catch { /* sound is optional */ }
   }
 
@@ -311,11 +656,20 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     const c = this.current(); if (!c) return;
     const el = this.msgList?.nativeElement;
     const atBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const before = new Set(this.messages().map(m => m.id));
     this.api.messages(c.id).subscribe(r => {
       const map = new Map(this.messages().map(m => [m.id, m]));
       for (const m of r.messages) map.set(m.id, m);
       this.messages.set([...map.values()].sort((a, b) => a.id - b.id));
-      if (!changedId) { this.markRead(); if (atBottom) this.scrollDown(); }
+      if (!changedId) {
+        this.markRead();
+        if (atBottom) this.scrollDown();
+        else {
+          // Scrolled up: don't jump; count what arrived and offer the ↓ button.
+          const fresh = r.messages.filter(m => !before.has(m.id) && m.senderId !== this.meId() && m.kind !== 'SYSTEM');
+          if (fresh.length) { this.newBelow.set(this.newBelow() + fresh.length); if (!this.firstNewId()) this.firstNewId.set(fresh[0].id); }
+        }
+      }
     });
   }
 
@@ -326,13 +680,65 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   private view(p: TcPerson): ViewPerson {
     return {
       id: p.userId, name: p.userId === this.meId() ? `${p.name} (you)` : p.name, initials: this.initials(p.name),
-      designation: p.designation, presence: this.onlineIds().has(p.userId) || p.userId === this.meId() ? 'online' : 'offline',
-      color: this.colorFor(p.userId), avatarUrl: p.avatarUrl,
+      designation: p.designation, presence: this.presenceOf(p.userId), statusMessage: this.statusFor(p.userId).statusMessage,
+      color: this.colorFor(p.userId), avatarUrl: p.avatarUrl, owner: p.role === 'OWNER',
     };
   }
+  /** Chosen status overrides "online"; someone not connected is always offline. */
+  presenceOf(userId: number): Presence {
+    const me = userId === this.meId();
+    if (!me && !this.onlineIds().has(userId)) return 'offline';
+    const st = me ? this.myStatus().status : this.statusFor(userId).status;
+    return STATUS_OPTIONS.find(o => o.key === st)?.cls || 'online';
+  }
+  statusFor(userId: number) {
+    if (userId === this.meId()) return this.myStatus();
+    return this.statusMap().get(userId) || { status: 'AUTO', statusMessage: null, statusUntil: null };
+  }
+  presenceLabel(userId: number) {
+    const p = this.presenceOf(userId);
+    if (p === 'offline') return 'Offline';
+    const st = this.statusFor(userId).status;
+    return STATUS_OPTIONS.find(o => o.key === st)?.label || 'Available';
+  }
+
+  // ── my status menu (avatar, top right) ─────────────────────────────
+  readonly statusOptions = STATUS_OPTIONS;
+  myStatus = signal<TcStatus>({ status: 'AUTO', statusMessage: null, statusUntil: null });
+  statusMap = signal<Map<number, TcStatus>>(new Map());
+  meMenu = signal<null | 'main' | 'status' | 'message'>(null);
+  statusDraft = '';
+  clearAfter = 'never';
+  readonly clearOptions = [
+    { key: 'never', label: 'Never' }, { key: 'today', label: 'Today' }, { key: '1h', label: '1 hour' },
+    { key: '4h', label: '4 hours' }, { key: 'week', label: 'This week' },
+  ];
+  myEmail = computed(() => (this.user() as any)?.email || '');
+  myName = computed(() => { const u: any = this.user(); return u?.name || [u?.firstName, u?.lastName].filter(Boolean).join(' ') || this.allPeople().find(p => p.userId === this.meId())?.name || ''; });
+  myLabel = computed(() => this.presenceLabel(this.meId()));
+  openMeMenu() { this.meMenu.set(this.meMenu() ? null : 'main'); }
+  openMessageEditor() { this.statusDraft = this.myStatus().statusMessage || ''; this.clearAfter = 'never'; this.meMenu.set('message'); }
+  pickStatus(key: string) {
+    this.meMenu.set('main');
+    this.saveStatus({ status: key }, key === 'AUTO' ? 'Status reset' : `Status set to ${STATUS_OPTIONS.find(o => o.key === key)?.label}`);
+  }
+  saveMessage() { this.saveStatus({ message: this.statusDraft.trim() || null, clearAfter: this.clearAfter }, this.statusDraft.trim() ? 'Status message saved' : 'Status message cleared'); this.meMenu.set('main'); }
+  clearMessage() { this.statusDraft = ''; this.saveStatus({ message: null }, 'Status message cleared'); }
+  private saveStatus(body: { status?: string; message?: string | null; clearAfter?: string }, ok: string) {
+    const before = this.myStatus();
+    if (body.status) this.myStatus.set({ ...before, status: body.status });
+    this.api.setStatus(body).subscribe({
+      next: st => { this.myStatus.set(st); this.flash(ok); },
+      error: e => { this.myStatus.set(before); this.fail(e); },
+    });
+  }
+  signOut() { this.meMenu.set(null); this.auth.logout(); this.router.navigate(['/login']); }
+  openMyProfile() { this.meMenu.set(null); this.openProfile(this.meId()); }
+  untilLabel(s: TcStatus) { return s.statusUntil ? 'until ' + new Date(s.statusUntil).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''; }
+
   person(id: number): ViewPerson {
     const p = this.current()?.members.find(m => m.userId === id) || this.allPeople().find(m => m.userId === id);
-    return p ? this.view(p) : { id, name: 'Former employee', initials: '?', designation: '', presence: 'offline', color: ['#eeeeee', '#777777'], avatarUrl: null };
+    return p ? this.view(p) : { id, name: 'Former employee', initials: '?', designation: '', presence: 'offline', statusMessage: null, color: ['#eeeeee', '#777777'], avatarUrl: null, owner: false };
   }
   other(c: TcConversation): ViewPerson {
     const o = c.members.find(m => m.userId !== this.meId()) || c.members[0];
@@ -351,6 +757,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   lastPreview(c: TcConversation): string {
     const t = this.typing().get(c.id);
     if (t && t.until > Date.now()) return 'typing…';
+    const d = c.id !== this.currentId() ? this.drafts.get(c.id) : '';
+    if (d) return 'Draft: ' + d;
     const m = c.lastMessage;
     if (!m) return c.isGroup ? 'Group created' : 'Say hello';
     if (m.deleted) return 'Message deleted';
@@ -360,12 +768,13 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   timeLabel(iso: string): string {
     const d = new Date(iso), now = new Date();
     const days = Math.floor((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000);
-    if (days === 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (days === 0) return this.clock(iso);
     if (days === 1) return 'Yesterday';
     if (days < 7) return d.toLocaleDateString([], { weekday: 'short' });
-    return d.toLocaleDateString([], { day: '2-digit', month: 'short' });
+    return this.st().dateFormat === 'mdy' ? d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' }) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
   }
-  clock(iso: string) { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  clock(iso: string) { return new Date(iso).toLocaleTimeString(this.st().timeFormat === '24' ? 'en-GB' : 'en-US', { hour: this.st().timeFormat === '24' ? '2-digit' : 'numeric', minute: '2-digit', hour12: this.st().timeFormat !== '24' }); }
+  shortDate(iso: string) { const d = new Date(iso); return this.st().dateFormat === 'mdy' ? d.toLocaleDateString('en-US') : d.toLocaleDateString('en-GB'); }
   dayLabel(iso: string) {
     const t = this.timeLabel(iso);
     return /\d:\d/.test(t) ? 'Today' : t === 'Yesterday' ? t : new Date(iso).toLocaleDateString([], { weekday: 'long', day: '2-digit', month: 'short' });
@@ -373,7 +782,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   newDay(i: number) { const ms = this.messages(); return i === 0 || new Date(ms[i].at).toDateString() !== new Date(ms[i - 1].at).toDateString(); }
   continued(i: number) {
     const ms = this.messages();
-    if (i === 0 || this.newDay(i)) return false;
+    if (i === 0 || this.newDay(i) || ms[i].kind === 'SYSTEM' || ms[i - 1].kind === 'SYSTEM') return false;
     return ms[i].senderId === ms[i - 1].senderId && +new Date(ms[i].at) - +new Date(ms[i - 1].at) < 5 * 60000;
   }
   sizeMb(b?: number) { return Math.max(0.1, Math.round(((b || 0) / 1048576) * 10) / 10); }
@@ -404,15 +813,50 @@ export class ChatShellComponent implements OnInit, OnDestroy {
       this.api.edit(ed.id, text).subscribe({ next: m => this.upsert(m), error: e => this.fail(e) });
       this.editing.set(null); this.draft = ''; return;
     }
-    this.sending.set(true);
-    this.api.send(c.id, text, this.replyTo()?.id).subscribe({
-      next: m => { this.sending.set(false); this.draft = ''; this.replyTo.set(null); this.upsert(m); this.scrollDown(); },
-      error: e => { this.sending.set(false); this.fail(e); },
-    });
+    this.queue({ conversationId: c.id, text, replyToId: this.replyTo()?.id });
+    this.draft = ''; this.replyTo.set(null); this.mentionQuery.set(null);
+    this.drafts.delete(c.id); this.storeDrafts();
   }
 
+  /** Adds a bubble right away, then sends it; files report upload progress. */
+  private queue(p: { conversationId: number; text: string; replyToId?: number; file?: File }) {
+    const item: Pending = {
+      tempId: ++tempSeq, conversationId: p.conversationId, text: p.text, replyToId: p.replyToId, file: p.file,
+      fileName: p.file?.name, fileSize: p.file?.size,
+      preview: p.file && p.file.type.startsWith('image/') ? URL.createObjectURL(p.file) : null,
+      progress: 0, status: 'sending',
+    };
+    this.pending.set([...this.pending(), item]);
+    this.scrollDown();
+    this.runPending(item);
+  }
+  private patchPending(tempId: number, patch: Partial<Pending>) { this.pending.set(this.pending().map(x => (x.tempId === tempId ? { ...x, ...patch } : x))); }
+  private dropPending(p: Pending) { if (p.preview) URL.revokeObjectURL(p.preview); this.pending.set(this.pending().filter(x => x.tempId !== p.tempId)); }
+  private runPending(p: Pending) {
+    this.patchPending(p.tempId, { status: 'sending', progress: 0 });
+    this.api.sendWithProgress(p.conversationId, p.text, p.replyToId, p.file).subscribe({
+      next: ev => {
+        if (ev.type === HttpEventType.UploadProgress && ev.total) this.patchPending(p.tempId, { progress: Math.round((ev.loaded / ev.total) * 100) });
+        if (ev.type === HttpEventType.Response && ev.body) {
+          this.dropPending(p);
+          if (p.conversationId === this.currentId()) this.upsert(ev.body); else this.refreshConv(p.conversationId);
+        }
+      },
+      error: e => { this.patchPending(p.tempId, { status: 'failed' }); this.fail(e); },
+    });
+  }
+  retryPending(p: Pending) { this.runPending(p); }
+  cancelPending(p: Pending) { this.dropPending(p); }
+
   onKey(e: KeyboardEvent) {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.send(); return; }
+    const ml = this.mentionList();
+    if (ml.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); this.mentionIndex.set((this.mentionIndex() + 1) % ml.length); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); this.mentionIndex.set((this.mentionIndex() - 1 + ml.length) % ml.length); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); this.pickMention(ml[this.mentionIndex()].name); return; }
+      if (e.key === 'Escape') { this.mentionQuery.set(null); return; }
+    }
+    if (e.key === 'Enter' && (this.st().enterToSend ? !e.shiftKey : (e.ctrlKey || e.metaKey))) { e.preventDefault(); this.send(); return; }
     if (e.key === 'Escape') { this.editing.set(null); this.replyTo.set(null); return; }
     const c = this.current();
     if (c?.member && Date.now() - this.typingSentAt > 3000) { this.typingSentAt = Date.now(); this.api.typing(c.id).subscribe({ error: () => {} }); }
@@ -420,21 +864,109 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   pickFile() { this.fileInput?.nativeElement.click(); }
   onFile(e: Event) {
-    const input = e.target as HTMLInputElement; const f = input.files?.[0]; input.value = '';
-    const c = this.current();
-    if (!f || !c) return;
-    const mb = f.size / 1048576;
-    if (mb > MAX_FILE_MB) { this.error.set(`${f.name} is ${mb.toFixed(1)} MB. Files can be up to ${MAX_FILE_MB} MB.`); return; }
-    this.error.set('');
-    this.sending.set(true);
-    this.toast.set(`Uploading ${f.name}…`);
-    this.api.send(c.id, this.draft.trim(), this.replyTo()?.id, f).subscribe({
-      next: m => { this.sending.set(false); this.draft = ''; this.replyTo.set(null); this.upsert(m); this.scrollDown(); this.toast.set(''); },
-      error: err => { this.sending.set(false); this.fail(err); },
-    });
+    const input = e.target as HTMLInputElement; const fs = Array.from(input.files || []); input.value = '';
+    this.uploadAll(fs);
+  }
+  /** Paste a screenshot or file straight into the message box. */
+  onPaste(e: ClipboardEvent) {
+    const fs = Array.from(e.clipboardData?.files || []);
+    if (fs.length) { e.preventDefault(); this.uploadAll(fs); }
+  }
+  onDragOver(e: DragEvent) { if (this.current()?.member && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); this.dragging.set(true); } }
+  onDragLeave(e: DragEvent) { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) this.dragging.set(false); }
+  onDrop(e: DragEvent) {
+    e.preventDefault(); this.dragging.set(false);
+    if (this.current()?.member) this.uploadAll(Array.from(e.dataTransfer?.files || []));
+  }
+  /** Picked, pasted or dropped files open the preview first (like WhatsApp). */
+  private uploadAll(files: File[]) {
+    if (!this.current() || !files.length) return;
+    const big = files.filter(f => f.size / 1048576 > MAX_FILE_MB);
+    this.error.set(big.length ? `${big.map(f => f.name).join(', ')} ${big.length > 1 ? 'are' : 'is'} over ${MAX_FILE_MB} MB and can't be sent.` : '');
+    const add = files.filter(f => f.size / 1048576 <= MAX_FILE_MB).map(f => ({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null }));
+    if (!add.length) return;
+    const all = [...this.staged(), ...add].slice(0, 10);
+    if (this.staged().length + add.length > 10) this.flash('Up to 10 files at a time.');
+    if (!this.staged().length) { this.caption = this.draft.trim(); this.draft = ''; }
+    this.staged.set(all);
+    this.stagedIndex.set(Math.min(this.staged().length - 1, all.length - add.length));
+  }
+  removeStaged(i: number) {
+    const list = [...this.staged()]; const [x] = list.splice(i, 1);
+    if (x?.url) URL.revokeObjectURL(x.url);
+    this.staged.set(list); this.stagedIndex.set(Math.max(0, Math.min(this.stagedIndex(), list.length - 1)));
+    if (!list.length) this.cancelStaged();
+  }
+  cancelStaged() {
+    this.staged().forEach(x => x.url && URL.revokeObjectURL(x.url));
+    if (this.caption && !this.draft) this.draft = this.caption;
+    this.staged.set([]); this.caption = '';
+  }
+  sendStaged() {
+    const list = this.staged(); if (!list.length) return;
+    const caption = this.caption.trim();
+    list.forEach(x => x.url && URL.revokeObjectURL(x.url));
+    this.staged.set([]); this.caption = '';
+    this.sendFiles(list.map(x => x.file), caption);
+  }
+  onCaptionKey(e: KeyboardEvent) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.sendStaged(); } if (e.key === 'Escape') this.cancelStaged(); }
+
+  // ── photo viewer ────────────────────────────────────────────────────
+
+  openViewer(m: TcMessage, e?: Event) {
+    if (!m.attachment) return;
+    e?.preventDefault();
+    this.viewer.set({ url: m.attachment.url, name: m.attachment.name, senderId: m.senderId, at: m.at });
+  }
+  stepViewer(d: number) {
+    const v = this.viewer(); const imgs = this.chatImages(); if (!v || !imgs.length) return;
+    const i = imgs.findIndex(m => m.attachment!.url === v.url);
+    const n = imgs[(i + d + imgs.length) % imgs.length];
+    this.openViewer(n);
+  }
+  viewerPos = computed(() => { const v = this.viewer(); const imgs = this.chatImages(); const i = imgs.findIndex(m => m.attachment!.url === v?.url); return i < 0 ? '' : `${i + 1} of ${imgs.length}`; });
+  onViewerKey(e: KeyboardEvent) {
+    if (!this.viewer()) return;
+    if (e.key === 'Escape') this.viewer.set(null);
+    if (e.key === 'ArrowRight') this.stepViewer(1);
+    if (e.key === 'ArrowLeft') this.stepViewer(-1);
   }
 
-  insertMention() { this.draft = (this.draft ? this.draft + ' ' : '') + '@'; }
+  /** Up to 10 files at once, each its own message; the caption goes with the first. */
+  private sendFiles(files: File[], caption: string) {
+    const c = this.current();
+    if (!c || !files.length) return;
+    const replyToId = this.replyTo()?.id;
+    files.slice(0, 10).forEach((f, i) => this.queue({ conversationId: c.id, text: i === 0 ? caption : '', replyToId: i === 0 ? replyToId : undefined, file: f }));
+    this.replyTo.set(null);
+  }
+
+  insertMention() { this.insertText((this.draft && !this.draft.endsWith(' ') ? ' ' : '') + '@'); this.onDraftInput(); }
+  /** Watches the text before the cursor for "@name" to show suggestions. */
+  onDraftInput() {
+    const el = this.box?.nativeElement; const pos = el?.selectionStart ?? this.draft.length;
+    const m = /(?:^|\s)@([^\s@]{0,30})$/.exec(this.draft.slice(0, pos));
+    this.mentionQuery.set(m ? m[1] : null); this.mentionIndex.set(0);
+  }
+  pickMention(name: string) {
+    const el = this.box?.nativeElement; const pos = el?.selectionStart ?? this.draft.length;
+    const before = this.draft.slice(0, pos).replace(/@([^\s@]{0,30})$/, '@' + name + ' ');
+    this.draft = before + this.draft.slice(pos);
+    this.mentionQuery.set(null);
+    setTimeout(() => { el?.focus(); el?.setSelectionRange(before.length, before.length); });
+  }
+  private insertText(t: string) {
+    const el = this.box?.nativeElement;
+    const a = el?.selectionStart ?? this.draft.length, b = el?.selectionEnd ?? a;
+    this.draft = this.draft.slice(0, a) + t + this.draft.slice(b);
+    setTimeout(() => { el?.focus(); el?.setSelectionRange(a + t.length, a + t.length); });
+  }
+  toggleEmoji(target: 'compose' | number) { this.emojiFor.set(this.emojiFor() === target ? null : target); }
+  pickEmoji(e: string) {
+    const t = this.emojiFor();
+    if (typeof t === 'number') { const m = this.messages().find(x => x.id === t); if (m) this.react(m, e); this.emojiFor.set(null); }
+    else this.insertText(e);
+  }
   reply(m: TcMessage) { this.editing.set(null); this.replyTo.set(m); }
   startEdit(m: TcMessage) { this.replyTo.set(null); this.editing.set(m); this.draft = m.text || ''; }
 
@@ -456,8 +988,9 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   toggleOrgView() { this.orgView.set(!this.orgView()); this.loadList(); }
 
-  toggleMute() {
-    const c = this.current(); if (!c) return;
+  toggleMute() { this.muteChat(this.current()); }
+  muteChat(c: TcConversation | null) {
+    if (!c) return;
     this.api.settings(c.id, { muted: !c.muted }).subscribe({ next: x => { this.replaceConv(x); this.flash(x.muted ? 'Chat muted' : 'Notifications on'); }, error: e => this.fail(e) });
   }
   togglePin(c: TcConversation | null = this.current()) {
@@ -479,7 +1012,16 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     if (!c || !n || n === c.name) return;
     this.api.rename(c.id, n).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
   }
-  private replaceConv(x: TcConversation) { this.conversations.set(this.conversations().map(c => (c.id === x.id ? x : c))); }
+  private replaceConv(x: TcConversation) { const y = this.keepReads(x); this.conversations.set(this.conversations().map(c => (c.id === x.id ? y : c))); }
+  /** Read positions only move forward: an older server reply must not undo a live "read" event. */
+  private keepReads(fresh: TcConversation): TcConversation {
+    const old = this.conversations().find(x => x.id === fresh.id);
+    if (!old) return fresh;
+    return { ...fresh, members: fresh.members.map(m => {
+      const prev = old.members.find(o => o.userId === m.userId)?.lastReadMessageId ?? 0;
+      return { ...m, lastReadMessageId: Math.max(prev, m.lastReadMessageId ?? 0) };
+    }) };
+  }
 
   // ── new chat / group / add people ───────────────────────────────────
 
@@ -518,7 +1060,17 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   // ── top search ───────────────────────────────────────────────────────
 
-  onSearchInput(v: string) { this.search.set(v); this.searchOpen.set(!!v.trim()); this.searchIndex.set(0); }
+  onSearchInput(v: string) {
+    this.search.set(v); this.searchOpen.set(!!v.trim()); this.searchIndex.set(0);
+    clearTimeout(this.msgSearchT);
+    const q = v.trim();
+    if (q.length < 2) { this.msgHits.set([]); return; }
+    this.msgSearchT = setTimeout(() => this.api.searchAll(q).subscribe({ next: r => { if (this.search().trim() === q) this.msgHits.set(r); }, error: () => {} }), 300);
+  }
+  msgHits = signal<TcGlobalHit[]>([]);
+  private msgSearchT: any;
+  convTitle(id: number) { const c = this.conversations().find(x => x.id === id); return c ? this.title(c) : 'Chat'; }
+  openHit(h: TcGlobalHit) { this.clearSearch(); this.jumpTo(h.conversationId, h.id); }
   closeSearch() { this.searchOpen.set(false); }
   clearSearch() { this.search.set(''); this.searchOpen.set(false); }
   onSearchKey(e: KeyboardEvent) {
@@ -558,8 +1110,9 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   // ── inline new chat ──────────────────────────────────────────────────
 
   startCompose() {
+    this.emojiFor.set(null);
     this.composing.set(true); this.currentId.set(null); this.messages.set([]);
-    this.toPicked.set([]); this.toQuery.set(''); this.newGroupName = ''; this.draft = ''; this.toOpen.set(true);
+    this.toPicked.set([]); this.toQuery.set(''); this.newGroupName = ''; this.clearNewPhoto(); this.draft = ''; this.toOpen.set(true);
     setTimeout(() => (document.querySelector('.to-input') as HTMLInputElement | null)?.focus());
   }
   cancelCompose() { this.composing.set(false); const f = this.conversations()[0]; if (f) this.open(f); }
@@ -590,13 +1143,360 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.sending.set(true);
     if (existing) { go(existing); return; }
     const name = this.newGroupName.trim() || (isGroup ? ppl.map(p => p.name.split(' ')[0]).join(', ') : undefined);
-    this.api.create({ userIds: ppl.map(p => p.userId), isGroup, name }).subscribe({ next: go, error: e => { this.sending.set(false); this.fail(e); } });
+    const photo = isGroup ? this.newGroupPhoto() : null;
+    this.api.create({ userIds: ppl.map(p => p.userId), isGroup, name }).subscribe({
+      next: c => {
+        if (!photo) { go(c); return; }
+        this.photoUploading.set(photo.url);
+        this.api.setPhoto(c.id, photo.file).subscribe({
+          next: x => { this.photoUploading.set(null); this.clearNewPhoto(); go(x); },
+          error: () => { this.photoUploading.set(null); this.clearNewPhoto(); this.flash('Group created, but the photo did not upload. Try again from the side panel.'); go(c); },
+        });
+      },
+      error: e => { this.sending.set(false); this.fail(e); },
+    });
   }
+  pickNewPhoto() { this.newPhotoInput?.nativeElement.click(); }
+  onNewPhoto(e: Event) {
+    const input = e.target as HTMLInputElement; const f = input.files?.[0]; input.value = '';
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { this.flash('Pick an image file.'); return; }
+    if (f.size > 5 * 1048576) { this.flash('Group photos can be up to 5 MB.'); return; }
+    this.clearNewPhoto(); this.newGroupPhoto.set({ file: f, url: URL.createObjectURL(f) });
+  }
+  clearNewPhoto() { const p = this.newGroupPhoto(); if (p) URL.revokeObjectURL(p.url); this.newGroupPhoto.set(null); }
+
+  // ── profiles ────────────────────────────────────────────────────────
+
+  /** Click a person: in a 1:1 with them, open the side panel; otherwise show their profile card. */
+  clickPerson(userId: number, e?: Event) {
+    e?.stopPropagation();
+    const c = this.current();
+    if (c && !c.isGroup && this.other(c).id === userId && !this.showSide()) { this.showSide.set(true); return; }
+    this.openProfile(userId);
+  }
+  openProfile(userId: number) {
+    this.profileLoading.set(true);
+    this.profileCard.set({ userId, name: this.person(userId).name.replace(' (you)', ''), avatarUrl: this.person(userId).avatarUrl, designation: this.person(userId).designation,
+      department: '', office: '', email: '', online: this.person(userId).presence === 'online', manager: null, fullAccess: false });
+    this.api.profile(userId).subscribe({
+      next: p => { this.profileCard.set(p); this.profileLoading.set(false); },
+      error: e => { this.profileLoading.set(false); this.profileCard.set(null); this.fail(e); },
+    });
+  }
+  messageFromProfile(p: TcProfile) { this.profileCard.set(null); if (p.userId !== this.meId()) this.chatWith(p.userId); }
+
+  // ── delete group ────────────────────────────────────────────────────
+
+  deleteGroup() {
+    const c = this.current(); if (!c) return;
+    this.api.deleteGroup(c.id).subscribe({
+      next: () => { this.confirmDelete.set(false); this.flash(`${this.title(c)} was deleted`); this.conversations.set(this.conversations().filter(x => x.id !== c.id)); this.currentId.set(null); this.loadList(); },
+      error: e => { this.confirmDelete.set(false); this.fail(e); },
+    });
+  }
+
   onComposeFirstKey(e: KeyboardEvent) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.sendFirst(); } }
 
-  backToMira() { window.location.href = '/'; }
+  // ── Activity / Files pages ───────────────────────────────────────────
+
+  showPage(p: 'chats' | 'activity' | 'files' | 'settings') {
+    this.page.set(p);
+    if (p === 'chats' && this.orgView()) this.toggleOrgView();
+    if (p === 'activity') { this.activitySeenAtOpen.set(this.activitySeen()); this.loadActivity(); this.markActivitySeen(); }
+    if (p === 'files') this.loadFiles();
+  }
+  private activityPrimed = false;
+  loadActivity() {
+    this.api.activity().subscribe({ next: a => {
+      const first = !this.activityPrimed; this.activityPrimed = true;
+      for (const x of a) {
+        const key = `${x.type}-${x.messageId}-${x.from.userId}`;
+        if (this.seenActivity.has(key)) continue;
+        this.seenActivity.add(key);
+        if (first || x.type === 'reaction' || this.quiet()) continue;
+        const mode = this.st().notifyMentions;
+        if (mode !== 'banner') continue;
+        const what = x.type === 'mention' ? 'mentioned you' : 'replied to you';
+        this.showNotice({ conversationId: x.conversationId, messageId: x.messageId, userId: x.from.userId, text: `${x.from.name} ${what}${x.text ? ': ' + x.text.slice(0, 60) : ''}` });
+        this.desktopNote(`${x.from.name} ${what}`, x.text || '', () => this.jumpTo(x.conversationId, x.messageId), `act-${x.messageId}`);
+      }
+      this.activity.set(a); if (this.page() === 'activity') this.markActivitySeen();
+    }, error: () => {} });
+  }
+  private markActivitySeen() { const t = Date.now(); this.activitySeen.set(t); localStorage.setItem('miraChatActivitySeen', String(t)); }
+  loadFiles() {
+    this.loadingPage.set(true);
+    this.api.files().subscribe({ next: f => { this.allFiles.set(f); this.loadingPage.set(false); }, error: () => { this.loadingPage.set(false); this.flash('Could not load files.'); } });
+  }
+  activityLabel(a: TcActivity) {
+    const where = a.group ? ` in ${a.group}` : '';
+    return a.type === 'mention' ? `mentioned you${where}` : a.type === 'reply' ? `replied to you${where}` : `reacted ${a.emoji} to your message${where}`;
+  }
+  isNewActivity(a: TcActivity) { return +new Date(a.at) > this.activitySeenAtOpen(); }
+  activityCount(k: 'mention' | 'reply' | 'reaction') { return this.activity().filter(a => a.type === k).length; }
+  /** Groups a list into Today / Yesterday / weekday / date sections, newest first. */
+  private byDay<T>(list: T[], at: (x: T) => string) {
+    const out: { label: string; items: T[] }[] = [];
+    for (const x of list) {
+      const t = this.timeLabel(at(x)); const label = /\d:\d/.test(t) ? 'Today' : t === 'Yesterday' ? t : new Date(at(x)).toLocaleDateString([], { weekday: 'long', day: '2-digit', month: 'short' });
+      const last = out[out.length - 1];
+      if (last?.label === label) last.items.push(x); else out.push({ label, items: [x] });
+    }
+    return out;
+  }
+  fileExt(f: { name: string }) { const m = /\.([a-z0-9]{1,5})$/i.exec(f.name || ''); return m ? m[1].toUpperCase() : 'FILE'; }
+
+  // ── top bar ─────────────────────────────────────────────────────────
+
+  private trackVisit(id: number) {
+    if (this.navigating) { this.navigating = false; return; }
+    if (this.visited[this.visitPos] === id) return;
+    this.visited = [...this.visited.slice(0, this.visitPos + 1), id].slice(-50);
+    this.visitPos = this.visited.length - 1;
+    this.syncNav();
+  }
+  private syncNav() { this.canBack.set(this.visitPos > 0); this.canForward.set(this.visitPos < this.visited.length - 1); }
+  goVisit(d: number) {
+    let pos = this.visitPos + d;
+    while (pos >= 0 && pos < this.visited.length && !this.conversations().some(c => c.id === this.visited[pos])) pos += d;
+    const c = this.conversations().find(x => x.id === this.visited[pos]);
+    if (!c) return;
+    this.visitPos = pos; this.navigating = true; this.page.set('chats'); this.open(c); this.syncNav();
+  }
+  markAllRead() {
+    this.menuOpen.set(false);
+    const list = this.conversations().filter(c => c.member && c.unread > 0);
+    for (const c of list) { const id = c.lastMessage?.id; if (id) this.api.read(c.id, id).subscribe({ error: () => {} }); }
+    this.conversations.set(this.conversations().map(c => (c.member ? { ...c, unread: 0 } : c)));
+    this.flash(list.length ? `Marked ${list.length} chat${list.length > 1 ? 's' : ''} as read` : 'Nothing unread');
+  }
+  toggleSound() { const on = !this.st().sound; this.setSetting('sound', on); if (on) this.playSound(true); }
+  askNotifications() {
+    if (!('Notification' in window)) return;
+    Notification.requestPermission().then(p => { this.notifPerm.set(p); this.flash(p === 'granted' ? 'Desktop notifications are on' : 'Notifications are blocked. Allow them from the lock icon in the address bar.'); });
+  }
+
+  isImageFile(f: TcFile) { return String(f.type || '').startsWith('image/'); }
+
+  /** Opens a chat and scrolls to one message, loading older pages if needed. */
+  // ── drafts kept per chat (21 Dec 2026) ───────────────────────────────
+
+  private drafts = new Map<number, string>(Object.entries(JSON.parse(localStorage.getItem('miraChatDrafts') || '{}')).map(([k, v]) => [Number(k), String(v)]));
+  private saveDraft() {
+    const id = this.currentId(); if (!id || this.editing()) return;
+    const t = this.draft.trim();
+    if (t) this.drafts.set(id, this.draft); else this.drafts.delete(id);
+    this.storeDrafts();
+  }
+  private storeDrafts() { localStorage.setItem('miraChatDrafts', JSON.stringify(Object.fromEntries(this.drafts))); }
+
+  // ── voice notes (21 Dec 2026) ───────────────────────────────────────
+
+  recording = signal(false);
+  recSeconds = signal(0);
+  private recorder?: MediaRecorder;
+  private recChunks: Blob[] = [];
+  private recTimer: any;
+  private recStream?: MediaStream;
+  private recSend = false;
+  isAudio(m: { attachment?: { type: string } | null }) { return !!m.attachment && String(m.attachment.type || '').startsWith('audio/'); }
+  recClock() { const s = this.recSeconds(); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  async startRecord() {
+    const c = this.current(); if (!c || this.recording()) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { this.flash('This browser cannot record audio.'); return; }
+    try { this.recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { this.flash('Allow the microphone for MIRA to send voice messages.'); return; }
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+    this.recorder = new MediaRecorder(this.recStream, type ? { mimeType: type } : undefined);
+    this.recChunks = []; this.recSend = false;
+    const convId = c.id;
+    this.recorder.ondataavailable = ev => { if (ev.data.size) this.recChunks.push(ev.data); };
+    this.recorder.onstop = () => {
+      this.recStream?.getTracks().forEach(t => t.stop()); this.recStream = undefined;
+      clearInterval(this.recTimer); this.recording.set(false);
+      if (!this.recSend || !this.recChunks.length || this.recSeconds() < 1) return;
+      const mime = (this.recorder?.mimeType || 'audio/webm').split(';')[0];
+      const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+      const stamp = new Date().toTimeString().slice(0, 5).replace(':', '.');
+      const file = new File(this.recChunks, `Voice message ${stamp}.${ext}`, { type: mime });
+      this.queue({ conversationId: convId, text: '', file });
+    };
+    this.recSeconds.set(0); this.recording.set(true);
+    this.recorder.start(250);
+    this.recTimer = setInterval(() => { this.recSeconds.set(this.recSeconds() + 1); if (this.recSeconds() >= 300) this.stopRecord(true); }, 1000);
+  }
+  /** Browser recordings (webm) carry no length, so the player shows 0:00. Seeking to the end once makes it read the real length. */
+  fixDuration(e: Event) {
+    const a = e.target as HTMLAudioElement;
+    if (a.duration !== Infinity && !isNaN(a.duration)) return;
+    const back = () => { a.removeEventListener('timeupdate', back); a.currentTime = 0; };
+    a.addEventListener('timeupdate', back);
+    a.currentTime = 1e101;
+  }
+  stopRecord(send: boolean) { this.recSend = send; if (this.recorder?.state === 'recording') this.recorder.stop(); }
+  cancelRecord() { if (this.recording()) this.stopRecord(false); }
+
+  // ── pinned message (21 Dec 2026) ─────────────────────────────────────
+
+  pinnedMsg = signal<TcPin | null>(null);
+  canPin = computed(() => { const c = this.current(); return !!c?.member && (!c.isGroup || !c.onlyOwnersSend || this.amOwner() || this.isSuper()); });
+  pinMessage(m: TcMessage | null) {
+    const c = this.current(); if (!c) return;
+    this.api.pin(c.id, m ? m.id : null).subscribe({ next: p => { this.pinnedMsg.set(p); this.flash(m ? 'Message pinned' : 'Message unpinned'); }, error: e => this.fail(e) });
+  }
+  pinLabel(p: TcPin) { return p.text || (p.attachment ? (String(p.attachment.type).startsWith('image/') ? 'Photo' : String(p.attachment.type).startsWith('audio/') ? 'Voice message' : p.attachment.name) : ''); }
+
+  // ── message info: who has seen it (21 Dec 2026) ───────────────────────
+
+  info = signal<TcInfo | null>(null);
+  infoMsg = signal<TcMessage | null>(null);
+  openInfo(m: TcMessage) {
+    this.infoMsg.set(m); this.info.set(null);
+    this.api.info(m.id).subscribe({ next: r => this.info.set(r), error: e => { this.infoMsg.set(null); this.fail(e); } });
+  }
+  closeInfo() { this.infoMsg.set(null); this.info.set(null); }
+  infoPerson(p: { userId: number; name: string; avatarUrl: string | null }) { return { ...p, color: this.colorFor(p.userId), initials: this.initials(p.name) }; }
+
+  // ── link previews (21 Dec 2026) ─────────────────────────────────────
+
+  private links = signal(new Map<string, TcLink | null>());
+  private asked = new Set<string>();
+  linkFor(m: TcMessage): TcLink | null {
+    if (!m.text || m.attachment || m.deletedBy) return null;
+    const url = /(https?:\/\/[^\s<]+)/.exec(m.text)?.[1]?.replace(/[).,!?]+$/, '');
+    if (!url) return null;
+    if (!this.asked.has(url)) {
+      this.asked.add(url);
+      this.api.linkPreview(url).subscribe({ next: r => { const n = new Map(this.links()); n.set(url, r); this.links.set(n); }, error: () => {} });
+    }
+    return this.links().get(url) || null;
+  }
+
+  // ── chat row menu: mark unread, archive (21 Dec 2026) ─────────────────
+
+  rowMenu = signal<{ c: TcConversation; x: number; y: number } | null>(null);
+  openRowMenu(c: TcConversation, e: MouseEvent) {
+    e.preventDefault(); e.stopPropagation();
+    if (!c.member) return;
+    this.rowMenu.set({ c, x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 220) });
+  }
+  setUnread(c: TcConversation, on: boolean) {
+    this.rowMenu.set(null);
+    this.conversations.set(this.conversations().map(x => (x.id === c.id ? { ...x, markedUnread: on, ...(on ? {} : { unread: 0 }) } : x)));
+    if (on && c.id === this.currentId()) { this.currentId.set(null); this.messages.set([]); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }
+    this.api.settings(c.id, { markedUnread: on }).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
+    if (!on) { const last = c.lastMessage?.id; if (last) this.api.read(c.id, last).subscribe({ error: () => {} }); }
+  }
+  setArchived(c: TcConversation, on: boolean) {
+    this.rowMenu.set(null);
+    this.api.settings(c.id, { archived: on }).subscribe({
+      next: x => { this.replaceConv(x); this.flash(on ? 'Chat archived. It comes back when a new message arrives.' : 'Chat moved back to your list'); if (!this.archivedCount() && this.filter() === 'archived') this.filter.set('all'); },
+      error: e => this.fail(e),
+    });
+  }
+  setRule(key: 'onlyOwnersSend' | 'onlyOwnersAdd', on: boolean) {
+    const c = this.current(); if (!c) return;
+    this.api.rules(c.id, { [key]: on }).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
+  }
+
+  jumpTo(conversationId: number, messageId: number) {
+    this.findOpen.set(false);
+    const go = (tries: number) => {
+      const el = document.getElementById('msg-' + messageId);
+      if (el) { el.scrollIntoView({ block: 'center' }); this.highlightId.set(messageId); setTimeout(() => this.highlightId.set(null), 2500); return; }
+      if (tries > 0 && this.hasMore() && !this.loadingMsgs()) { this.loadOlder(); setTimeout(() => go(tries - 1), 500); }
+      else if (tries > 0 && this.loadingMsgs()) setTimeout(() => go(tries), 300);
+    };
+    if (this.currentId() !== conversationId) {
+      const c = this.conversations().find(x => x.id === conversationId);
+      if (!c) { this.flash('That chat is no longer available.'); return; }
+      this.open(c);
+    }
+    this.tab.set('chat');
+    setTimeout(() => go(8), 400);
+  }
+
+  // ── search inside a chat ────────────────────────────────────────────
+
+  toggleFind() { this.findOpen.set(!this.findOpen()); this.findQuery.set(''); this.findHits.set([]); if (this.findOpen()) setTimeout(() => (document.querySelector('.find-bar input') as HTMLInputElement | null)?.focus()); }
+  onFind(q: string) {
+    this.findQuery.set(q); clearTimeout(this.findTimer);
+    const c = this.current();
+    if (!c || q.trim().length < 2) { this.findHits.set([]); return; }
+    this.findTimer = setTimeout(() => this.api.search(c.id, q.trim()).subscribe({ next: h => this.findHits.set(h), error: () => {} }), 250);
+  }
+
+  // ── copy / forward ──────────────────────────────────────────────────
+
+  copyText(m: TcMessage) { navigator.clipboard?.writeText(m.text || m.attachment?.url || ''); this.flash('Copied'); }
+  startForward(m: TcMessage) { this.forwardMsg.set(m); this.forwardPick.set(new Set()); this.forwardQuery.set(''); }
+  toggleForward(id: number) { const s = new Set(this.forwardPick()); if (s.has(id)) s.delete(id); else s.add(id); this.forwardPick.set(s); }
+  doForward() {
+    const m = this.forwardMsg(); const ids = [...this.forwardPick()];
+    if (!m || !ids.length) return;
+    this.api.forward(m.id, ids).subscribe({
+      next: r => { this.forwardMsg.set(null); this.flash(r.count > 1 ? `Forwarded to ${r.count} chats` : 'Forwarded'); },
+      error: e => this.fail(e),
+    });
+  }
+
+  // ── group management ────────────────────────────────────────────────
+
+  pickPhoto() { this.photoInput?.nativeElement.click(); }
+  onPhoto(e: Event) {
+    const input = e.target as HTMLInputElement; const f = input.files?.[0]; input.value = '';
+    const c = this.current(); if (!f || !c) return;
+    if (!f.type.startsWith('image/')) { this.flash('Pick an image file.'); return; }
+    if (f.size > 5 * 1048576) { this.flash('Group photos can be up to 5 MB.'); return; }
+    const url = URL.createObjectURL(f);
+    this.photoUploading.set(url);
+    const done = () => { URL.revokeObjectURL(url); this.photoUploading.set(null); };
+    this.api.setPhoto(c.id, f).subscribe({ next: x => { done(); this.replaceConv(x); this.flash('Group photo updated'); }, error: err => { done(); this.fail(err); } });
+  }
+  removePerson(p: ViewPerson) {
+    const c = this.current(); if (!c || !confirm(`Remove ${p.name} from ${this.title(c)}?`)) return;
+    this.api.removeMember(c.id, p.id).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
+  }
+  toggleOwner(p: ViewPerson) {
+    const c = this.current(); if (!c) return;
+    this.api.setRole(c.id, p.id, p.owner ? 'MEMBER' : 'OWNER').subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
+  }
+
+  openNotice() { const n = this.notice(); if (!n) return; this.notice.set(null); if (!n.conversationId) return; this.showPage('chats'); this.jumpTo(n.conversationId, n.messageId); }
+  /** Clicking a reply's quote: go to the original; a photo opens in the viewer as well. */
+  openQuote(m: TcMessage, e: Event) {
+    e.stopPropagation();
+    const q = m.replyTo; if (!q) return;
+    const orig = this.messages().find(x => x.id === q.id);
+    if (orig && this.isImage(orig)) this.openViewer(orig);
+    else if (!orig && q.attachment && String(q.attachment.type || '').startsWith('image/')) this.viewer.set({ url: q.attachment.url, name: q.attachment.name, senderId: m.senderId, at: m.at });
+    this.jumpTo(m.conversationId, q.id);
+  }
+  quoteIsImage(q: { attachment?: { type: string } | null } | null) { return !!q?.attachment && String(q.attachment.type || '').startsWith('image/'); }
+
+  backToMira() { this.router.navigateByUrl('/dashboard'); }
 
   private fail(e: any) { this.flash(e?.error?.message || 'Something went wrong. Try again.'); }
   private flash(t: string) { this.toast.set(t); setTimeout(() => { if (this.toast() === t) this.toast.set(''); }, 2600); }
-  private scrollDown() { setTimeout(() => { const el = this.msgList?.nativeElement; if (el) el.scrollTop = el.scrollHeight; }); }
+  /**
+   * Scroll to the newest message and stay there while photos finish loading
+   * (they grow the list after the first scroll). Stops as soon as the user scrolls up.
+   */
+  private stickUntil = 0;
+  private stickBound = false;
+  private scrollDown() {
+    this.stickUntil = Date.now() + 4000;
+    const pin = () => { const el = this.msgList?.nativeElement; if (el && Date.now() < this.stickUntil) el.scrollTop = el.scrollHeight; };
+    setTimeout(() => {
+      const el = this.msgList?.nativeElement; if (!el) return;
+      if (!this.stickBound) {
+        this.stickBound = true;
+        el.addEventListener('load', pin, true); // img load events don't bubble; capture catches them
+        el.addEventListener('wheel', (e: WheelEvent) => { if (e.deltaY < 0) this.stickUntil = 0; }, { passive: true });
+        el.addEventListener('touchmove', () => { this.stickUntil = 0; }, { passive: true });
+      }
+      pin(); requestAnimationFrame(pin);
+    });
+  }
 }
