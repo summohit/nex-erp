@@ -1,0 +1,40 @@
+:host { display: block; min-height: 100vh; background: #f3f4f8; color: #1b1b1f; font-family: Inter, system-ui, -apple-system, sans-serif; }
+.g { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
+.g.in { padding: 0; background: #0b0b0d; color: #fff; justify-content: stretch; align-items: stretch; height: 100vh; }
+.g-card { width: min(420px, 100%); padding: 32px 30px; border-radius: 16px; background: #fff; box-shadow: 0 16px 48px rgba(20, 20, 40, .1); display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.g-logo { height: 34px; margin: 0 auto 6px; }
+.g-eyebrow { margin: 0; font-size: 13px; color: #6b6b78; }
+.g-card h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.g-sub { margin: 0 0 6px; font-size: 14px; line-height: 1.55; color: #55556a; }
+.g-card label { display: flex; flex-direction: column; gap: 5px; text-align: left; font-size: 13px; color: #55556a; }
+.g-card input { height: 42px; padding: 0 12px; border: 1px solid #d8d8e2; border-radius: 9px; font: inherit; font-size: 15px; color: #1b1b1f; outline: none; }
+.g-card input:focus { border-color: #4f52b2; }
+.g-dev { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.g-dev button { height: 40px; border: 1px solid #d8d8e2; border-radius: 9px; background: #fff; color: #1b1b1f; font: inherit; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.g-dev button.off { color: #a12b2b; border-color: #f0c9c9; background: #fdf4f4; }
+.g-err { margin: 0; font-size: 13px; color: #c4314b; text-align: left; }
+.g-btn { height: 44px; border: 0; border-radius: 9px; background: #4f52b2; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.g-btn:hover { background: #3f4196; }
+.g-link { border: 0; background: transparent; color: #4f52b2; font: inherit; font-size: 13.5px; cursor: pointer; }
+.g-foot { margin-top: 16px; font-size: 12px; color: #8a8a99; }
+.g-pulse { position: relative; width: 84px; height: 84px; margin: 8px auto; }
+.g-pulse span { position: relative; z-index: 1; width: 84px; height: 84px; border-radius: 50%; background: #4f52b2; color: #fff; font-size: 28px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.g-pulse::before, .g-pulse::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(79, 82, 178, .5); animation: g-ring 2s ease-out infinite; }
+.g-pulse::after { animation-delay: 1s; }
+@keyframes g-ring { from { transform: scale(1); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+.g-top { display: flex; align-items: center; gap: 10px; padding: 12px 18px; }
+.g-top b { font-size: 15px; font-weight: 600; }
+.g-top span { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: #2c2c33; color: #c8c8d2; }
+.g-grid { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 0 14px; grid-auto-rows: minmax(0, 1fr); }
+.g-cell { position: relative; min-height: 0; border-radius: 12px; background: #1e1e24; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 2px solid transparent; }
+.g-cell.speaking { border-color: #7f85f5; }
+.g-cell video { width: 100%; height: 100%; object-fit: cover; }
+.g-cell video.mirror { transform: scaleX(-1); }
+.g-av { width: 84px; height: 84px; border-radius: 50%; background: #4f52b2; font-size: 28px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.g-name { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 6px; background: rgba(0, 0, 0, .55); font-size: 12.5px; }
+.g-bar { display: flex; justify-content: center; gap: 14px; padding: 14px; }
+.g-bar button { width: 52px; height: 52px; border: 0; border-radius: 50%; background: #2c2c33; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.g-bar button.off { background: #f3f3f3; color: #1b1b1f; }
+.g-bar button.on { background: #5b5fc7; }
+.g-bar button.hang { width: 66px; border-radius: 26px; background: #d13438; }
+@media (prefers-reduced-motion: reduce) { .g-pulse::before, .g-pulse::after { animation: none; } }

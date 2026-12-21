@@ -76,9 +76,9 @@
           <span class="cw-tb-ic"><svg lucideMessageSquare size="18"></svg><small class="cw-unread" *ngIf="calls.chatUnread() && !calls.chatOpen()">{{ calls.chatUnread() > 9 ? '9+' : calls.chatUnread() }}</small></span><span>Chat</span>
         </button>
         <button type="button" class="cw-tb-btn" [class.on]="showPeople()" (click)="showPeople.set(!showPeople())" title="People on the call">
-          <span class="cw-tb-ic"><svg lucideUsers size="18"></svg><small class="cw-tb-count">{{ calls.tiles().length }}</small></span><span>People</span>
+          <span class="cw-tb-ic"><svg lucideUsers size="18"></svg><small class="cw-tb-count" [class.alert]="calls.lobby().length">{{ calls.lobby().length ? calls.lobby().length + ' waiting' : calls.tiles().length }}</small></span><span>People</span>
         </button>
-        <button type="button" class="cw-tb-btn" [class.on]="addOpen()" [disabled]="calls.phase() !== 'live' && calls.phase() !== 'outgoing'" (click)="openAdd()" title="Add people to the call">
+        <button type="button" class="cw-tb-btn" [class.on]="addOpen()" [disabled]="calls.phase() !== 'live' && calls.phase() !== 'outgoing'" (click)="calls.meeting() ? calls.copyMeetingLink() : openAdd()" [title]="calls.meeting() ? 'Copy the meeting invite' : 'Add people to the call'">
           <span class="cw-tb-ic"><svg lucideUserPlus size="18"></svg></span><span>Add</span>
         </button>
         <button type="button" class="cw-tb-btn" [class.on]="calls.handUp()" [disabled]="calls.phase() !== 'live'" (click)="calls.toggleHand()" [title]="calls.handUp() ? 'Lower hand' : 'Raise hand'">
@@ -190,6 +190,19 @@
 
     <!-- People list -->
     <aside class="cw-people" *ngIf="showPeople()">
+      <ng-container *ngIf="calls.meeting()?.isHost && calls.lobby().length">
+        <b class="cw-lobby-h">Waiting in the lobby · {{ calls.lobby().length }}</b>
+        <div class="cw-person cw-lobby" *ngFor="let g of calls.lobby()">
+          <span class="cw-p-av">{{ initials(g.name) }}</span><span class="cw-p-name">{{ g.name }} <small>guest</small></span>
+          <button type="button" class="cw-mini ok" (click)="calls.admit(g, true)">Admit</button>
+          <button type="button" class="cw-mini" (click)="calls.admit(g, false)">Deny</button>
+        </div>
+      </ng-container>
+      <div class="cw-host-row" *ngIf="calls.meeting() as m">
+        <button type="button" class="cw-mini" (click)="calls.copyMeetingLink()"><svg lucideLink size="13"></svg> Copy invite</button>
+        <button type="button" class="cw-mini" *ngIf="m.isHost" (click)="calls.muteAll()"><svg lucideMicOff size="13"></svg> Mute all</button>
+      </div>
+      <small class="cw-meet-id" *ngIf="calls.meeting() as m">Meeting ID {{ m.code }} · Passcode {{ m.passcode }}</small>
       <b>On the call · {{ calls.tiles().length }}</b>
       <div class="cw-person ringing" *ngFor="let p of ringTiles(); trackBy: trackRing"><span class="cw-p-av"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span><span class="cw-p-name">{{ p.name || 'Someone' }}</span><small>Ringing</small></div>
       <div class="cw-person" *ngFor="let t of calls.tiles(); trackBy: trackTile">
@@ -198,6 +211,7 @@
         <svg *ngIf="t.hand" lucideHand size="14" class="cw-hand"></svg>
         <svg *ngIf="!t.micOn" lucideMicOff size="14"></svg>
         <span class="cw-q" [ngClass]="'q' + t.quality" [title]="qualityLabel(t.quality)"><i *ngFor="let b of bars" [class.lit]="t.quality >= b"></i></span>
+        <button type="button" class="cw-icon cw-kick" *ngIf="calls.meeting()?.isHost && !t.local" title="Remove from meeting" [attr.aria-label]="'Remove ' + t.name" (click)="calls.removeFromMeeting(t)"><svg lucideUserX size="14"></svg></button>
       </div>
     </aside>
 

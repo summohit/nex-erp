@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { TeamChatCallsService } from './team-chat-calls.service';
+import { TeamChatMeetingsService } from './team-chat-meetings.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { TeamChatService, teamChatUpload } from './team-chat.service';
 
@@ -184,4 +185,32 @@ export class TeamChatPushController {
 
   @Post('read')
   read(@Body() body: any) { return this.chat.pushRead(String(body?.token || '')); }
+}
+
+/** MIRA Meet (21 Dec 2026): meeting links, scheduled meetings, join by ID, host lobby controls. */
+@Controller('team-chat/meetings')
+@UseGuards(AuthGuard)
+export class TeamChatMeetingsController {
+  constructor(private readonly meet: TeamChatMeetingsService) {}
+  @Get() list(@Request() req) { return this.meet.list(req.user); }
+  @Get('calendar') calendar(@Request() req, @Query() q: any) { return this.meet.calendar(req.user, q || {}); }
+  @Post('lookup') lookup(@Request() req, @Body() b: any) { return this.meet.lookup(req.user, b?.code, b?.passcode); }
+  @Post() create(@Request() req, @Body() b: any) { return this.meet.create(req.user, b || {}); }
+  @Patch(':id') update(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.meet.update(req.user, id, b || {}); }
+  @Delete(':id') cancel(@Request() req, @Param('id', ParseIntPipe) id: number, @Query('reason') reason?: string) { return this.meet.cancel(req.user, id, reason); }
+  @Post(':id/join') join(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.meet.join(req.user, id); }
+  @Get(':id/lobby') lobby(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.meet.lobby(req.user, id); }
+  @Post('guests/:gid/admit') admit(@Request() req, @Param('gid', ParseIntPipe) gid: number) { return this.meet.decide(req.user, gid, true); }
+  @Post('guests/:gid/deny') deny(@Request() req, @Param('gid', ParseIntPipe) gid: number) { return this.meet.decide(req.user, gid, false); }
+  @Post(':id/mute-all') muteAll(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.meet.muteAll(req.user, id); }
+  @Post(':id/remove') remove(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.meet.remove(req.user, id, b?.identity); }
+}
+
+/** Guest side of MIRA Meet: no login. Only the one meeting's title/host, a lobby request and its status. */
+@Controller('meet-guest')
+export class TeamChatMeetGuestController {
+  constructor(private readonly meet: TeamChatMeetingsService) {}
+  @Get('status/:secret') status(@Param('secret') secret: string) { return this.meet.guestStatus(secret); }
+  @Get(':code') info(@Param('code') code: string) { return this.meet.guestInfo(code); }
+  @Post(':code/knock') knock(@Param('code') code: string, @Body() b: any) { return this.meet.knock(code, b || {}); }
 }

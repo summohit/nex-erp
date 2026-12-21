@@ -177,6 +177,13 @@
       <a class="un-link">Read Announcement &rarr;</a>
     </section>
 
+    <!-- My Calendar moved to the top, right after the urgent notice (21 Dec 2026) -->
+    <section class="grid-12 existing-crm-sections dash-cal-top">
+      <div class="col-12">
+        <app-my-calendar></app-my-calendar>
+      </div>
+    </section>
+
     <!-- ====================================================================
          AGENDA STATUS BAR (FIGMA DESIGN)
          ==================================================================== -->
@@ -625,11 +632,6 @@
            managers (the card hides itself for everyone else). -->
       <app-people-watch-card></app-people-watch-card>
 
-      <section class="grid-12 existing-crm-sections">
-        <div class="col-12">
-          <app-my-calendar></app-my-calendar>
-        </div>
-      </section>
 
       <!-- Approval Requests, the same component as Delivery → Approval Requests -->
       <section class="dashboard-card dash-approvals" *ngIf="canSeeTeamAndOrg()">

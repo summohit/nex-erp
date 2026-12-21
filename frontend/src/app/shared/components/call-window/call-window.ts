@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Track } from 'livekit-client';
 import {
   LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp,
-  LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize,
+  LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, LucideLink, LucideUserX,
 } from '@lucide/angular';
 import { TeamChatService, TcPerson } from '../../../services/team-chat.service';
 import { TeamChatCallsService, fmt, CALL_EMOJIS, CallChatMsg } from '../../../services/team-chat-calls.service';
@@ -28,7 +28,7 @@ export class LkTrackDirective implements OnChanges, OnDestroy {
 @Component({
   selector: 'app-call-window',
   standalone: true,
-  imports: [CommonModule, LkTrackDirective, LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp, LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, FormsModule],
+  imports: [CommonModule, LkTrackDirective, LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp, LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, LucideLink, LucideUserX, FormsModule],
   templateUrl: './call-window.html',
   styleUrl: './call-window.css',
 })

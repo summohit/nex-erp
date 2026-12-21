@@ -456,6 +456,15 @@ export class MailService {
   }
 
   /** Personal reminder email (21 Dec 2026). */
+  /** MIRA Meet invite (21 Dec 2026): calendar file attached when scheduled. SMTP only — Brevo drops attachments. */
+  async sendMeetingInvite(params: { to: string; subject: string; html: string; ics: string | null }) {
+    const { to, subject, html, ics } = params;
+    return this.sendWithRetry({
+      from: `"MIRA Meet" <${this.fromEmail}>`, to, envelope: { from: this.fromEmail, to: [to] }, subject, html,
+      ...(ics ? { attachments: [{ filename: 'invite.ics', content: ics, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }] } : {}),
+    });
+  }
+
   async sendReminderEmail(params: { to: string; subject: string; html: string }) {
     return this.sendWithRetry({ from: `"MIRA" <${this.fromEmail}>`, to: params.to, envelope: { from: this.fromEmail, to: params.to }, subject: params.subject, html: params.html });
   }

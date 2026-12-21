@@ -7,7 +7,7 @@ import {
   LucideCake,
   LucideCalendar,
   LucideCalendarDays,
-  LucideCheckSquare,
+  LucideCheckSquare, LucideVideo,
   LucideChevronDown,
   LucideChevronLeft,
   LucideChevronRight,
@@ -29,7 +29,7 @@ import { environment } from '../../../environments/environment';
  * colour per kind of event, user avatars, and a Day Inspector drawer.
  */
 export type CalEvent = {
-  date: string; type: string; title: string; subtitle?: string;
+  date: string; type: string; title: string; subtitle?: string; cancelled?: boolean;
   avatarUrl?: string | null; mine?: boolean; link?: string; priority?: string;
 };
 type Cell = { date: string; day: number; monthShort: string; isFirstOfMonth: boolean; inMonth: boolean; weekend: boolean };
@@ -38,6 +38,7 @@ const KINDS: { type: string; label: string }[] = [
   { type: 'HOLIDAY', label: 'Holiday' },
   { type: 'LEAVE', label: 'Leave' },
   { type: 'TASK', label: 'My tasks' },
+  { type: 'MEETING', label: 'Meetings' },
   { type: 'SHIFT', label: 'My shift' },
   { type: 'DAY_OFF', label: 'Day off' },
   { type: 'BIRTHDAY', label: 'Birthday' },
@@ -63,7 +64,7 @@ const DEFAULT_HIDDEN = ['SHIFT'];
     LucideCake,
     LucideAward,
     LucideSparkles,
-    LucideCheckSquare,
+    LucideCheckSquare, LucideVideo,
     LucideClock,
     LucideCalendar,
     LucideUserCheck,
@@ -305,7 +306,10 @@ export class MyCalendarComponent implements OnInit, OnDestroy {
 
   open(e: CalEvent, ev?: Event) {
     if (ev) ev.stopPropagation();
-    if (e.link) this.router.navigateByUrl(e.link);
+    if (!e.link) return;
+    // Chat links open in the MIRA Chat tab: reuses it if it is already open, else opens a new tab (21 Dec 2026).
+    if (e.link.startsWith('/chat')) { window.open(e.link, 'mira-chat')?.focus(); return; }
+    this.router.navigateByUrl(e.link);
   }
 
   /** Whether a cell has a visible DAY_OFF event (shown as a compact header pill in month view). */

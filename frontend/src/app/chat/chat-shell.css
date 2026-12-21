@@ -1563,3 +1563,7 @@ h1, h2, h3, h4 { color:var(--t1); }
 :host(.dark) .call-live-txt small { color:#86b886; }
 @keyframes call-live-blink { 50% { opacity:.35; } }
 @media (prefers-reduced-motion: reduce) { .call-live-dot { animation:none; } }
+
+/* Links in Files (21 Dec 2026) */
+.file-thumb.link { color: var(--brand); }
+a.rail-btn { text-decoration: none; }

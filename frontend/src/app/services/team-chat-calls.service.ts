@@ -20,6 +20,10 @@ export interface CallHistoryRow {
   participants: { userId: number; name: string; avatarUrl: string | null; state: string }[];
 }
 /** One person on the call screen. */
+/** A MIRA Meet meeting the call window is in (21 Dec 2026). */
+export interface MeetRef { id: number; title: string; code: string; passcode: string; link: string; isHost: boolean; hostId: number }
+export interface LobbyGuest { id: number; name: string; at: string }
+
 export interface CallTile {
   id: string; userId: number; name: string; local: boolean; speaking: boolean; micOn: boolean;
   video: Track | null; screen: Track | null;
@@ -71,6 +75,10 @@ export class TeamChatCallsService {
   /** Calls going on in my chats (for "Join" banners). */
   live = signal<LiveCall[]>([]);
   handUp = signal(false);
+  // MIRA Meet
+  meeting = signal<MeetRef | null>(null);
+  lobby = signal<LobbyGuest[]>([]);
+  private meetApi = `${environment.apiUrl}/team-chat/meetings`;
   /** "Asha added you to a call" on the ring card when you were added mid-call. */
   ringNote = signal('');
   // in-call chat
@@ -105,6 +113,7 @@ export class TeamChatCallsService {
   init() {
     if (this.started) return;
     this.started = true;
+    this.notes.teamChat.subscribe((e: any) => { if (e?.kind === 'meet') this.zone.run(() => this.onMeet(e)); });
     this.notes.teamChat.subscribe((e: any) => { if (e?.kind === 'call') this.zone.run(() => { this.onEvent(e); this.trackLive(e); }); });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => this.zone.run(() => this.loadDevices()));
   }
@@ -237,7 +246,50 @@ export class TeamChatCallsService {
     });
   }
 
+  // ── MIRA Meet ──
+  /** Join a meeting (Meet page, a link or a meeting ID). */
+  joinMeeting(id: number, withVideo = true) {
+    if (this.phase() !== 'idle') { this.toast.error(this.meeting()?.id === id ? 'You are already in this meeting.' : 'You are already in a call.'); return; }
+    this.phase.set('connecting');
+    this.http.post<{ token: string; url: string; meeting: MeetRef; waiting: LobbyGuest[] }>(`${this.meetApi}/${id}/join`, {}).subscribe({
+      next: (r) => {
+        this.meeting.set(r.meeting); this.lobby.set(r.waiting || []);
+        this.call.set({ id: 0, conversationId: 0, kind: withVideo ? 'VIDEO' : 'AUDIO', status: 'ONGOING', startedById: r.meeting.hostId, createdAt: '', answeredAt: null, endedAt: null, durationSec: null, isGroup: true, groupName: r.meeting.title, groupAvatar: null, participants: [] });
+        this.peer.set({ name: r.meeting.title, avatarUrl: null });
+        this.startClock();
+        this.connect(r.url, r.token, withVideo).catch(() => this.reset('Could not join the meeting.'));
+      },
+      error: (e) => { this.phase.set('idle'); this.toast.error(e?.error?.message || 'Could not join the meeting.'); },
+    });
+  }
+  admit(g: LobbyGuest, yes = true) {
+    this.lobby.set(this.lobby().filter((x) => x.id !== g.id));
+    this.http.post(`${this.meetApi}/guests/${g.id}/${yes ? 'admit' : 'deny'}`, {}).subscribe({ error: (e) => this.toast.error(e?.error?.message || 'Could not update the lobby.') });
+  }
+  muteAll() {
+    const m = this.meeting(); if (!m) return;
+    this.http.post<{ muted: number }>(`${this.meetApi}/${m.id}/mute-all`, {}).subscribe({ next: (r) => this.toast.show(r.muted ? `Muted ${r.muted}` : 'Everyone is already muted.'), error: (e) => this.toast.error(e?.error?.message || 'Could not mute.') });
+  }
+  removeFromMeeting(t: CallTile) {
+    const m = this.meeting(); if (!m || t.local) return;
+    this.http.post(`${this.meetApi}/${m.id}/remove`, { identity: t.id }).subscribe({ next: () => this.toast.show(`${t.name} removed`), error: (e) => this.toast.error(e?.error?.message || 'Could not remove them.') });
+  }
+  copyMeetingLink() {
+    const m = this.meeting(); if (!m) return;
+    navigator.clipboard?.writeText(`${m.title}\nJoin: ${m.link}\nMeeting ID: ${m.code} · Passcode: ${m.passcode}`).then(() => this.toast.success('Invite copied'), () => this.toast.error('Could not copy.'));
+  }
+  private onMeet(e: any) {
+    if (e.what === 'lobby') {
+      if (this.meeting()?.id === e.meetingId) {
+        this.lobby.set(e.waiting || []);
+        if (e.knock) { this.toast.show(`${e.knock} is waiting in the lobby`); this.blip(); }
+      } else if (e.knock) this.toast.show(`${e.knock} is waiting to join "${e.title}". Join the meeting to let them in.`, { duration: 6000 });
+    }
+    if (e.what === 'soon' && this.meeting()?.id !== e.meetingId) this.toast.show(`📅 "${e.title}" starts soon. Open Meet to join.`, { duration: 8000 });
+  }
+
   hangup() {
+    if (this.meeting()) { this.reset(); return; }
     const c = this.call();
     if (c) this.http.post(`${this.api}/${c.id}/leave`, {}).subscribe({ error: () => {} });
     this.reset();
@@ -517,7 +569,7 @@ export class TeamChatCallsService {
     if (!room) { this.tiles.set([]); return; }
     const all: Participant[] = [room.localParticipant as LocalParticipant, ...Array.from(room.remoteParticipants.values())];
     this.tiles.set(all.map((p) => ({
-      id: p.identity, userId: Number(p.identity), name: p.name || 'Someone', local: p === room.localParticipant,
+      id: p.identity, userId: Number(p.identity) || 0, name: p.name || 'Someone', local: p === room.localParticipant,
       speaking: p.isSpeaking, micOn: p.isMicrophoneEnabled,
       video: p.getTrackPublication(Track.Source.Camera)?.track && !p.getTrackPublication(Track.Source.Camera)?.isMuted ? p.getTrackPublication(Track.Source.Camera)!.track! : null,
       screen: p.getTrackPublication(Track.Source.ScreenShare)?.track || null,
@@ -566,7 +618,7 @@ export class TeamChatCallsService {
     clearInterval(this.tick); this.tick = null;
     this.phase.set('idle'); this.call.set(null); this.peer.set(null); this.tiles.set([]);
     this.micOn.set(true); this.camOn.set(false); this.sharing.set(false); this.minimised.set(false);
-    this.startedAt.set(null); this.reconnecting.set(false); this.handUp.set(false); this.handPops.set([]); this.ringNote.set('');
+    this.startedAt.set(null); this.reconnecting.set(false); this.handUp.set(false); this.handPops.set([]); this.ringNote.set(''); this.meeting.set(null); this.lobby.set([]);
     // In-call chat ends with the call: nothing is kept.
     for (const m of this.chatMsgs()) if (m.file?.url) URL.revokeObjectURL(m.file.url);
     this.chatMsgs.set([]); this.chatOpen.set(false); this.chatUnread.set(0); this.chatBubbles.set([]); this.reactions.set([]); this.incomingFiles.clear(); this.handsBefore = new Set();

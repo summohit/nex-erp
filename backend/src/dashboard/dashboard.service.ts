@@ -1,3 +1,4 @@
+import { meetingOccurrences } from '../team-chat/team-chat-meetings.service';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { approvedOrRaisedBy } from '../projects/project-roles';
@@ -523,6 +524,20 @@ export class DashboardService {
     if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) throw new BadRequestException('Invalid range');
     if ((end.getTime() - start.getTime()) / 86400000 > 62) throw new BadRequestException('Range is limited to 62 days');
     const cal = await this.buildCalendar(user.companyId, user.employeeId ?? null, start, end);
+    // MIRA Meet (21 Dec 2026): my scheduled meetings.
+    try {
+      const meets = await this.prisma.teamChatMeeting.findMany({
+        where: { companyId: user.companyId, status: { in: ['ACTIVE', 'CANCELLED'] }, scheduled: true, OR: [{ hostId: user.sub }, { invites: { some: { userId: user.sub } } }] },
+        select: { id: true, title: true, scheduled: true, startAt: true, durationMin: true, repeat: true, weekDays: true, repeatUntil: true, hostId: true, status: true, cancelledAt: true, updatedAt: true }, take: 500,
+      });
+      const toEnd = new Date(end.getTime() + 86400000);
+      const events = cal.events as any[];
+      for (const m of meets) for (const at of meetingOccurrences(m, start, toEnd)) {
+        const t = at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+        const gone = m.status === 'CANCELLED';
+        events.push({ date: this.ymd(at), type: 'MEETING', title: gone ? `Cancelled: ${m.title}` : m.title, subtitle: gone ? `${t} · cancelled` : `${t} · ${m.durationMin} min${m.hostId === user.sub ? ' · you host' : ''}`, cancelled: gone, link: `/chat?page=meet&meet=${m.id}`, mine: true } as any);
+      }
+    } catch { /* meetings table not there yet */ }
     return { from, to, events: cal.events };
   }
 
@@ -633,6 +648,7 @@ export class DashboardService {
         mine: true
       });
     }
+
 
     return { startKey, endKey, events };
   }

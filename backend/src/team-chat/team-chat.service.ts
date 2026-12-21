@@ -1073,11 +1073,26 @@ export class TeamChatService implements OnModuleInit, OnModuleDestroy {
     const convs = await this.prisma.teamChatConversation.findMany({ where: { id: { in: convIds } }, include: { members: { where: { leftAt: null } } } });
     const people = await this.peopleById([...rows.map((r) => r.senderId), ...convs.flatMap((c) => c.members.map((m) => m.userId))]);
     const label = new Map(convs.map((c) => [c.id, c.isGroup ? (c.name || 'Group') : (people.get(c.members.find((m) => m.userId !== u.sub)?.userId ?? 0)?.name || 'Chat')]));
-    return rows.map((r) => ({
+    const files = rows.map((r) => ({
       id: r.id, conversationId: r.conversationId, chat: label.get(r.conversationId) || '', at: r.createdAt,
       from: people.get(r.senderId)?.name || '', mine: r.senderId === u.sub,
       url: r.attachmentUrl, name: fixName(r.attachmentName), size: r.attachmentSize, type: r.attachmentType,
     }));
+    // Links shared in chats (21 Dec 2026): one row per link, newest first.
+    const linkRows = await this.prisma.teamChatMessage.findMany({
+      where: { conversationId: { in: convIds }, deletedAt: null, text: { contains: 'http' } }, orderBy: { id: 'desc' }, take: 300,
+    });
+    const lp = await this.peopleById(linkRows.map((r) => r.senderId));
+    const links: any[] = [];
+    for (const r of linkRows) {
+      const found = Array.from(new Set(String(r.text || '').match(/\bhttps?:\/\/[^\s<>"')]+/gi) || [])).slice(0, 5);
+      for (const url of found) {
+        let name = url; try { const x = new URL(url); name = x.host + (x.pathname !== '/' ? x.pathname : ''); } catch { /* keep */ }
+        links.push({ id: r.id, conversationId: r.conversationId, chat: label.get(r.conversationId) || '', at: r.createdAt,
+          from: (people.get(r.senderId) || lp.get(r.senderId))?.name || '', mine: r.senderId === u.sub, url, name, size: 0, type: 'link' });
+      }
+    }
+    return [...files, ...links].sort((a, b) => +new Date(b.at) - +new Date(a.at));
   }
 
   /** For the header badge. */

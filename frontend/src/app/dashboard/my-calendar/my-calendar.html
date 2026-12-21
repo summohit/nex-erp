@@ -137,7 +137,7 @@
 
         <div class="mc-events">
           <div
-            class="mc-ev k-{{ e.type }}"
+            class="mc-ev k-{{ e.type }}" [class.is-cx]="e.cancelled"
             *ngFor="let e of shown(c.date); trackBy: trackByEvent"
             [class.mine]="e.mine"
             [class.clickable]="!!e.link"
@@ -160,6 +160,7 @@
               <span class="mc-ev-ico" *ngIf="!isPersonEvent(e)" aria-hidden="true">
                 <svg *ngIf="e.type === 'HOLIDAY'" lucideSparkles size="11"></svg>
                 <svg *ngIf="e.type === 'TASK'" lucideCheckSquare size="11"></svg>
+                <svg *ngIf="e.type === 'MEETING'" lucideVideo size="11"></svg>
                 <svg *ngIf="e.type === 'SHIFT'" lucideClock size="11"></svg>
                 <svg *ngIf="e.type === 'DAY_OFF'" lucideCalendar size="11"></svg>
               </span>
@@ -226,7 +227,7 @@
 
     <div class="mc-day-list" *ngIf="selectedEvents().length > 0">
       <div
-        class="mc-day-item k-{{ e.type }}"
+        class="mc-day-item k-{{ e.type }}" [class.is-cx]="e.cancelled"
         *ngFor="let e of selectedEvents()"
         [class.link]="!!e.link"
         (click)="open(e, $event)"
@@ -236,6 +237,7 @@
           <ng-container *ngIf="!e.avatarUrl">
             <svg *ngIf="e.type === 'HOLIDAY'" lucideSparkles size="15"></svg>
             <svg *ngIf="e.type === 'TASK'" lucideCheckSquare size="15"></svg>
+            <svg *ngIf="e.type === 'MEETING'" lucideVideo size="15"></svg>
             <svg *ngIf="e.type === 'SHIFT'" lucideClock size="15"></svg>
             <svg *ngIf="e.type === 'DAY_OFF'" lucideCalendar size="15"></svg>
             <span *ngIf="e.type === 'LEAVE' || e.type === 'BIRTHDAY' || e.type === 'ANNIVERSARY'">{{ initials(e.title) }}</span>

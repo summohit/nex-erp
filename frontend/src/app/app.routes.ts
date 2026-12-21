@@ -35,6 +35,8 @@ export const routes: Routes = [
   // Previous one-page landing, kept for comparison.
   { path: 'classic', loadComponent: () => import('./public/landing/landing').then(m => m.LandingComponent) },
   { path: 'login', loadComponent: loadAuth, data: { view: 'login' } },
+  // MIRA Meet guest page (21 Dec 2026): no login, only this one meeting.
+  { path: 'meet/:code', loadComponent: () => import('./meet-guest/meet-guest').then(m => m.MeetGuestComponent) },
   { path: 'signup', loadComponent: loadAuth, data: { view: 'register' } },
   { path: 'auth/check-email', loadComponent: () => import('./auth/check-email/check-email').then(m => m.CheckEmailComponent) },
   { path: 'auth/verify-email', loadComponent: () => import('./auth/verify-email/verify-email').then(m => m.VerifyEmailComponent) },

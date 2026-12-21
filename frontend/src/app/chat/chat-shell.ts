@@ -1,3 +1,4 @@
+import { MeetComponent } from './meet/meet';
 import { Component, computed, effect, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpEventType } from '@angular/common/http';
@@ -15,7 +16,7 @@ import {
   LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
   LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
   LucidePhoneIncoming, LucidePhoneOutgoing, LucidePhoneMissed, LucidePhoneOff,
-  LucideBookmark, LucideAlarmClock,
+  LucideBookmark, LucideAlarmClock, LucideCalendarClock, LucideCalendarDays,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { NotificationsService } from '../services/notifications.service';
@@ -71,7 +72,7 @@ export interface ViewPerson { id: number; name: string; initials: string; design
   standalone: true,
   host: { '[class.dark]': 'isDark()', '(document:keydown.escape)': 'onDocEsc()', '(document:keydown)': 'onDocKey($event)' },
   imports: [
-    CommonModule, FormsModule, DatePresetFilterComponent,
+MeetComponent,     CommonModule, FormsModule, DatePresetFilterComponent,
     LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
     LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
     LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
@@ -81,7 +82,7 @@ export interface ViewPerson { id: number; name: string; initials: string; design
     LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
     LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
     LucidePhoneIncoming, LucidePhoneOutgoing, LucidePhoneMissed, LucidePhoneOff,
-    LucideBookmark, LucideAlarmClock,
+    LucideBookmark, LucideAlarmClock, LucideCalendarClock, LucideCalendarDays,
   ],
   templateUrl: './chat-shell.html',
   styleUrl: './chat-shell.css',
@@ -90,6 +91,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   private auth = inject(AuthService);
   private sanitizer = inject(DomSanitizer);
   private reminders = inject(RemindersService);
+  /** Due today + overdue, for the Reminders rail button. */
+  remCount = computed(() => this.reminders.count());
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private api = inject(TeamChatService);
@@ -333,7 +336,11 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   lastMine = computed(() => [...this.messages()].reverse().find(m => this.isMe(m) && !m.deletedBy && m.kind !== 'SYSTEM' && m.kind !== 'CALL')?.id ?? 0);
 
   // Activity and Files pages (rail), 19 Dec 2026
-  page = signal<'chats' | 'activity' | 'files' | 'settings' | 'calls' | 'saved'>('chats');
+  page = signal<'chats' | 'activity' | 'files' | 'settings' | 'calls' | 'saved' | 'meet'>('chats');
+  /** Meeting to show from a link (/chat?page=meet&meet=ID). */
+  meetFocus = signal<number | null>(null);
+  /** Which Meet section the rail opened: Meet → links, Calendar → calendar view. */
+  meetTab = signal<'links' | 'calendar'>('links');
   // ── Everyday Messaging Power-Ups (21 Dec 2026): Quick Switcher, Saved Messages, Markdown, Drafts ──
   quickOpen = signal(false);
   quickQuery = signal('');
@@ -1011,10 +1018,11 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   activityNew = computed(() => this.activity().filter(a => +new Date(a.at) > this.activitySeen()).length);
   allFiles = signal<TcFile[]>([]);
   filesQuery = signal('');
-  filesKind = signal<'all' | 'docs' | 'photos'>('all');
+  filesKind = signal<'all' | 'docs' | 'photos' | 'links'>('all');
   filesShown = computed(() => {
     const q = this.filesQuery().trim().toLowerCase();
-    return this.allFiles().filter(f => (this.filesKind() === 'all' || (this.filesKind() === 'photos') === String(f.type || '').startsWith('image/')) &&
+    const k = this.filesKind(), kindOf = (f: TcFile) => f.type === 'link' ? 'links' : String(f.type || '').startsWith('image/') ? 'photos' : 'docs';
+    return this.allFiles().filter(f => (k === 'all' || kindOf(f) === k) &&
       (!q || f.name.toLowerCase().includes(q) || f.chat.toLowerCase().includes(q) || f.from.toLowerCase().includes(q)));
   });
   loadingPage = signal(false);
@@ -1076,6 +1084,13 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.destroyRef.onDestroy(() => { clearInterval(this.idleTimer); for (const ev of ['mousemove', 'keydown', 'mousedown', 'touchstart', 'focus']) window.removeEventListener(ev, this.markActive); });
     const wanted = Number(this.route.snapshot.queryParamMap.get('c')) || null;
     const wantedMsg = Number(this.route.snapshot.queryParamMap.get('m')) || null;
+    // MIRA Meet (21 Dec 2026): /chat?page=meet[&meet=ID][&join=ID]
+    if (this.route.snapshot.queryParamMap.get('page') === 'meet') {
+      this.meetFocus.set(Number(this.route.snapshot.queryParamMap.get('meet')) || null);
+      setTimeout(() => this.showPage('meet'));
+      const j = Number(this.route.snapshot.queryParamMap.get('join'));
+      if (j) setTimeout(() => this.calls.joinMeeting(j, true), 600);
+    }
     if (wanted && wantedMsg) this.pendingJump = { c: wanted, m: wantedMsg };
     this.loadList(wanted);
     if (typeof BroadcastChannel !== 'undefined') {
@@ -2064,7 +2079,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   // ── Activity / Files pages ───────────────────────────────────────────
 
-  showPage(p: 'chats' | 'activity' | 'files' | 'settings' | 'calls' | 'saved') {
+  showPage(p: 'chats' | 'activity' | 'files' | 'settings' | 'calls' | 'saved' | 'meet') {
     this.page.set(p);
     this.mobileDetail.set(false);
     this.showSide.set(false);

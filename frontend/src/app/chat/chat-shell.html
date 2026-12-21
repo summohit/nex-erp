@@ -133,6 +133,8 @@
         <span class="rail-count" *ngIf="totalUnread() > 0">{{ totalUnread() > 99 ? '99+' : totalUnread() }}</span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'calls'" title="Calls" data-label="Calls" (click)="showPage('calls')"><span class="rail-fill"><svg lucideVideo size="22"></svg></span>
         <span class="rail-count" *ngIf="missedCalls() > 0 && page() !== 'calls'">{{ missedCalls() > 99 ? '99+' : missedCalls() }}</span></button>
+      <button type="button" class="rail-btn" [class.on]="page() === 'meet' && meetTab() === 'links'" title="Meet" data-label="Meet" (click)="meetTab.set('links'); showPage('meet')"><span class="rail-fill"><svg lucideCalendarClock size="22"></svg></span></button>
+      <button type="button" class="rail-btn" [class.on]="page() === 'meet' && meetTab() === 'calendar'" title="Calendar" data-label="Calendar" (click)="meetTab.set('calendar'); showPage('meet')"><span class="rail-fill"><svg lucideCalendarDays size="22"></svg></span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'chats' && filter() === 'groups'" title="Groups" data-label="Groups" (click)="showPage('chats'); filter.set(filter() === 'groups' ? 'all' : 'groups')">
         <span class="rail-fill"><svg lucideUsersRound size="22"></svg></span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'files'" title="Files" data-label="Files" (click)="showPage('files')"><span class="rail-fill"><svg lucideFiles size="22"></svg></span></button>
@@ -140,6 +142,9 @@
         <span class="rail-count" *ngIf="activityNew() > 0 && page() !== 'activity'">{{ activityNew() > 99 ? '99+' : activityNew() }}</span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'saved'" title="Saved messages" data-label="Saved" (click)="showPage('saved')"><span class="rail-fill"><svg lucideBookmark size="21"></svg></span>
         <span class="rail-count saved-cnt" *ngIf="savedMsgs().length > 0 && page() !== 'saved'">{{ savedMsgs().length > 99 ? '99+' : savedMsgs().length }}</span></button>
+      <!-- Reminders (21 Dec 2026): opens the personal Reminders page in MIRA -->
+      <a class="rail-btn" href="/reminders" target="_blank" rel="noopener" title="Reminders" data-label="Reminders"><span class="rail-fill"><svg lucideAlarmClock size="21"></svg></span>
+        <span class="rail-count" *ngIf="remCount() > 0">{{ remCount() > 99 ? '99+' : remCount() }}</span></a>
       <span class="rail-spacer"></span>
 
     </nav>
@@ -337,6 +342,7 @@
         <button type="button" class="chip" [class.on]="filesKind() === 'all'" (click)="filesKind.set('all')">All</button>
         <button type="button" class="chip" [class.on]="filesKind() === 'docs'" (click)="filesKind.set('docs')">Documents</button>
         <button type="button" class="chip" [class.on]="filesKind() === 'photos'" (click)="filesKind.set('photos')">Photos</button>
+        <button type="button" class="chip" [class.on]="filesKind() === 'links'" (click)="filesKind.set('links')">Links</button>
       </div>
       <label class="files-find"><svg lucideSearch size="15"></svg><input [ngModel]="filesQuery()" (ngModelChange)="filesQuery.set($event)" placeholder="Filter by file, chat or person" aria-label="Filter files">
         <button *ngIf="filesQuery()" type="button" class="icon-btn" title="Clear" (click)="filesQuery.set('')"><svg lucideX size="14"></svg></button></label>
@@ -354,16 +360,16 @@
         <div class="list-blank" *ngIf="!loadingPage() && !filesShown().length">
           <span class="blank-ico"><svg lucideFiles size="26"></svg></span>
           <b>{{ allFiles().length ? 'No files match' : 'No files yet' }}</b>
-          <small>Photos and documents shared in your chats show here.</small>
+          <small>Photos, documents and links shared in your chats show here.</small>
         </div>
         <ng-container *ngFor="let sec of filesSections()">
           <div class="sec-label">{{ sec.label }}</div>
           <div class="file-row" *ngFor="let f of sec.items" (click)="jumpTo(f.conversationId, f.id)" title="Show in chat">
-            <span class="file-thumb" [class.doc]="!isImageFile(f)"><img *ngIf="isImageFile(f)" [src]="f.url" alt="" loading="lazy"><b *ngIf="!isImageFile(f)">{{ fileExt(f) }}</b></span>
+            <span class="file-thumb" [class.doc]="!isImageFile(f)" [class.link]="f.type === 'link'"><img *ngIf="isImageFile(f)" [src]="f.url" alt="" loading="lazy"><svg *ngIf="f.type === 'link'" lucideLink size="18"></svg><b *ngIf="!isImageFile(f) && f.type !== 'link'">{{ fileExt(f) }}</b></span>
             <span class="row-text">
               <span class="file-name">{{ f.name }}</span>
               <span class="row-preview"><b>{{ f.mine ? 'You' : f.from }}</b> in {{ f.chat }}</span>
-              <span class="file-meta">{{ clock(f.at) }} · {{ sizeMb(f.size) }} MB</span>
+              <span class="file-meta">{{ clock(f.at) }}{{ f.type === 'link' ? ' · Link' : ' · ' + sizeMb(f.size) + ' MB' }}</span>
             </span>
             <a class="icon-btn file-dl" [href]="f.url" target="_blank" rel="noopener" title="Open or download" (click)="$event.stopPropagation()"><svg lucideDownload size="16"></svg></a>
           </div>
@@ -486,7 +492,7 @@
 
     <!-- Conversation -->
     <ng-container *ngIf="page() !== 'settings'">
-    <main class="chat-main compose-new" *ngIf="composing()">
+    <main class="chat-main compose-new" *ngIf="page() !== 'meet' && composing()">
       <div class="to-bar">
         <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
         <span class="to-label">To:</span>
@@ -537,11 +543,12 @@
         </div></div></div>
       </div>
     </main>
-    <main class="chat-main empty" *ngIf="!composing() && !current() && !loading()">
+    <main class="chat-main empty" *ngIf="page() !== 'meet' && !composing() && !current() && !loading()">
       <div class="new-empty"><img [src]="chatIcon" alt="" width="160" height="160"><h3>Welcome to MIRA Chat</h3><p>Pick a chat on the left, or start a new one.</p>
         <button type="button" class="btn-primary" (click)="startCompose()">New chat</button></div>
     </main>
-    <main class="chat-main" *ngIf="!composing() && current() as c">
+    <app-meet *ngIf="page() === 'meet'" [focusId]="meetFocus()" [startTab]="meetTab()"></app-meet>
+    <main class="chat-main" *ngIf="page() !== 'meet' && !composing() && current() as c">
       <div class="conv-head">
         <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
         <span *ngIf="c.isGroup" class="avatar group-av"><img *ngIf="c.avatarUrl" [src]="c.avatarUrl" alt=""><svg *ngIf="!c.avatarUrl" lucideUsers size="17"></svg></span>
@@ -1433,7 +1440,7 @@
       <div class="pick-list">
         <label *ngFor="let p of pickable()">
           <input [type]="modalGroup() ? 'checkbox' : 'radio'" name="pick" [checked]="picked().has(p.userId)" (change)="togglePick(p.userId)">
-          <span class="avatar xs" [style.background]="person(p.userId).color[0]" [style.color]="person(p.userId).color[1]">{{ initials(p.name) }}</span>
+          <span class="avatar xs" [style.background]="person(p.userId).color[0]" [style.color]="person(p.userId).color[1]"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span>
           {{ p.name }}<small>{{ p.designation }}</small>
         </label>
       </div>

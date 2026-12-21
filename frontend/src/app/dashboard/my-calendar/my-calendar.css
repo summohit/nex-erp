@@ -1108,3 +1108,14 @@
   }
 }
 
+
+/* MIRA Meet meetings (21 Dec 2026) */
+.k-MEETING {
+  --c: #5b5fc7;
+  --tx: #3b3f9e;
+  --bg: #eef0ff;
+  --bd: #c9cbf5;
+}
+
+/* Cancelled meetings stay visible, crossed out (21 Dec 2026) */
+.mc-ev.is-cx, .mc-day-item.is-cx { opacity: .6; text-decoration: line-through; }

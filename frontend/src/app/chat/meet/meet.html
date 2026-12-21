@@ -1,0 +1,408 @@
+<div class="mt">
+  <nav class="mt-nav" aria-label="Meet">
+    <div class="mt-nav-head">
+      <h1>Meet</h1>
+      <span class="mt-nav-sub">Meetings &amp; instant links</span>
+    </div>
+    <button type="button" [class.on]="tab() === 'links'" (click)="setTab('links')">
+      <span class="mt-nav-ic"><svg lucideLink size="16"></svg></span>
+      <span class="mt-nav-lbl">Meeting links</span>
+      <small *ngIf="links().length">{{ links().length }}</small>
+    </button>
+    <button type="button" [class.on]="tab() === 'scheduled'" (click)="setTab('scheduled')">
+      <span class="mt-nav-ic"><svg lucideCalendar size="16"></svg></span>
+      <span class="mt-nav-lbl">Scheduled</span>
+      <small *ngIf="scheduled().length">{{ scheduled().length }}</small>
+    </button>
+    <button type="button" [class.on]="tab() === 'calendar'" (click)="setTab('calendar')">
+      <span class="mt-nav-ic"><svg lucideCalendarDays size="16"></svg></span>
+      <span class="mt-nav-lbl">Calendar view</span>
+    </button>
+    <button type="button" [class.on]="tab() === 'cancelled'" (click)="setTab('cancelled')">
+      <span class="mt-nav-ic"><svg lucideTrash2 size="16"></svg></span>
+      <span class="mt-nav-lbl">Cancelled</span>
+      <small class="muted" *ngIf="cancelledRows().length">{{ cancelledRows().length }}</small>
+    </button>
+  </nav>
+
+  <section class="mt-main">
+    <div class="mt-actions">
+      <button type="button" class="mt-big primary" (click)="openCreate(tab() !== 'links')">
+        <span class="mt-big-ic">
+          <svg *ngIf="tab() === 'links'" lucideLink size="20"></svg>
+          <svg *ngIf="tab() !== 'links'" lucideCalendar size="20"></svg>
+        </span>
+        <span class="mt-big-txt">
+          <b>{{ tab() === 'links' ? 'Create a meeting link' : 'Schedule a meeting' }}</b>
+          <small>{{ tab() === 'links' ? 'Start now or share a reusable link with anyone' : 'Set a date, invite teammates & send calendar files' }}</small>
+        </span>
+      </button>
+
+      <div class="mt-pop-wrap">
+        <button type="button" class="mt-big" [class.on]="joinOpen()" (click)="openJoin()">
+          <span class="mt-big-ic"><svg lucideHash size="20"></svg></span>
+          <span class="mt-big-txt">
+            <b>Join with a meeting ID</b>
+            <small>Enter a 9-digit meeting ID and passcode</small>
+          </span>
+        </button>
+        <div class="mt-pop-backdrop" *ngIf="joinOpen()" (click)="joinOpen.set(false)"></div>
+        <div class="mt-pop" *ngIf="joinOpen()" role="dialog" aria-label="Join a meeting with an ID">
+          <div class="mt-pop-head">
+            <div class="mt-pop-title">
+              <span class="mt-head-ic"><svg lucideHash size="15"></svg></span>
+              <div>
+                <b>Join with a meeting ID</b>
+                <small>From a MIRA Meet invite or chat</small>
+              </div>
+            </div>
+            <button type="button" class="mt-x" aria-label="Close" (click)="joinOpen.set(false)"><svg lucideX size="16"></svg></button>
+          </div>
+          <label><span class="mt-ltxt">Meeting ID <i class="mt-req">*</i></span>
+            <input id="mtj-code" class="mt-mono" [class.bad]="jErrs()['code']" [ngModel]="jCode()" (ngModelChange)="jCode.set($event); jErr.set(''); clearJErr('code')" inputmode="numeric" maxlength="13" placeholder="482 913 207" (keydown.enter)="joinById()">
+            <small class="mt-ferr" *ngIf="jErrs()['code']">{{ jErrs()['code'] }}</small>
+          </label>
+          <label><span class="mt-ltxt">Passcode <i class="mt-req">*</i></span>
+            <input id="mtj-pass" [class.bad]="jErrs()['pass']" [ngModel]="jPass()" (ngModelChange)="jPass.set($event); jErr.set(''); clearJErr('pass')" maxlength="12" placeholder="Enter passcode" (keydown.enter)="joinById()">
+            <small class="mt-ferr" *ngIf="jErrs()['pass']">{{ jErrs()['pass'] }}</small>
+          </label>
+          <p class="mt-err" *ngIf="jErr()">{{ jErr() }}</p>
+          <button type="button" class="mt-btn primary wide" [disabled]="joining()" (click)="joinById()">
+            <span class="mt-spin" *ngIf="joining()"></span>
+            <svg *ngIf="!joining()" lucideVideo size="15"></svg>
+            <span>{{ joining() ? 'Joining…' : 'Join meeting' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading skeletons -->
+    <div class="mt-grid" *ngIf="loading() && (tab() === 'links' || tab() === 'scheduled')" aria-busy="true" aria-label="Loading meetings">
+      <div class="mt-card mt-skel-card" *ngFor="let k of [1,2,3]">
+        <div class="mt-card-top">
+          <span class="mt-skel mt-skel-ic"></span>
+          <span class="mt-skel mt-skel-pill"></span>
+        </div>
+        <span class="mt-skel mt-skel-h"></span>
+        <span class="mt-skel mt-skel-s"></span>
+        <div class="mt-card-btns">
+          <span class="mt-skel mt-skel-b"></span>
+          <span class="mt-skel mt-skel-b"></span>
+        </div>
+      </div>
+    </div>
+    <div class="mt-cx-list" *ngIf="loading() && tab() === 'cancelled'" aria-busy="true" aria-label="Loading cancelled meetings">
+      <div class="mt-cx mt-skel-card" *ngFor="let k of [1,2,3]">
+        <span class="mt-skel mt-skel-ic"></span>
+        <div class="mt-cx-main">
+          <span class="mt-skel mt-skel-h" style="width: 38%"></span>
+          <span class="mt-skel mt-skel-s" style="width: 62%"></span>
+        </div>
+        <div class="mt-cx-when">
+          <span class="mt-skel mt-skel-pill" style="width: 110px"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Meeting links -->
+    <ng-container *ngIf="tab() === 'links' && !loading()">
+      <div class="mt-sec-head" *ngIf="links().length">
+        <b>Your meeting links</b>
+        <span class="mt-sec-cnt">{{ links().length }} active</span>
+      </div>
+      <div class="mt-grid" *ngIf="links().length">
+        <ng-container *ngFor="let m of links(); trackBy: trackId"><ng-container *ngTemplateOutlet="card; context: { $implicit: m }"></ng-container></ng-container>
+      </div>
+      <div class="mt-empty" *ngIf="!links().length">
+        <span class="mt-empty-ic"><svg lucideVideo size="28"></svg></span>
+        <b>Create your first meeting link</b>
+        <span>Share it with anyone — company teammates join straight away, while outside guests wait in the lobby until you let them in.</span>
+        <div class="mt-empty-pills">
+          <span><svg lucideUsers size="13"></svg> Team joins instantly</span>
+          <span><svg lucideDoorOpen size="13"></svg> Guest lobby control</span>
+          <span><svg lucideCopy size="13"></svg> 1-click invite link</span>
+        </div>
+        <button type="button" class="mt-btn primary mt-empty-cta" (click)="openCreate(false)">
+          <svg lucideLink size="15"></svg>
+          <span>Create a meeting link</span>
+        </button>
+      </div>
+    </ng-container>
+
+    <!-- Scheduled -->
+    <ng-container *ngIf="tab() === 'scheduled' && !loading()">
+      <div class="mt-sec-head">
+        <b>Scheduled meetings</b>
+        <button type="button" class="mt-link" (click)="setTab('calendar')"><svg lucideCalendarDays size="15"></svg>Open calendar view</button>
+      </div>
+      <div class="mt-day" *ngFor="let g of scheduledGroups()">
+        <h3>{{ g.day }}</h3>
+        <div class="mt-grid"><ng-container *ngFor="let m of g.items; trackBy: trackId"><ng-container *ngTemplateOutlet="card; context: { $implicit: m }"></ng-container></ng-container></div>
+      </div>
+      <div class="mt-empty" *ngIf="!scheduled().length">
+        <span class="mt-empty-ic"><svg lucideCalendar size="28"></svg></span>
+        <b>Nothing scheduled yet</b>
+        <span>Schedule a meeting and everyone invited gets a bell notification, an email with a calendar file, and a reminder 10 minutes before.</span>
+        <button type="button" class="mt-btn primary mt-empty-cta" (click)="openCreate(true)">
+          <svg lucideCalendar size="15"></svg>
+          <span>Schedule a meeting</span>
+        </button>
+      </div>
+    </ng-container>
+
+    <!-- Cancelled: kept as a record with time, who and why -->
+    <ng-container *ngIf="tab() === 'cancelled' && !loading()">
+      <div class="mt-sec-head">
+        <b>Cancelled meetings</b>
+        <span class="mt-sec-cnt" *ngIf="cancelledRows().length">{{ cancelledRows().length }} {{ cancelledRows().length === 1 ? 'record' : 'records' }}</span>
+      </div>
+      <div class="mt-cx-list" *ngIf="cancelledRows().length">
+        <div class="mt-cx" *ngFor="let m of cancelledRows(); trackBy: trackId">
+          <span class="mt-cx-ic"><svg lucideTrash2 size="16"></svg></span>
+          <div class="mt-cx-main">
+            <div class="mt-cx-top">
+              <b>{{ m.title }}</b>
+              <span class="mt-code-pill">#{{ m.code }}</span>
+            </div>
+            <div class="mt-cx-meta">
+              <span><svg lucideClock size="12"></svg>{{ m.scheduled && m.startAt ? 'Was set for ' + stamp(m.startAt) : 'Meeting link' }}</span>
+              <span><svg lucideUsers size="12"></svg>Host: {{ m.isHost ? 'You' : m.hostName }}</span>
+            </div>
+            <div *ngIf="m.cancelReason" class="mt-cx-why">Reason: {{ m.cancelReason }}</div>
+          </div>
+          <div class="mt-cx-when">
+            <span class="mt-cx-badge">Cancelled {{ stamp(m.cancelledAt) }}</span>
+            <small>by {{ m.cancelledByName || m.hostName }}</small>
+          </div>
+        </div>
+      </div>
+      <div class="mt-empty" *ngIf="!cancelledRows().length">
+        <span class="mt-empty-ic"><svg lucideCalendar size="28"></svg></span>
+        <b>No cancelled meetings</b>
+        <span>When a meeting is cancelled it stays here with the time, who cancelled it and the reason.</span>
+      </div>
+    </ng-container>
+
+    <!-- Calendar -->
+    <div class="mt-cal" *ngIf="tab() === 'calendar'">
+      <div class="mt-cal-head">
+        <button type="button" class="mt-btn" (click)="thisMonth()">Today</button>
+        <div class="mt-cal-nav">
+          <button type="button" class="mt-x" aria-label="Previous month" (click)="moveMonth(-1)"><svg lucideChevronLeft size="18"></svg></button>
+          <button type="button" class="mt-x" aria-label="Next month" (click)="moveMonth(1)"><svg lucideChevronRight size="18"></svg></button>
+        </div>
+        <b>{{ month() | date: 'MMMM y' }}</b>
+        <span class="mt-cal-loading" *ngIf="calLoading()"><span class="mt-spin dark"></span>Loading…</span>
+        <div class="mt-cal-legend">
+          <span><i class="lg-dot host"></i>Hosting</span>
+          <span><i class="lg-dot inv"></i>Invited</span>
+          <span><i class="lg-dot cx"></i>Cancelled</span>
+        </div>
+      </div>
+      <div class="mt-cal-wrap" [class.is-loading]="calLoading()">
+        <div class="mt-cal-bar" *ngIf="calLoading()"></div>
+        <div class="mt-cal-grid">
+          <span class="mt-cal-dow" *ngFor="let d of days">{{ d }}</span>
+          <div class="mt-cal-cell" *ngFor="let c of calCells()" [class.out]="!c.inMonth" [class.today]="c.today">
+            <span class="mt-cal-n">{{ c.date.getDate() }}</span>
+            <ng-container *ngIf="calLoading() && !slots().length && (c.date.getDate() === 10 || c.date.getDate() === 18 || c.date.getDate() === 22)">
+              <span class="mt-skel mt-cal-skel"></span>
+            </ng-container>
+            <button type="button" class="mt-cal-ev" *ngFor="let s of c.items.slice(0, 3)" [class.host]="s.isHost && !s.cancelled" [class.cx]="s.cancelled" (click)="openSlot(s, $event)" [title]="s.title">
+              <i>{{ slotTime(s) }}</i> {{ s.title }}
+            </button>
+            <small *ngIf="c.items.length > 3">+{{ c.items.length - 3 }} more</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<ng-template #card let-m>
+  <article class="mt-card" [class.live]="isLiveNow(m)">
+    <div class="mt-card-top">
+      <span class="mt-card-ic" [class.sched]="m.scheduled">
+        <svg *ngIf="!m.scheduled" lucideLink size="18"></svg>
+        <svg *ngIf="m.scheduled" lucideCalendar size="18"></svg>
+      </span>
+      <span class="mt-tag live" *ngIf="isLiveNow(m)"><i class="mt-dot"></i>Starting now</span>
+      <span class="mt-tag wait" *ngIf="m.waiting"><svg lucideDoorOpen size="12"></svg>{{ m.waiting }} waiting</span>
+      <span class="mt-code-pill" *ngIf="m.code && !isLiveNow(m) && !m.waiting">#{{ m.code }}</span>
+      <div class="mt-menu-wrap">
+        <button type="button" class="mt-x" aria-label="More" (click)="menuFor.set(menuFor() === m.id ? null : m.id)"><svg lucideEllipsis size="18"></svg></button>
+        <div class="mt-menu" *ngIf="menuFor() === m.id" (mouseleave)="menuFor.set(null)">
+          <button type="button" (click)="copyId(m)"><svg lucideCopy size="15"></svg>Copy meeting ID</button>
+          <button type="button" *ngIf="m.isHost" (click)="edit(m)"><svg lucidePencil size="15"></svg>Edit</button>
+          <button type="button" *ngIf="m.isHost" class="danger" (click)="cancel(m)"><svg lucideTrash2 size="15"></svg>Cancel meeting</button>
+        </div>
+      </div>
+    </div>
+    <b class="mt-card-title">{{ m.title }}</b>
+    <span class="mt-card-sub"><svg lucideClock size="12"></svg>{{ m.scheduled ? when(m) : ago(m.createdAt) }}</span>
+    <span class="mt-card-meta">
+      <span *ngIf="m.repeat !== 'NONE'"><svg lucideRepeat size="12"></svg>{{ repeatText(m) }}</span>
+      <span *ngIf="m.invites.length"><svg lucideUsers size="12"></svg>{{ m.invites.length }} invited</span>
+      <span *ngIf="!m.isHost">Host: {{ m.hostName }}</span>
+    </span>
+    <div class="mt-card-btns">
+      <button type="button" class="mt-btn" [class.primary]="isLiveNow(m)" (click)="join(m)"><svg lucideVideo size="14"></svg>Join</button>
+      <button type="button" class="mt-btn" (click)="share(m)"><svg lucideCopy size="14"></svg>Share link</button>
+    </div>
+  </article>
+</ng-template>
+
+<!-- Create / edit drawer -->
+<div class="mt-scrim" *ngIf="formOpen()" (click)="formOpen.set(false)"></div>
+<aside class="mt-form" *ngIf="formOpen()" role="dialog" [attr.aria-label]="editId() ? 'Edit meeting' : 'Create a meeting'">
+  <div class="mt-pop-head">
+    <div class="mt-pop-title">
+      <span class="mt-head-ic primary">
+        <svg *ngIf="!f().scheduled" lucideLink size="16"></svg>
+        <svg *ngIf="f().scheduled" lucideCalendar size="16"></svg>
+      </span>
+      <div>
+        <b>{{ editId() ? 'Edit meeting' : f().scheduled ? 'Schedule a meeting' : 'Create a meeting link' }}</b>
+        <small>{{ f().scheduled ? 'Sends invites, calendar file & 10-min reminder' : 'Reusable link · share with teammates or guests' }}</small>
+      </div>
+    </div>
+    <button type="button" class="mt-x" aria-label="Close" (click)="formOpen.set(false)"><svg lucideX size="18"></svg></button>
+  </div>
+  <div class="mt-form-body">
+    <label><span class="mt-ltxt">Title <i class="mt-req">*</i></span>
+      <input id="mtf-title" [class.bad]="errs()['title']" [ngModel]="f().title" (ngModelChange)="set('title', $event)" maxlength="150" placeholder="Weekly site review">
+      <small class="mt-ferr" *ngIf="errs()['title']">{{ errs()['title'] }}</small>
+    </label>
+
+    <div class="mt-field-blk">
+      <span class="mt-lab">When</span>
+      <div class="mt-seg">
+        <button type="button" [class.on]="!f().scheduled" (click)="set('scheduled', false)">
+          <svg lucideLink size="14"></svg>
+          <span>Use anytime</span>
+        </button>
+        <button type="button" [class.on]="f().scheduled" (click)="set('scheduled', true)">
+          <svg lucideCalendar size="14"></svg>
+          <span>Schedule for later</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mt-sched-box" *ngIf="f().scheduled">
+      <div class="mt-row">
+        <label><span class="mt-ltxt">Date <i class="mt-req">*</i></span><input id="mtf-date" type="date" [min]="editId() ? null : todayYmd()" [class.bad]="errs()['date']" [ngModel]="f().date" (ngModelChange)="set('date', $event)"><small class="mt-ferr" *ngIf="errs()['date']">{{ errs()['date'] }}</small></label>
+        <label><span class="mt-ltxt">Start <i class="mt-req">*</i></span><input id="mtf-time" type="time" [class.bad]="errs()['time']" [ngModel]="f().time" (ngModelChange)="set('time', $event)"><small class="mt-ferr" *ngIf="errs()['time']">{{ errs()['time'] }}</small></label>
+        <label><span class="mt-ltxt">Length <i class="mt-req">*</i></span>
+          <select [ngModel]="f().durationMin" (ngModelChange)="set('durationMin', +$event)">
+            <option [ngValue]="15">15 min</option><option [ngValue]="30">30 min</option><option [ngValue]="45">45 min</option><option [ngValue]="60">1 hour</option><option [ngValue]="90">1.5 hours</option><option [ngValue]="120">2 hours</option><option [ngValue]="180">3 hours</option>
+          </select>
+        </label>
+      </div>
+      <label>Repeat
+        <select [ngModel]="f().repeat" (ngModelChange)="set('repeat', $event)">
+          <option value="NONE">Does not repeat</option><option value="DAILY">Every day</option><option value="WEEKDAYS">Every weekday (Mon–Fri)</option><option value="WEEKLY">Every week</option><option value="MONTHLY">Every month</option>
+        </select>
+      </label>
+      <div class="mt-days" *ngIf="f().repeat === 'WEEKLY'" id="mtf-days" tabindex="-1" [class.bad]="errs()['days']">
+        <button type="button" *ngFor="let d of days; let i = index" [class.on]="f().weekDays.includes(i)" (click)="toggleDay(i)">{{ d.slice(0, 2) }}</button>
+      </div>
+      <small class="mt-ferr" *ngIf="errs()['days']">{{ errs()['days'] }}</small>
+      <label *ngIf="f().repeat !== 'NONE'">Repeat until (optional)<input id="mtf-until" type="date" [min]="untilMin()" [class.bad]="errs()['until']" [ngModel]="f().repeatUntil" (ngModelChange)="set('repeatUntil', $event)"><small class="mt-ferr" *ngIf="errs()['until']">{{ errs()['until'] }}</small></label>
+    </div>
+
+    <div class="mt-field-blk">
+      <span class="mt-lab">Invite people</span>
+    <small class="mt-hint">Each person you add gets a chat message from you with the join link, plus a bell notification.</small>
+      <div class="mt-find"><svg lucideSearch size="15"></svg><input [ngModel]="pq()" (ngModelChange)="pq.set($event)" placeholder="Search people in the company"></div>
+      <div class="mt-hits" *ngIf="peopleHits().length">
+        <button type="button" *ngFor="let p of peopleHits()" (click)="addPerson(p)"><span class="mt-av"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span>{{ p.name }}<small>{{ p.designation }}</small></button>
+      </div>
+      <div class="mt-chips" *ngIf="f().userIds.length || f().emails.length">
+        <span class="mt-chip" *ngFor="let p of pickedPeople()">{{ p.name }}<button type="button" [attr.aria-label]="'Remove ' + p.name" (click)="dropPerson(p.userId)"><svg lucideX size="12"></svg></button></span>
+        <span class="mt-chip guest" *ngFor="let e of f().emails"><svg lucideMail size="12"></svg>{{ e }}<button type="button" [attr.aria-label]="'Remove ' + e" (click)="dropEmail(e)"><svg lucideX size="12"></svg></button></span>
+      </div>
+      <div class="mt-find" [class.bad]="errs()['email']"><svg lucideMail size="15"></svg><input id="mtf-email" [ngModel]="emailDraft()" (ngModelChange)="emailDraft.set($event); formErr.set(''); clearErr('email')" (keydown.enter)="addEmail()" placeholder="Outside guests: type an email and press Enter"></div>
+      <small class="mt-ferr" *ngIf="errs()['email']">{{ errs()['email'] }}</small>
+    </div>
+
+    <label>Notes (optional)<textarea rows="2" [ngModel]="f().notes" (ngModelChange)="set('notes', $event)" maxlength="2000" placeholder="Agenda, documents to read first"></textarea></label>
+
+    <div class="mt-checks">
+      <label class="mt-check-card">
+        <input type="checkbox" [ngModel]="f().sendEmail" (ngModelChange)="set('sendEmail', $event)">
+        <span>
+          <b>Email the invite{{ f().scheduled ? ' with a calendar file' : '' }}</b>
+          <small>Sends joining link{{ f().scheduled ? ' and .ics invite' : '' }} to all attendees</small>
+        </span>
+      </label>
+      <label class="mt-check-card">
+        <input type="checkbox" [ngModel]="f().lobby" (ngModelChange)="set('lobby', $event)">
+        <span>
+          <b>Guests wait in the lobby</b>
+          <small>Outside guests wait until you admit them; teammates join directly</small>
+        </span>
+      </label>
+    </div>
+    <p class="mt-err" *ngIf="formErr()">{{ formErr() }}</p>
+  </div>
+  <div class="mt-form-foot">
+    <button type="button" class="mt-btn" (click)="formOpen.set(false)">Cancel</button>
+    <button type="button" class="mt-btn primary" [disabled]="saving()" (click)="save()">
+      <span class="mt-spin" *ngIf="saving()"></span>
+      <svg *ngIf="!saving() && !f().scheduled" lucideLink size="14"></svg>
+      <svg *ngIf="!saving() && f().scheduled" lucideCalendar size="14"></svg>
+      <span>{{ saving() ? 'Saving…' : editId() ? 'Save changes' : f().scheduled ? 'Schedule and copy link' : 'Create and copy link' }}</span>
+    </button>
+  </div>
+</aside>
+
+<!-- Meeting details from the calendar (21 Dec 2026) -->
+<div class="mt-scrim light" *ngIf="detail()" (click)="detail.set(null)"></div>
+<div class="mt-detail" *ngIf="detail() as d" role="dialog" [attr.aria-label]="d.m.title">
+  <div class="mt-d-head">
+    <span class="mt-head-ic" [class.primary]="d.m.status !== 'CANCELLED'" [class.cx]="d.m.status === 'CANCELLED'">
+      <svg lucideCalendar size="17"></svg>
+    </span>
+    <div class="mt-d-htxt">
+      <b>{{ d.m.title }}</b>
+      <span class="mt-d-status" [class.cx]="d.m.status === 'CANCELLED'" [class.live]="d.m.status !== 'CANCELLED' && isLiveNow(d.m)">
+        {{ d.m.status === 'CANCELLED' ? 'Cancelled' : isLiveNow(d.m) ? 'Starting now' : 'Scheduled meeting' }}
+      </span>
+    </div>
+    <button type="button" class="mt-x" aria-label="Close" (click)="detail.set(null)"><svg lucideX size="16"></svg></button>
+  </div>
+  <div class="mt-d-body">
+    <div class="mt-d-info">
+      <div class="mt-d-row"><span class="mt-d-ic"><svg lucideClock size="14"></svg></span><span>{{ slotWhen(d.at, d.m.durationMin) }}</span></div>
+      <div class="mt-d-row" *ngIf="d.m.repeat !== 'NONE'"><span class="mt-d-ic"><svg lucideRepeat size="14"></svg></span><span>{{ repeatText(d.m) }}</span></div>
+      <div class="mt-d-row">
+        <span class="mt-d-ic"><svg lucideHash size="14"></svg></span>
+        <span class="mt-mono-sm">ID {{ d.m.code }} · Passcode {{ d.m.passcode }}</span>
+        <button type="button" class="mt-d-copy" title="Copy ID & passcode" (click)="copyId(d.m)"><svg lucideCopy size="13"></svg></button>
+      </div>
+      <div class="mt-d-row"><span class="mt-d-ic"><svg lucideUsers size="14"></svg></span><span>Host: <b>{{ d.m.isHost ? 'You' : d.m.hostName }}</b></span></div>
+    </div>
+
+    <div class="mt-d-sec" *ngIf="d.m.invites.length">
+      <span class="mt-d-sec-lbl">Invited ({{ d.m.invites.length }})</span>
+      <div class="mt-d-people">
+        <span class="mt-d-p" *ngFor="let i of d.m.invites" [title]="i.name">
+          <span class="mt-av"><img *ngIf="i.avatarUrl" [src]="i.avatarUrl" alt=""><svg *ngIf="!i.userId" lucideMail size="12"></svg>{{ i.avatarUrl || !i.userId ? '' : initials(i.name) }}</span>
+          <span>{{ i.name }}</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="mt-d-notes" *ngIf="d.m.notes">{{ d.m.notes }}</div>
+    <div class="mt-d-cx" *ngIf="d.m.status === 'CANCELLED'">
+      <svg lucideTrash2 size="14"></svg>
+      <span>Cancelled {{ stamp(d.m.cancelledAt) }} by {{ d.m.cancelledByName || d.m.hostName }}<ng-container *ngIf="d.m.cancelReason"> · {{ d.m.cancelReason }}</ng-container></span>
+    </div>
+  </div>
+  <div class="mt-d-foot" *ngIf="d.m.status !== 'CANCELLED'">
+    <button type="button" class="mt-btn primary" (click)="detail.set(null); join(d.m)"><svg lucideVideo size="15"></svg>Join</button>
+    <button type="button" class="mt-btn" (click)="share(d.m)"><svg lucideCopy size="14"></svg>Copy link</button>
+    <button type="button" class="mt-btn" *ngIf="d.m.isHost" (click)="detail.set(null); edit(d.m)"><svg lucidePencil size="14"></svg>Edit</button>
+    <button type="button" class="mt-btn danger" *ngIf="d.m.isHost" (click)="detail.set(null); cancel(d.m)"><svg lucideTrash2 size="14"></svg>Cancel</button>
+  </div>
+</div>

@@ -1,0 +1,59 @@
+<div class="g" [class.in]="step() === 'in'">
+  <ng-container *ngIf="step() !== 'in'">
+    <div class="g-card">
+      <img src="/mira-small-logo.png" alt="MIRA" class="g-logo">
+      <ng-container *ngIf="step() === 'loading'"><p class="g-sub">Opening the meeting…</p></ng-container>
+
+      <ng-container *ngIf="step() === 'error'">
+        <h1>Can't open this meeting</h1>
+        <p class="g-sub">{{ err() }}</p>
+      </ng-container>
+
+      <ng-container *ngIf="info() as i">
+        <ng-container *ngIf="step() === 'form'">
+          <p class="g-eyebrow">You're invited to</p>
+          <h1>{{ i.title }}</h1>
+          <p class="g-sub">Host: {{ i.hostName }}<ng-container *ngIf="i.companyName"> · {{ i.companyName }}</ng-container><ng-container *ngIf="when()"><br>{{ when() }}</ng-container></p>
+          <label>Your name<input [ngModel]="name()" (ngModelChange)="name.set($event); err.set('')" maxlength="60" placeholder="Ravi Kumar" autocomplete="name" (keydown.enter)="ask()"></label>
+          <label>Passcode<input [ngModel]="passcode()" (ngModelChange)="passcode.set($event); err.set('')" maxlength="12" placeholder="From your invite" (keydown.enter)="ask()"></label>
+          <div class="g-dev">
+            <button type="button" [class.off]="!micOn()" (click)="micOn.set(!micOn())"><svg *ngIf="micOn()" lucideMic size="18"></svg><svg *ngIf="!micOn()" lucideMicOff size="18"></svg>{{ micOn() ? 'Mic on' : 'Mic off' }}</button>
+            <button type="button" [class.off]="!camOn()" (click)="camOn.set(!camOn())"><svg *ngIf="camOn()" lucideVideo size="18"></svg><svg *ngIf="!camOn()" lucideVideoOff size="18"></svg>{{ camOn() ? 'Camera on' : 'Camera off' }}</button>
+          </div>
+          <p class="g-err" *ngIf="err()">{{ err() }}</p>
+          <button type="button" class="g-btn" (click)="ask()">Ask to join</button>
+          <button type="button" class="g-link" *ngIf="loggedIn()" (click)="joinAsMe()">I work here: join with my MIRA account</button>
+        </ng-container>
+
+        <ng-container *ngIf="step() === 'waiting'">
+          <div class="g-pulse"><span>{{ initials(name()) }}</span></div>
+          <h1>Waiting to be let in</h1>
+          <p class="g-sub">{{ i.hostName }} knows you're here and will let you into "{{ i.title }}" shortly. Keep this page open.</p>
+          <button type="button" class="g-link" (click)="cancelWait()">Cancel</button>
+        </ng-container>
+
+        <ng-container *ngIf="step() === 'joining'"><h1>Joining…</h1><p class="g-sub">Connecting your audio and video.</p></ng-container>
+        <ng-container *ngIf="step() === 'denied'"><h1>You can't join this meeting</h1><p class="g-sub">The host didn't let you in or removed you from the meeting.</p></ng-container>
+        <ng-container *ngIf="step() === 'left'"><h1>You left the meeting</h1><p class="g-sub">You can close this page.</p><button type="button" class="g-btn" (click)="step.set('form')">Rejoin</button></ng-container>
+      </ng-container>
+    </div>
+    <p class="g-foot">MIRA Meet · Guests only see this meeting</p>
+  </ng-container>
+
+  <ng-container *ngIf="step() === 'in'">
+    <header class="g-top"><b>{{ info()?.title }}</b><span>Guest</span></header>
+    <div class="g-grid" [style.grid-template-columns]="'repeat(' + cols() + ', minmax(0, 1fr))'">
+      <div class="g-cell" *ngFor="let t of tiles(); trackBy: trackTile" [class.speaking]="t.speaking">
+        <video *ngIf="t.screen || t.video" [lkTrack]="t.screen || t.video" autoplay playsinline muted [class.mirror]="t.local && !t.screen"></video>
+        <span class="g-av" *ngIf="!t.screen && !t.video">{{ initials(t.name) }}</span>
+        <span class="g-name"><svg *ngIf="!t.micOn" lucideMicOff size="12"></svg>{{ t.local ? 'You' : t.name }}</span>
+      </div>
+    </div>
+    <footer class="g-bar">
+      <button type="button" [class.off]="!micOn()" (click)="toggleMic()" [title]="micOn() ? 'Mute' : 'Unmute'"><svg *ngIf="micOn()" lucideMic size="20"></svg><svg *ngIf="!micOn()" lucideMicOff size="20"></svg></button>
+      <button type="button" [class.off]="!camOn()" (click)="toggleCam()" [title]="camOn() ? 'Turn camera off' : 'Turn camera on'"><svg *ngIf="camOn()" lucideVideo size="20"></svg><svg *ngIf="!camOn()" lucideVideoOff size="20"></svg></button>
+      <button type="button" [class.on]="sharing()" (click)="toggleShare()" title="Share your screen"><svg lucideMonitorUp size="20"></svg></button>
+      <button type="button" class="hang" (click)="leave()" title="Leave"><svg lucidePhoneOff size="20"></svg></button>
+    </footer>
+  </ng-container>
+</div>
