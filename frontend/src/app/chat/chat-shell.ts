@@ -1,3 +1,4 @@
+import { finalize } from 'rxjs';
 import type { CatchUp } from '../services/team-chat.service';
 import { MeetComponent } from './meet/meet';
 import { MeetingsService, Rsvp } from '../services/meetings.service';
@@ -13,7 +14,7 @@ import {
   LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
   LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
   LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
-  LucideSparkles, LucideWandSparkles, LucideRefreshCw, LucideHeartHandshake, LucideScissors, LucideSpellCheck, LucideLanguages, LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
+  LucideLock, LucideSparkles, LucideWandSparkles, LucideRefreshCw, LucideHeartHandshake, LucideScissors, LucideSpellCheck, LucideLanguages, LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
   LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
   LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
   LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
@@ -79,7 +80,7 @@ MeetComponent,     CommonModule, FormsModule, DatePresetFilterComponent,
     LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
     LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
     LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
-    LucideSparkles, LucideWandSparkles, LucideRefreshCw, LucideHeartHandshake, LucideScissors, LucideSpellCheck, LucideLanguages, LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
+    LucideLock, LucideSparkles, LucideWandSparkles, LucideRefreshCw, LucideHeartHandshake, LucideScissors, LucideSpellCheck, LucideLanguages, LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
     LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
     LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
     LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
@@ -273,6 +274,8 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
     this.filter() === 'all' || (this.filter() === 'unread' && (c.unread > 0 || !!c.markedUnread)) ||
     (this.filter() === 'groups' && c.isGroup) || (this.filter() === 'unmuted' && !c.muted))));
   archivedCount = computed(() => this.conversations().filter(c => c.archived).length);
+  /** Chats with unread messages (shown on the Unread chip). */
+  unreadChats = computed(() => this.conversations().filter(c => c.member && !c.archived && (c.unread > 0 || (c as any).markedUnread)).length);
   /** Announcement groups: only owners (and Super Admin) can write. */
   canSend = computed(() => { const c = this.current(); return !this.orgView() && !!c?.member && (!c.isGroup || !c.onlyOwnersSend || this.amOwner() || this.isSuper()); });
   canAdd = computed(() => { const c = this.current(); return !!c?.member && c.isGroup && (!c.onlyOwnersAdd || this.amOwner() || this.isSuper()); });
@@ -924,6 +927,33 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   toolMenu = signal<number | null>(null);
   isExtraPage = computed(() => (this.page() === 'meet' && this.meetTab() === 'calendar') || (this.page() === 'chats' && this.filter() === 'groups') || this.page() === 'files' || this.page() === 'saved');
   /** Header switch (21 Dec 2026): flips light/dark with a circle that grows from the button (View Transitions), plain switch where not supported. */
+  // ── MIRA Assistant (21 Dec 2026): read-only, private; history stays on this device only ──
+  asstOpen = signal(false);
+  asstBusy = signal(false);
+  asstDraft = '';
+  asstMsgs = signal<{ role: 'user' | 'assistant'; text: string; sources?: string[]; links?: { label: string; url: string }[]; warn?: boolean }[]>([]);
+  readonly asstChips = ['My leave balance', 'Holidays this month', 'My shift', 'My attendance this month', 'WFH rule', "Who's on leave in my team"];
+  @ViewChild('asstList') asstList?: ElementRef<HTMLDivElement>;
+  meFirstName() { return (this.person(this.meId())?.name || '').split(' ')[0] || 'there'; }
+  private asstKey() { return 'miraAssistant:' + this.meId(); }
+  openAssistant() {
+    this.composing.set(false); this.asstOpen.set(true); this.mobileDetail.set(true);
+    if (!this.asstMsgs().length) { try { this.asstMsgs.set(JSON.parse(localStorage.getItem(this.asstKey()) || '[]')); } catch { this.asstMsgs.set([]); } }
+    this.asstScroll();
+  }
+  clearAssistant() { this.asstMsgs.set([]); localStorage.removeItem(this.asstKey()); }
+  private asstSave() { localStorage.setItem(this.asstKey(), JSON.stringify(this.asstMsgs().slice(-40))); }
+  private asstScroll() { setTimeout(() => { const el = this.asstList?.nativeElement; if (el) el.scrollTop = el.scrollHeight; }, 30); }
+  askAssistant(text?: string) {
+    const q = (text ?? this.asstDraft).trim(); if (!q || this.asstBusy()) return;
+    const history = this.asstMsgs().slice(-6).map((m) => ({ role: m.role, text: m.text }));
+    this.asstDraft = ''; this.asstMsgs.set([...this.asstMsgs(), { role: 'user', text: q }]); this.asstBusy.set(true); this.asstScroll();
+    this.api.assistantAsk(q, history).subscribe({
+      next: (r) => { this.asstMsgs.set([...this.asstMsgs(), { role: 'assistant', text: r.text, sources: r.sources, links: r.links, warn: r.topic === 'other_person' }]); this.asstBusy.set(false); this.asstSave(); this.asstScroll(); },
+      error: (e) => { this.asstMsgs.set([...this.asstMsgs(), { role: 'assistant', text: e?.error?.message || 'MIRA Assistant could not answer right now. Please try again.', warn: true }]); this.asstBusy.set(false); this.asstScroll(); },
+    });
+  }
+
   // ── MIRA AI in chat (21 Dec 2026): Catch me up, reply ideas, rewrite ──
   catchUp = signal<{ loading: boolean; data: CatchUp | null; error: string } | null>(null);
   runCatchUp() {
@@ -941,22 +971,22 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   }
   private cuWatch = effect(() => { this.currentId(); this.catchUp.set(null); this.rewriteOpen?.set(false); }, { allowSignalWrites: true } as any);
   aiReplies = signal<string[]>([]);
-  private aiReplyFor = '';
-  private aiReplyTimer: any;
-  private aiReplyWatch = effect(() => {
+  /** Reply ideas only on tap (21 Dec 2026), to save the shared AI limit. canSuggest = the last message is someone else's text. */
+  aiReplyBusy = signal(false);
+  canSuggest = computed(() => {
     const id = this.currentId(); const list = this.messages(); const me = this.meId();
     const last = [...list].reverse().find((m: any) => !m.deleted && (m.kind || 'TEXT') === 'TEXT');
-    const key = id && last ? `${id}:${last.id}` : '';
-    clearTimeout(this.aiReplyTimer);
-    if (!key || last!.senderId === me || !last!.text) { this.aiReplies.set([]); this.aiReplyFor = key; return; }
-    if (key === this.aiReplyFor) return;
-    this.aiReplies.set([]);
-    this.aiReplyTimer = setTimeout(() => {
-      this.aiReplyFor = key;
-      if (localStorage.getItem('miraAiReplies') === 'off') return;
-      this.api.aiSuggest(id!).subscribe({ next: (r) => { if (this.aiReplyFor === key && !this.draft.trim()) this.aiReplies.set(r.replies || []); }, error: () => {} });
-    }, 900);
+    return !!id && !!last && last.senderId !== me && !!last.text;
   });
+  private aiReplyWatch = effect(() => { this.currentId(); this.messages(); this.aiReplies.set([]); }, { allowSignalWrites: true } as any);
+  suggestReplies() {
+    const id = this.currentId(); if (!id || this.aiReplyBusy()) return;
+    this.aiReplyBusy.set(true);
+    this.api.aiSuggest(id).subscribe({
+      next: (r) => { this.aiReplyBusy.set(false); if (this.currentId() === id) { this.aiReplies.set(r.replies || []); if (!(r.replies || []).length) this.flash('No reply ideas for this message'); } },
+      error: (e) => { this.aiReplyBusy.set(false); this.flash(e?.error?.message || 'MIRA AI is busy. Please try again in a minute.'); },
+    });
+  }
   useReply(t: string) { this.draft = t; this.growSoon(); this.aiReplies.set([]); setTimeout(() => this.box?.nativeElement?.focus()); }
   hideReplies() { this.aiReplies.set([]); }
   readonly rewriteStyles = [
@@ -1247,6 +1277,7 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   }
 
   open(c: TcConversation, focusMobile = true) {
+    this.asstOpen.set(false);
     if (focusMobile) this.mobileDetail.set(true);
     this.saveDraft();
     this.composing.set(false);
@@ -2009,14 +2040,18 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   exitOrgView() { if (this.orgView()) this.toggleOrgView(); this.page.set('chats'); this.filter.set('all'); }
   toggleOrgView() { this.orgView.set(!this.orgView()); this.loadList(); }
 
+  /** Chats with a mute / favourite / archive / read change on its way: their row shows a spinner (21 Dec 2026). */
+  busyConvs = signal<Set<number>>(new Set());
+  private busy(id: number, on: boolean) { const s = new Set(this.busyConvs()); on ? s.add(id) : s.delete(id); this.busyConvs.set(s); }
+  private track<T>(id: number, obs: import('rxjs').Observable<T>) { this.busy(id, true); return obs.pipe(finalize(() => this.busy(id, false))); }
   toggleMute() { this.muteChat(this.current()); }
   muteChat(c: TcConversation | null) {
     if (!c) return;
-    this.api.settings(c.id, { muted: !c.muted }).subscribe({ next: x => { this.replaceConv(x); this.flash(x.muted ? 'Chat muted' : 'Notifications on'); }, error: e => this.fail(e) });
+    this.track(c.id, this.api.settings(c.id, { muted: !c.muted })).subscribe({ next: x => { this.replaceConv(x); this.flash(x.muted ? 'Chat muted' : 'Notifications on'); }, error: e => this.fail(e) });
   }
   togglePin(c: TcConversation | null = this.current()) {
     if (!c?.member) return;
-    this.api.settings(c.id, { pinned: !c.pinned }).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
+    this.track(c.id, this.api.settings(c.id, { pinned: !c.pinned })).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
   }
   copyLink() { navigator.clipboard?.writeText(`${location.origin}/chat?c=${this.currentId()}`); this.flash('Link copied'); }
   leave() {
@@ -2513,12 +2548,12 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
     this.rowMenu.set(null);
     this.conversations.set(this.conversations().map(x => (x.id === c.id ? { ...x, markedUnread: on, ...(on ? {} : { unread: 0 }) } : x)));
     if (on && c.id === this.currentId()) { this.currentId.set(null); this.messages.set([]); this.router.navigate([], { queryParams: {}, replaceUrl: true }); }
-    this.api.settings(c.id, { markedUnread: on }).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
+    this.track(c.id, this.api.settings(c.id, { markedUnread: on })).subscribe({ next: x => this.replaceConv(x), error: e => this.fail(e) });
     if (!on) { const last = c.lastMessage?.id; if (last) this.api.read(c.id, last).subscribe({ error: () => {} }); }
   }
   setArchived(c: TcConversation, on: boolean) {
     this.rowMenu.set(null);
-    this.api.settings(c.id, { archived: on }).subscribe({
+    this.track(c.id, this.api.settings(c.id, { archived: on })).subscribe({
       next: x => { this.replaceConv(x); this.flash(on ? 'Chat archived. It comes back when a new message arrives.' : 'Chat moved back to your list'); if (!this.archivedCount() && this.filter() === 'archived') this.filter.set('all'); },
       error: e => this.fail(e),
     });

@@ -147,6 +147,7 @@ export class TeamChatService {
   // MIRA Chat AI (21 Dec 2026)
   aiCatchUp(id: number) { return this.http.post<CatchUp>(`${this.api}/conversations/${id}/ai/catch-up`, {}); }
   aiSuggest(id: number) { return this.http.post<{ replies: string[] }>(`${this.api}/conversations/${id}/ai/suggest`, {}); }
+  assistantAsk(question: string, history: { role: string; text: string }[]) { return this.http.post<{ text: string; topic: string; sources: string[]; links: { label: string; url: string }[] }>(`${this.api}/assistant/ask`, { question, history }); }
   aiRewrite(text: string, style: string) { return this.http.post<{ text: string }>(`${this.api}/ai/rewrite`, { text, style }); }
   mySettings() { return this.http.get<Partial<ChatSettings>>(`${this.api}/me/settings`); }
   saveSettings(body: Partial<ChatSettings>) { return this.http.patch<Partial<ChatSettings>>(`${this.api}/me/settings`, body); }

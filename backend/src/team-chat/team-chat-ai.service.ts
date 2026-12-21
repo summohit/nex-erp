@@ -53,7 +53,7 @@ export class TeamChatAiService {
     const raw = await this.ai.chatCompletion([
       { role: 'system', content: `You suggest replies that ${c.meName} could send next in a workplace chat. Reply ONLY with JSON: {"replies": ["...", "...", "..."]}. Three different short replies (max 12 words each), natural and polite, in the same language style the other person used (English, Hindi or Hinglish). No emojis unless the chat uses them.` },
       { role: 'user', content: c.lines.join('\n') },
-    ], { temperature: 0.6, maxTokens: 200, json: true });
+    ], { temperature: 0.6, maxTokens: 600, json: true });
     const j = this.parse(raw);
     return { replies: (Array.isArray(j.replies) ? j.replies : []).map(String).filter((s: string) => s.trim()).slice(0, 3) };
   }

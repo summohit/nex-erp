@@ -406,12 +406,16 @@
         </ng-container>
       </div>
       <div class="list-filters" *ngIf="st().showFilters">
-        <button type="button" class="chip" [class.on]="filter() === 'unread'" (click)="filter.set(filter() === 'unread' ? 'all' : 'unread')">Unread</button>
-        <button type="button" class="chip" [class.on]="filter() === 'groups'" (click)="filter.set(filter() === 'groups' ? 'all' : 'groups')">Group chats</button>
-        <button type="button" class="chip" [class.on]="filter() === 'unmuted'" (click)="filter.set(filter() === 'unmuted' ? 'all' : 'unmuted')">Unmuted</button>
-        <button type="button" class="chip" *ngIf="archivedCount() || filter() === 'archived'" [class.on]="filter() === 'archived'" (click)="filter.set(filter() === 'archived' ? 'all' : 'archived')"><svg lucideArchive size="13"></svg> Archived {{ archivedCount() }}</button>
+        <button type="button" class="chip" [class.on]="filter() === 'unread'" (click)="filter.set(filter() === 'unread' ? 'all' : 'unread')">Unread<em *ngIf="unreadChats()">{{ unreadChats() }}</em><svg *ngIf="filter() === 'unread'" lucideX size="12" class="chip-x"></svg></button>
+        <button type="button" class="chip" [class.on]="filter() === 'groups'" (click)="filter.set(filter() === 'groups' ? 'all' : 'groups')">Group chats<svg *ngIf="filter() === 'groups'" lucideX size="12" class="chip-x"></svg></button>
+        <button type="button" class="chip" [class.on]="filter() === 'unmuted'" (click)="filter.set(filter() === 'unmuted' ? 'all' : 'unmuted')">Unmuted<svg *ngIf="filter() === 'unmuted'" lucideX size="12" class="chip-x"></svg></button>
       </div>
       <div class="list-items">
+        <!-- MIRA Assistant (21 Dec 2026): read-only, private helper pinned on top -->
+        <button type="button" class="list-row asst-row" *ngIf="!orgView() && filter() !== 'groups' && filter() !== 'archived'" [class.on]="asstOpen()" (click)="openAssistant()">
+          <span class="avatar lg asst-av"><img src="/mira-small-logo.png" alt=""></span>
+          <span class="row-text"><span class="row-top"><b>MIRA Assistant</b><span class="asst-tag">AI</span></span><small class="row-prev">Ask about leave, attendance, shift, policies</small></span>
+        </button>
         <ng-container *ngIf="composing()">
           <div class="list-sec static"><svg lucideChevronDown size="16"></svg>Chats</div>
           <div class="list-row on new-row"><span class="avatar lg new-av"><svg lucideMessageCircle size="22"></svg></span>
@@ -419,6 +423,8 @@
             <button type="button" class="row-pin show" title="Discard" (click)="cancelCompose()"><svg lucideX size="14"></svg></button>
           </div>
         </ng-container>
+        <!-- Archived (21 Dec 2026): its own place, like WhatsApp -->
+        <button type="button" class="arch-head" *ngIf="filter() === 'archived'" (click)="filter.set('all')"><svg lucideArrowLeft size="16"></svg><b>Archived chats</b><small>{{ archivedCount() }}</small></button>
         <ng-container *ngIf="pinned().length">
           <button type="button" class="list-sec" (click)="toggleSection('pinned')"><svg lucideChevronDown size="16" [class.shut]="collapsed().has('pinned')"></svg>Favourites</button>
           <ng-container *ngFor="let c of (collapsed().has('pinned') ? [] : pinned())"><ng-container *ngTemplateOutlet="row; context: { $implicit: c }"></ng-container></ng-container>
@@ -427,6 +433,9 @@
           <button type="button" class="list-sec" (click)="toggleSection('recent')"><svg lucideChevronDown size="16" [class.shut]="collapsed().has('recent')"></svg>Chats</button>
           <ng-container *ngFor="let c of (collapsed().has('recent') ? [] : recent())"><ng-container *ngTemplateOutlet="row; context: { $implicit: c }"></ng-container></ng-container>
         </ng-container>
+        <button type="button" class="arch-row" *ngIf="!loading() && archivedCount() && filter() !== 'archived' && !orgView()" (click)="filter.set('archived')">
+          <span class="arch-ic"><svg lucideArchive size="16"></svg></span><span>Archived</span><em>{{ archivedCount() }}</em><svg lucideChevronRight size="15" class="arch-go"></svg>
+        </button>
         <div class="skel-list" *ngIf="loading()" aria-busy="true" aria-label="Loading chats">
           <div class="skel-chat-row" *ngFor="let r of [{a:'54%',b:'78%'},{a:'42%',b:'64%'},{a:'60%',b:'82%'},{a:'48%',b:'70%'},{a:'56%',b:'60%'},{a:'44%',b:'74%'}]">
             <span class="skel skel-av"></span>
@@ -442,8 +451,9 @@
     </aside>
 
     <ng-template #row let-c>
-      <div class="list-row" [class.on]="c.id === currentId()" [class.unread]="c.unread > 0 || c.markedUnread" [class.fresh]="fresh().has(c.id)" (click)="open(c)" (contextmenu)="openRowMenu(c, $event)" role="button" tabindex="0" (keydown.enter)="open(c)">
+      <div class="list-row" [class.on]="c.id === currentId()" [class.unread]="c.unread > 0 || c.markedUnread" [class.busy]="busyConvs().has(c.id)" [attr.aria-busy]="busyConvs().has(c.id)" [class.fresh]="fresh().has(c.id)" (click)="open(c)" (contextmenu)="openRowMenu(c, $event)" role="button" tabindex="0" (keydown.enter)="open(c)">
         <span class="unread-dot" *ngIf="c.unread > 0 || c.markedUnread"></span>
+        <span class="row-spin" *ngIf="busyConvs().has(c.id)" aria-label="Saving"></span>
         <span *ngIf="c.isGroup" class="avatar lg group-av"><img *ngIf="c.avatarUrl" [src]="c.avatarUrl" alt=""><svg *ngIf="!c.avatarUrl" lucideUsers size="22"></svg></span>
         <span *ngIf="!c.isGroup" class="avatar lg" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">
           <img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
@@ -460,8 +470,8 @@
               <ng-container *ngIf="draftOf(c) as d; else normalPrev"><em class="draft-tag">Draft:</em> {{ d }}</ng-container>
               <ng-template #normalPrev>{{ lastPreview(c) }}</ng-template>
             </span>
-            <span class="row-badge" *ngIf="c.unread > 0 && c.id !== currentId()">{{ c.unread > 99 ? '99+' : c.unread }}</span>
-            <span class="row-badge dot-only" *ngIf="!c.unread && c.markedUnread" aria-label="Marked as unread"></span>
+            <span class="row-badge wa" *ngIf="c.unread > 0 && c.id !== currentId()">{{ c.unread > 99 ? '99+' : c.unread }}</span>
+            <span class="row-badge wa dot-only" *ngIf="!c.unread && c.markedUnread" title="You marked this chat as unread" aria-label="Marked as unread"></span>
             <svg *ngIf="c.muted" lucideBellOff size="13" class="muted-ico" aria-label="Muted"></svg>
           </span>
         </span>
@@ -562,12 +572,50 @@
         </div></div></div>
       </div>
     </main>
-    <main class="chat-main empty" *ngIf="page() !== 'meet' && !composing() && !current() && !loading()">
+    <main class="chat-main asst-main" *ngIf="page() === 'chats' && asstOpen() && !composing()">
+      <div class="conv-head">
+        <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
+        <span class="avatar asst-av"><img src="/mira-small-logo.png" alt=""></span>
+        <span class="head-name"><span class="head-name-row"><h2>MIRA Assistant</h2><span class="asst-tag">AI</span></span><small class="asst-sub">Answers from your own MIRA data and company policies · read-only</small></span>
+        <span class="asst-lock" title="Nobody else can read this chat, not even Super Admin"><svg lucideLock size="13"></svg>Private</span>
+        <button type="button" class="box-btn" *ngIf="asstMsgs().length" title="Clear this conversation" (click)="clearAssistant()"><svg lucideTrash2 size="16"></svg></button>
+      </div>
+      <div class="asst-msgs" #asstList>
+        <div class="asst-hello" *ngIf="!asstMsgs().length">
+          <span class="asst-big"><img src="/mira-small-logo.png" alt=""></span>
+          <h3>Hi {{ meFirstName() }}, how can I help?</h3>
+          <p>I answer from <b>your own</b> MIRA details and the company policies you can open in the Document Vault. I can't apply, approve or change anything.</p>
+        </div>
+        <ng-container *ngFor="let m of asstMsgs()">
+          <div class="asst-q" *ngIf="m.role === 'user'">{{ m.text }}</div>
+          <div class="asst-a" *ngIf="m.role === 'assistant'">
+            <span class="avatar asst-av sm"><img src="/mira-small-logo.png" alt=""></span>
+            <div class="asst-card" [class.warn]="m.warn">
+              <div class="md" [innerHTML]="html(m.text)"></div>
+              <div class="asst-links" *ngIf="m.links?.length"><a *ngFor="let l of m.links" [href]="l.url" target="_blank" rel="noopener">{{ l.label }} →</a></div>
+              <div class="asst-src" *ngIf="m.sources?.length">From: {{ m.sources.join(' · ') }}</div>
+            </div>
+          </div>
+        </ng-container>
+        <div class="asst-a" *ngIf="asstBusy()"><span class="avatar asst-av sm"><img src="/mira-small-logo.png" alt=""></span><div class="asst-card"><div class="ai-cu-load"><i></i><i></i><i></i><span>Looking it up…</span></div></div></div>
+      </div>
+      <div class="compose asst-compose">
+        <div class="ai-replies asst-chips" *ngIf="!asstBusy()">
+          <button type="button" *ngFor="let q of asstChips" (click)="askAssistant(q)">{{ q }}</button>
+        </div>
+        <div class="compose-box"><div class="compose-line">
+          <textarea rows="1" [(ngModel)]="asstDraft" (keydown.enter)="$event.preventDefault(); askAssistant()" placeholder="Ask about your leave, attendance, shift or a company policy…" aria-label="Ask MIRA Assistant" maxlength="800"></textarea>
+          <button type="button" class="icon-btn send-in" title="Ask" [disabled]="asstBusy() || !asstDraft.trim()" (click)="askAssistant()"><svg lucideSendHorizontal size="20"></svg></button>
+        </div></div>
+        <small class="asst-foot">MIRA Assistant can make mistakes. For anything important, check with HR.</small>
+      </div>
+    </main>
+    <main class="chat-main empty" *ngIf="page() !== 'meet' && !composing() && !current() && !loading() && !(page() === 'chats' && asstOpen())">
       <div class="new-empty"><img [src]="chatIcon" alt="" width="160" height="160"><h3>Welcome to MIRA Chat</h3><p>Pick a chat on the left, or start a new one.</p>
         <button type="button" class="btn-primary" (click)="startCompose()">New chat</button></div>
     </main>
     <app-meet *ngIf="page() === 'meet'" [focusId]="meetFocus()" [startTab]="meetTab()" [dark]="isDark()"></app-meet>
-    <main class="chat-main" *ngIf="page() !== 'meet' && !composing() && current() as c">
+    <main class="chat-main" *ngIf="page() !== 'meet' && !composing() && !(page() === 'chats' && asstOpen()) && current() as c">
       <div class="conv-head">
         <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
         <span *ngIf="c.isGroup" class="avatar group-av"><img *ngIf="c.avatarUrl" [src]="c.avatarUrl" alt=""><svg *ngIf="!c.avatarUrl" lucideUsers size="17"></svg></span>
@@ -1092,6 +1140,9 @@
                 </div>
               </div>
             </ng-container>
+            <div class="ai-replies" *ngIf="!aiReplies().length && canSuggest() && !draft.trim() && !editing()">
+              <button type="button" class="ai-sug-btn" [disabled]="aiReplyBusy()" (click)="suggestReplies()"><svg lucideSparkles size="13"></svg>{{ aiReplyBusy() ? 'Thinking…' : 'Suggest replies' }}</button>
+            </div>
             <div class="ai-replies" *ngIf="aiReplies().length && !draft.trim() && !editing()">
               <span class="ai-rp-ic" title="Reply ideas from MIRA AI"><svg lucideSparkles size="13"></svg></span>
               <button type="button" *ngFor="let r of aiReplies()" (click)="useReply(r)">{{ r }}</button>

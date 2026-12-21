@@ -6,6 +6,7 @@ import { TeamChatCallsService } from './team-chat-calls.service';
 import { TeamChatMeetingsService } from './team-chat-meetings.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { TeamChatAiService } from './team-chat-ai.service';
+import { TeamChatAssistantService } from './team-chat-assistant.service';
 import { TeamChatService, teamChatUpload } from './team-chat.service';
 
 /** MIRA Chat (19 Dec 2026). Every logged-in employee can use it; access rules live in the service. */
@@ -28,7 +29,7 @@ export class TeamChatCallsController {
 @Controller('team-chat')
 @UseGuards(AuthGuard)
 export class TeamChatController {
-  constructor(private readonly chat: TeamChatService, private readonly chatAi: TeamChatAiService) {}
+  constructor(private readonly chat: TeamChatService, private readonly chatAi: TeamChatAiService, private readonly assistant: TeamChatAssistantService) {}
 
   @Get('me/settings')
   mySettings(@Request() req) { return this.chat.mySettings(req.user); }
@@ -124,6 +125,10 @@ export class TeamChatController {
 
   @Post('conversations/:id/ai/suggest')
   aiSuggest(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.chatAi.suggest(req.user, id); }
+
+  /** MIRA Assistant: read-only answers from your own data and the policies you can open. */
+  @Post('assistant/ask')
+  assistantAsk(@Request() req, @Body() body: any) { return this.assistant.ask(req.user, body?.question, body?.history); }
 
   @Post('ai/rewrite')
   aiRewrite(@Request() req, @Body() body: any) { return this.chatAi.rewrite(req.user, body?.text, body?.style); }

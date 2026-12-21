@@ -601,6 +601,17 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     return d.status === 'PUBLISHED' && (!d.expiryDate || d.expiryDate.getTime() + DAY > Date.now());
   }
 
+  /** MIRA Assistant (21 Dec 2026): the published documents this person can already open, with their text. Read-only. */
+  async assistantDocs(user: any): Promise<{ id: number; title: string; text: string }[]> {
+    const v = await this.viewer(user);
+    const docs = await this.visibleDocs(v);
+    const vIds = docs.map((d) => d.currentVersionId).filter((x): x is number => !!x);
+    if (!vIds.length) return [];
+    const vers = await this.prisma.vaultDocumentVersion.findMany({ where: { id: { in: vIds } }, select: { id: true, contentText: true } });
+    const txt = new Map(vers.map((x) => [x.id, x.contentText || '']));
+    return docs.map((d) => ({ id: d.id, title: d.title, text: [d.description || '', txt.get(d.currentVersionId || 0) || ''].join('\n').slice(0, 60000) })).filter((d) => d.text.trim() || d.title);
+  }
+
   private async visibleDocs(v: Viewer) {
     const fm = await this.folderMap(v.companyId);
     const activeIds = [...fm.keys()].filter((id) => this.folderOpen(id, v, fm));

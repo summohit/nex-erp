@@ -11,5 +11,6 @@ import { VaultService } from './vault.service';
   imports: [PrismaModule, NotificationsModule, AiModule],
   controllers: [VaultController, VaultOoController],
   providers: [VaultService],
+  exports: [VaultService],
 })
 export class VaultModule {}
