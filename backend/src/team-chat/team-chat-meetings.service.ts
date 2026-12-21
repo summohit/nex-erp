@@ -14,6 +14,12 @@ const REPEATS = ['NONE', 'DAILY', 'WEEKDAYS', 'WEEKLY', 'MONTHLY'];
 const REMIND_MIN = 10;
 const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const istDay = (d: Date) => new Date(d.getTime() + IST).getUTCDay();
+const istYmd = (d: Date) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
+const istHm = (d: Date) => new Date(d.getTime() + IST).toISOString().slice(11, 16);
+const hmTxt = (d: Date) => d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+const RSVPS = ['ACCEPTED', 'MAYBE', 'DECLINED'];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const isSuperUser = (u: ChatUser) => ['SUPERADMIN', 'SUPER_ADMIN'].includes(String(u.role || '').toUpperCase());
 export function fmtIst(d: Date) {
   return new Date(d.getTime()).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
@@ -27,9 +33,13 @@ export function fmtIst(d: Date) {
 export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
   private log = new Logger('TeamChatMeetings');
   private timer: NodeJS.Timeout | null = null;
+  private attTimer: NodeJS.Timeout | null = null;
   constructor(private prisma: PrismaService, private gateway: NotificationsGateway, private notes: NotificationsService, private mail: MailService) {}
-  onModuleInit() { this.timer = setInterval(() => this.sweep().catch((e) => this.log.warn(e?.message)), 60_000); }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+  onModuleInit() {
+    this.timer = setInterval(() => this.sweep().catch((e) => this.log.warn(e?.message)), 60_000);
+    this.attTimer = setInterval(() => this.trackAttendance().catch(() => undefined), 20_000);
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); if (this.attTimer) clearInterval(this.attTimer); }
 
   // ── LiveKit ──
   private cfg() {
@@ -109,8 +119,17 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
       repeat: m.repeat, weekDays: m.weekDays, repeatUntil: m.repeatUntil, lobby: m.lobby, notes: m.notes, status: m.status, createdAt: m.createdAt,
       postConversationId: m.postConversationId, nextAt: m.status === 'CANCELLED' ? null : next,
       cancelledAt: m.cancelledAt || null, cancelReason: m.cancelReason || null, cancelledByName: m.cancelledById ? who.get(m.cancelledById)?.name || 'Someone' : null, isHost: m.hostId === me, hostId: m.hostId, hostName: who.get(m.hostId)?.name || 'Someone', waiting,
-      invites: m.invites.map((i: any) => ({ userId: i.userId, email: i.email, name: i.userId ? who.get(i.userId)?.name || 'Someone' : i.email, avatarUrl: i.userId ? who.get(i.userId)?.avatarUrl || null : null })),
+      invites: m.invites.map((i: any) => ({ userId: i.userId, email: i.email, name: i.userId ? who.get(i.userId)?.name || 'Someone' : i.email, avatarUrl: i.userId ? who.get(i.userId)?.avatarUrl || null : null,
+        // RSVP answers are for the host only (decided 21 Dec 2026); everyone else sees just their own.
+        rsvp: m.hostId === me || i.userId === me ? i.rsvp || 'NONE' : null, rsvpNote: m.hostId === me || i.userId === me ? i.rsvpNote || null : null })),
+      myRsvp: m.invites.find((i: any) => i.userId === me)?.rsvp || null,
+      rsvpCounts: m.hostId === me ? this.rsvpCounts(m.invites) : null,
     };
+  }
+  private rsvpCounts(inv: any[]) {
+    const c = { ACCEPTED: 0, MAYBE: 0, DECLINED: 0, NONE: 0 } as Record<string, number>;
+    for (const i of inv) if (i.userId) c[i.rsvp && c[i.rsvp] !== undefined ? i.rsvp : 'NONE']++;
+    return c;
   }
   private async mine(u: ChatUser, id: number, hostOnly = false) {
     const m = await this.prisma.teamChatMeeting.findFirst({ where: { id, companyId: u.companyId }, include: { invites: true } });
@@ -292,6 +311,195 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
 
   // ── join ──
   /** Meeting ID + passcode (Join with a meeting ID). Any active person in the company may join with them. */
+  // ── RSVP (21 Dec 2026) ──
+  async rsvp(u: ChatUser, id: number, body: { answer?: string; note?: string }) {
+    const answer = String(body?.answer || '').toUpperCase();
+    if (!RSVPS.includes(answer)) throw new BadRequestException('Answer Accept, Maybe or Decline.');
+    const m = await this.prisma.teamChatMeeting.findFirst({ where: { id, companyId: u.companyId }, include: { invites: true } });
+    if (!m) throw new NotFoundException('Meeting not found');
+    if (m.status !== 'ACTIVE') throw new BadRequestException('This meeting was cancelled.');
+    const inv = m.invites.find((i) => i.userId === u.sub);
+    if (!inv) throw new ForbiddenException('You are not invited to this meeting.');
+    const note = answer === 'DECLINED' ? String(body?.note || '').trim().slice(0, 300) || null : null;
+    await this.prisma.teamChatMeetingInvite.update({ where: { id: inv.id }, data: { rsvp: answer, rsvpNote: note, rsvpAt: new Date() } });
+    if (inv.rsvp !== answer && m.hostId !== u.sub) {
+      const me = (await this.names([u.sub])).get(u.sub)?.name || 'Someone';
+      const word = answer === 'ACCEPTED' ? 'accepted' : answer === 'MAYBE' ? 'said maybe to' : 'declined';
+      await this.notes.createNotification(m.hostId, `${me} ${word} your meeting`, `"${m.title}"${note ? ` · ${note}` : ''}`, 'MEETING', `/chat?page=meet&meet=${m.id}`, u.companyId).catch(() => undefined);
+      this.gateway.sendTeamChat([m.hostId], { kind: 'meet', what: 'rsvp', meetingId: m.id });
+    }
+    return { ok: true, rsvp: answer };
+  }
+  async rsvpByCode(u: ChatUser, body: { code?: string; answer?: string; note?: string }) {
+    const m = await this.prisma.teamChatMeeting.findFirst({ where: { code: String(body?.code || '').replace(/\D/g, ''), companyId: u.companyId }, select: { id: true } });
+    if (!m) throw new NotFoundException('Meeting not found');
+    return this.rsvp(u, m.id, body);
+  }
+  /** My answers by meeting ID, for the RSVP buttons on chat invite messages. */
+  async myAnswers(u: ChatUser) {
+    const rows = await this.prisma.teamChatMeetingInvite.findMany({ where: { userId: u.sub, meeting: { companyId: u.companyId } }, select: { rsvp: true, meeting: { select: { id: true, code: true, status: true, hostId: true } } }, take: 1000 });
+    return rows.map((r) => ({ id: r.meeting.id, code: r.meeting.code, status: r.meeting.status, rsvp: r.rsvp }));
+  }
+
+  // ── Dashboard: today's meetings (21 Dec 2026) ──
+  async today(u: ChatUser) {
+    const now = new Date();
+    const dayStart = new Date(Date.parse(`${istYmd(now)}T00:00:00.000Z`) - IST);
+    const end = new Date(+dayStart + 2 * DAY);
+    const rows = await this.prisma.teamChatMeeting.findMany({
+      where: { companyId: u.companyId, status: 'ACTIVE', OR: [{ hostId: u.sub }, { invites: { some: { userId: u.sub } } }] }, include: { invites: true }, take: 300,
+    });
+    let live = new Map<string, number>();
+    try { live = new Map((await this.rooms().listRooms()).filter((r) => r.name.startsWith('meet-')).map((r) => [r.name, r.numParticipants])); } catch { /* LiveKit off */ }
+    const who = await this.names(Array.from(new Set(rows.map((m) => m.hostId))));
+    const out: any[] = [];
+    for (const m of rows) {
+      const inRoom = live.get(m.roomName) || 0;
+      const base = { id: m.id, title: m.title, durationMin: m.durationMin, isHost: m.hostId === u.sub, hostName: who.get(m.hostId)?.name || 'Someone',
+        myRsvp: m.invites.find((i) => i.userId === u.sub)?.rsvp || null, rsvpCounts: m.hostId === u.sub ? this.rsvpCounts(m.invites) : null, liveCount: inRoom };
+      const slots = m.scheduled ? this.occurrences(m, new Date(+now - 3 * 3600_000), end).filter((at) => +at + m.durationMin * MIN > +now - 15 * MIN) : [];
+      if (slots.length) for (const at of slots.slice(0, 2)) out.push({ ...base, at, liveCount: +at - +now < 15 * MIN ? inRoom : 0 });
+      else if (inRoom) out.push({ ...base, at: null });
+    }
+    return out.sort((a, b) => (b.liveCount > 0 ? 1 : 0) - (a.liveCount > 0 ? 1 : 0) || (a.at ? +new Date(a.at) : 0) - (b.at ? +new Date(b.at) : 0)).slice(0, 12);
+  }
+
+  // ── attendance (21 Dec 2026): read from LiveKit every 20 s ──
+  private async trackAttendance() {
+    if (!process.env.LIVEKIT_API_KEY) return;
+    const rooms = (await this.rooms().listRooms()).filter((r) => r.name.startsWith('meet-') && r.numParticipants > 0);
+    const now = new Date();
+    if (rooms.length) {
+      const meets = await this.prisma.teamChatMeeting.findMany({ where: { roomName: { in: rooms.map((r) => r.name) } }, select: { id: true, roomName: true } });
+      for (const m of meets) {
+        const ps = await this.rooms().listParticipants(m.roomName).catch(() => []);
+        const open = await this.prisma.teamChatMeetingAttendance.findMany({ where: { meetingId: m.id, leftAt: null } });
+        for (const p of ps) {
+          const row = open.find((o) => o.identity === p.identity);
+          if (row) { await this.prisma.teamChatMeetingAttendance.update({ where: { id: row.id }, data: { lastSeenAt: now } }); continue; }
+          const joined = p.joinedAt ? new Date(Number(p.joinedAt) * 1000) : now;
+          const g = /^guest-(\d+)$/.exec(p.identity);
+          await this.prisma.teamChatMeetingAttendance.create({ data: {
+            meetingId: m.id, identity: p.identity, userId: Number(p.identity) || null, guestId: g ? Number(g[1]) : null,
+            name: String(p.name || p.identity).slice(0, 120), joinedAt: +now - +joined < 5 * MIN ? joined : now, lastSeenAt: now } });
+        }
+      }
+    }
+    // Anyone not seen for 45 s has left.
+    const stale = await this.prisma.teamChatMeetingAttendance.findMany({ where: { leftAt: null, lastSeenAt: { lt: new Date(+now - 45_000) } }, select: { id: true, lastSeenAt: true }, take: 500 });
+    for (const r of stale) await this.prisma.teamChatMeetingAttendance.update({ where: { id: r.id }, data: { leftAt: r.lastSeenAt } });
+  }
+  /** Who joined, when and for how long: host and Super Admin only (decided 21 Dec 2026). One block per day the meeting ran. */
+  async attendance(u: ChatUser, id: number) {
+    const m = await this.prisma.teamChatMeeting.findFirst({ where: { id, companyId: u.companyId }, include: { invites: true } });
+    if (!m) throw new NotFoundException('Meeting not found');
+    if (m.hostId !== u.sub && !isSuperUser(u)) throw new ForbiddenException('Only the host can see attendance.');
+    const rows = await this.prisma.teamChatMeetingAttendance.findMany({ where: { meetingId: id }, orderBy: { joinedAt: 'asc' }, take: 5000 });
+    const ids = Array.from(new Set([m.hostId, ...m.invites.map((i) => i.userId).filter(Boolean) as number[], ...rows.map((r) => r.userId).filter(Boolean) as number[]]));
+    const who = await this.names(ids);
+    const guestIds = rows.map((r) => r.guestId).filter(Boolean) as number[];
+    const guests = guestIds.length ? await this.prisma.teamChatMeetingGuest.findMany({ where: { id: { in: guestIds } }, select: { id: true, name: true } }) : [];
+    const days = new Map<string, typeof rows>();
+    for (const r of rows) { const k = istYmd(r.joinedAt); if (!days.has(k)) days.set(k, []); days.get(k)!.push(r); }
+    const sessions = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, list]) => {
+      const people = new Map<string, any>();
+      for (const r of list) {
+        const left = r.leftAt || r.lastSeenAt;
+        const p = people.get(r.identity) || { identity: r.identity, userId: r.userId, guest: !!r.guestId,
+          name: r.userId ? who.get(r.userId)?.name || r.name : guests.find((g) => g.id === r.guestId)?.name || r.name.replace(/ \(guest\)$/, ''),
+          avatarUrl: r.userId ? who.get(r.userId)?.avatarUrl || null : null, isHost: r.userId === m.hostId,
+          firstJoin: r.joinedAt, lastLeft: left, ms: 0, stays: 0, inNow: false };
+        p.ms += Math.max(0, +left - +r.joinedAt); p.stays++; if (+left > +p.lastLeft) p.lastLeft = left; if (!r.leftAt) p.inNow = true;
+        people.set(r.identity, p);
+      }
+      const start = list[0].joinedAt;
+      const end = new Date(Math.max(...list.map((r) => +(r.leftAt || r.lastSeenAt))));
+      const scheduledAt = m.scheduled ? this.occurrences(m, new Date(Date.parse(`${day}T00:00:00.000Z`) - IST), new Date(Date.parse(`${day}T00:00:00.000Z`) - IST + DAY))[0] || null : null;
+      const present = new Set([...people.values()].map((p) => p.userId).filter(Boolean));
+      const absent = m.invites.filter((i) => i.userId && !present.has(i.userId)).map((i) => ({ userId: i.userId, name: who.get(i.userId!)?.name || 'Someone', avatarUrl: who.get(i.userId!)?.avatarUrl || null, rsvp: i.rsvp }));
+      const rsvpOf = (uid: number | null) => (uid ? m.invites.find((i) => i.userId === uid)?.rsvp || null : null);
+      return {
+        day, start, end, scheduledAt, invited: m.invites.filter((i) => i.userId).length,
+        people: [...people.values()].map((p) => ({ ...p, minutes: Math.round(p.ms / MIN), rsvp: rsvpOf(p.userId),
+          lateMin: scheduledAt && +p.firstJoin - +scheduledAt > 5 * MIN ? Math.round((+p.firstJoin - +scheduledAt) / MIN) : 0 }))
+          .sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0) || +a.firstJoin - +b.firstJoin),
+        absent,
+      };
+    });
+    return { id: m.id, title: m.title, code: m.code, sessions };
+  }
+
+  // ── free/busy while inviting (21 Dec 2026): warns only, shows the reason ──
+  private async busyContext(u: ChatUser, userIds: number[], day: string, excludeId?: number) {
+    const from = new Date(Date.parse(`${day}T00:00:00.000Z`) - DAY), to = new Date(Date.parse(`${day}T00:00:00.000Z`) + 2 * DAY);
+    const emps = await this.prisma.employee.findMany({ where: { userId: { in: userIds } }, select: { id: true, userId: true, shift: { select: { name: true, startTime: true, endTime: true, workingDays: true, shiftType: true } } } });
+    const empIds = emps.map((e) => e.id);
+    const [leaves, roster, holidays, meets] = await Promise.all([
+      empIds.length ? this.prisma.leaveRequest.findMany({ where: { employeeId: { in: empIds }, status: { in: ['APPROVED', 'PENDING'] }, startDate: { lte: to }, endDate: { gte: from } }, select: { employeeId: true, startDate: true, endDate: true, status: true, isHalfDay: true, halfDayPeriod: true, leaveType: { select: { name: true } } } }) : [],
+      empIds.length ? this.prisma.shiftRosterEntry.findMany({ where: { employeeId: { in: empIds }, date: { gte: from, lte: to } }, select: { employeeId: true, date: true, isDayOff: true, startTime: true, endTime: true, shift: { select: { name: true, startTime: true, endTime: true, shiftType: true } } } }) : [],
+      this.prisma.holiday.findMany({ where: { companyId: u.companyId, date: { gte: from, lte: to }, isOptional: false }, select: { name: true, date: true } }),
+      this.prisma.teamChatMeeting.findMany({ where: { companyId: u.companyId, status: 'ACTIVE', scheduled: true, id: excludeId ? { not: excludeId } : undefined,
+        OR: [{ hostId: { in: userIds } }, { invites: { some: { userId: { in: userIds } } } }] }, include: { invites: { select: { userId: true, rsvp: true } } } }),
+    ]);
+    return { day, emps, leaves, roster, holiday: holidays.find((h) => istYmd(h.date) === day || h.date.toISOString().slice(0, 10) === day) || null, meets };
+  }
+  private busyFor(ctx: any, userId: number, start: Date, end: Date): { status: string; text: string } {
+    const day = ctx.day, emp = ctx.emps.find((e: any) => e.userId === userId);
+    const ymdOf = (d: Date) => d.toISOString().slice(0, 10);
+    let shiftNote = '';
+    if (emp) {
+      const lv = ctx.leaves.find((l: any) => l.employeeId === emp.id && ymdOf(l.startDate) <= day && ymdOf(l.endDate) >= day);
+      if (lv) return { status: 'LEAVE', text: `${lv.status === 'PENDING' ? 'Leave requested' : 'On leave'}${lv.isHalfDay ? ` (half day ${lv.halfDayPeriod || ''})`.replace(' )', ')') : ''}` };
+    }
+    if (ctx.holiday) return { status: 'HOLIDAY', text: `Holiday: ${ctx.holiday.name}` };
+    if (emp) {
+      const r = ctx.roster.find((x: any) => x.employeeId === emp.id && ymdOf(x.date) === day);
+      if (r?.isDayOff) return { status: 'DAY_OFF', text: 'Day off (roster)' };
+      const sh = r?.shift || emp.shift;
+      if (!r && emp.shift?.workingDays && !emp.shift.workingDays.split(',').map((x: string) => x.trim()).includes(WEEKDAY_NAMES[istDay(start)])) return { status: 'DAY_OFF', text: 'Day off' };
+      const st = r?.startTime || sh?.startTime, en = r?.endTime || sh?.endTime;
+      shiftNote = st && en && sh?.shiftType !== 'FLEXIBLE' && en > st && (istHm(start) < st || istHm(new Date(+end - 1)) >= en) ? `Outside shift (${st}–${en})` : '';
+    }
+    for (const m of ctx.meets) {
+      if (m.hostId !== userId && !m.invites.some((i: any) => i.userId === userId && i.rsvp !== 'DECLINED')) continue;
+      for (const at of this.occurrences(m, new Date(+start - DAY), new Date(+end + 1))) {
+        const e2 = new Date(+at + m.durationMin * MIN);
+        if (+at < +end && +e2 > +start) return { status: 'MEETING', text: `In "${m.title}" ${hmTxt(at)} – ${hmTxt(e2)}` };
+      }
+    }
+    if (shiftNote) return { status: 'OFF_SHIFT', text: shiftNote };
+    return { status: 'FREE', text: 'Free' };
+  }
+  async availability(u: ChatUser, body: { userIds?: number[]; startAt?: string; durationMin?: number; excludeId?: number }) {
+    const ids = Array.from(new Set((body?.userIds || []).map(Number).filter((x) => x > 0))).slice(0, 200);
+    const start = new Date(String(body?.startAt || ''));
+    if (!ids.length || isNaN(+start)) return [];
+    const end = new Date(+start + Math.min(Math.max(Number(body?.durationMin) || 30, 15), 480) * MIN);
+    const ctx = await this.busyContext(u, ids, istYmd(start), Number(body?.excludeId) || undefined);
+    return ids.map((userId) => ({ userId, ...this.busyFor(ctx, userId, start, end) }));
+  }
+  /** The next 3 times (9 am – 7 pm IST, 30-min steps, today or the next 3 days) when everyone picked is free. */
+  async suggest(u: ChatUser, body: { userIds?: number[]; startAt?: string; durationMin?: number; excludeId?: number }) {
+    const ids = Array.from(new Set((body?.userIds || []).map(Number).filter((x) => x > 0))).slice(0, 200);
+    const asked = new Date(String(body?.startAt || ''));
+    if (!ids.length || isNaN(+asked)) return [];
+    const dur = Math.min(Math.max(Number(body?.durationMin) || 30, 15), 480) * MIN;
+    const out: string[] = [];
+    const earliest = Math.max(+asked, Date.now() + 5 * MIN);
+    for (let d = 0; d < 4 && out.length < 3; d++) {
+      const day = istYmd(new Date(+asked + d * DAY));
+      const ctx = await this.busyContext(u, ids, day, Number(body?.excludeId) || undefined);
+      if (ctx.holiday) continue;
+      const base = Date.parse(`${day}T00:00:00.000Z`) - IST;
+      for (let t = base + 9 * 3600_000; t + dur <= base + 19 * 3600_000 && out.length < 3; t += 30 * MIN) {
+        if (t < earliest) continue;
+        const s = new Date(t), e = new Date(t + dur);
+        if (ids.every((id) => this.busyFor(ctx, id, s, e).status === 'FREE')) out.push(s.toISOString());
+      }
+    }
+    return out;
+  }
+
   async lookup(u: ChatUser, code: string, passcode: string) {
     const m = await this.prisma.teamChatMeeting.findFirst({ where: { code: String(code || '').replace(/\D/g, ''), status: 'ACTIVE' }, include: { invites: true } });
     if (!m || m.passcode !== String(passcode || '').trim()) throw new NotFoundException('That meeting ID and passcode do not match a meeting.');

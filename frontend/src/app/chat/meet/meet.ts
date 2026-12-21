@@ -1,12 +1,16 @@
-import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotToastService } from '@ngneat/hot-toast';
 import {
   LucideLink, LucideHash, LucideCalendar, LucideCalendarDays, LucideVideo, LucideEllipsis, LucideX, LucideCopy, LucidePencil, LucideTrash2,
   LucideRepeat, LucideUsers, LucideMail, LucideChevronLeft, LucideChevronRight, LucideClock, LucideSearch, LucideCheck, LucideDoorOpen,
+  LucideLayoutGrid, LucideList, LucideClipboardList, LucideDownload, LucideCircleHelp, LucideTriangleAlert, LucideSparkles,
 } from '@lucide/angular';
-import { MeetingsService, Meeting, MeetSlot } from '../../services/meetings.service';
+import { AgGridAngular } from 'ag-grid-angular';
+import { AllCommunityModule, ModuleRegistry, ColDef, CellClickedEvent } from 'ag-grid-community';
+ModuleRegistry.registerModules([AllCommunityModule]);
+import { MeetingsService, Meeting, MeetSlot, Rsvp, Busy, AttSession } from '../../services/meetings.service';
 import { TeamChatService, TcPerson, TcConversation } from '../../services/team-chat.service';
 import { TeamChatCallsService } from '../../services/team-chat-calls.service';
 
@@ -18,7 +22,8 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   selector: 'app-meet',
   standalone: true,
   imports: [CommonModule, FormsModule, LucideLink, LucideHash, LucideCalendar, LucideCalendarDays, LucideVideo, LucideEllipsis, LucideX, LucideCopy, LucidePencil,
-    LucideTrash2, LucideRepeat, LucideUsers, LucideMail, LucideChevronLeft, LucideChevronRight, LucideClock, LucideSearch, LucideCheck, LucideDoorOpen],
+    LucideTrash2, LucideRepeat, LucideUsers, LucideMail, LucideChevronLeft, LucideChevronRight, LucideClock, LucideSearch, LucideCheck, LucideDoorOpen,
+    LucideLayoutGrid, LucideList, AgGridAngular, LucideClipboardList, LucideDownload, LucideCircleHelp, LucideTriangleAlert, LucideSparkles],
   templateUrl: './meet.html',
   styleUrl: './meet.css',
 })
@@ -29,6 +34,8 @@ export class MeetComponent implements OnInit {
   calls = inject(TeamChatCallsService);
   /** Meeting to open from a link (/chat?page=meet&meet=ID). */
   @Input() focusId: number | null = null;
+  /** Chat's dark mode: the tables switch to AG Grid's own dark theme (the app's light table style forces white). */
+  @Input() dark = false;
   /** Opens on this section (the chat rail's Calendar button opens 'calendar'). */
   @Input() set startTab(t: Tab | null) { if (t) setTimeout(() => this.setTab(t)); }
 
@@ -260,6 +267,141 @@ export class MeetComponent implements OnInit {
   todayYmd() { return this.ymd(new Date()); }
   untilMin() { const d = this.f().date; return d && d > this.todayYmd() ? d : this.todayYmd(); }
   stamp(iso?: string | null) { return iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'; }
+  // ── RSVP (21 Dec 2026): only the host sees others' answers ──
+  // ── Cards | Table (21 Dec 2026): same AG Grid as the rest of MIRA; the choice is remembered ──
+  /** Phones default to Cards and remember their own choice apart from the computer's. */
+  private viewKey = window.matchMedia?.('(max-width: 768px)').matches ? 'miraMeetViewPhone' : 'miraMeetView';
+  view = signal<'cards' | 'table'>((localStorage.getItem(this.viewKey) as any) || (this.viewKey === 'miraMeetViewPhone' ? 'cards' : 'table'));
+  setView(v: 'cards' | 'table') { this.view.set(v); localStorage.setItem(this.viewKey, v); }
+  defaultColDef: ColDef = { sortable: true, filter: true, resizable: true };
+  rowId = (p: any) => String(p.data.id);
+  private esc(s: any) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!)); }
+  private avHtml(i: { name: string; avatarUrl: string | null; userId: number | null }) {
+    return i.avatarUrl ? `<img class="mt-gav" src="${this.esc(i.avatarUrl)}" alt="" title="${this.esc(i.name)}">`
+      : `<span class="mt-gav" title="${this.esc(i.name)}">${i.userId ? this.esc(this.initials(i.name)) : '✉'}</span>`;
+  }
+  private pill(text: string, tone: string) { return `<span class="mt-gpill t-${tone}"><i></i>${this.esc(text)}</span>`; }
+  private ico(act: string, label: string, svg: string, tone = '') {
+    return `<button type="button" class="mt-gbtn ${tone}" data-act="${act}" title="${label}" aria-label="${label}">${svg}</button>`;
+  }
+  private svg(d: string) { return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`; }
+  meetCols: ColDef[] = [
+    { headerName: 'Meeting', field: 'title', minWidth: 220, flex: 1.3, wrapText: true, autoHeight: true,
+      cellRenderer: (p: any) => `<div class="mt-gcell"><b class="mt-glink">${this.esc(p.data.title)}</b><small>#${this.esc(p.data.code)}${this.isLiveNow(p.data) ? ' · <span class="mt-glive">Starting now</span>' : ''}</small></div>` },
+    { headerName: 'When', colId: 'when', minWidth: 190, flex: 1, valueGetter: (p: any) => (p.data.scheduled ? p.data.nextAt : p.data.createdAt),
+      cellRenderer: (p: any) => `<div class="mt-gcell"><span>${this.esc(p.data.scheduled ? this.when(p.data) : 'Anytime link')}</span><small>${this.esc(p.data.scheduled ? (p.data.repeat !== 'NONE' ? this.repeatText(p.data) : 'One time') : 'Created ' + this.ago(p.data.createdAt))}</small></div>` },
+    { headerName: 'Invited', colId: 'invited', minWidth: 200, flex: 1.1, valueGetter: (p: any) => p.data.invites.length,
+      cellRenderer: (p: any) => p.data.invites.length ? `<div class="mt-gppl">${p.data.invites.slice(0, 4).map((i: any) => this.avHtml(i)).join('')}<small>${this.esc(this.inviteNames(p.data))}</small></div>` : '<span class="mt-gmuted">Nobody yet</span>' },
+    { headerName: 'Answers', colId: 'rsvp', minWidth: 170, flex: 0.9, sortable: false, filter: false,
+      cellRenderer: (p: any) => p.data.isHost ? (this.rsvpLine(p.data) ? `<span class="mt-gmuted">${this.esc(this.rsvpLine(p.data))}</span>` : '<span class="mt-gmuted">—</span>')
+        : this.pill(this.rsvpWord(p.data.myRsvp), p.data.myRsvp === 'ACCEPTED' ? 'ok' : p.data.myRsvp === 'DECLINED' ? 'no' : p.data.myRsvp === 'MAYBE' ? 'mb' : 'grey') },
+    { headerName: 'Host', colId: 'host', minWidth: 140, flex: 0.7, valueGetter: (p: any) => (p.data.isHost ? 'You' : p.data.hostName) },
+    { headerName: 'Actions', colId: 'act', minWidth: 210, maxWidth: 230, sortable: false, filter: false, pinned: 'right',
+      cellRenderer: (p: any) => `<div class="mt-gacts">${this.ico('join', 'Join', this.svg('<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>'), 'primary')}${this.ico('share', 'Copy link', this.svg('<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'))}${p.data.isHost ? this.ico('att', 'Attendance', this.svg('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>')) + this.ico('edit', 'Edit', this.svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>')) + this.ico('cancel', 'Cancel meeting', this.svg('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'), 'danger') : ''}</div>` },
+  ];
+  cancelCols: ColDef[] = [
+    { headerName: 'Meeting', field: 'title', minWidth: 220, flex: 1.3, wrapText: true, autoHeight: true,
+      cellRenderer: (p: any) => `<div class="mt-gcell"><b class="mt-gstrike">${this.esc(p.data.title)}</b><small>#${this.esc(p.data.code)}</small></div>` },
+    { headerName: 'Was set for', colId: 'was', minWidth: 170, flex: 1, valueGetter: (p: any) => (p.data.scheduled && p.data.startAt ? this.stamp(p.data.startAt) : 'Meeting link') },
+    { headerName: 'Host', colId: 'host', minWidth: 130, flex: 0.7, valueGetter: (p: any) => (p.data.isHost ? 'You' : p.data.hostName) },
+    { headerName: 'Reason', field: 'cancelReason', minWidth: 180, flex: 1.2, wrapText: true, autoHeight: true, valueFormatter: (p: any) => p.value || '—' },
+    { headerName: 'Cancelled on', colId: 'cat', minWidth: 170, flex: 1, valueGetter: (p: any) => p.data.cancelledAt || '',
+      cellRenderer: (p: any) => p.data.cancelledAt ? this.pill(this.stamp(p.data.cancelledAt), 'no') : '<span class="mt-gmuted">Not recorded</span>' },
+    { headerName: 'Cancelled by', colId: 'by', minWidth: 150, flex: 0.8, valueGetter: (p: any) => p.data.cancelledByName || p.data.hostName },
+  ];
+  onCell(e: CellClickedEvent) {
+    const m = e.data as Meeting; if (!m) return;
+    const act = (e.event?.target as HTMLElement | null)?.closest?.('[data-act]')?.getAttribute('data-act');
+    if (act === 'join') return this.join(m);
+    if (act === 'share') return this.share(m);
+    if (act === 'att') return this.openAttendance(m);
+    if (act === 'edit') return this.edit(m);
+    if (act === 'cancel') return this.cancel(m);
+    if (e.column.getColId() === 'act') return;
+    this.detail.set({ m, at: m.nextAt || m.startAt || m.createdAt });
+  }
+  inviteNames(m: Meeting) { const n = m.invites.map((i) => (i.name || '').split(' ')[0]); return n.length > 3 ? `${n.slice(0, 3).join(', ')} +${n.length - 3}` : n.join(', '); }
+  rsvpWord(r?: string | null) { return r === 'ACCEPTED' ? 'Accepted' : r === 'MAYBE' ? 'Maybe' : r === 'DECLINED' ? 'Declined' : 'No answer'; }
+  rsvpLine(m: Meeting) {
+    const c = m.rsvpCounts; if (!c) return '';
+    const parts = [c['ACCEPTED'] ? `${c['ACCEPTED']} accepted` : '', c['MAYBE'] ? `${c['MAYBE']} maybe` : '', c['DECLINED'] ? `${c['DECLINED']} declined` : '', c['NONE'] ? `${c['NONE']} no answer` : ''].filter(Boolean);
+    return parts.join(' · ');
+  }
+  answer(m: Meeting, a: Rsvp) {
+    let note = '';
+    if (a === 'DECLINED') { const n = prompt(`Decline "${m.title}"?\n\nNote for the host (optional):`, ''); if (n === null) return; note = n.trim(); }
+    this.svc.rsvp(m.id, a, note).subscribe({
+      next: () => { this.all.set(this.all().map((x) => (x.id === m.id ? { ...x, myRsvp: a } : x))); const d = this.detail(); if (d?.m.id === m.id) this.detail.set({ ...d, m: { ...d.m, myRsvp: a } }); this.toast.success(a === 'ACCEPTED' ? 'Accepted' : a === 'MAYBE' ? 'Marked as maybe' : 'Declined'); },
+      error: (e) => this.toast.error(e?.error?.message || 'Could not save your answer.'),
+    });
+  }
+
+  // ── attendance report: host and Super Admin ──
+  att = signal<{ title: string; code: string; sessions: AttSession[] } | null>(null);
+  attDay = signal(0);
+  openAttendance(m: Meeting) {
+    this.menuFor.set(null); this.detail.set(null);
+    this.svc.attendance(m.id).subscribe({ next: (r) => { this.att.set(r); this.attDay.set(0); }, error: (e) => this.toast.error(e?.error?.message || 'Could not load attendance.') });
+  }
+  hm12(iso?: string | null) { return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'; }
+  dayTitle(ymd: string) { return new Date(`${ymd}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+  spanMin(s: AttSession) { return Math.max(1, Math.round((+new Date(s.end) - +new Date(s.start)) / 60000)); }
+  attPct(p: { minutes: number }, s: AttSession) { return Math.min(100, Math.round((p.minutes / this.spanMin(s)) * 100)); }
+  downloadAttendance() {
+    const a = this.att(); if (!a) return;
+    const q = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [['Date', 'Person', 'Type', 'RSVP', 'Joined', 'Left', 'Minutes', 'Late (min)', 'Times joined'].map(q).join(',')];
+    for (const s of a.sessions) {
+      for (const p of s.people) lines.push([s.day, p.name, p.guest ? 'Guest' : p.isHost ? 'Host' : 'Company', p.isHost || p.guest ? '' : this.rsvpWord(p.rsvp), this.hm12(p.firstJoin), p.inNow ? 'Still in' : this.hm12(p.lastLeft), p.minutes, p.lateMin || '', p.stays].map(q).join(','));
+      for (const x of s.absent) lines.push([s.day, x.name, 'Company', this.rsvpWord(x.rsvp), 'Did not join', '', 0, '', 0].map(q).join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const el = document.createElement('a');
+    el.href = url; el.download = `Attendance - ${a.title.replace(/[\\/:*?"<>|]/g, '')}.csv`; el.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // ── free/busy while inviting: warns only, shows the reason ──
+  busy = signal<Record<number, Busy>>({});
+  suggestions = signal<string[]>([]);
+  suggesting = signal(false);
+  private busyTimer: any = null;
+  private busyKey = '';
+  private busyWatch = effect(() => {
+    const v = this.f(); const open = this.formOpen();
+    // Scheduled: check the chosen time. "Use anytime" links: check right now (21 Dec 2026).
+    const key = open && v.userIds.length && (!v.scheduled || (v.date && v.time)) ? `${v.userIds.join(',')}|${v.scheduled ? v.date + 'T' + v.time : 'now'}|${v.durationMin}` : '';
+    if (key === this.busyKey) return;
+    this.busyKey = key; this.suggestions.set([]);
+    clearTimeout(this.busyTimer);
+    if (!key) { this.busy.set({}); return; }
+    this.busyTimer = setTimeout(() => {
+      const d = v.scheduled ? new Date(`${v.date}T${v.time}`) : new Date(); if (isNaN(+d)) return;
+      this.svc.availability({ userIds: v.userIds, startAt: d.toISOString(), durationMin: v.durationMin, excludeId: this.editId() }).subscribe({
+        next: (r) => { if (this.busyKey === key) { const m: Record<number, Busy> = {}; for (const b of r) m[b.userId] = b; this.busy.set(m); } },
+        error: () => this.busy.set({}),
+      });
+    }, 350);
+  });
+  busyOf(id: number) { return this.busy()[id] || null; }
+  busySummary = computed(() => {
+    const list = Object.values(this.busy()).filter((b) => this.f().userIds.includes(b.userId));
+    const notFree = list.filter((b) => b.status !== 'FREE');
+    if (!notFree.length) return null;
+    const n = (s: string) => notFree.filter((b) => b.status === s).length;
+    const bits = [n('LEAVE') ? `${n('LEAVE')} on leave` : '', n('HOLIDAY') ? 'holiday' : '', n('MEETING') ? `${n('MEETING')} in another meeting` : '', n('DAY_OFF') ? `${n('DAY_OFF')} day off` : '', n('OFF_SHIFT') ? `${n('OFF_SHIFT')} outside shift` : ''].filter(Boolean);
+    return { count: notFree.length, total: list.length, text: bits.join(' · ') };
+  });
+  findTime() {
+    const v = this.f(); const d = new Date(`${v.date}T${v.time}`); if (isNaN(+d)) return;
+    this.suggesting.set(true);
+    this.svc.suggest({ userIds: v.userIds, startAt: d.toISOString(), durationMin: v.durationMin, excludeId: this.editId() }).subscribe({
+      next: (r) => { this.suggesting.set(false); this.suggestions.set(r); if (!r.length) this.toast.info('No time found when everyone is free in the next few days.'); },
+      error: () => { this.suggesting.set(false); this.toast.error('Could not find a time.'); },
+    });
+  }
+  pickTime(iso: string) { const d = new Date(iso); this.f.set({ ...this.f(), date: this.ymd(d), time: this.hm(d) }); this.clearErr('date'); this.clearErr('time'); this.suggestions.set([]); }
+  sugLabel(iso: string) { const d = new Date(iso); return `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`; }
+
   slotWhen(at: string, dur: number) {
     const d = new Date(at), e = new Date(+d + dur * 60000);
     return `${d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} · ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} – ${e.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;

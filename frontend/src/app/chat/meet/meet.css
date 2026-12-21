@@ -1092,3 +1092,138 @@
   .mt-cx-when { width: 100%; flex-direction: row; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); }
   .mt-cal-legend { width: 100%; margin-left: 0; }
 }
+
+/* RSVP, attendance and free/busy (21 Dec 2026) */
+.mt-rsvp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mt-d-rsvp { padding: 0 18px 4px; }
+.mt-rsvp-q { font-size: 13px; color: var(--t2); margin-right: 2px; }
+.mt-rsvp button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--t2); font: 500 12.5px Inter, sans-serif; cursor: pointer; }
+.mt-rsvp button.ok.on { background: rgba(22, 163, 74, .12); border-color: rgba(22, 163, 74, .45); color: #15803d; }
+.mt-rsvp button.mb.on { background: rgba(217, 119, 6, .12); border-color: rgba(217, 119, 6, .45); color: #b45309; }
+.mt-rsvp button.no.on { background: rgba(220, 38, 38, .1); border-color: rgba(220, 38, 38, .4); color: var(--busy); }
+.mt-rsvp-sum { font-size: 12px; color: var(--t3); }
+.mt-rp { font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 6px; }
+.mt-rp.r-ACCEPTED { background: rgba(22, 163, 74, .12); color: #15803d; }
+.mt-rp.r-MAYBE { background: rgba(217, 119, 6, .12); color: #b45309; }
+.mt-rp.r-DECLINED { background: rgba(220, 38, 38, .1); color: var(--busy); }
+.mt-rp.r-NONE { background: var(--soft); color: var(--t3); }
+.mt-rp.r-host { background: rgba(37, 99, 235, .1); color: var(--brand); }
+.mt-bdot { width: 7px; height: 7px; border-radius: 50%; background: #16a34a; flex: none; }
+.mt-chip.b-LEAVE .mt-bdot, .mt-chip.b-HOLIDAY .mt-bdot { background: var(--busy); }
+.mt-chip.b-MEETING .mt-bdot { background: #d97706; }
+.mt-chip.b-DAY_OFF .mt-bdot, .mt-chip.b-OFF_SHIFT .mt-bdot { background: #94a3b8; }
+.mt-btxt { font-size: 11.5px; color: var(--t3); }
+.mt-busy { display: flex; gap: 10px; padding: 12px; border-radius: 10px; background: rgba(217, 119, 6, .08); border: 1px solid rgba(217, 119, 6, .35); color: #92400e; }
+.mt-busy > svg { flex: none; margin-top: 2px; }
+.mt-busy div { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13px; }
+.mt-sugs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mt-sugs button { padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(217, 119, 6, .45); background: var(--card); color: var(--t1); font: 500 12.5px Inter, sans-serif; cursor: pointer; }
+.mt-att { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 901; width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; padding: 16px 18px 18px; border-radius: 12px; background: var(--card); color: var(--t1); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, .25); display: flex; flex-direction: column; gap: 12px; }
+.mt-att .mt-pop-head { gap: 10px; }
+.mt-att-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mt-att-t b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-att-t small, .mt-att-sub { color: var(--t3); font-size: 12.5px; margin: 0; }
+.mt-att-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.mt-att-days button { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--t2); font: 500 12.5px Inter, sans-serif; cursor: pointer; }
+.mt-att-days button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.mt-att-tbl { overflow-x: auto; }
+.mt-att table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mt-att th { text-align: left; color: var(--t3); font-weight: 600; font-size: 12px; padding: 8px; border-bottom: 1px solid var(--line); }
+.mt-att td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.mt-att td .mt-av { margin-right: 8px; vertical-align: middle; }
+.mt-att-no td { color: var(--t3); }
+.mt-late { color: #b45309; }
+.mt-att-bar { display: inline-block; width: 90px; height: 6px; border-radius: 4px; background: var(--soft); overflow: hidden; margin-right: 8px; vertical-align: middle; }
+.mt-att-bar i { display: block; height: 100%; background: var(--brand); }
+:host-context(.dark) .mt-att { border-color: var(--edge); box-shadow: 0 20px 50px rgba(0, 0, 0, .6); }
+:host-context(.dark) .mt-busy { color: #fbbf24; }
+
+/* Invited people on the card (21 Dec 2026) */
+.mt-card-ppl { display: flex; align-items: center; min-width: 0; }
+.mt-card-ppl .mt-av { width: 24px; height: 24px; font-size: 10px; margin-left: -6px; box-shadow: 0 0 0 2px var(--card); }
+.mt-card-ppl .mt-av:first-child { margin-left: 0; }
+.mt-card-ppl small { margin-left: 8px; font-size: 12.5px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-card-ppl .mt-av.ra-ACCEPTED { box-shadow: 0 0 0 2px #16a34a; }
+.mt-card-ppl .mt-av.ra-DECLINED { box-shadow: 0 0 0 2px var(--busy); }
+.mt-card-ppl .mt-av.ra-MAYBE { box-shadow: 0 0 0 2px #d97706; }
+
+/* Cards | Table (21 Dec 2026): same pills and AG Grid as the rest of MIRA */
+.mt-sec-head .mt-vsw { margin-left: auto; }
+.view-switch-pills { display: inline-flex; background: var(--soft); padding: 3px; border-radius: 8px; border: 1px solid var(--line); }
+.pill-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: none; background: transparent; color: var(--t2); font: 500 13px var(--font-body, Inter, sans-serif); cursor: pointer; }
+.pill-btn.active { background: var(--card); color: var(--brand); box-shadow: 0 1px 2px rgba(15, 23, 42, .1); }
+.mt-ag { display: block; width: 100%; height: calc(100vh - 300px); min-height: 480px; }
+.mt-ag ::ng-deep .ag-cell { display: flex; align-items: center; font-weight: 400; font-size: 13px; }
+.mt-ag ::ng-deep .ag-header-cell-text { font-weight: 500; font-size: 11.5px; letter-spacing: .02em; }
+.mt-ag ::ng-deep .mt-gcell { display: flex; flex-direction: column; gap: 2px; line-height: 1.3; padding: 6px 0; min-width: 0; }
+.mt-ag ::ng-deep .mt-gcell b { font-weight: 500; font-size: 13.5px; white-space: normal; }
+.mt-ag ::ng-deep .mt-glink { color: #2563eb; cursor: pointer; }
+.mt-ag ::ng-deep .mt-gstrike { text-decoration: line-through; color: #64748b; }
+.mt-ag ::ng-deep .mt-gcell small, .mt-ag ::ng-deep .mt-gmuted { color: #64748b; font-size: 12px; }
+.mt-ag ::ng-deep .mt-glive { color: #16a34a; font-weight: 500; }
+.mt-ag ::ng-deep .mt-gppl { display: flex; align-items: center; min-width: 0; }
+.mt-ag ::ng-deep .mt-gav { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; margin-left: -6px; box-shadow: 0 0 0 2px #fff; background: #f1f5f9; color: #475569; font-size: 10px; font-weight: 600; display: inline-grid; place-items: center; flex: none; }
+.mt-ag ::ng-deep .mt-gav:first-child { margin-left: 0; }
+.mt-ag ::ng-deep .mt-gppl small { margin-left: 8px; color: #475569; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-ag ::ng-deep .mt-gpill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 20px; }
+.mt-ag ::ng-deep .mt-gpill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.mt-ag ::ng-deep .mt-gpill.t-ok { background: #ecfdf5; color: #15803d; }
+.mt-ag ::ng-deep .mt-gpill.t-mb { background: #fffbeb; color: #b45309; }
+.mt-ag ::ng-deep .mt-gpill.t-no { background: #fef2f2; color: #b91c1c; }
+.mt-ag ::ng-deep .mt-gpill.t-grey { background: #f1f5f9; color: #64748b; }
+.mt-ag ::ng-deep .mt-gacts { display: flex; gap: 6px; }
+.mt-ag ::ng-deep .mt-gbtn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; color: #475569; display: grid; place-items: center; cursor: pointer; }
+.mt-ag ::ng-deep .mt-gbtn:hover { border-color: #2563eb; color: #2563eb; }
+.mt-ag ::ng-deep .mt-gbtn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.mt-ag ::ng-deep .mt-gbtn.danger:hover { border-color: #dc2626; color: #dc2626; }
+:host-context(.dark) .mt-ag { --ag-background-color: #111827; --ag-header-background-color: #0b1220; --ag-odd-row-background-color: #111827; --ag-row-hover-color: #1f2937; --ag-foreground-color: #e5e7eb; --ag-header-foreground-color: #cbd5e1; --ag-border-color: #1f2937; --ag-secondary-foreground-color: #94a3b8; --ag-input-background-color: #0b1220; --ag-control-panel-background-color: #111827; --ag-data-color: #e5e7eb; --ag-row-border-color: #1f2937; --ag-header-column-separator-color: #1f2937; --ag-checkbox-background-color: #0b1220; --ag-menu-background-color: #111827; --ag-panel-background-color: #111827; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gbtn { background: #0b1220; border-color: #334155; color: #cbd5e1; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gbtn.primary { background: #2f6fd6; border-color: #2f6fd6; color: #fff; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gav { box-shadow: 0 0 0 2px #111827; background: #1f2937; color: #cbd5e1; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gppl small { color: #94a3b8; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gpill.t-ok { background: rgba(22, 163, 74, .15); color: #4ade80; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gpill.t-mb { background: rgba(217, 119, 6, .15); color: #fbbf24; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gpill.t-no { background: rgba(220, 38, 38, .15); color: #f87171; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gpill.t-grey { background: #1f2937; color: #94a3b8; }
+
+/* Dark mode for the Meet tables: the app's quartz theme sets light colours, so set every part here (21 Dec 2026) */
+:host-context(.dark) .mt-ag ::ng-deep .ag-root-wrapper, :host-context(.dark) .mt-ag ::ng-deep .ag-row, :host-context(.dark) .mt-ag ::ng-deep .ag-paging-panel, :host-context(.dark) .mt-ag ::ng-deep .ag-body, :host-context(.dark) .mt-ag ::ng-deep .ag-center-cols-viewport, :host-context(.dark) .mt-ag ::ng-deep .ag-pinned-right-cols-container, :host-context(.dark) .mt-ag ::ng-deep .ag-root, :host-context(.dark) .mt-ag ::ng-deep .ag-body-viewport, :host-context(.dark) .mt-ag ::ng-deep .ag-center-cols-container, :host-context(.dark) .mt-ag ::ng-deep .ag-center-cols-clipper, :host-context(.dark) .mt-ag ::ng-deep .ag-body-horizontal-scroll, :host-context(.dark) .mt-ag ::ng-deep .ag-body-horizontal-scroll-viewport, :host-context(.dark) .mt-ag ::ng-deep .ag-horizontal-left-spacer, :host-context(.dark) .mt-ag ::ng-deep .ag-horizontal-right-spacer, :host-context(.dark) .mt-ag ::ng-deep .ag-pinned-right-header, :host-context(.dark) .mt-ag ::ng-deep .ag-pinned-right-cols-viewport, :host-context(.dark) .mt-ag ::ng-deep .ag-overlay-no-rows-wrapper { background-color: #111827; color: #e5e7eb; }
+:host-context(.dark) .mt-ag ::ng-deep .ag-header, :host-context(.dark) .mt-ag ::ng-deep .ag-header-row, :host-context(.dark) .mt-ag ::ng-deep .ag-header-cell { background-color: #0b1220; }
+:host-context(.dark) .mt-ag ::ng-deep .ag-header-cell-text { color: #94a3b8; }
+:host-context(.dark) .mt-ag ::ng-deep .ag-row-hover { background-color: #1f2937; }
+:host-context(.dark) .mt-ag ::ng-deep .ag-paging-panel { border-top-color: #1f2937; color: #94a3b8; }
+:host-context(.dark) .mt-ag ::ng-deep .ag-picker-field-wrapper, :host-context(.dark) .mt-ag ::ng-deep .ag-input-field-input { background-color: #0b1220; color: #e5e7eb; border-color: #334155; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gcell small, :host-context(.dark) .mt-ag ::ng-deep .mt-gmuted, :host-context(.dark) .mt-ag ::ng-deep .mt-gstrike { color: #94a3b8; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-glink { color: #60a5fa; }
+
+/* Phones (21 Dec 2026): sections become a tab strip on top; every tab fits a narrow screen */
+@media (max-width: 768px) {
+  :host { margin: 0; border-radius: 0; }
+  .mt { flex-direction: column; min-height: 0; }
+  .mt-nav { width: auto; flex-direction: row; align-items: stretch; gap: 6px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .mt-nav::-webkit-scrollbar { display: none; }
+  .mt-nav-head { display: none; }
+  .mt-nav button { flex: none; width: auto; padding: 6px 12px 6px 6px; gap: 8px; justify-content: flex-start; border-radius: 999px; }
+  .mt-nav-lbl, .mt-nav small { display: inline-flex; }
+  .mt-nav-ic { width: 26px; height: 26px; }
+  .mt-main { padding: 12px; }
+  .mt-actions { grid-template-columns: 1fr; gap: 10px; margin-bottom: 16px; }
+  .mt-big { min-height: 64px; padding: 12px 14px; }
+  .mt-sec-head { flex-wrap: wrap; gap: 8px; }
+  .mt-sec-head b { font-size: 14px; }
+  .pill-btn { padding: 5px 10px; font-size: 12.5px; }
+  .mt-grid { grid-template-columns: 1fr; gap: 10px; }
+  .mt-ag { height: calc(100vh - 330px); min-height: 360px; }
+  .mt-card-btns { grid-template-columns: 1fr 1fr; }
+  .mt-cal-head { flex-wrap: wrap; gap: 8px; }
+  .mt-cal-legend { margin-left: 0; width: 100%; flex-wrap: wrap; }
+  .mt-cal-dow { font-size: 10.5px; padding: 6px 2px; }
+  .mt-cal-cell { min-height: 64px; padding: 3px; gap: 2px; }
+  .mt-cal-n { font-size: 11.5px; }
+  .mt-cal-ev { padding: 2px 4px; font-size: 10px; border-left-width: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mt-cal-ev i { display: none; }
+  .mt-form { width: 100vw; }
+  .mt-detail { width: calc(100vw - 20px); max-height: calc(100vh - 40px); overflow-y: auto; }
+  .mt-att { width: calc(100vw - 16px); max-height: calc(100vh - 32px); padding: 12px; }
+  .mt-days button { width: 34px; }
+}

@@ -50,6 +50,7 @@ import {
 
 import { PeopleWatchCardComponent } from './people-watch-card/people-watch-card';
 import { MyCalendarComponent } from './my-calendar/my-calendar';
+import { TodayMeetingsComponent } from './today-meetings/today-meetings';
 import { ApexChartCardComponent } from './widgets/apex-chart-card.component';
 import { DashboardAnalyticsMockService } from './services/dashboard-analytics-mock.service';
 
@@ -87,6 +88,7 @@ export type TaskSortColumn = 'title' | 'priority' | 'status' | 'dueDate';
     CommonModule,
     RouterModule,
     MyCalendarComponent,
+    TodayMeetingsComponent,
     PeopleWatchCardComponent,
     MyPipCardComponent,
     MyProbationCardComponent,

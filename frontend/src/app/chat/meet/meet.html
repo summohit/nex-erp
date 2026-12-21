@@ -109,8 +109,16 @@
       <div class="mt-sec-head" *ngIf="links().length">
         <b>Your meeting links</b>
         <span class="mt-sec-cnt">{{ links().length }} active</span>
+        <div class="view-switch-pills mt-vsw">
+          <button type="button" class="pill-btn" [class.active]="view() === 'cards'" (click)="setView('cards')" title="Cards"><svg lucideLayoutGrid size="14"></svg><span>Cards</span></button>
+          <button type="button" class="pill-btn" [class.active]="view() === 'table'" (click)="setView('table')" title="Table"><svg lucideList size="14"></svg><span>Table</span></button>
+        </div>
       </div>
-      <div class="mt-grid" *ngIf="links().length">
+      <ag-grid-angular *ngIf="links().length && view() === 'table'" class="mt-ag" [class.ag-theme-quartz]="!dark" [class.ag-theme-quartz-dark]="dark" [theme]="'legacy'"
+        [rowData]="links()" [columnDefs]="meetCols" [defaultColDef]="defaultColDef" [rowHeight]="60"
+        [pagination]="true" [paginationPageSize]="20" [paginationPageSizeSelector]="[20, 50, 100, 200]"
+        [getRowId]="rowId" (cellClicked)="onCell($event)"></ag-grid-angular>
+      <div class="mt-grid" *ngIf="links().length && view() === 'cards'">
         <ng-container *ngFor="let m of links(); trackBy: trackId"><ng-container *ngTemplateOutlet="card; context: { $implicit: m }"></ng-container></ng-container>
       </div>
       <div class="mt-empty" *ngIf="!links().length">
@@ -134,8 +142,16 @@
       <div class="mt-sec-head">
         <b>Scheduled meetings</b>
         <button type="button" class="mt-link" (click)="setTab('calendar')"><svg lucideCalendarDays size="15"></svg>Open calendar view</button>
+        <ng-container *ngIf="scheduled().length"><div class="view-switch-pills mt-vsw">
+          <button type="button" class="pill-btn" [class.active]="view() === 'cards'" (click)="setView('cards')" title="Cards"><svg lucideLayoutGrid size="14"></svg><span>Cards</span></button>
+          <button type="button" class="pill-btn" [class.active]="view() === 'table'" (click)="setView('table')" title="Table"><svg lucideList size="14"></svg><span>Table</span></button>
+        </div></ng-container>
       </div>
-      <div class="mt-day" *ngFor="let g of scheduledGroups()">
+      <ng-container *ngIf="scheduled().length"><ag-grid-angular *ngIf="view() === 'table'" class="mt-ag" [class.ag-theme-quartz]="!dark" [class.ag-theme-quartz-dark]="dark" [theme]="'legacy'"
+        [rowData]="scheduled()" [columnDefs]="meetCols" [defaultColDef]="defaultColDef" [rowHeight]="60"
+        [pagination]="true" [paginationPageSize]="20" [paginationPageSizeSelector]="[20, 50, 100, 200]"
+        [getRowId]="rowId" (cellClicked)="onCell($event)"></ag-grid-angular></ng-container>
+      <div class="mt-day" *ngFor="let g of view() === 'cards' ? scheduledGroups() : []">
         <h3>{{ g.day }}</h3>
         <div class="mt-grid"><ng-container *ngFor="let m of g.items; trackBy: trackId"><ng-container *ngTemplateOutlet="card; context: { $implicit: m }"></ng-container></ng-container></div>
       </div>
@@ -155,8 +171,16 @@
       <div class="mt-sec-head">
         <b>Cancelled meetings</b>
         <span class="mt-sec-cnt" *ngIf="cancelledRows().length">{{ cancelledRows().length }} {{ cancelledRows().length === 1 ? 'record' : 'records' }}</span>
+        <ng-container *ngIf="cancelledRows().length"><div class="view-switch-pills mt-vsw">
+          <button type="button" class="pill-btn" [class.active]="view() === 'cards'" (click)="setView('cards')" title="Cards"><svg lucideLayoutGrid size="14"></svg><span>Cards</span></button>
+          <button type="button" class="pill-btn" [class.active]="view() === 'table'" (click)="setView('table')" title="Table"><svg lucideList size="14"></svg><span>Table</span></button>
+        </div></ng-container>
       </div>
-      <div class="mt-cx-list" *ngIf="cancelledRows().length">
+      <ng-container *ngIf="cancelledRows().length"><ag-grid-angular *ngIf="view() === 'table'" class="mt-ag" [class.ag-theme-quartz]="!dark" [class.ag-theme-quartz-dark]="dark" [theme]="'legacy'"
+        [rowData]="cancelledRows()" [columnDefs]="cancelCols" [defaultColDef]="defaultColDef" [rowHeight]="60"
+        [pagination]="true" [paginationPageSize]="20" [paginationPageSizeSelector]="[20, 50, 100, 200]"
+        [getRowId]="rowId" (cellClicked)="onCell($event)"></ag-grid-angular></ng-container>
+      <div class="mt-cx-list" *ngIf="cancelledRows().length && view() === 'cards'">
         <div class="mt-cx" *ngFor="let m of cancelledRows(); trackBy: trackId">
           <span class="mt-cx-ic"><svg lucideTrash2 size="16"></svg></span>
           <div class="mt-cx-main">
@@ -171,7 +195,7 @@
             <div *ngIf="m.cancelReason" class="mt-cx-why">Reason: {{ m.cancelReason }}</div>
           </div>
           <div class="mt-cx-when">
-            <span class="mt-cx-badge">Cancelled {{ stamp(m.cancelledAt) }}</span>
+            <span class="mt-cx-badge">{{ m.cancelledAt ? 'Cancelled ' + stamp(m.cancelledAt) : 'Cancelled (time not recorded)' }}</span>
             <small>by {{ m.cancelledByName || m.hostName }}</small>
           </div>
         </div>
@@ -234,6 +258,7 @@
         <div class="mt-menu" *ngIf="menuFor() === m.id" (mouseleave)="menuFor.set(null)">
           <button type="button" (click)="copyId(m)"><svg lucideCopy size="15"></svg>Copy meeting ID</button>
           <button type="button" *ngIf="m.isHost" (click)="edit(m)"><svg lucidePencil size="15"></svg>Edit</button>
+          <button type="button" *ngIf="m.isHost" (click)="openAttendance(m)"><svg lucideClipboardList size="15"></svg>Attendance</button>
           <button type="button" *ngIf="m.isHost" class="danger" (click)="cancel(m)"><svg lucideTrash2 size="15"></svg>Cancel meeting</button>
         </div>
       </div>
@@ -245,6 +270,16 @@
       <span *ngIf="m.invites.length"><svg lucideUsers size="12"></svg>{{ m.invites.length }} invited</span>
       <span *ngIf="!m.isHost">Host: {{ m.hostName }}</span>
     </span>
+    <span class="mt-card-ppl" *ngIf="m.invites.length">
+      <span class="mt-av" *ngFor="let i of m.invites.slice(0, 5)" [title]="i.name + (m.isHost && i.userId ? ' · ' + rsvpWord(i.rsvp) : '')" [ngClass]="m.isHost && i.userId ? 'ra-' + (i.rsvp || 'NONE') : ''"><img *ngIf="i.avatarUrl" [src]="i.avatarUrl" alt=""><svg *ngIf="!i.userId" lucideMail size="11"></svg>{{ i.avatarUrl || !i.userId ? '' : initials(i.name) }}</span>
+      <small>{{ inviteNames(m) }}</small>
+    </span>
+    <span class="mt-rsvp-sum" *ngIf="m.isHost && rsvpLine(m)">{{ rsvpLine(m) }}</span>
+    <div class="mt-rsvp" *ngIf="!m.isHost && m.myRsvp">
+      <button type="button" class="ok" [class.on]="m.myRsvp === 'ACCEPTED'" (click)="answer(m, 'ACCEPTED')"><svg lucideCheck size="13"></svg>Accept</button>
+      <button type="button" class="mb" [class.on]="m.myRsvp === 'MAYBE'" (click)="answer(m, 'MAYBE')"><svg lucideCircleHelp size="13"></svg>Maybe</button>
+      <button type="button" class="no" [class.on]="m.myRsvp === 'DECLINED'" (click)="answer(m, 'DECLINED')"><svg lucideX size="13"></svg>Decline</button>
+    </div>
     <div class="mt-card-btns">
       <button type="button" class="mt-btn" [class.primary]="isLiveNow(m)" (click)="join(m)"><svg lucideVideo size="14"></svg>Join</button>
       <button type="button" class="mt-btn" (click)="share(m)"><svg lucideCopy size="14"></svg>Share link</button>
@@ -318,8 +353,19 @@
         <button type="button" *ngFor="let p of peopleHits()" (click)="addPerson(p)"><span class="mt-av"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span>{{ p.name }}<small>{{ p.designation }}</small></button>
       </div>
       <div class="mt-chips" *ngIf="f().userIds.length || f().emails.length">
-        <span class="mt-chip" *ngFor="let p of pickedPeople()">{{ p.name }}<button type="button" [attr.aria-label]="'Remove ' + p.name" (click)="dropPerson(p.userId)"><svg lucideX size="12"></svg></button></span>
+        <span class="mt-chip" *ngFor="let p of pickedPeople()" [ngClass]="busyOf(p.userId) ? 'b-' + busyOf(p.userId)!.status : ''" [title]="busyOf(p.userId)?.text || ''"><i class="mt-bdot" *ngIf="busyOf(p.userId)"></i>{{ p.name }}<small class="mt-btxt" *ngIf="busyOf(p.userId) && busyOf(p.userId)!.status !== 'FREE'">· {{ busyOf(p.userId)!.text }}</small><button type="button" [attr.aria-label]="'Remove ' + p.name" (click)="dropPerson(p.userId)"><svg lucideX size="12"></svg></button></span>
         <span class="mt-chip guest" *ngFor="let e of f().emails"><svg lucideMail size="12"></svg>{{ e }}<button type="button" [attr.aria-label]="'Remove ' + e" (click)="dropEmail(e)"><svg lucideX size="12"></svg></button></span>
+      </div>
+      <div class="mt-busy" *ngIf="busySummary() as b">
+        <svg lucideTriangleAlert size="16"></svg>
+        <div>
+          <b>{{ b.count }} of {{ b.total }} {{ b.total === 1 ? 'person' : 'people' }} may not be free {{ f().scheduled ? 'at this time' : 'right now' }}</b>
+          <span>{{ b.text }}. You can still invite them.</span>
+          <button type="button" class="mt-btn" *ngIf="f().scheduled" (click)="findTime()" [disabled]="suggesting()"><svg lucideSparkles size="14"></svg>{{ suggesting() ? 'Looking…' : 'Suggest a better time' }}</button>
+          <div class="mt-sugs" *ngIf="suggestions().length">
+            <button type="button" *ngFor="let t of suggestions()" (click)="pickTime(t)">{{ sugLabel(t) }}</button>
+          </div>
+        </div>
       </div>
       <div class="mt-find" [class.bad]="errs()['email']"><svg lucideMail size="15"></svg><input id="mtf-email" [ngModel]="emailDraft()" (ngModelChange)="emailDraft.set($event); formErr.set(''); clearErr('email')" (keydown.enter)="addEmail()" placeholder="Outside guests: type an email and press Enter"></div>
       <small class="mt-ferr" *ngIf="errs()['email']">{{ errs()['email'] }}</small>
@@ -386,9 +432,10 @@
     <div class="mt-d-sec" *ngIf="d.m.invites.length">
       <span class="mt-d-sec-lbl">Invited ({{ d.m.invites.length }})</span>
       <div class="mt-d-people">
-        <span class="mt-d-p" *ngFor="let i of d.m.invites" [title]="i.name">
+        <span class="mt-d-p" *ngFor="let i of d.m.invites" [title]="i.rsvpNote ? i.name + ': ' + i.rsvpNote : i.name">
           <span class="mt-av"><img *ngIf="i.avatarUrl" [src]="i.avatarUrl" alt=""><svg *ngIf="!i.userId" lucideMail size="12"></svg>{{ i.avatarUrl || !i.userId ? '' : initials(i.name) }}</span>
           <span>{{ i.name }}</span>
+          <em class="mt-rp" *ngIf="d.m.isHost && i.userId" [ngClass]="'r-' + (i.rsvp || 'NONE')">{{ rsvpWord(i.rsvp) }}</em>
         </span>
       </div>
     </div>
@@ -399,10 +446,60 @@
       <span>Cancelled {{ stamp(d.m.cancelledAt) }} by {{ d.m.cancelledByName || d.m.hostName }}<ng-container *ngIf="d.m.cancelReason"> · {{ d.m.cancelReason }}</ng-container></span>
     </div>
   </div>
+  <div class="mt-rsvp mt-d-rsvp" *ngIf="d.m.status !== 'CANCELLED' && !d.m.isHost && d.m.myRsvp">
+    <span class="mt-rsvp-q">Going?</span>
+    <button type="button" class="ok" [class.on]="d.m.myRsvp === 'ACCEPTED'" (click)="answer(d.m, 'ACCEPTED')"><svg lucideCheck size="13"></svg>Accept</button>
+    <button type="button" class="mb" [class.on]="d.m.myRsvp === 'MAYBE'" (click)="answer(d.m, 'MAYBE')"><svg lucideCircleHelp size="13"></svg>Maybe</button>
+    <button type="button" class="no" [class.on]="d.m.myRsvp === 'DECLINED'" (click)="answer(d.m, 'DECLINED')"><svg lucideX size="13"></svg>Decline</button>
+  </div>
   <div class="mt-d-foot" *ngIf="d.m.status !== 'CANCELLED'">
     <button type="button" class="mt-btn primary" (click)="detail.set(null); join(d.m)"><svg lucideVideo size="15"></svg>Join</button>
     <button type="button" class="mt-btn" (click)="share(d.m)"><svg lucideCopy size="14"></svg>Copy link</button>
+    <button type="button" class="mt-btn" *ngIf="d.m.isHost" (click)="openAttendance(d.m)"><svg lucideClipboardList size="14"></svg>Attendance</button>
     <button type="button" class="mt-btn" *ngIf="d.m.isHost" (click)="detail.set(null); edit(d.m)"><svg lucidePencil size="14"></svg>Edit</button>
     <button type="button" class="mt-btn danger" *ngIf="d.m.isHost" (click)="detail.set(null); cancel(d.m)"><svg lucideTrash2 size="14"></svg>Cancel</button>
   </div>
+</div>
+
+<!-- Attendance report (host and Super Admin) -->
+<div class="mt-scrim" *ngIf="att()" (click)="att.set(null)"></div>
+<div class="mt-att" *ngIf="att() as a" role="dialog" aria-label="Attendance">
+  <div class="mt-pop-head">
+    <span class="mt-card-ic"><svg lucideClipboardList size="18"></svg></span>
+    <div class="mt-att-t"><b>Attendance · {{ a.title }}</b><small>#{{ a.code }}</small></div>
+    <button type="button" class="mt-btn" *ngIf="a.sessions.length" (click)="downloadAttendance()"><svg lucideDownload size="15"></svg>Download (Excel)</button>
+    <button type="button" class="mt-x" aria-label="Close" (click)="att.set(null)"><svg lucideX size="16"></svg></button>
+  </div>
+  <div class="mt-empty" *ngIf="!a.sessions.length">
+    <span class="mt-empty-ic"><svg lucideClipboardList size="28"></svg></span>
+    <b>Nobody has joined yet</b>
+    <span>When people join this meeting, MIRA notes when they joined and left.</span>
+  </div>
+  <ng-container *ngIf="a.sessions.length">
+    <div class="mt-att-days" *ngIf="a.sessions.length > 1">
+      <button type="button" *ngFor="let s of a.sessions; let i = index" [class.on]="attDay() === i" (click)="attDay.set(i)">{{ dayTitle(s.day) }}</button>
+    </div>
+    <ng-container *ngIf="a.sessions[attDay()] as s">
+      <p class="mt-att-sub">{{ dayTitle(s.day) }} · {{ hm12(s.start) }} – {{ hm12(s.end) }} · {{ spanMin(s) }} min · {{ s.people.length }} joined<span *ngIf="s.invited"> ({{ s.invited - s.absent.length }} of {{ s.invited }} invited)</span></p>
+      <div class="mt-att-tbl">
+        <table>
+          <thead><tr><th>Person</th><th>RSVP</th><th>Joined</th><th>Left</th><th>Time in meeting</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let p of s.people">
+              <td><span class="mt-av"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}</span>{{ p.name }}<em class="mt-rp r-host" *ngIf="p.isHost">Host</em><em class="mt-rp r-NONE" *ngIf="p.guest">Guest</em></td>
+              <td><em class="mt-rp" *ngIf="!p.isHost && !p.guest" [ngClass]="'r-' + (p.rsvp || 'NONE')">{{ rsvpWord(p.rsvp) }}</em></td>
+              <td>{{ hm12(p.firstJoin) }}<small class="mt-late" *ngIf="p.lateMin"> late {{ p.lateMin }} min</small></td>
+              <td>{{ p.inNow ? 'Still in' : hm12(p.lastLeft) }}</td>
+              <td><div class="mt-att-bar"><i [style.width.%]="attPct(p, s)"></i></div>{{ p.minutes }} min<small *ngIf="p.stays > 1"> · joined {{ p.stays }} times</small></td>
+            </tr>
+            <tr *ngFor="let x of s.absent" class="mt-att-no">
+              <td><span class="mt-av"><img *ngIf="x.avatarUrl" [src]="x.avatarUrl" alt="">{{ x.avatarUrl ? '' : initials(x.name) }}</span>{{ x.name }}</td>
+              <td><em class="mt-rp" [ngClass]="'r-' + (x.rsvp || 'NONE')">{{ rsvpWord(x.rsvp) }}</em></td>
+              <td colspan="3">Did not join</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+  </ng-container>
 </div>

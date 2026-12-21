@@ -1,5 +1,6 @@
 import { MeetComponent } from './meet/meet';
-import { Component, computed, effect, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
+import { MeetingsService, Rsvp } from '../services/meetings.service';
+import { ChangeDetectorRef, Component, computed, effect, DestroyRef, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpEventType } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
@@ -11,7 +12,7 @@ import {
   LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
   LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
   LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
-  LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
+  LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
   LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
   LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
   LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
@@ -77,7 +78,7 @@ MeetComponent,     CommonModule, FormsModule, DatePresetFilterComponent,
     LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
     LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
     LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
-    LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
+    LucideSun, LucideMoon, LucideCircleHelp, LucideVideo, LucideX, LucideBellOff, LucideChevronLeft, LucideChevronRight, LucideLink, LucideLogOut,
     LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
     LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
     LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
@@ -914,6 +915,26 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.page.set('settings');
     if (this.settingsSection() === 'admin') this.loadAdminStats();
   }
+  private cdr = inject(ChangeDetectorRef);
+  private hostEl = inject(ElementRef);
+  /** Phones: the "More" sheet holds Calendar, Groups, Files, Saved and Reminders (21 Dec 2026). */
+  moreOpen = signal(false);
+  isExtraPage = computed(() => (this.page() === 'meet' && this.meetTab() === 'calendar') || (this.page() === 'chats' && this.filter() === 'groups') || this.page() === 'files' || this.page() === 'saved');
+  /** Header switch (21 Dec 2026): flips light/dark with a circle that grows from the button (View Transitions), plain switch where not supported. */
+  toggleTheme(ev: MouseEvent) {
+    const next = this.isDark() ? 'light' : 'dark';
+    const doc: any = document;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!doc.startViewTransition || reduce) { this.setSetting('theme', next); return; }
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const root = document.documentElement;
+    root.style.setProperty('--vt-x', `${x}px`); root.style.setProperty('--vt-y', `${y}px`); root.style.setProperty('--vt-r', `${end}px`);
+    root.classList.add('theme-vt');
+    const t = doc.startViewTransition(() => { this.setSetting('theme', next); this.cdr.detectChanges(); });
+    t.finished.finally(() => root.classList.remove('theme-vt'));
+  }
   readonly themes: { key: 'light' | 'dark' | 'system'; label: string }[] = [{ key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }, { key: 'system', label: 'Same as computer' }];
   readonly positions: { key: 'br' | 'tr' | 'bl' | 'tl'; label: string }[] = [{ key: 'tl', label: 'Top left' }, { key: 'tr', label: 'Top right' }, { key: 'bl', label: 'Bottom left' }, { key: 'br', label: 'Bottom right' }];
   sectionLabel() { return this.settingsNav.find(n => n.key === this.settingsSection())?.label || 'Settings'; }
@@ -1057,6 +1078,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   private push = inject(PushNotificationsService);
   ngOnInit() {
     this.loadCalls();
+    this.loadMeetAnswers();
     // The chat tab has no MIRA header, which is where push is normally kept registered (21 Dec 2026).
     void this.push.resumeIfAlreadyGranted();
     document.title = 'MIRA Chat';
@@ -1078,12 +1100,25 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     this.api.myStatus().subscribe({ next: st => this.myStatus.set(st), error: () => {} });
     this.api.announce('chat');
     window.name = 'mira-chat';
+    // Broken pictures anywhere in chat (21 Dec 2026): swap the torn icon for a grey picture placeholder
+    const host = this.hostEl.nativeElement as HTMLElement;
+    const onImgErr = (ev: Event) => {
+      const img = ev.target as HTMLImageElement;
+      if (!(img instanceof HTMLImageElement) || img.dataset['broken']) return;
+      img.dataset['broken'] = '1'; img.alt = ''; img.title = 'Picture could not load';
+      img.classList.add('img-broken');
+      img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="72" viewBox="0 0 96 72"><rect width="96" height="72" rx="8" fill="#e2e8f0"/><g fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="32" y="22" width="32" height="28" rx="3"/><circle cx="41" cy="31" r="3"/><path d="m64 44-9-9-17 15"/></g></svg>');
+    };
+    host.addEventListener('error', onImgErr, true);
+    this.destroyRef.onDestroy(() => host.removeEventListener('error', onImgErr, true));
     this.api.mySettings().subscribe({ next: x => { const v = { ...DEFAULT_CHAT_SETTINGS, ...x }; this.st.set(v); this.soundOn.set(v.sound); localStorage.setItem('miraChatSettings', JSON.stringify(v)); }, error: () => {} });
     window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', e => this.systemDark.set(e.matches));
     for (const ev of ['mousemove', 'keydown', 'mousedown', 'touchstart', 'focus']) window.addEventListener(ev, this.markActive, { passive: true });
     this.destroyRef.onDestroy(() => { clearInterval(this.idleTimer); for (const ev of ['mousemove', 'keydown', 'mousedown', 'touchstart', 'focus']) window.removeEventListener(ev, this.markActive); });
-    const wanted = Number(this.route.snapshot.queryParamMap.get('c')) || null;
     const wantedMsg = Number(this.route.snapshot.queryParamMap.get('m')) || null;
+    // Phones (21 Dec 2026): a reload opens the Chat list, not the last chat left in the address; message links still jump
+    const phone = window.matchMedia?.('(max-width: 768px)').matches;
+    const wanted = phone && !wantedMsg ? null : Number(this.route.snapshot.queryParamMap.get('c')) || null;
     // MIRA Meet (21 Dec 2026): /chat?page=meet[&meet=ID][&join=ID]
     if (this.route.snapshot.queryParamMap.get('page') === 'meet') {
       this.meetFocus.set(Number(this.route.snapshot.queryParamMap.get('meet')) || null);
@@ -2245,8 +2280,43 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   private links = signal(new Map<string, TcLink | null>());
   private asked = new Set<string>();
+  // ── Meeting invites in chat (21 Dec 2026): Accept / Maybe / Decline + Open on the host's invite message ──
+  private meetApi = inject(MeetingsService);
+  private meetAsked = new Set<string>();
+  private meetAnswers = signal(new Map<string, { id: number; status: string; rsvp: Rsvp }>());
+  loadMeetAnswers() {
+    this.meetApi.myAnswers().subscribe({ next: (r) => this.meetAnswers.set(new Map((r || []).map((x) => [x.code, x]))), error: () => undefined });
+  }
+  meetInvite(m: TcMessage): { code: string; id: number | null; rsvp: Rsvp | null; mine: boolean; cancelled: boolean } | null {
+    if (!m.text || m.deletedBy || !m.text.startsWith('📅')) return null;
+    const code = /Meeting ID: (\d{9})/.exec(m.text)?.[1];
+    if (!code) return null;
+    const a = this.meetAnswers().get(code);
+    const mine = m.senderId === this.meId();
+    if (!mine && !a) {
+      // A new invite since the answers were loaded: fetch once for this meeting ID.
+      if (!this.meetAsked.has(code)) { this.meetAsked.add(code); setTimeout(() => this.loadMeetAnswers(), 300); }
+      return null;
+    }
+    return { code, id: a?.id ?? null, rsvp: a?.rsvp ?? null, mine, cancelled: a?.status === 'CANCELLED' };
+  }
+  answerInvite(code: string, answer: Rsvp, ev?: Event) {
+    ev?.stopPropagation();
+    let note = '';
+    if (answer === 'DECLINED') { const n = prompt('Decline this meeting?\n\nNote for the host (optional):', ''); if (n === null) return; note = n.trim(); }
+    this.meetApi.rsvpByCode(code, answer, note).subscribe({
+      next: () => { const map = new Map(this.meetAnswers()); const a = map.get(code); if (a) map.set(code, { ...a, rsvp: answer }); this.meetAnswers.set(map); this.flash(answer === 'ACCEPTED' ? 'Accepted' : answer === 'MAYBE' ? 'Marked as maybe' : 'Declined'); },
+      error: (e) => this.flash(e?.error?.message || 'Could not save your answer.'),
+    });
+  }
+  openInvite(inv: { id: number | null }, ev?: Event) {
+    ev?.stopPropagation();
+    if (inv.id) this.meetFocus.set(inv.id);
+    this.showPage('meet');
+  }
   linkFor(m: TcMessage): TcLink | null {
     if (!m.text || m.attachment || m.deletedBy) return null;
+    if (m.text.startsWith('📅') && /Meeting ID: \d{9}/.test(m.text)) return null;
     const url = /(https?:\/\/[^\s<]+)/.exec(m.text)?.[1]?.replace(/[).,!?]+$/, '');
     if (!url) return null;
     if (!this.asked.has(url)) {

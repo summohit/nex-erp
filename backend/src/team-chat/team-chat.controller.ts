@@ -197,6 +197,13 @@ export class TeamChatMeetingsController {
   @Post('lookup') lookup(@Request() req, @Body() b: any) { return this.meet.lookup(req.user, b?.code, b?.passcode); }
   @Post() create(@Request() req, @Body() b: any) { return this.meet.create(req.user, b || {}); }
   @Patch(':id') update(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.meet.update(req.user, id, b || {}); }
+  @Get('today') today(@Request() req) { return this.meet.today(req.user); }
+  @Get('my-answers') myAnswers(@Request() req) { return this.meet.myAnswers(req.user); }
+  @Post('rsvp') rsvpByCode(@Request() req, @Body() b: any) { return this.meet.rsvpByCode(req.user, b); }
+  @Post('availability') availability(@Request() req, @Body() b: any) { return this.meet.availability(req.user, b); }
+  @Post('suggest') suggest(@Request() req, @Body() b: any) { return this.meet.suggest(req.user, b); }
+  @Post(':id/rsvp') rsvp(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.meet.rsvp(req.user, id, b); }
+  @Get(':id/attendance') attendance(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.meet.attendance(req.user, id); }
   @Delete(':id') cancel(@Request() req, @Param('id', ParseIntPipe) id: number, @Query('reason') reason?: string) { return this.meet.cancel(req.user, id, reason); }
   @Post(':id/join') join(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.meet.join(req.user, id); }
   @Get(':id/lobby') lobby(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.meet.lobby(req.user, id); }

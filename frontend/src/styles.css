@@ -2258,3 +2258,8 @@ img[src*="eee3182594595d694283c65a6b247d44_TbYHKDryl"] {
   app-site-home .beam { height: 110px !important; margin-top: 32px !important; }
   app-site-home .beam.short { height: 64px !important; margin: 0 auto 24px !important; }
 }
+
+/* Chat light/dark switch (21 Dec 2026): the new theme grows as a circle from the button. */
+html.theme-vt::view-transition-old(root), html.theme-vt::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html.theme-vt::view-transition-new(root) { animation: theme-reveal .55s cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes theme-reveal { from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0)); } to { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 0)); } }

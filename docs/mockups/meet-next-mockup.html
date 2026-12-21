@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>MIRA Meet: next features (mockup)</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f4f6fa;font-family:Inter,sans-serif;color:#1e293b;font-size:14px}
+h1,h2,h3{font-family:Outfit,sans-serif;margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+.intro{margin-bottom:24px}.intro p{color:#64748b;margin:6px 0 0}
+.sec{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:22px;margin-bottom:22px}
+.sec>h2{font-size:19px;display:flex;align-items:center;gap:10px}
+.num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#1d5fd8;color:#fff;font-size:13px}
+.note{color:#64748b;margin:6px 0 16px}
+.row{display:flex;gap:18px;flex-wrap:wrap}
+.card{border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#fff;flex:1;min-width:300px}
+.muted{color:#64748b;font-size:12.5px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:7px 13px;font:500 13px Inter;cursor:default}
+.btn.p{background:#1d5fd8;color:#fff;border-color:#1d5fd8}.btn.g{background:#e8f6ee;color:#15803d;border-color:#bbe5cb}
+.btn.y{background:#fff7e6;color:#b45309;border-color:#f8d79a}.btn.r{background:#fdecec;color:#b91c1c;border-color:#f5c2c2}
+.av{width:28px;height:28px;border-radius:50%;display:inline-grid;place-items:center;font:600 11px Inter;color:#fff;flex:none}
+.pill{font-size:11.5px;padding:2px 8px;border-radius:99px;font-weight:600}
+.ok{background:#e8f6ee;color:#15803d}.mb{background:#fff7e6;color:#b45309}.no{background:#fdecec;color:#b91c1c}.wt{background:#eef2f7;color:#64748b}
+.list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.li{display:flex;align-items:center;gap:10px}
+.li span.n{flex:1}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:#64748b;font-weight:600;font-size:12px;padding:8px;border-bottom:1px solid #e2e8f0}
+td{padding:9px 8px;border-bottom:1px solid #f1f5f9}
+.bar{height:6px;border-radius:4px;background:#e2e8f0;width:120px;overflow:hidden}.bar i{display:block;height:100%;background:#1d5fd8}
+.mt{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #e2e8f0;border-radius:10px}
+.mt .t{width:64px;font:600 13px Outfit;color:#1d5fd8}
+.live{border-color:#1d5fd8;background:#f3f7ff}
+.dot{width:8px;height:8px;border-radius:50%;background:#16a34a;display:inline-block;margin-right:5px}
+.toast{position:relative;width:340px;border-radius:12px;background:#0f172a;color:#fff;padding:14px 16px;box-shadow:0 14px 34px rgba(0,0,0,.25)}
+.toast .muted{color:#94a3b8}
+.find{border:1px solid #cbd5e1;border-radius:8px;padding:9px 12px;color:#94a3b8;margin-bottom:8px}
+.fb{font-size:12px;font-weight:600}
+</style></head><body><div class="wrap">
+
+<div class="intro"><h1>MIRA Meet: next 4 features</h1><p>Mockup only. Nothing is built yet. Tell me what to change, then I'll build it.</p></div>
+
+<!-- 1 RSVP -->
+<div class="sec"><h2><span class="num">1</span>RSVP: Accept, Maybe or Decline</h2>
+<p class="note">Invited people answer from the chat message, the bell or the meeting card. The host sees who's coming. Answers can be changed any time.</p>
+<div class="row">
+ <div class="card"><div class="muted">In the invite chat message</div>
+  <p style="margin:10px 0 4px">📅 <b>I scheduled a meeting with you: Weekly site review</b></p>
+  <div class="muted">Tue, 22 Dec · 5:30 pm IST · 30 min</div>
+  <div style="display:flex;gap:8px;margin-top:12px"><span class="btn g">✓ Accept</span><span class="btn y">? Maybe</span><span class="btn r">✕ Decline</span><span class="btn p">Join</span></div>
+  <p class="muted" style="margin-top:10px">Decline asks for an optional note ("On site visit at Noida").</p>
+ </div>
+ <div class="card"><div class="muted">Host's meeting card</div>
+  <h3 style="font-size:16px;margin-top:8px">Weekly site review</h3>
+  <div class="muted">3 accepted · 1 maybe · 1 declined · 2 no answer</div>
+  <div class="list">
+   <div class="li"><span class="av" style="background:#2563eb">RS</span><span class="n">Riya Singh</span><span class="pill ok">Accepted</span></div>
+   <div class="li"><span class="av" style="background:#9333ea">AK</span><span class="n">Amit Kumar</span><span class="pill ok">Accepted</span></div>
+   <div class="li"><span class="av" style="background:#ea580c">JV</span><span class="n">Jayant Verma</span><span class="pill mb">Maybe</span></div>
+   <div class="li"><span class="av" style="background:#0d9488">SK</span><span class="n">Sandeep Kumar <span class="muted">· "On site visit at Noida"</span></span><span class="pill no">Declined</span></div>
+   <div class="li"><span class="av" style="background:#64748b">AS</span><span class="n">Ajay Sagar</span><span class="pill wt">No answer</span></div>
+  </div>
+ </div>
+</div></div>
+
+<!-- 2 Dashboard -->
+<div class="sec"><h2><span class="num">2</span>Join from the Dashboard</h2>
+<p class="note">A "Today's meetings" card on the Dashboard, under My Calendar. Join opens the meeting in the MIRA Chat tab. A pop-up appears 2 minutes before your meeting starts, wherever you are in MIRA.</p>
+<div class="row">
+ <div class="card" style="flex:2"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="font-size:16px">Today's meetings</h3><span class="muted">Open Meet →</span></div>
+  <div class="list">
+   <div class="mt live"><span class="t">Now</span><div style="flex:1"><b>Client call: Dwarka project</b><div class="muted"><span class="dot"></span>Started 4 min ago · 3 people in the meeting</div></div><span class="btn p">Join now</span></div>
+   <div class="mt"><span class="t">5:30 pm</span><div style="flex:1"><b>Weekly site review</b><div class="muted">30 min · you host · 3 accepted</div></div><span class="btn">Join</span></div>
+   <div class="mt"><span class="t">Tomorrow</span><div style="flex:1"><b>Design sync</b><div class="muted">11:00 am · 45 min · Amit Kumar hosts</div></div><span class="pill wt">Not answered</span></div>
+  </div>
+ </div>
+ <div style="flex:1;min-width:340px"><div class="muted" style="margin-bottom:8px">Starting-soon pop-up (bottom-right, any page)</div>
+  <div class="toast"><b>Weekly site review starts in 2 min</b><div class="muted" style="margin:4px 0 12px">5:30 pm · Riya Singh and 2 others accepted</div>
+   <div style="display:flex;gap:8px"><span class="btn p">Join</span><span class="btn" style="background:transparent;color:#fff;border-color:#475569">Snooze 5 min</span><span class="btn" style="background:transparent;color:#fff;border-color:#475569">Dismiss</span></div></div>
+ </div>
+</div></div>
+
+<!-- 4 Attendance -->
+<div class="sec"><h2><span class="num">3</span>Attendance report</h2>
+<p class="note">After every meeting, the host (and Super Admin) can open "Attendance" from the meeting card. Shows company people and outside guests, joined/left times and total time. Download as Excel.</p>
+<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div><h3 style="font-size:16px">Weekly site review · Tue 22 Dec</h3><div class="muted">5:30 – 6:04 pm · 34 min · 5 of 7 invited joined + 1 guest</div></div><span class="btn">⬇ Download Excel</span></div>
+<table><tr><th>Person</th><th>RSVP</th><th>Joined</th><th>Left</th><th>Time in meeting</th><th></th></tr>
+<tr><td>Developer Account (host)</td><td>—</td><td>5:29 pm</td><td>6:04 pm</td><td>35 min</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+<tr><td>Riya Singh</td><td><span class="pill ok">Accepted</span></td><td>5:31 pm</td><td>6:04 pm</td><td>33 min</td><td><div class="bar"><i style="width:94%"></i></div></td></tr>
+<tr><td>Amit Kumar</td><td><span class="pill ok">Accepted</span></td><td>5:38 pm</td><td>5:52 pm</td><td>14 min <span class="muted">(late 8 min)</span></td><td><div class="bar"><i style="width:40%"></i></div></td></tr>
+<tr><td>Jayant Verma</td><td><span class="pill mb">Maybe</span></td><td>5:30 pm</td><td>6:01 pm</td><td>29 min <span class="muted">(rejoined once)</span></td><td><div class="bar"><i style="width:83%"></i></div></td></tr>
+<tr><td>rohit@client.com <span class="pill wt">Guest</span></td><td>—</td><td>5:33 pm</td><td>6:04 pm</td><td>31 min</td><td><div class="bar"><i style="width:88%"></i></div></td></tr>
+<tr><td>Sandeep Kumar</td><td><span class="pill no">Declined</span></td><td colspan="3" class="muted">Did not join</td><td></td></tr>
+<tr><td>Ajay Sagar</td><td><span class="pill wt">No answer</span></td><td colspan="3" class="muted">Did not join</td><td></td></tr>
+</table></div></div>
+
+<!-- 6 Free/busy -->
+<div class="sec"><h2><span class="num">4</span>Free/busy check while inviting</h2>
+<p class="note">When you pick people in "Schedule a meeting", MIRA checks the chosen date and time against leave, holidays, roster days off, shifts and other meetings. It only warns; you can still invite them.</p>
+<div class="row">
+ <div class="card"><div class="muted" style="margin-bottom:8px">Invite people · Tue 22 Dec, 5:30 – 6:00 pm</div>
+  <div class="find">🔍 Search people in the company</div>
+  <div class="list">
+   <div class="li"><span class="av" style="background:#2563eb">RS</span><span class="n">Riya Singh</span><span class="fb" style="color:#15803d">● Free</span></div>
+   <div class="li"><span class="av" style="background:#9333ea">AK</span><span class="n">Amit Kumar</span><span class="fb" style="color:#b45309">● In "Design sync" 5:00 – 5:45</span></div>
+   <div class="li"><span class="av" style="background:#0d9488">SK</span><span class="n">Sandeep Kumar</span><span class="fb" style="color:#b91c1c">● On leave</span></div>
+   <div class="li"><span class="av" style="background:#ea580c">JV</span><span class="n">Jayant Verma</span><span class="fb" style="color:#64748b">● Shift ends 5:00 pm</span></div>
+   <div class="li"><span class="av" style="background:#64748b">AS</span><span class="n">Ajay Sagar</span><span class="fb" style="color:#64748b">● Day off (roster)</span></div>
+  </div>
+ </div>
+ <div class="card"><div class="muted" style="margin-bottom:8px">Summary above the Save button</div>
+  <div style="background:#fff7e6;border:1px solid #f8d79a;border-radius:10px;padding:12px;color:#92400e">
+   <b>4 of 5 people may not be free at this time</b>
+   <div style="margin-top:4px;font-size:13px">1 on leave · 1 in another meeting · 1 day off · 1 outside shift</div>
+   <div style="margin-top:10px"><span class="btn">Suggest a better time</span></div>
+  </div>
+  <p class="muted" style="margin-top:10px">"Suggest a better time" offers the next 3 slots that same day (or the next working day) when everyone is free.</p>
+ </div>
+</div></div>
+
+<div class="sec"><h2>Questions for you</h2>
+<ol style="margin:10px 0 0;padding-left:20px;line-height:1.9">
+ <li>Can everyone see who accepted and declined, or only the host?</li>
+ <li>Should the attendance report also be visible to the person's manager / HR, or only host + Super Admin?</li>
+ <li>Free/busy: should it show <i>why</i> someone is busy (meeting name, "on leave"), or just "Busy"?</li>
+ <li>Starting-soon pop-up: 2 minutes before is OK? (The 10-minute bell reminder stays.)</li>
+</ol></div>
+
+</div></body></html>

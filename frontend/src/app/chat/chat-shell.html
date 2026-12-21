@@ -61,6 +61,11 @@
       </div>
     </div>
     <div class="chat-me">
+      <button type="button" class="theme-sw" [class.is-dark]="isDark()" role="switch" [attr.aria-checked]="isDark()"
+        [title]="isDark() ? 'Switch to light mode' : 'Switch to dark mode'" [attr.aria-label]="isDark() ? 'Switch to light mode' : 'Switch to dark mode'" (click)="toggleTheme($event)">
+        <span class="ts-track"><i class="ts-star s1"></i><i class="ts-star s2"></i><i class="ts-star s3"></i><i class="ts-cloud"></i></span>
+        <span class="ts-knob"><svg class="ts-sun" lucideSun size="13"></svg><svg class="ts-moon" lucideMoon size="13"></svg></span>
+      </button>
       <div class="more-wrap">
         <button type="button" class="icon-btn" title="More" (click)="menuOpen.set(!menuOpen())"><svg lucideEllipsis size="18"></svg></button>
         <div class="more-menu" *ngIf="menuOpen()">
@@ -134,20 +139,34 @@
       <button type="button" class="rail-btn" [class.on]="page() === 'calls'" title="Calls" data-label="Calls" (click)="showPage('calls')"><span class="rail-fill"><svg lucideVideo size="22"></svg></span>
         <span class="rail-count" *ngIf="missedCalls() > 0 && page() !== 'calls'">{{ missedCalls() > 99 ? '99+' : missedCalls() }}</span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'meet' && meetTab() === 'links'" title="Meet" data-label="Meet" (click)="meetTab.set('links'); showPage('meet')"><span class="rail-fill"><svg lucideCalendarClock size="22"></svg></span></button>
-      <button type="button" class="rail-btn" [class.on]="page() === 'meet' && meetTab() === 'calendar'" title="Calendar" data-label="Calendar" (click)="meetTab.set('calendar'); showPage('meet')"><span class="rail-fill"><svg lucideCalendarDays size="22"></svg></span></button>
-      <button type="button" class="rail-btn" [class.on]="page() === 'chats' && filter() === 'groups'" title="Groups" data-label="Groups" (click)="showPage('chats'); filter.set(filter() === 'groups' ? 'all' : 'groups')">
+      <button type="button" class="rail-btn rail-extra" [class.on]="page() === 'meet' && meetTab() === 'calendar'" title="Calendar" data-label="Calendar" (click)="meetTab.set('calendar'); showPage('meet')"><span class="rail-fill"><svg lucideCalendarDays size="22"></svg></span></button>
+      <button type="button" class="rail-btn rail-extra" [class.on]="page() === 'chats' && filter() === 'groups'" title="Groups" data-label="Groups" (click)="showPage('chats'); filter.set(filter() === 'groups' ? 'all' : 'groups')">
         <span class="rail-fill"><svg lucideUsersRound size="22"></svg></span></button>
-      <button type="button" class="rail-btn" [class.on]="page() === 'files'" title="Files" data-label="Files" (click)="showPage('files')"><span class="rail-fill"><svg lucideFiles size="22"></svg></span></button>
+      <button type="button" class="rail-btn rail-extra" [class.on]="page() === 'files'" title="Files" data-label="Files" (click)="showPage('files')"><span class="rail-fill"><svg lucideFiles size="22"></svg></span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'activity'" title="Activity" data-label="Activity" (click)="showPage('activity')"><span class="rail-fill"><svg lucideBell size="22"></svg></span>
         <span class="rail-count" *ngIf="activityNew() > 0 && page() !== 'activity'">{{ activityNew() > 99 ? '99+' : activityNew() }}</span></button>
-      <button type="button" class="rail-btn" [class.on]="page() === 'saved'" title="Saved messages" data-label="Saved" (click)="showPage('saved')"><span class="rail-fill"><svg lucideBookmark size="21"></svg></span>
+      <button type="button" class="rail-btn rail-extra" [class.on]="page() === 'saved'" title="Saved messages" data-label="Saved" (click)="showPage('saved')"><span class="rail-fill"><svg lucideBookmark size="21"></svg></span>
         <span class="rail-count saved-cnt" *ngIf="savedMsgs().length > 0 && page() !== 'saved'">{{ savedMsgs().length > 99 ? '99+' : savedMsgs().length }}</span></button>
       <!-- Reminders (21 Dec 2026): opens the personal Reminders page in MIRA -->
-      <a class="rail-btn" href="/reminders" target="_blank" rel="noopener" title="Reminders" data-label="Reminders"><span class="rail-fill"><svg lucideAlarmClock size="21"></svg></span>
+      <a class="rail-btn rail-extra" href="/reminders" target="_blank" rel="noopener" title="Reminders" data-label="Reminders"><span class="rail-fill"><svg lucideAlarmClock size="21"></svg></span>
         <span class="rail-count" *ngIf="remCount() > 0">{{ remCount() > 99 ? '99+' : remCount() }}</span></a>
+      <!-- Phones (21 Dec 2026): the bottom bar keeps 4 sections; the rest sit under More -->
+      <button type="button" class="rail-btn rail-more" [class.on]="moreOpen() || isExtraPage()" title="More" data-label="More" (click)="moreOpen.set(!moreOpen())">
+        <span class="rail-fill"><svg lucideEllipsis size="22"></svg></span>
+        <span class="rail-dot" *ngIf="remCount() > 0 || (savedMsgs().length > 0 && page() !== 'saved')"></span></button>
       <span class="rail-spacer"></span>
 
     </nav>
+
+    <div class="more-scrim" *ngIf="moreOpen()" (click)="moreOpen.set(false)"></div>
+    <div class="more-sheet" *ngIf="moreOpen()" role="menu" aria-label="More sections">
+      <span class="ms-grab"></span>
+      <button type="button" role="menuitem" [class.on]="page() === 'meet' && meetTab() === 'calendar'" (click)="moreOpen.set(false); meetTab.set('calendar'); showPage('meet')"><span class="ms-ic"><svg lucideCalendarDays size="20"></svg></span>Calendar</button>
+      <button type="button" role="menuitem" [class.on]="page() === 'chats' && filter() === 'groups'" (click)="moreOpen.set(false); showPage('chats'); filter.set('groups')"><span class="ms-ic"><svg lucideUsersRound size="20"></svg></span>Groups</button>
+      <button type="button" role="menuitem" [class.on]="page() === 'files'" (click)="moreOpen.set(false); showPage('files')"><span class="ms-ic"><svg lucideFiles size="20"></svg></span>Files</button>
+      <button type="button" role="menuitem" [class.on]="page() === 'saved'" (click)="moreOpen.set(false); showPage('saved')"><span class="ms-ic"><svg lucideBookmark size="20"></svg></span>Saved<em *ngIf="savedMsgs().length">{{ savedMsgs().length }}</em></button>
+      <a role="menuitem" href="/reminders" target="_blank" rel="noopener" (click)="moreOpen.set(false)"><span class="ms-ic"><svg lucideAlarmClock size="20"></svg></span>Reminders<em *ngIf="remCount() > 0">{{ remCount() }}</em></a>
+    </div>
 
     <!-- Chat list -->
     <!-- Activity -->
@@ -547,7 +566,7 @@
       <div class="new-empty"><img [src]="chatIcon" alt="" width="160" height="160"><h3>Welcome to MIRA Chat</h3><p>Pick a chat on the left, or start a new one.</p>
         <button type="button" class="btn-primary" (click)="startCompose()">New chat</button></div>
     </main>
-    <app-meet *ngIf="page() === 'meet'" [focusId]="meetFocus()" [startTab]="meetTab()"></app-meet>
+    <app-meet *ngIf="page() === 'meet'" [focusId]="meetFocus()" [startTab]="meetTab()" [dark]="isDark()"></app-meet>
     <main class="chat-main" *ngIf="page() !== 'meet' && !composing() && current() as c">
       <div class="conv-head">
         <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
@@ -743,6 +762,17 @@
                       <a class="icon-btn" [href]="m.attachment.url" target="_blank" rel="noopener" [attr.download]="m.attachment.name" title="Download" (click)="$event.stopPropagation()"><svg lucideDownload size="16"></svg></a>
                     </div>
                     <div class="voice-card" *ngIf="m.attachment && isAudio(m)"><svg lucideMic size="18" class="voice-ico"></svg><audio controls preload="metadata" [src]="m.attachment.url" (loadedmetadata)="fixDuration($event)"></audio></div>
+                    <div class="meet-inv" *ngIf="meetInvite(m) as mi">
+                      <ng-container *ngIf="!mi.cancelled; else invGone">
+                        <ng-container *ngIf="!mi.mine && mi.rsvp">
+                          <button type="button" class="mi-ok" [class.on]="mi.rsvp === 'ACCEPTED'" (click)="answerInvite(mi.code, 'ACCEPTED', $event)"><svg lucideCheck size="13"></svg>Accept</button>
+                          <button type="button" class="mi-mb" [class.on]="mi.rsvp === 'MAYBE'" (click)="answerInvite(mi.code, 'MAYBE', $event)"><svg lucideCircleHelp size="13"></svg>Maybe</button>
+                          <button type="button" class="mi-no" [class.on]="mi.rsvp === 'DECLINED'" (click)="answerInvite(mi.code, 'DECLINED', $event)"><svg lucideX size="13"></svg>Decline</button>
+                        </ng-container>
+                        <button type="button" class="mi-open" (click)="openInvite(mi, $event)"><svg lucideVideo size="13"></svg>Open in Meet</button>
+                      </ng-container>
+                      <ng-template #invGone><span class="mi-gone">This meeting was cancelled.</span></ng-template>
+                    </div>
                     <a class="mira-card" *ngIf="linkFor(m) as lk; else noLink" [class.is-mira]="lk.mira" [href]="lk.url" target="_blank" rel="noopener">
                       <ng-container *ngIf="lk.mira; else extLink">
                         <span class="mc-ico" [ngClass]="'mc-' + (lk.module || 'mira')">

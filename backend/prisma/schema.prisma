@@ -6343,6 +6343,7 @@ model TeamChatMeeting {
   updatedAt          DateTime                @default(now()) @updatedAt
   invites            TeamChatMeetingInvite[]
   guests             TeamChatMeetingGuest[]
+  attendance         TeamChatMeetingAttendance[]
 
   @@index([companyId, hostId])
   @@index([startAt])
@@ -6354,10 +6355,31 @@ model TeamChatMeetingInvite {
   meeting   TeamChatMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   userId    Int?
   email     String?
+  /// RSVP (21 Dec 2026): NONE, ACCEPTED, MAYBE, DECLINED. Only the host sees others' answers.
+  rsvp      String          @default("NONE")
+  rsvpNote  String?
+  rsvpAt    DateTime?
   createdAt DateTime        @default(now())
 
   @@index([meetingId])
   @@index([userId])
+}
+
+/// Who was in a meeting and when (21 Dec 2026), read from LiveKit every 20 s. One row per stay; a rejoin is a new row.
+model TeamChatMeetingAttendance {
+  id         Int             @id @default(autoincrement())
+  meetingId  Int
+  meeting    TeamChatMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  identity   String
+  userId     Int?
+  guestId    Int?
+  name       String
+  joinedAt   DateTime
+  lastSeenAt DateTime
+  leftAt     DateTime?
+
+  @@index([meetingId, joinedAt])
+  @@index([leftAt])
 }
 
 model TeamChatMeetingGuest {
