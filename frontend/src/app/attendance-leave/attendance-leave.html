@@ -122,6 +122,7 @@
                        'bg-half-day': day.status === 'Half Day',
                        'bg-late': day.status === 'Late',
                        'bg-absent': day.status === 'Absent',
+                       'bg-meeting': day.status === 'On Meeting',
                        'bg-leave': day.status === 'On Leave',
                        'bg-holiday': day.status === 'Holiday',
                        'bg-day-off': day.status === 'Day Off'
@@ -130,6 +131,7 @@
                   <svg *ngIf="day.status === 'Half Day'" lucideStarHalf class="status-half-day status-icon"></svg>
                   <svg *ngIf="day.status === 'Late'" lucideAlertCircle class="status-late status-icon"></svg>
                   <svg *ngIf="day.status === 'Absent'" lucideX class="status-absent status-icon"></svg>
+                  <svg *ngIf="day.status === 'On Meeting'" lucideUsers class="status-meeting status-icon"></svg>
                   <svg *ngIf="day.status === 'On Leave'" lucidePlane class="status-leave status-icon"></svg>
                   <svg *ngIf="day.status === 'Holiday'" lucideStar class="status-holiday status-icon"></svg>
                   <svg *ngIf="day.status === 'Day Off'" lucideCalendar class="status-day-off status-icon"></svg>

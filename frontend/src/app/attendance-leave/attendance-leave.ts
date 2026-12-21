@@ -63,7 +63,7 @@ export interface DayStatus {
   date: Date;
   dayNumber: number;
   weekdayStr: string;
-  status: 'Present' | 'Half Day' | 'Late' | 'Absent' | 'On Leave' | 'Holiday' | 'Day Off' | 'Empty';
+  status: 'Present' | 'Half Day' | 'Late' | 'Absent' | 'On Meeting' | 'On Leave' | 'Holiday' | 'Day Off' | 'Empty';
   tooltip?: string;
   isFuture: boolean;
   isToday?: boolean;
@@ -4657,7 +4657,11 @@ export class AttendanceLeaveComponent implements OnInit {
           // 1 Dec 2026: a saved Absent (outside-office clock-in/out rejected or
           // still waiting for approval) is what payroll uses — show it here too.
           const savedAbsent = log.status === 'ABSENT' && !holiday;
-          if (savedAbsent) status = 'Absent';
+          // 21 Dec 2026: outside-office visit still waiting for Super Admin = "On Meeting",
+          // same as All Attendance (Present once approved, Absent if rejected).
+          const pendingVisit = (log as any).geofenceApproval === 'PENDING';
+          if (pendingVisit) status = 'On Meeting';
+          else if (savedAbsent) status = 'Absent';
           else if (holiday) status = 'Present';
           else if (isHalfDay) status = 'Half Day';
           else if (isLate) status = 'Late';
@@ -4671,7 +4675,8 @@ export class AttendanceLeaveComponent implements OnInit {
           }
           tooltip = `In: ${inStr} - Out: ${outStr}${locText} (Click for details)`;
           if (holiday) tooltip = `Worked on holiday (${holiday.name}) · ${tooltip}`;
-          if (savedAbsent) tooltip = `${this.absentReason(log)} · ${tooltip}`;
+          if (pendingVisit) tooltip = `On meeting — visit awaiting approval · ${tooltip}`;
+          else if (savedAbsent) tooltip = `${this.absentReason(log)} · ${tooltip}`;
           // Point 3 (4 Dec 2026): say where a half day came from.
           const leaveHalf = leave && this.leaveHalfPeriodOn(leave, dateString);
           if (leaveHalf) tooltip = `Half day · Leave (${leave.leaveType?.name || 'Leave'} · ${leaveHalf === 'PM' ? 'Afternoon off' : 'Morning off'}) · ${tooltip}`;
