@@ -593,7 +593,7 @@
             <div class="asst-card" [class.warn]="m.warn">
               <div class="md" [innerHTML]="html(m.text)"></div>
               <div class="asst-links" *ngIf="m.links?.length"><a *ngFor="let l of m.links" [href]="l.url" target="_blank" rel="noopener">{{ l.label }} →</a></div>
-              <div class="asst-src" *ngIf="m.sources?.length">From: {{ m.sources.join(' · ') }}</div>
+              <div class="asst-src" *ngIf="m.sources?.length">From: {{ m.sources!.join(' · ') }}</div>
             </div>
           </div>
         </ng-container>
