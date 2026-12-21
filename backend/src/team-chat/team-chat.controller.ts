@@ -2,10 +2,26 @@ import {
   Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Request, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { TeamChatCallsService } from './team-chat-calls.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { TeamChatService, teamChatUpload } from './team-chat.service';
 
 /** MIRA Chat (19 Dec 2026). Every logged-in employee can use it; access rules live in the service. */
+/** MIRA Chat calls (21 Dec 2026): ring, accept, decline, hang up, history. Media is LiveKit. */
+@Controller('team-chat/calls')
+@UseGuards(AuthGuard)
+export class TeamChatCallsController {
+  constructor(private readonly calls: TeamChatCallsService) {}
+  @Get('current') current(@Request() req) { return this.calls.current(req.user); }
+  @Get('history') history(@Request() req) { return this.calls.history(req.user); }
+  @Get('live') live(@Request() req) { return this.calls.live(req.user); }
+  @Get('admin-log') adminLog(@Request() req) { return this.calls.adminLog(req.user); }
+  @Post() start(@Request() req, @Body() body: any) { return this.calls.start(req.user, body); }
+  @Post(':id/accept') accept(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.calls.accept(req.user, id); }
+  @Post(':id/decline') decline(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.calls.decline(req.user, id); }
+  @Post(':id/leave') leave(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.calls.leave(req.user, id); }
+}
+
 @Controller('team-chat')
 @UseGuards(AuthGuard)
 export class TeamChatController {

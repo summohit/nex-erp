@@ -1,0 +1,164 @@
+<!-- Device settings (in a call, or a test before one) -->
+<div class="cw-dev-scrim" *ngIf="calls.devicesOpen()" (click)="calls.closeDevices()">
+  <div class="cw-dev" role="dialog" aria-label="Call devices" (click)="$event.stopPropagation()">
+    <div class="cw-dev-head"><b>Audio &amp; video</b><button type="button" class="cw-icon" aria-label="Close" (click)="calls.closeDevices()"><svg lucideX size="17"></svg></button></div>
+    <div class="cw-dev-prev">
+      <video *ngIf="calls.testVideo() || meTile()?.video" [lkTrack]="calls.testVideo() || meTile()!.video" autoplay playsinline muted class="mirror"></video>
+      <span *ngIf="!calls.testVideo() && !meTile()?.video">Camera off</span>
+    </div>
+    <label class="cw-dev-row"><span>Microphone</span>
+      <select [value]="calls.picked().mic || ''" (change)="calls.pick('mic', $any($event.target).value)">
+        <option value="">System default</option>
+        <option *ngFor="let d of calls.devices().mic" [value]="d.deviceId">{{ d.label || 'Microphone' }}</option>
+      </select></label>
+    <div class="cw-meter" aria-label="Microphone level"><i [style.width.%]="calls.micLevel() * 100"></i></div>
+    <small class="cw-dev-hint">Speak: the bar should move.</small>
+    <label class="cw-dev-row"><span>Camera</span>
+      <select [value]="calls.picked().cam || ''" (change)="calls.pick('cam', $any($event.target).value)">
+        <option value="">System default</option>
+        <option *ngFor="let d of calls.devices().cam" [value]="d.deviceId">{{ d.label || 'Camera' }}</option>
+      </select></label>
+    <label class="cw-dev-row" *ngIf="calls.devices().spk.length"><span>Speaker</span>
+      <select [value]="calls.picked().spk || ''" (change)="calls.pick('spk', $any($event.target).value)">
+        <option value="">System default</option>
+        <option *ngFor="let d of calls.devices().spk" [value]="d.deviceId">{{ d.label || 'Speaker' }}</option>
+      </select></label>
+    <div class="cw-dev-acts">
+      <button type="button" class="cw-dev-btn" (click)="calls.testSpeaker()"><svg lucideVolume2 size="15"></svg> Test speaker</button>
+      <button type="button" class="cw-dev-btn" *ngIf="calls.canBlur" [class.on]="calls.blurOn()" (click)="calls.toggleBlur()"><svg lucideSparkles size="15"></svg> {{ calls.blurOn() ? 'Blur on' : 'Blur background' }}</button>
+    </div>
+  </div>
+</div>
+
+<ng-container *ngIf="calls.phase() !== 'idle'">
+
+  <!-- Incoming call -->
+  <div class="cw-ring" *ngIf="calls.phase() === 'incoming'" role="alertdialog" aria-label="Incoming call">
+    <div class="cw-ring-av">
+      <span class="cw-pulse"></span>
+      <img *ngIf="calls.peer()?.avatarUrl" [src]="calls.peer()!.avatarUrl" alt="">
+      <span *ngIf="!calls.peer()?.avatarUrl">{{ initials(calls.peer()?.name) }}</span>
+    </div>
+    <div class="cw-ring-txt">
+      <b>{{ calls.call()?.isGroup ? (calls.call()!.groupName || 'Group call') : title() }}</b>
+      <span *ngIf="!calls.call()?.isGroup">{{ isVideo() ? 'Incoming video call' : 'Incoming call' }}</span>
+      <span *ngIf="calls.call()?.isGroup">{{ calls.peer()?.name }} started a {{ isVideo() ? 'video' : '' }} call</span>
+    </div>
+    <div class="cw-ring-btns">
+      <button type="button" class="cw-round red" title="Decline" aria-label="Decline" (click)="calls.decline()"><svg lucidePhoneOff size="20"></svg></button>
+      <button type="button" class="cw-round green" *ngIf="isVideo()" title="Accept with video" aria-label="Accept with video" (click)="calls.accept(true)"><svg lucideVideo size="20"></svg></button>
+      <button type="button" class="cw-round green" [title]="isVideo() ? 'Accept audio only' : 'Accept'" [attr.aria-label]="isVideo() ? 'Accept audio only' : 'Accept'" (click)="calls.accept(false)"><svg lucidePhone size="20"></svg></button>
+    </div>
+  </div>
+
+  <!-- Minimised -->
+  <button type="button" class="cw-pill" *ngIf="calls.phase() !== 'incoming' && calls.minimised()" (click)="calls.minimised.set(false)" title="Open the call">
+    <span class="cw-pill-dot"></span>
+    <b>{{ title() }}</b>
+    <span>{{ calls.phase() === 'live' ? fmt(calls.elapsed()) : 'Calling…' }}</span>
+    <svg lucideMaximize2 size="15"></svg>
+  </button>
+
+  <!-- Calling / in call -->
+  <div class="cw-win" *ngIf="calls.phase() !== 'incoming' && !calls.minimised()" role="dialog" aria-label="Call">
+    <div class="cw-top">
+      <div class="cw-top-txt">
+        <b>{{ title() }}</b>
+        <span *ngIf="calls.phase() === 'outgoing'">Calling…</span>
+        <span *ngIf="calls.phase() === 'connecting'">Connecting…</span>
+        <span *ngIf="calls.phase() === 'live'">{{ calls.reconnecting() ? 'Reconnecting…' : fmt(calls.elapsed()) }}</span>
+      </div>
+      <span class="cw-q" *ngIf="meTile() as me" [title]="qualityLabel(me.quality)" [ngClass]="'q' + me.quality"><i *ngFor="let b of bars" [class.lit]="me.quality >= b"></i></span>
+      <span class="cw-hands" *ngIf="hands()"><svg lucideHand size="14"></svg> {{ hands() }}</span>
+      <button type="button" class="cw-icon" *ngIf="grid()" [class.on]="showPeople()" title="People" aria-label="People" (click)="showPeople.set(!showPeople())"><svg lucideUsers size="17"></svg><small>{{ calls.tiles().length }}</small></button>
+      <button type="button" class="cw-icon" *ngIf="pipOk" title="Picture-in-picture" aria-label="Picture-in-picture" (click)="pip()"><svg lucidePictureInPicture2 size="17"></svg></button>
+      <button type="button" class="cw-icon" title="Audio &amp; video settings" aria-label="Audio and video settings" (click)="calls.openDevices()"><svg lucideSettings size="17"></svg></button>
+      <button type="button" class="cw-icon" title="Minimise, keep chatting" aria-label="Minimise" (click)="calls.minimised.set(true)"><svg lucideMinimize2 size="17"></svg></button>
+    </div>
+
+    <div class="cw-hand-pops" aria-live="polite">
+      <div class="cw-hand-pop" *ngFor="let h of calls.handPops(); trackBy: trackPop"><span class="cw-wave">✋</span> <b>{{ h.name }}</b> raised their hand</div>
+    </div>
+
+    <div class="cw-body">
+
+    <!-- Group: grid of everyone (screen share takes the stage when someone shares) -->
+    <div class="cw-stage cw-grid-wrap" *ngIf="grid() && stage().kind !== 'screen'">
+      <div class="cw-grid" [style.grid-template-columns]="'repeat(' + cols() + ', 1fr)'">
+        <div class="cw-cell" *ngFor="let t of calls.tiles(); trackBy: trackTile" [class.speaking]="t.speaking" [class.hand-up]="t.hand">
+          <span class="cw-cell-hand" *ngIf="t.hand" aria-label="Hand raised">✋</span>
+          <video *ngIf="t.video" [lkTrack]="t.video" autoplay playsinline muted [class.mirror]="t.local" [class.cw-pip-src]="!t.local"></video>
+          <span class="cw-cell-av" *ngIf="!t.video">{{ initials(t.name) }}</span>
+          <span class="cw-cell-name"><svg *ngIf="t.hand" lucideHand size="13" class="cw-hand"></svg><svg *ngIf="!t.micOn" lucideMicOff size="12"></svg>{{ t.local ? 'You' : t.name }}</span>
+          <span class="cw-q cell" *ngIf="!t.local && t.quality === 1" title="Poor connection" ngClass="q1"><i class="lit"></i><i></i><i></i></span>
+        </div>
+      </div>
+      <small class="cw-wait" *ngIf="calls.tiles().length <= 1">{{ calls.phase() === 'outgoing' ? 'Ringing everyone…' : 'Waiting for others to join…' }}</small>
+    </div>
+
+    <div class="cw-stage" *ngIf="!grid() || stage().kind === 'screen'">
+      <ng-container *ngIf="stage() as st">
+        <video *ngIf="st.kind === 'screen'" class="cw-screen cw-pip-src" [lkTrack]="st.tile.screen" autoplay playsinline muted></video>
+        <ng-container *ngIf="st.kind === 'people'">
+          <video *ngIf="st.tile?.video" class="cw-main-video cw-pip-src" [lkTrack]="st.tile!.video" autoplay playsinline muted></video>
+          <div class="cw-main-av" *ngIf="!st.tile?.video">
+            <div class="cw-big-av" [class.speaking]="st.tile?.speaking">
+              <img *ngIf="calls.peer()?.avatarUrl" [src]="calls.peer()!.avatarUrl" alt="">
+              <span *ngIf="!calls.peer()?.avatarUrl">{{ initials(st.tile?.name || calls.peer()?.name) }}</span>
+            </div>
+            <b>{{ st.tile?.name || calls.peer()?.name }}</b>
+            <small *ngIf="calls.phase() === 'outgoing'">Ringing…</small>
+            <small *ngIf="st.tile && !st.tile.micOn">Microphone off</small>
+            <small *ngIf="st.tile?.hand" class="cw-hand-note"><span class="cw-wave">✋</span> Hand raised</small>
+          </div>
+        </ng-container>
+      </ng-container>
+      <!-- Me, in the corner -->
+      <div class="cw-self" *ngIf="meTile() as me">
+        <video *ngIf="me.video" [lkTrack]="me.video" autoplay playsinline muted class="mirror"></video>
+        <span *ngIf="!me.video">You</span>
+        <svg *ngIf="!me.micOn" lucideMicOff size="13" class="cw-self-mute"></svg>
+      </div>
+      <!-- The other person while a screen is shared -->
+      <div class="cw-side" *ngIf="stage().kind === 'screen'">
+        <div class="cw-side-tile" *ngFor="let t of remotes(); trackBy: trackTile" [class.speaking]="t.speaking">
+          <video *ngIf="t.video" [lkTrack]="t.video" autoplay playsinline muted></video>
+          <span *ngIf="!t.video">{{ initials(t.name) }}</span>
+          <span class="cw-cell-hand" *ngIf="t.hand">✋</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- People list -->
+    <aside class="cw-people" *ngIf="grid() && showPeople()">
+      <b>On the call · {{ calls.tiles().length }}</b>
+      <div class="cw-person" *ngFor="let t of calls.tiles(); trackBy: trackTile">
+        <span class="cw-p-av" [class.speaking]="t.speaking">{{ initials(t.name) }}</span>
+        <span class="cw-p-name">{{ t.local ? 'You' : t.name }}</span>
+        <svg *ngIf="t.hand" lucideHand size="14" class="cw-hand"></svg>
+        <svg *ngIf="!t.micOn" lucideMicOff size="14"></svg>
+        <span class="cw-q" [ngClass]="'q' + t.quality" [title]="qualityLabel(t.quality)"><i *ngFor="let b of bars" [class.lit]="t.quality >= b"></i></span>
+      </div>
+    </aside>
+    </div>
+
+    <div class="cw-bar">
+      <button type="button" class="cw-ctl" [class.off]="!calls.micOn()" (click)="calls.toggleMic()" [title]="calls.micOn() ? 'Mute' : 'Unmute'">
+        <svg *ngIf="calls.micOn()" lucideMic size="20"></svg><svg *ngIf="!calls.micOn()" lucideMicOff size="20"></svg>
+      </button>
+      <button type="button" class="cw-ctl" [class.off]="!calls.camOn()" (click)="calls.toggleCam()" [title]="calls.camOn() ? 'Turn camera off' : 'Turn camera on'">
+        <svg *ngIf="calls.camOn()" lucideVideo size="20"></svg><svg *ngIf="!calls.camOn()" lucideVideoOff size="20"></svg>
+      </button>
+      <button type="button" class="cw-ctl" [class.on]="calls.sharing()" [disabled]="calls.phase() !== 'live'" (click)="calls.toggleShare()" [title]="calls.sharing() ? 'Stop sharing' : 'Share your screen'">
+        <svg lucideMonitorUp size="20"></svg>
+      </button>
+      <button type="button" class="cw-ctl" *ngIf="calls.canBlur" [class.on]="calls.blurOn()" [disabled]="!calls.camOn()" (click)="calls.toggleBlur()" [title]="calls.blurOn() ? 'Turn blur off' : 'Blur my background'">
+        <svg lucideSparkles size="20"></svg>
+      </button>
+      <button type="button" class="cw-ctl" [class.on]="calls.handUp()" [disabled]="calls.phase() !== 'live'" (click)="calls.toggleHand()" [title]="calls.handUp() ? 'Lower hand' : 'Raise hand'">
+        <svg lucideHand size="20"></svg>
+      </button>
+      <button type="button" class="cw-ctl hang" (click)="calls.hangup()" title="Hang up"><svg lucidePhoneOff size="20"></svg></button>
+    </div>
+  </div>
+</ng-container>

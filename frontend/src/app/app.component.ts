@@ -1,17 +1,21 @@
-import { Component, inject } from '@angular/core';
+import { Component, Injector, computed, effect, inject } from '@angular/core';
 import { RouterOutlet, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { accountFrozen } from './core/account-frozen';
 import { AuthService } from './services/auth.service';
 import { VaultNoticeModalComponent } from './vault/vault-notice-modal';
+import { CallWindowComponent } from './shared/components/call-window/call-window';
+import { TeamChatCallsService } from './services/team-chat-calls.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, CommonModule, VaultNoticeModalComponent],
+  imports: [RouterOutlet, CommonModule, VaultNoticeModalComponent, CallWindowComponent],
   template: `
     <router-outlet></router-outlet>
     <app-vault-notice-modal></app-vault-notice-modal>
+    <!-- 21 Dec 2026: MIRA Chat calls ring and run in whichever MIRA tab is open. -->
+    <app-call-window *ngIf="signedIn()"></app-call-window>
     <!-- 11 Dec 2026: account frozen — blocks everything until they sign out -->
     <div class="frz-overlay" *ngIf="frozen() as f">
       <div class="frz-box" role="alertdialog" aria-modal="true" aria-labelledby="frz-title">
@@ -69,6 +73,10 @@ export class AppComponent {
   frozen = accountFrozen;
   private auth = inject(AuthService);
   private router = inject(Router);
+  private injector = inject(Injector);
+  signedIn = computed(() => !!this.auth.currentUser());
+  // Calls start listening only after sign-in, so the socket connects with the person's token.
+  private callsOn = effect(() => { if (this.signedIn()) this.injector.get(TeamChatCallsService).init(); });
   private day(iso: string, addDays = 0) {
     return new Date(Date.parse(iso) + 330 * 60000 + addDays * 86400000).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   }

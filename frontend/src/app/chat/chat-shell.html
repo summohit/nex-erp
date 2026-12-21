@@ -117,13 +117,20 @@
     </div>
   </header>
 
-  <div class="chat-body">
+  <!-- 21 Dec 2026: Super Admin company view is read-only, with its own banner and a way back. -->
+  <div class="org-banner" *ngIf="orgView()" role="status">
+    <button type="button" class="org-back" (click)="exitOrgView()"><svg lucideArrowLeft size="16"></svg><span>Back to my chats</span></button>
+    <span class="org-ico"><svg lucideEye size="16"></svg></span>
+    <span class="org-txt"><b>Viewing all company chats</b> · read-only. You can read every chat and delete a message; replies, reactions and sending are off.</span>
+  </div>
+  <div class="chat-body" [class.org-mode]="orgView()">
     <!-- App rail -->
-    <nav class="chat-rail" aria-label="Chat sections">
+    <nav class="chat-rail" aria-label="Chat sections" *ngIf="!orgView()">
       <button type="button" class="rail-btn" [class.on]="page() === 'chats' && !orgView() && filter() !== 'groups'" title="Chat" data-label="Chat" (click)="showPage('chats'); filter.set('all')">
         <span class="rail-fill"><svg lucideMessageCircle size="22"></svg></span>
         <span class="rail-count" *ngIf="totalUnread() > 0">{{ totalUnread() > 99 ? '99+' : totalUnread() }}</span></button>
-      <button type="button" class="rail-btn soon" title="Calls come in phase 2" data-label="Calls"><svg lucideVideo size="26"></svg></button>
+      <button type="button" class="rail-btn" [class.on]="page() === 'calls'" title="Calls" data-label="Calls" (click)="showPage('calls')"><span class="rail-fill"><svg lucideVideo size="22"></svg></span>
+        <span class="rail-count" *ngIf="missedCalls() > 0 && page() !== 'calls'">{{ missedCalls() > 99 ? '99+' : missedCalls() }}</span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'chats' && filter() === 'groups'" title="Groups" data-label="Groups" (click)="showPage('chats'); filter.set(filter() === 'groups' ? 'all' : 'groups')">
         <span class="rail-fill"><svg lucideUsersRound size="22"></svg></span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'files'" title="Files" data-label="Files" (click)="showPage('files')"><span class="rail-fill"><svg lucideFiles size="22"></svg></span></button>
@@ -175,6 +182,84 @@
       </div>
     </aside>
 
+    <!-- Calls (21 Dec 2026) -->
+    <aside class="chat-list calls-page" *ngIf="page() === 'calls'">
+      <div class="list-head">
+        <h1>Calls</h1>
+        <small class="head-count" *ngIf="callRows().length">{{ callRows().length }}</small>
+      </div>
+      <div class="list-filters">
+        <button type="button" class="chip" [class.on]="callsFilter() === 'all'" (click)="callsFilter.set('all')">All</button>
+        <button type="button" class="chip" [class.on]="callsFilter() === 'missed'" (click)="callsFilter.set('missed')">Missed <em class="missed-em" *ngIf="missedTotal()">{{ missedTotal() }}</em></button>
+        <button type="button" class="chip" [class.on]="callsFilter() === 'incoming'" (click)="callsFilter.set('incoming')">Incoming</button>
+        <button type="button" class="chip" [class.on]="callsFilter() === 'outgoing'" (click)="callsFilter.set('outgoing')">Outgoing</button>
+      </div>
+      <label class="files-find">
+        <svg lucideSearch size="15"></svg>
+        <input [ngModel]="callsQuery()" (ngModelChange)="callsQuery.set($event)" placeholder="Search call history" aria-label="Search call history">
+        <button *ngIf="callsQuery()" type="button" class="icon-btn" title="Clear" (click)="callsQuery.set('')"><svg lucideX size="14"></svg></button>
+      </label>
+      <div class="list-items">
+        <!-- Skeleton loading state -->
+        <div class="skel-list" *ngIf="loadingCalls() && !callRows().length" aria-busy="true" aria-label="Loading call history">
+          <div class="skel-chat-row" *ngFor="let r of [{a:'52%',b:'66%'},{a:'44%',b:'58%'},{a:'60%',b:'72%'},{a:'48%',b:'62%'},{a:'56%',b:'54%'}]">
+            <span class="skel skel-av"></span>
+            <span class="skel-col">
+              <span class="skel-top"><span class="skel skel-bar" [style.width]="r.a"></span><span class="skel skel-time"></span></span>
+              <span class="skel skel-sub" [style.width]="r.b"></span>
+            </span>
+            <span class="skel skel-call-btn"></span>
+          </div>
+        </div>
+
+        <div class="list-blank" *ngIf="!loadingCalls() && !callsShown().length">
+          <span class="blank-ico"><svg lucidePhone size="24"></svg></span>
+          <b>{{ callRows().length ? 'No matching calls' : 'No calls yet' }}</b>
+          <small>{{ callRows().length ? 'Try another filter or clear your search.' : 'Open a chat and tap the phone or video button to start a call.' }}</small>
+        </div>
+
+        <ng-container *ngFor="let sec of callSections()">
+          <div class="sec-label">{{ sec.label }}</div>
+          <div class="list-row call-row" *ngFor="let r of sec.items" [class.is-missed]="callMissed(r)" (click)="openCallChat(r)">
+            <ng-container *ngIf="callOther(r) as o">
+              <span *ngIf="r.isGroup" class="avatar group-av"><svg lucideUsers size="18"></svg></span>
+              <span *ngIf="!r.isGroup" class="avatar" [style.background]="personColor(o.userId)[0]" [style.color]="personColor(o.userId)[1]">
+                <img *ngIf="o.avatarUrl" [src]="o.avatarUrl" alt="">{{ o.avatarUrl ? '' : initialsOf(o.name) }}
+                <span class="presence" [ngClass]="presenceOf(o.userId)"></span>
+              </span>
+              <span class="row-text">
+                <span class="row-top">
+                  <b class="call-who" [class.missed-name]="callMissed(r)">{{ r.isGroup ? (r.groupName || 'Group') : o.name }}</b>
+                  <small class="call-time">{{ clock(r.createdAt) }}</small>
+                </span>
+                <span class="row-bottom call-meta">
+                  <span class="call-dir" [ngClass]="'dir-' + callKindStatus(r)">
+                    <svg *ngIf="callKindStatus(r) === 'missed'" lucidePhoneMissed size="12"></svg>
+                    <svg *ngIf="callKindStatus(r) === 'declined'" lucidePhoneOff size="12"></svg>
+                    <svg *ngIf="callKindStatus(r) === 'outgoing'" lucidePhoneOutgoing size="12"></svg>
+                    <svg *ngIf="callKindStatus(r) === 'incoming'" lucidePhoneIncoming size="12"></svg>
+                  </span>
+                  <span class="call-row-sub" [class.missed-name]="callMissed(r)">{{ callRowLabel(r) }}</span>
+                  <span class="call-kind-tag" *ngIf="r.kind === 'VIDEO'"><svg lucideVideo size="10"></svg>Video</span>
+                  <span class="call-dur-tag" *ngIf="callDuration(r) as dur">{{ dur }}</span>
+                </span>
+              </span>
+              <span class="call-row-acts" *ngIf="!r.isGroup" (click)="$event.stopPropagation()">
+                <button type="button" class="call-act alt" [title]="r.kind === 'VIDEO' ? 'Audio call' : 'Video call'" (click)="callBack(r, r.kind === 'VIDEO' ? 'AUDIO' : 'VIDEO')" [disabled]="calls.phase() !== 'idle'">
+                  <svg *ngIf="r.kind === 'VIDEO'" lucidePhone size="14"></svg>
+                  <svg *ngIf="r.kind !== 'VIDEO'" lucideVideo size="14"></svg>
+                </button>
+                <button type="button" class="call-act main" [title]="r.kind === 'VIDEO' ? 'Video call back' : 'Call back'" (click)="callBack(r)" [disabled]="calls.phase() !== 'idle'">
+                  <svg *ngIf="r.kind === 'VIDEO'" lucideVideo size="15"></svg>
+                  <svg *ngIf="r.kind !== 'VIDEO'" lucidePhone size="15"></svg>
+                </button>
+              </span>
+            </ng-container>
+          </div>
+        </ng-container>
+      </div>
+    </aside>
+
     <!-- Files -->
     <aside class="chat-list files-page" *ngIf="page() === 'files'">
       <div class="list-head"><h1>Files</h1><small class="head-count" *ngIf="allFiles().length">{{ allFiles().length }}</small></div>
@@ -218,10 +303,12 @@
 
     <aside class="chat-list" *ngIf="page() === 'chats'">
       <div class="list-head">
-        <h1>Chat</h1>
+        <h1>{{ orgView() ? 'Company chats' : 'Chat' }}</h1>
+        <ng-container *ngIf="!orgView()">
         <button type="button" class="icon-btn lg" title="Search people" (click)="focusSearch()"><svg lucideSearch size="22"></svg></button>
         <button type="button" class="icon-btn lg soon" title="Video calls come in phase 2"><svg lucideVideo size="22"></svg></button>
         <button type="button" class="icon-btn lg" title="New chat" (click)="startCompose()"><svg lucideSquarePen size="22"></svg></button>
+        </ng-container>
       </div>
       <div class="list-filters" *ngIf="st().showFilters">
         <button type="button" class="chip" [class.on]="filter() === 'unread'" (click)="filter.set(filter() === 'unread' ? 'all' : 'unread')">Unread</button>
@@ -379,15 +466,16 @@
           <img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
         <span class="head-name"><h2 class="clickable" (click)="c.isGroup ? showSide.set(true) : clickPerson(other(c).id)">{{ title(c) }}</h2>
           <small *ngIf="!c.isGroup" class="head-status">{{ presenceLabel(other(c).id) }}<ng-container *ngIf="other(c).statusMessage"> · {{ other(c).statusMessage }}</ng-container></small></span>
-        <span class="read-only" *ngIf="!c.member"><svg lucideEye size="13"></svg> Super Admin view</span>
+        <span class="read-only" *ngIf="!c.member || orgView()"><svg lucideEye size="13"></svg> Read-only</span>
         <div class="conv-tabs">
           <button type="button" [class.on]="tab() === 'chat'" (click)="tab.set('chat')">Chat</button>
           <button type="button" [class.on]="tab() === 'files'" (click)="tab.set('files')">Files</button>
           <button type="button" [class.on]="tab() === 'photos'" (click)="tab.set('photos')">Photos</button>
         </div>
         <div class="conv-actions">
-          <div class="btn-group" title="Calls come in phase 2">
-            <span><svg lucideVideo size="18"></svg></span><span><svg lucidePhone size="17"></svg></span>
+          <div class="btn-group call-btns" *ngIf="c.member && !orgView()">
+            <button type="button" title="Video call" aria-label="Video call" (click)="startCall(c, 'VIDEO')" [disabled]="calls.phase() !== 'idle'"><svg lucideVideo size="18"></svg></button>
+            <button type="button" title="Audio call" aria-label="Audio call" (click)="startCall(c, 'AUDIO')" [disabled]="calls.phase() !== 'idle'"><svg lucidePhone size="17"></svg></button>
           </div>
           <button type="button" class="box-btn" [class.active]="findOpen()" title="Search in this chat" (click)="toggleFind()"><svg lucideSearch size="17"></svg></button>
           <button type="button" class="box-btn" [class.active]="showSide()" title="Chat details" (click)="showSide.set(!showSide())"><svg lucidePanelRight size="18"></svg></button>
@@ -436,6 +524,17 @@
               </button>
             </div>
           </div>
+          <!-- A group call is going on in this chat -->
+          <div class="call-live" *ngIf="!orgView() && c.isGroup && calls.liveFor(c.id) as l">
+            <span class="call-live-dot"></span>
+            <span class="call-live-txt"><b>{{ l.kind === 'VIDEO' ? 'Video call' : 'Call' }} in progress</b><small>{{ l.joined.length }} {{ l.joined.length === 1 ? 'person' : 'people' }} on the call</small></span>
+            <ng-container *ngIf="calls.call()?.id !== l.id && !calls.onIt(l)">
+              <button type="button" class="btn primary" (click)="joinCall(c, l)"><svg lucidePhone size="15"></svg> Join</button>
+              <button type="button" class="btn" *ngIf="l.kind === 'VIDEO'" (click)="joinCall(c, l, true)"><svg lucideVideo size="15"></svg> Join with video</button>
+            </ng-container>
+            <small *ngIf="calls.call()?.id === l.id" class="call-live-you">You're on this call</small>
+            <small *ngIf="calls.call()?.id !== l.id && calls.onIt(l)" class="call-live-you">You're on this call in another window</small>
+          </div>
           <!-- Messages -->
           <div class="msgs" #msgList *ngIf="tab() === 'chat'" (scroll)="onMsgScroll()">
             <button type="button" class="load-older" *ngIf="hasMore()" (click)="loadOlder()">Load older messages</button>
@@ -474,7 +573,13 @@
               <div class="day-sep" *ngIf="newDay(i)"><span>{{ dayLabel(m.at) }}</span></div>
               <div class="unread-line" id="unread-line" *ngIf="m.id === unreadFrom()"><span>{{ unreadCount() }} unread message{{ unreadCount() > 1 ? 's' : '' }}</span></div>
               <div class="sys-line" *ngIf="m.kind === 'SYSTEM'" [id]="'msg-' + m.id"><span>{{ m.text }}</span><small>{{ clock(m.at) }}</small></div>
-              <div class="msg" *ngIf="m.kind !== 'SYSTEM' && !albums().inside.has(i)" [id]="'msg-' + m.id" [class.me]="isMe(m)" [class.cont]="continued(i)" [class.flash]="highlightId() === m.id">
+              <!-- 21 Dec 2026: call line ("Call · 4:12", "Missed call"), click to call back -->
+              <div class="call-line" *ngIf="m.kind === 'CALL'" [id]="'msg-' + m.id" [class.missed]="callOf(m).missed">
+                <span class="call-ico"><svg *ngIf="callOf(m).video" lucideVideo size="16"></svg><svg *ngIf="!callOf(m).video" lucidePhone size="16"></svg></span>
+                <span class="call-txt"><b>{{ callOf(m).label }}</b><small>{{ isMe(m) ? 'You called' : person(m.senderId).name + ' called' }} · {{ clock(m.at) }}</small></span>
+                <button type="button" class="call-back" *ngIf="!c.isGroup && c.member && !orgView() && callOf(m).done" (click)="startCall(c, callOf(m).video ? 'VIDEO' : 'AUDIO')">Call back</button>
+              </div>
+              <div class="msg" *ngIf="m.kind !== 'SYSTEM' && m.kind !== 'CALL' && !albums().inside.has(i)" [id]="'msg-' + m.id" [class.me]="isMe(m)" [class.cont]="continued(i)" [class.flash]="highlightId() === m.id">
                 <span class="avatar xs clickable" *ngIf="!isMe(m) && !continued(i)" [title]="'View ' + person(m.senderId).name" (click)="openProfile(m.senderId)" [style.background]="person(m.senderId).color[0]" [style.color]="person(m.senderId).color[1]"><img *ngIf="person(m.senderId).avatarUrl" [src]="person(m.senderId).avatarUrl" alt="">{{ person(m.senderId).avatarUrl ? '' : person(m.senderId).initials }}</span>
                 <div class="msg-col">
                   <div class="msg-meta" *ngIf="!continued(i)">
@@ -535,7 +640,7 @@
 
                 <ng-container *ngIf="emojiFor() === m.id"><ng-container *ngTemplateOutlet="emojiPop; context: { $implicit: m.id }"></ng-container></ng-container>
                 <div class="msg-tools" *ngIf="!m.deletedBy">
-                  <ng-container *ngIf="c.member">
+                  <ng-container *ngIf="c.member && !orgView()">
                     <button type="button" *ngFor="let r of quickReactions" [title]="'React ' + r" (click)="react(m, r)">{{ r }}</button>
                     <button type="button" title="More reactions" (click)="toggleEmoji(m.id)"><svg lucideSmile size="15"></svg></button>
                     <button type="button" title="Reply" (click)="reply(m)"><svg lucideReply size="15"></svg></button>
@@ -606,7 +711,8 @@
           </div>
 
           <!-- Compose -->
-          <div class="compose-locked" *ngIf="tab() === 'chat' && c.member && !canSend()"><svg lucideMegaphone size="16"></svg> Only group owners can send messages in this group.</div>
+          <div class="compose-locked org-locked" *ngIf="tab() === 'chat' && orgView()"><svg lucideEye size="16"></svg> Read-only company view. Go back to your chats to reply.</div>
+          <div class="compose-locked" *ngIf="tab() === 'chat' && c.member && !canSend() && !orgView()"><svg lucideMegaphone size="16"></svg> Only group owners can send messages in this group.</div>
           <div class="compose" *ngIf="tab() === 'chat' && canSend()">
             <div class="mention-pop" *ngIf="mentionList().length">
               <button type="button" class="sd-row" *ngFor="let p of mentionList(); let i = index" [class.active]="i === mentionIndex()" (mousedown)="$event.preventDefault(); pickMention(p.name)">
@@ -793,6 +899,10 @@
         </ng-container>
 
         <ng-container *ngSwitchCase="'notifications'">
+          <section class="set-card"><h3><svg lucidePhone size="17"></svg>Calls</h3>
+            <div class="set-row"><span>Audio &amp; video<small>Pick your microphone, camera and speaker, check the mic level and turn on background blur.</small></span>
+              <button type="button" class="btn" (click)="calls.openDevices()" [disabled]="calls.phase() !== 'idle'"><svg lucideSettings size="15"></svg> Test devices</button></div>
+          </section>
           <section class="set-card"><h3><svg lucideBellOff size="17"></svg>General</h3>
             <div class="set-row"><span>Mute all chat notifications<small>No sounds, banners or desktop pop-ups. Activity still collects them.</small></span>
               <button type="button" class="tgl" role="switch" [attr.aria-checked]="st().muteAll" [class.on]="st().muteAll" (click)="setSetting('muteAll', !st().muteAll)"><i></i></button></div>
@@ -851,6 +961,32 @@
               <div><b>{{ a.activePeopleThisWeek }}</b><small>People chatting this week</small></div><div><b>{{ a.files }}</b><small>Files</small></div>
               <div><b>{{ mb(a.storageBytes) }}</b><small>Storage used</small></div>
             </div>
+          </section>
+          <!-- 21 Dec 2026: who called whom, when, how long. No audio is stored. -->
+          <section class="set-card call-log"><h3><svg lucidePhone size="17"></svg>Call log<small class="cl-note">No audio or video is ever recorded</small></h3>
+            <div class="cl-bar">
+              <label class="files-find cl-find"><svg lucideSearch size="15"></svg><input [ngModel]="logQuery()" (ngModelChange)="logQuery.set($event)" placeholder="Search by person" aria-label="Search call log"></label>
+              <div class="cl-chips">
+                <button type="button" class="chip" *ngFor="let f of logFilters" [class.on]="logFilter() === f.key" (click)="logFilter.set(f.key)">{{ f.label }}</button>
+              </div>
+            </div>
+            <div class="stat-grid cl-stats" *ngIf="logStats() as st">
+              <div><b>{{ st.total }}</b><small>Calls</small></div><div><b>{{ st.answered }}</b><small>Answered</small></div>
+              <div><b>{{ st.missed }}</b><small>Missed / declined</small></div><div><b>{{ st.talk }}</b><small>Total talk time</small></div>
+            </div>
+            <div class="cl-table" *ngIf="logShown().length">
+              <div class="cl-row cl-head"><span>When</span><span>From</span><span>To</span><span>Type</span><span>Result</span><span>Length</span></div>
+              <div class="cl-row" *ngFor="let r of logShown()">
+                <span>{{ r.createdAt | date:'d MMM, h:mm a' }}</span>
+                <span class="cl-name">{{ r.startedBy }}</span>
+                <span class="cl-name">{{ r.isGroup ? (r.groupName || 'Group') : logTo(r) }}</span>
+                <span><svg *ngIf="r.kind === 'VIDEO'" lucideVideo size="14"></svg><svg *ngIf="r.kind !== 'VIDEO'" lucidePhone size="14"></svg> {{ r.kind === 'VIDEO' ? 'Video' : 'Audio' }}</span>
+                <span><i class="cl-st" [ngClass]="'st-' + r.status.toLowerCase()">{{ logStatus(r.status) }}</i></span>
+                <span class="cl-dur">{{ r.status === 'ENDED' ? fmtCall(r.durationSec || 0) : '—' }}</span>
+              </div>
+            </div>
+            <p class="msgs-empty" *ngIf="callLog() && !logShown().length">{{ callLog()!.length ? 'No calls match.' : 'No calls yet.' }}</p>
+            <p class="msgs-empty" *ngIf="!callLog()">Loading…</p>
           </section>
         </ng-container>
 

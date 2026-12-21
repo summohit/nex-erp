@@ -17,7 +17,7 @@ export interface TcMessage {
   replyTo: { id: number; name: string; text: string; attachment?: { url: string; name: string; type: string } | null } | null;
   reactions: { emoji: string; count: number; mine: boolean }[];
   editedAt: string | null; deletedBy: 'SENDER' | 'SUPER_ADMIN' | null;
-  kind?: 'TEXT' | 'SYSTEM'; forwarded?: boolean;
+  kind?: 'TEXT' | 'SYSTEM' | 'CALL'; forwarded?: boolean;
 }
 
 /** How a file reads in previews and alerts (matches the server). */

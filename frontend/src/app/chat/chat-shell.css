@@ -987,3 +987,105 @@ h1, h2, h3, h4 { color:var(--t1); }
 @media (prefers-reduced-motion: reduce) {
   .skel { animation:none; }
 }
+/* Super Admin company view: read-only banner (21 Dec 2026) */
+.org-banner { flex-shrink:0; display:flex; align-items:center; gap:12px; margin:0 10px 10px; padding:8px 12px; border-radius:8px; background:#fff4ce; border:1px solid #f2d675; color:#5c4400; font-size:13px; }
+.org-back { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 12px; border-radius:6px; background:var(--card); border:1px solid #e0c35a; color:#3d2e00; font-weight:600; white-space:nowrap; }
+.org-back:hover { background:#fffbea; }
+.org-ico { display:inline-flex; color:#8a6500; }
+.org-txt { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.org-txt b { font-weight:650; color:#3d2e00; }
+.chat-body.org-mode { padding-left:10px; }
+.org-locked { background:#fff8e1; color:#6b5200; }
+:host(.dark) .org-banner { background:#3a3112; border-color:#6b5a1f; color:#f3e3a6; }
+:host(.dark) .org-back { background:#2b2b2b; border-color:#6b5a1f; color:#f3e3a6; }
+:host(.dark) .org-back:hover { background:#333; }
+:host(.dark) .org-txt b { color:#fff1bf; }
+:host(.dark) .org-ico { color:#e8c766; }
+:host(.dark) .org-locked { background:#3a3112; color:#f3e3a6; }
+@media (max-width: 760px) { .org-txt { white-space:normal; } }
+/* Calls (21 Dec 2026) */
+.call-btns { color:var(--t1); cursor:pointer; }
+.call-btns button { width:40px; height:32px; display:inline-flex; align-items:center; justify-content:center; color:var(--t1); }
+.call-btns button + button { border-left:1px solid var(--edge); }
+.call-btns button:hover:not(:disabled) { background:var(--hover); color:var(--brand); }
+.call-btns button:disabled { color:var(--t3); cursor:default; }
+.call-line { display:flex; align-items:center; gap:12px; width:fit-content; max-width:min(420px, 90%); margin:10px auto; padding:10px 14px; border-radius:10px; background:var(--card); border:1px solid var(--line); }
+.call-ico { width:34px; height:34px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--tint); color:var(--brand); flex-shrink:0; }
+.call-line.missed .call-ico { background:#fde7e9; color:#c4314b; }
+.call-txt { display:flex; flex-direction:column; min-width:0; }
+.call-txt b { font-size:13px; font-weight:600; color:var(--t1); }
+.call-line.missed .call-txt b { color:#c4314b; }
+.call-txt small { font-size:11.5px; color:var(--t2); }
+.call-back { margin-left:6px; height:28px; padding:0 12px; border-radius:6px; border:1px solid var(--edge); background:var(--card); color:var(--brand); font-size:12px; font-weight:600; white-space:nowrap; }
+.call-back:hover { background:var(--tint); }
+:host(.dark) .call-line.missed .call-ico { background:#4a1f27; color:#ff99a4; }
+:host(.dark) .call-line.missed .call-txt b { color:#ff99a4; }
+.call-row { cursor:pointer; padding:10px 12px; gap:12px; border-radius:10px; transition:background .15s, box-shadow .15s; }
+.call-row:hover { background:var(--card); box-shadow:0 1px 4px rgba(0,0,0,.06); }
+.call-row:hover .row-top small { visibility:visible; }
+.call-who { font-weight:550; color:var(--t1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.call-time { font-variant-numeric:tabular-nums; font-size:11px; color:var(--t3); flex-shrink:0; }
+.call-meta { gap:6px; margin-top:2px; min-width:0; }
+.call-dir { width:18px; height:18px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.call-dir.dir-outgoing { background:var(--brand-l); color:var(--brand); }
+.call-dir.dir-incoming { background:rgba(19,161,14,.12); color:#107c10; }
+.call-dir.dir-missed { background:#fde7e9; color:#c4314b; }
+.call-dir.dir-declined { background:rgba(248,163,1,.14); color:#9a6300; }
+.call-row-sub { font-size:12px; color:var(--t2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.call-kind-tag, .call-dur-tag { display:inline-flex; align-items:center; gap:3px; padding:1px 6px; border-radius:999px; font-size:10.5px; font-weight:550; flex-shrink:0; }
+.call-kind-tag { background:var(--brand-l); color:var(--brand-d); }
+.call-dur-tag { background:var(--soft); color:var(--t2); font-variant-numeric:tabular-nums; }
+.missed-name { color:#c4314b; }
+.chip em.missed-em { background:#fde7e9; color:#c4314b; }
+.chip.on em.missed-em { background:var(--brand); color:#fff; }
+.call-row-acts { display:inline-flex; align-items:center; gap:4px; margin-left:4px; flex-shrink:0; }
+.call-act { width:32px; height:32px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; transition:background .15s, color .15s, opacity .15s, transform .1s; }
+.call-act.main { background:var(--brand-l); color:var(--brand); }
+.call-act.main:hover:not(:disabled) { background:var(--brand); color:#fff; }
+.call-act.alt { background:var(--soft); color:var(--t2); opacity:0; width:28px; height:28px; }
+.call-row:hover .call-act.alt, .call-act.alt:focus-visible { opacity:1; }
+.call-act.alt:hover:not(:disabled) { background:var(--brand-l); color:var(--brand); }
+.call-act:disabled { opacity:.4; cursor:default; }
+.skel-call-btn { width:32px; height:32px; border-radius:50%; flex-shrink:0; }
+:host(.dark) .missed-name { color:#ff99a4; }
+:host(.dark) .call-row:hover { background:#232326; box-shadow:none; }
+:host(.dark) .call-dir.dir-incoming { background:rgba(19,161,14,.2); color:#6ee774; }
+:host(.dark) .call-dir.dir-missed { background:#4a1f27; color:#ff99a4; }
+:host(.dark) .call-dir.dir-declined { background:rgba(248,163,1,.18); color:#fcd34d; }
+:host(.dark) .chip em.missed-em { background:#4a1f27; color:#ff99a4; }
+:host(.dark) .call-act.main { background:#1c2b40; color:#6cb2ff; }
+:host(.dark) .call-act.main:hover:not(:disabled) { background:#1e73e8; color:#fff; }
+@media (max-width: 768px) {
+  .call-act.alt { display:none; }
+}
+/* Super Admin call log (21 Dec 2026) */
+.call-log { padding-bottom:16px; }
+.cl-note { margin-left:auto; font-size:11.5px; font-weight:400; color:var(--t2); }
+.cl-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 0 12px; }
+.cl-find { flex:1; min-width:200px; margin:0; }
+.cl-chips { display:flex; gap:6px; flex-wrap:wrap; }
+.cl-stats { margin-bottom:12px; }
+.cl-table { border:1px solid var(--line); border-radius:8px; overflow:hidden; max-height:420px; overflow-y:auto; }
+.cl-row { display:grid; grid-template-columns:130px 1fr 1fr 80px 100px 70px; gap:10px; align-items:center; padding:9px 12px; font-size:12.5px; color:var(--t1); border-top:1px solid var(--line); }
+.cl-row span { display:inline-flex; align-items:center; gap:5px; min-width:0; }
+.cl-head { position:sticky; top:0; background:var(--soft); border-top:0; font-weight:600; color:var(--t2); font-size:11.5px; }
+.cl-row span.cl-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+.cl-dur { font-variant-numeric:tabular-nums; }
+.cl-st { font-style:normal; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--soft); color:var(--t2); }
+.cl-st.st-ended { background:#dff6dd; color:#0e700e; }
+.cl-st.st-missed, .cl-st.st-declined { background:#fde7e9; color:#a4262c; }
+:host(.dark) .cl-st.st-ended { background:#1f3a1f; color:#9fd89f; }
+:host(.dark) .cl-st.st-missed, :host(.dark) .cl-st.st-declined { background:#4a1f27; color:#ff99a4; }
+@media (max-width: 900px) { .cl-row { grid-template-columns:100px 1fr 1fr 80px; } .cl-row span:nth-child(4), .cl-row span:nth-child(6) { display:none; } }
+/* Group call "Join" banner (21 Dec 2026) */
+.call-live { display:flex; align-items:center; gap:12px; margin:8px 16px 0; padding:10px 14px; border-radius:10px; background:#e8f5e8; border:1px solid #b9e3b9; }
+.call-live-dot { width:10px; height:10px; flex-shrink:0; border-radius:50%; background:#13a10e; animation:call-live-blink 1.6s ease-in-out infinite; }
+.call-live-txt { flex:1; min-width:0; display:flex; flex-direction:column; }
+.call-live-txt b { font-size:13px; font-weight:600; color:#0e5c0e; }
+.call-live-txt small { font-size:12px; color:#3d6b3d; }
+.call-live-you { font-size:12px; color:#0e5c0e; font-weight:600; }
+:host(.dark) .call-live { background:#1c2e1c; border-color:#2f5a2f; }
+:host(.dark) .call-live-txt b, :host(.dark) .call-live-you { color:#9fd89f; }
+:host(.dark) .call-live-txt small { color:#86b886; }
+@keyframes call-live-blink { 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .call-live-dot { animation:none; } }

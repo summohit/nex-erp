@@ -6,6 +6,7 @@ import { storeUploadedFile } from '../upload/store-uploaded-file';
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 import { createHmac, timingSafeEqual } from 'crypto';
+import { callLabel } from './team-chat-calls.service';
 
 /** 50 MB, decided 19 Dec 2026. */
 export const TEAM_CHAT_MAX_BYTES = 50 * 1024 * 1024;
@@ -304,7 +305,7 @@ export class TeamChatService {
   }
 
   private previewOf(m: any) {
-    return { id: m.id, senderId: m.senderId, at: m.createdAt, text: m.deletedAt ? null : m.text, attachmentName: m.deletedAt ? null : fixName(m.attachmentName), attachmentType: m.deletedAt ? null : m.attachmentType, deleted: !!m.deletedAt };
+    return { id: m.id, senderId: m.senderId, at: m.createdAt, text: m.deletedAt ? null : (m.kind === 'CALL' ? callLabel(m.text) : m.text), attachmentName: m.deletedAt ? null : fixName(m.attachmentName), attachmentType: m.deletedAt ? null : m.attachmentType, deleted: !!m.deletedAt };
   }
 
   async getOne(u: ChatUser, id: number) {

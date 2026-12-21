@@ -71,6 +71,24 @@ async function showChat(d) {
   // Several MIRA tabs can each pass on the same push; draw it once.
   const once = d.messageId ? `m${d.messageId}` : '';
   if (once) { if (shownIds.has(once)) return; shownIds.add(once); if (shownIds.size > 500) shownIds.clear(); }
+  // Calls (21 Dec 2026): an incoming call stays on screen with Answer / Decline; a missed call is a plain notice.
+  if (d.call === 'ring' || d.call === 'missed') {
+    const key = `c${d.callId}-${d.call}`;
+    if (shownIds.has(key)) return; shownIds.add(key);
+    if (d.call === 'missed') {
+      (await self.registration.getNotifications({ tag: `call-${d.callId}` })).forEach((n) => n.close());
+      return self.registration.showNotification(d.title || 'MIRA Chat', {
+        body: d.body || 'Missed call', icon: d.icon || '/images/mira-chat-icon-64.png', badge: '/icon.png',
+        tag: `call-missed-${d.callId}`, data: { linkUrl: d.linkUrl || '/chat' },
+      });
+    }
+    return self.registration.showNotification(d.title || 'Incoming call', {
+      body: d.body || 'Incoming call', icon: d.icon || '/images/mira-chat-icon-64.png', badge: '/icon.png',
+      tag: `call-${d.callId}`, requireInteraction: true, renotify: true, vibrate: [300, 200, 300, 200, 300],
+      actions: [{ action: 'answer', title: 'Answer' }, { action: 'dismiss', title: 'Decline' }],
+      data: { linkUrl: d.linkUrl || '/chat', call: true },
+    });
+  }
   if (d.kind === 'membership') {
     return self.registration.showNotification(d.title || 'MIRA Chat', {
       body: d.body || '', icon: d.icon || '/images/mira-chat-icon-64.png', badge: '/icon.png',
@@ -111,6 +129,8 @@ self.addEventListener('notificationclick', (event) => {
   const n = event.notification;
   // Chat buttons: Mark as read, or Reply (typed in the notification where the system supports it;
   // elsewhere the Reply button just opens the chat).
+  // Decline from the notification just closes it; the call stops ringing after 35 s and shows as missed.
+  if (event.action === 'dismiss' && n.data?.call) return;
   if (event.action === 'read' && n.data?.token) {
     event.waitUntil(chatAction('read', { token: n.data.token }).catch(() => {}));
     return;

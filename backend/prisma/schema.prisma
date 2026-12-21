@@ -6110,6 +6110,7 @@ model TeamChatConversation {
   updatedAt     DateTime      @updatedAt
   members       TeamChatMember[]
   messages      TeamChatMessage[]
+  calls         TeamChatCall[]
 
   @@index([companyId, lastMessageAt])
 }
@@ -6224,4 +6225,38 @@ model Letterhead {
 
   @@unique([companyId, refNo])
   @@index([companyId, departmentId, letterDate])
+}
+
+/// MIRA Chat call (21 Dec 2026): one LiveKit room. 1:1 now; group calls use the same tables.
+model TeamChatCall {
+  id             Int                       @id @default(autoincrement())
+  companyId      Int
+  conversationId Int
+  conversation   TeamChatConversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  startedById    Int
+  kind           String                    @default("AUDIO") // AUDIO, VIDEO
+  roomName       String                    @unique
+  status         String                    @default("RINGING") // RINGING, ONGOING, ENDED, MISSED, DECLINED, CANCELLED
+  messageId      Int?
+  createdAt      DateTime                  @default(now())
+  answeredAt     DateTime?
+  endedAt        DateTime?
+  durationSec    Int?
+  participants   TeamChatCallParticipant[]
+
+  @@index([companyId, createdAt])
+  @@index([conversationId])
+}
+
+model TeamChatCallParticipant {
+  id       Int          @id @default(autoincrement())
+  callId   Int
+  call     TeamChatCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+  userId   Int
+  state    String       @default("RINGING") // RINGING, JOINED, LEFT, DECLINED, MISSED
+  joinedAt DateTime?
+  leftAt   DateTime?
+
+  @@unique([callId, userId])
+  @@index([userId])
 }

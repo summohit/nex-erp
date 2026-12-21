@@ -13,9 +13,11 @@ import {
   LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
   LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
   LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
+  LucidePhoneIncoming, LucidePhoneOutgoing, LucidePhoneMissed, LucidePhoneOff,
 } from '@lucide/angular';
 import { AuthService } from '../services/auth.service';
 import { NotificationsService } from '../services/notifications.service';
+import { TeamChatCallsService, LiveCall, CallHistoryRow, fmt as fmtCall } from '../services/team-chat-calls.service';
 import { PushNotificationsService } from '../services/push-notifications.service';
 import { ChatSettings, DEFAULT_CHAT_SETTINGS, fileLabel, TcActivity, TcAdminStats, TcConversation, TcFile, TcGlobalHit, TcHit, TcInfo, TcLink, TcMessage, TcPerson, TcPin, TcProfile, TcStatus, TeamChatService } from '../services/team-chat.service';
 import { CHAT_ICON, CHAT_TAB_ICON } from './chat-icon';
@@ -74,6 +76,7 @@ export interface ViewPerson { id: number; name: string; initials: string; design
     LucidePanelRight, LucidePinOff, LucidePlus, LucideEye,
     LucideMic, LucideSquare, LucideArchive, LucideArchiveRestore, LucideMailOpen, LucideMegaphone, LucideCircleCheck,
     LucideBuilding2, LucideMapPin, LucideMail, LucideIdCard, LucideBriefcase, LucideCopy,
+    LucidePhoneIncoming, LucidePhoneOutgoing, LucidePhoneMissed, LucidePhoneOff,
   ],
   templateUrl: './chat-shell.html',
   styleUrl: './chat-shell.css',
@@ -238,7 +241,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     (this.filter() === 'groups' && c.isGroup) || (this.filter() === 'unmuted' && !c.muted))));
   archivedCount = computed(() => this.conversations().filter(c => c.archived).length);
   /** Announcement groups: only owners (and Super Admin) can write. */
-  canSend = computed(() => { const c = this.current(); return !!c?.member && (!c.isGroup || !c.onlyOwnersSend || this.amOwner() || this.isSuper()); });
+  canSend = computed(() => { const c = this.current(); return !this.orgView() && !!c?.member && (!c.isGroup || !c.onlyOwnersSend || this.amOwner() || this.isSuper()); });
   canAdd = computed(() => { const c = this.current(); return !!c?.member && c.isGroup && (!c.onlyOwnersAdd || this.amOwner() || this.isSuper()); });
 
   /** Top search (19 Dec 2026): people from our org (active employees) and group chats. */
@@ -267,10 +270,10 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     const t = this.typing().get(this.currentId() || 0);
     return t && t.until > Date.now() ? this.person(t.userId).name : '';
   });
-  lastMine = computed(() => [...this.messages()].reverse().find(m => this.isMe(m) && !m.deletedBy && m.kind !== 'SYSTEM')?.id ?? 0);
+  lastMine = computed(() => [...this.messages()].reverse().find(m => this.isMe(m) && !m.deletedBy && m.kind !== 'SYSTEM' && m.kind !== 'CALL')?.id ?? 0);
 
   // Activity and Files pages (rail), 19 Dec 2026
-  page = signal<'chats' | 'activity' | 'files' | 'settings'>('chats');
+  page = signal<'chats' | 'activity' | 'files' | 'settings' | 'calls'>('chats');
 
   // ── Settings page (19 Dec 2026), saved per person on the server ───
   st = signal<ChatSettings>({ ...DEFAULT_CHAT_SETTINGS, ...JSON.parse(localStorage.getItem('miraChatSettings') || '{}') });
@@ -319,7 +322,32 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   readonly positions: { key: 'br' | 'tr' | 'bl' | 'tl'; label: string }[] = [{ key: 'tl', label: 'Top left' }, { key: 'tr', label: 'Top right' }, { key: 'bl', label: 'Bottom left' }, { key: 'br', label: 'Bottom right' }];
   sectionLabel() { return this.settingsNav.find(n => n.key === this.settingsSection())?.label || 'Settings'; }
   pickSection(k: 'general' | 'appearance' | 'chats' | 'notifications' | 'status' | 'admin' | 'about') { this.settingsSection.set(k); this.mobileDetail.set(true); if (k === 'admin') this.loadAdminStats(); }
-  loadAdminStats() { if (!this.isSuper()) return; this.api.adminStats().subscribe({ next: x => this.adminStats.set(x), error: () => {} }); }
+  loadAdminStats() {
+    if (!this.isSuper()) return;
+    this.api.adminStats().subscribe({ next: x => this.adminStats.set(x), error: () => {} });
+    this.calls.adminLog().subscribe({ next: (r) => this.callLog.set(r), error: () => this.callLog.set([]) });
+  }
+  // ── Super Admin call log (21 Dec 2026) ──
+  callLog = signal<CallHistoryRow[] | null>(null);
+  logQuery = signal('');
+  logFilter = signal<'all' | 'answered' | 'missed' | 'video'>('all');
+  readonly logFilters: { key: 'all' | 'answered' | 'missed' | 'video'; label: string }[] = [
+    { key: 'all', label: 'All' }, { key: 'answered', label: 'Answered' }, { key: 'missed', label: 'Missed / declined' }, { key: 'video', label: 'Video' },
+  ];
+  fmtCall = fmtCall;
+  logTo(r: CallHistoryRow) { return r.participants.filter((p) => p.userId !== r.startedById).map((p) => p.name).join(', ') || '—'; }
+  logStatus(s: string) { return ({ ENDED: 'Answered', MISSED: 'Missed', DECLINED: 'Declined', CANCELLED: 'Cancelled', ONGOING: 'On call', RINGING: 'Ringing' } as any)[s] || s; }
+  logShown = computed(() => {
+    const q = this.logQuery().trim().toLowerCase(), f = this.logFilter();
+    return (this.callLog() || []).filter((r) => (f === 'all' || (f === 'answered' && r.status === 'ENDED') || (f === 'missed' && ['MISSED', 'DECLINED', 'CANCELLED'].includes(r.status)) || (f === 'video' && r.kind === 'VIDEO'))
+      && (!q || r.participants.some((p) => p.name.toLowerCase().includes(q))));
+  });
+  logStats = computed(() => {
+    const rows = this.callLog();
+    if (!rows) return null;
+    const answered = rows.filter((r) => r.status === 'ENDED');
+    return { total: rows.length, answered: answered.length, missed: rows.filter((r) => ['MISSED', 'DECLINED', 'CANCELLED'].includes(r.status)).length, talk: fmtCall(answered.reduce((a, r) => a + (r.durationSec || 0), 0)) };
+  });
   openAllChats() { this.page.set('chats'); if (!this.orgView()) this.toggleOrgView(); }
   mb(bytes: number) { return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GB' : (bytes / 1048576).toFixed(1) + ' MB'; }
   testNotification() {
@@ -418,6 +446,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   private push = inject(PushNotificationsService);
   ngOnInit() {
+    this.loadCalls();
     // The chat tab has no MIRA header, which is where push is normally kept registered (21 Dec 2026).
     void this.push.resumeIfAlreadyGranted();
     document.title = 'MIRA Chat';
@@ -569,6 +598,8 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   private onLive(e: any) {
     const cur = this.currentId();
+    // Calls list stays current when a call ends.
+    if (e.kind === 'call' && e.what === 'ended') this.loadCalls();
     switch (e.kind) {
       case 'presence': {
         const s = new Set(this.onlineIds()); e.online ? s.add(e.userId) : s.delete(e.userId); this.onlineIds.set(s); break;
@@ -766,6 +797,97 @@ export class ChatShellComponent implements OnInit, OnDestroy {
     return this.other(c).name;
   }
   trackMsg = (_: number, m: TcMessage) => m.id;
+  // ── calls (21 Dec 2026) ──
+  calls = inject(TeamChatCallsService);
+  startCall(c: TcConversation, kind: 'AUDIO' | 'VIDEO') {
+    if (c.isGroup) { this.calls.start(c.id, kind, { name: this.title(c), avatarUrl: c.avatarUrl || null }); return; }
+    const o = this.other(c);
+    this.calls.start(c.id, kind, { name: o?.name || this.title(c), avatarUrl: o?.avatarUrl || null });
+  }
+  joinCall(c: TcConversation, l: LiveCall, video = false) { this.calls.join(l, { name: this.title(c), avatarUrl: c.avatarUrl || null }, video); }
+  callRows = signal<CallHistoryRow[]>([]);
+  callsFilter = signal<'all' | 'missed' | 'incoming' | 'outgoing'>('all');
+  callsQuery = signal('');
+  loadingCalls = signal(false);
+  private callsSeenAt = signal(Number(localStorage.getItem('miraCallsSeen') || 0));
+  callMissed(r: CallHistoryRow) { return !r.outgoing && (r.status === 'MISSED' || r.status === 'CANCELLED'); }
+  callDeclined(r: CallHistoryRow) { return r.status === 'DECLINED' || (r.outgoing && (r.status === 'CANCELLED' || r.status === 'MISSED')); }
+  missedTotal = computed(() => this.callRows().filter((r) => this.callMissed(r)).length);
+  callsShown = computed(() => {
+    const f = this.callsFilter();
+    const q = this.callsQuery().trim().toLowerCase();
+    return this.callRows().filter((r) => {
+      if (f === 'missed' && !this.callMissed(r)) return false;
+      if (f === 'incoming' && r.outgoing) return false;
+      if (f === 'outgoing' && !r.outgoing) return false;
+      if (q) {
+        const who = (r.isGroup ? (r.groupName || 'Group') : this.callOther(r).name).toLowerCase();
+        const sub = this.callRowLabel(r).toLowerCase();
+        if (!who.includes(q) && !sub.includes(q)) return false;
+      }
+      return true;
+    });
+  });
+  callSections = computed(() => this.byDay(this.callsShown(), (r) => r.createdAt));
+  missedCalls = computed(() => this.callRows().filter((r) => this.callMissed(r) && new Date(r.createdAt).getTime() > this.callsSeenAt()).length);
+  loadCalls() {
+    if (!this.callRows().length) this.loadingCalls.set(true);
+    this.calls.history().subscribe({ next: (r) => {
+      this.callRows.set(r);
+      this.loadingCalls.set(false);
+      if (this.page() === 'calls') { const t = Date.now(); localStorage.setItem('miraCallsSeen', String(t)); this.callsSeenAt.set(t); }
+    }, error: () => this.loadingCalls.set(false) });
+  }
+  callDuration(r: CallHistoryRow) { return r.status === 'ENDED' ? fmtCall(r.durationSec || 0) : ''; }
+  callKindStatus(r: CallHistoryRow): 'missed' | 'declined' | 'outgoing' | 'incoming' {
+    if (this.callMissed(r)) return 'missed';
+    if (this.callDeclined(r)) return 'declined';
+    return r.outgoing ? 'outgoing' : 'incoming';
+  }
+  callOther(r: CallHistoryRow) {
+    const me = this.meId();
+    return r.participants.find((p) => p.userId !== me) || r.participants[0] || { userId: 0, name: 'Someone', avatarUrl: null, state: '' };
+  }
+  callRowLabel(r: CallHistoryRow) {
+    const what = r.kind === 'VIDEO' ? 'Video' : 'Audio';
+    if (r.status === 'ENDED') return r.outgoing ? `Outgoing ${what.toLowerCase()}` : `Incoming ${what.toLowerCase()}`;
+    if (this.callMissed(r)) return `Missed ${what.toLowerCase()} call`;
+    if (r.status === 'MISSED') return 'No answer';
+    if (r.status === 'DECLINED') return 'Declined';
+    if (r.status === 'CANCELLED') return 'Cancelled';
+    return 'In progress';
+  }
+  initialsOf(n: string) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase(); }
+  personColor(userId: number) { return this.person(userId).color; }
+  openCallChat(r: CallHistoryRow) {
+    const c = this.conversations().find((x) => x.id === r.conversationId);
+    this.showPage('chats');
+    if (c) this.open(c); else this.flash('That chat is no longer available.');
+  }
+  callBack(r: CallHistoryRow, kind?: 'AUDIO' | 'VIDEO') {
+    const o = this.callOther(r);
+    this.calls.start(r.conversationId, kind || r.kind, { name: o.name, avatarUrl: o.avatarUrl });
+  }
+
+  private callCache = new Map<string, { label: string; video: boolean; missed: boolean; done: boolean }>();
+  callOf(m: TcMessage) {
+    const key = m.id + ':' + (m.text || '');
+    let v = this.callCache.get(key);
+    if (v) return v;
+    let j: any = {};
+    try { j = JSON.parse(m.text || '{}'); } catch { /* old text */ }
+    const video = j.kind === 'VIDEO', what = video ? 'Video call' : 'Call';
+    const mine = m.senderId === this.meId();
+    const label = j.status === 'ENDED' ? `${what} · ${fmtCall(j.durationSec || 0)}`
+      : j.status === 'MISSED' ? (mine ? `${what} · no answer` : `Missed ${what.toLowerCase()}`)
+      : j.status === 'DECLINED' ? `${what} declined`
+      : j.status === 'CANCELLED' ? (mine ? `${what} cancelled` : `Missed ${what.toLowerCase()}`)
+      : `${what} in progress`;
+    v = { label, video, missed: !mine && (j.status === 'MISSED' || j.status === 'CANCELLED'), done: !['RINGING', 'ONGOING'].includes(j.status) };
+    this.callCache.set(key, v);
+    return v;
+  }
+
   isMe(m: TcMessage) { return m.senderId === this.meId(); }
 
   // ── formatting ───────────────────────────────────────────────────────
@@ -798,7 +920,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   newDay(i: number) { const ms = this.messages(); return i === 0 || new Date(ms[i].at).toDateString() !== new Date(ms[i - 1].at).toDateString(); }
   continued(i: number) {
     const ms = this.messages();
-    if (i === 0 || this.newDay(i) || ms[i].kind === 'SYSTEM' || ms[i - 1].kind === 'SYSTEM') return false;
+    if (i === 0 || this.newDay(i) || ms[i].kind === 'SYSTEM' || ms[i - 1].kind === 'SYSTEM' || ms[i].kind === 'CALL' || ms[i - 1].kind === 'CALL') return false;
     return ms[i].senderId === ms[i - 1].senderId && +new Date(ms[i].at) - +new Date(ms[i - 1].at) < 5 * 60000;
   }
   sizeMb(b?: number) { return Math.max(0.1, Math.round(((b || 0) / 1048576) * 10) / 10); }
@@ -1002,6 +1124,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   // ── chat options ─────────────────────────────────────────────────────
 
+  exitOrgView() { if (this.orgView()) this.toggleOrgView(); this.page.set('chats'); this.filter.set('all'); }
   toggleOrgView() { this.orgView.set(!this.orgView()); this.loadList(); }
 
   toggleMute() { this.muteChat(this.current()); }
@@ -1228,13 +1351,14 @@ export class ChatShellComponent implements OnInit, OnDestroy {
 
   // ── Activity / Files pages ───────────────────────────────────────────
 
-  showPage(p: 'chats' | 'activity' | 'files' | 'settings') {
+  showPage(p: 'chats' | 'activity' | 'files' | 'settings' | 'calls') {
     this.page.set(p);
     this.mobileDetail.set(false);
     this.showSide.set(false);
     if (p === 'chats' && this.orgView()) this.toggleOrgView();
     if (p === 'activity') { this.activitySeenAtOpen.set(this.activitySeen()); this.loadActivity(); this.markActivitySeen(); }
     if (p === 'files') this.loadFiles();
+    if (p === 'calls') this.loadCalls();
   }
   private activityPrimed = false;
   loadActivity() {
@@ -1409,7 +1533,7 @@ export class ChatShellComponent implements OnInit, OnDestroy {
   rowMenu = signal<{ c: TcConversation; x: number; y: number } | null>(null);
   openRowMenu(c: TcConversation, e: MouseEvent) {
     e.preventDefault(); e.stopPropagation();
-    if (!c.member) return;
+    if (!c.member || this.orgView()) return;
     this.rowMenu.set({ c, x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 220) });
   }
   setUnread(c: TcConversation, on: boolean) {
