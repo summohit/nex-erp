@@ -1,0 +1,306 @@
+<div class="rm-page">
+  <app-page-header icon="bell" section="Me" heading="Reminders" subtitle="Your own reminders for renewals and recurring work · only you can see them">
+    <button type="button" class="btn-refresh" (click)="load()" [disabled]="loading()" title="Refresh reminders">
+      <svg lucideRefreshCw size="14" [class.spin-anim]="loading()"></svg>
+      <span>Refresh</span>
+    </button>
+    <button type="button" class="rm-btn primary" (click)="openForm()">
+      <svg lucidePlus size="15"></svg>
+      <span>New reminder</span>
+    </button>
+  </app-page-header>
+
+  <!-- Quick add in plain words -->
+  <section class="rm-quick">
+    <div class="rm-quick-row">
+      <div class="rm-quick-badge"><svg lucideSparkles size="17"></svg></div>
+      <input [ngModel]="quick()" (ngModelChange)="onQuick($event)" (keydown.enter)="addQuick()" maxlength="300"
+             placeholder="Renew Hostinger VPS on 15 Jan every year, warn 30, 7, 1 days before" aria-label="Type a reminder in plain words">
+      <button type="button" class="rm-btn primary" (click)="addQuick()" [disabled]="!quick().trim() || saving()">
+        <svg lucidePlus size="14"></svg>
+        <span>Add</span>
+      </button>
+    </div>
+    <div class="rm-understood" *ngIf="quick().trim().length >= 3">
+      <ng-container *ngIf="parsing()"><span class="rm-parsing">Reading…</span></ng-container>
+      <ng-container *ngIf="!parsing() && parsed() as p">
+        <ng-container *ngIf="p.dueAt && p.title; else unsure">
+          <span class="rm-tag cat-{{ p.category | lowercase }}">{{ catOf(p.category).label }}</span>
+          <b>{{ p.title }}</b>
+          <span *ngFor="let u of p.understood">· {{ u }}</span>
+          <button type="button" class="rm-link" (click)="openForm(p)">Edit details</button>
+        </ng-container>
+        <ng-template #unsure>
+          <span class="rm-unsure">I couldn't find {{ !p.title ? 'what to remind you about' : 'a date or time' }}.</span>
+          <button type="button" class="rm-link" (click)="openForm(p)">Finish in the form</button>
+        </ng-template>
+      </ng-container>
+    </div>
+    <div class="rm-hints">
+      <span class="rm-hints-lbl">Try:</span>
+      <button type="button" class="rm-hint-pill" *ngFor="let h of quickHints" (click)="applyHint(h)">“{{ h }}”</button>
+    </div>
+  </section>
+
+  <!-- KPI Stat Cards (matches Onboarding & Letterhead) -->
+  <div class="rm-kpis">
+    <button type="button" class="metric-stat-card" (click)="tab.set('upcoming')">
+      <div class="squircle-icon-badge squircle-blue"><svg lucideClock size="20"></svg></div>
+      <div class="metric-card-content">
+        <div class="metric-big-num">{{ stats().today }}</div>
+        <div class="metric-card-label">DUE TODAY</div>
+        <div class="metric-card-sub">Scheduled for today</div>
+      </div>
+    </button>
+
+    <button type="button" class="metric-stat-card" (click)="tab.set('upcoming')">
+      <div class="squircle-icon-badge squircle-sky"><svg lucideCalendar size="20"></svg></div>
+      <div class="metric-card-content">
+        <div class="metric-big-num">{{ stats().week }}</div>
+        <div class="metric-card-label">NEXT 7 DAYS</div>
+        <div class="metric-card-sub">Coming up this week</div>
+      </div>
+    </button>
+
+    <button type="button" class="metric-stat-card" (click)="tab.set('upcoming')">
+      <div class="squircle-icon-badge squircle-amber"><svg lucideRepeat size="20"></svg></div>
+      <div class="metric-card-content">
+        <div class="metric-big-num">{{ stats().renew }}</div>
+        <div class="metric-card-label">RENEWALS IN 30 DAYS</div>
+        <div class="metric-card-sub">Servers, domains, SSL &amp; licences</div>
+      </div>
+    </button>
+
+    <button type="button" class="metric-stat-card" [class.bad]="stats().overdue > 0" (click)="tab.set('overdue')">
+      <div class="squircle-icon-badge squircle-rose"><svg lucideAlarmClock size="20"></svg></div>
+      <div class="metric-card-content">
+        <div class="metric-big-num">{{ stats().overdue }}</div>
+        <div class="metric-card-label">OVERDUE</div>
+        <div class="metric-card-sub">{{ stats().overdue ? 'Needs your attention' : 'All caught up' }}</div>
+      </div>
+    </button>
+  </div>
+
+  <!-- Filter Panel Card -->
+  <div class="filters-panel">
+    <div class="filter-search-box">
+      <svg lucideSearch size="14" class="filter-search-icon"></svg>
+      <input type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="Search reminders..." aria-label="Search reminders">
+    </div>
+    <div class="rm-chips">
+      <button type="button" class="rm-chip" [class.on]="!cat()" (click)="cat.set('')">All</button>
+      <button type="button" class="rm-chip" *ngFor="let c of cats" [class.on]="cat() === c.key" (click)="cat.set(cat() === c.key ? '' : c.key)">
+        {{ c.label }}<i *ngIf="catCount(c.key)">{{ catCount(c.key) }}</i>
+      </button>
+    </div>
+    <button type="button" class="clear-all-filters" *ngIf="q() || cat()" (click)="q.set(''); cat.set('')">Clear all</button>
+  </div>
+
+  <!-- Section Tabs (matches Onboarding & Letterhead) -->
+  <div class="ob-tabs" role="tablist" aria-label="Reminder views">
+    <button type="button" role="tab" class="ob-tab" [class.active]="tab() === 'upcoming'" [attr.aria-selected]="tab() === 'upcoming'" (click)="tab.set('upcoming')">
+      Upcoming <span class="ob-tab-count">{{ upcomingCount() }}</span>
+    </button>
+    <button type="button" role="tab" class="ob-tab" [class.active]="tab() === 'overdue'" [attr.aria-selected]="tab() === 'overdue'" (click)="tab.set('overdue')">
+      Overdue <span class="ob-tab-count" [class.ob-tab-alert]="stats().overdue > 0">{{ stats().overdue }}</span>
+    </button>
+    <button type="button" role="tab" class="ob-tab" [class.active]="tab() === 'done'" [attr.aria-selected]="tab() === 'done'" (click)="tab.set('done')">
+      Done <span class="ob-tab-count">{{ doneCount() }}</span>
+    </button>
+  </div>
+
+  <!-- Loading Skeleton -->
+  <div class="rm-list" *ngIf="loading() && !rows().length" aria-busy="true" aria-label="Loading reminders">
+    <div class="rm-skel-row" *ngFor="let w of ['46%', '38%', '54%', '42%']">
+      <span class="rm-skel rm-skel-circle"></span>
+      <span class="rm-skel rm-skel-cat"></span>
+      <span class="rm-skel-col">
+        <span class="rm-skel rm-skel-bar" [style.width]="w"></span>
+        <span class="rm-skel rm-skel-sub" style="width:28%"></span>
+      </span>
+      <span class="rm-skel rm-skel-pill"></span>
+    </div>
+  </div>
+
+  <!-- List -->
+  <div class="rm-list" *ngIf="shown().length">
+    <div class="rm-row" *ngFor="let r of shown(); trackBy: trackId" [class.focus]="focusId() === r.id" [ngClass]="'t-' + tone(r)">
+      <button type="button" class="rm-check" [title]="r.status === 'DONE' ? 'Reopen' : 'Mark done'" [attr.aria-label]="r.status === 'DONE' ? 'Reopen' : 'Mark done'"
+              (click)="r.status === 'DONE' ? reopen(r) : done(r)">
+        <svg *ngIf="r.status !== 'DONE'" lucideCircle size="20"></svg><svg *ngIf="r.status === 'DONE'" lucideCircleCheck size="20"></svg>
+      </button>
+      <span class="rm-cat cat-{{ r.category | lowercase }}" [title]="catOf(r.category).label" [ngSwitch]="r.category">
+        <svg *ngSwitchCase="'SERVER'" lucideServer size="16"></svg><svg *ngSwitchCase="'DOMAIN'" lucideGlobe size="16"></svg>
+        <svg *ngSwitchCase="'SSL'" lucideShieldCheck size="16"></svg><svg *ngSwitchCase="'LICENCE'" lucideKeyRound size="16"></svg>
+        <svg *ngSwitchCase="'INSURANCE'" lucideUmbrella size="16"></svg><svg *ngSwitchDefault lucideBell size="16"></svg>
+      </span>
+      <div class="rm-main">
+        <div class="rm-title-line">
+          <b [class.struck]="r.status === 'DONE'">{{ r.title }}</b>
+          <span class="rm-source-pill" *ngIf="parseNotes(r.notes)?.source as src">
+            <svg lucideMessageCircle size="11"></svg>{{ src }}
+          </span>
+        </div>
+        <small class="rm-meta-line">
+          <span class="rm-meta-chip">{{ catOf(r.category).label }}</span>
+          <span class="rm-meta-chip" *ngIf="r.repeat !== 'NONE'"><svg lucideRepeat size="11"></svg>{{ r.repeatText }}</span>
+          <span class="rm-meta-chip" *ngIf="r.warnDays.length">Warns {{ r.warnDays.join(', ') }}d before</span>
+          <span class="rm-meta-chip" *ngIf="r.workdaysOnly"><svg lucideBriefcase size="11"></svg>Working days</span>
+          <span class="rm-meta-chip" *ngIf="r.emailOn" title="Email alert enabled"><svg lucideMail size="11"></svg>Email</span>
+          <span class="rm-meta-chip warn" *ngIf="snoozed(r)">Snoozed till {{ fmtTime(r.snoozedUntil!) }}</span>
+        </small>
+
+        <ng-container *ngIf="parseNotes(r.notes) as n">
+          <div class="rm-rich-note" *ngIf="n.mediaUrl || n.fileUrl || n.text || n.chatUrl">
+            <button type="button" class="rm-media-thumb" *ngIf="n.mediaUrl" (click)="lightboxUrl.set(n.mediaUrl)" title="Preview photo">
+              <img [src]="n.mediaUrl" alt="Attachment preview" loading="lazy" (error)="$any($event.target).closest('.rm-media-thumb')?.remove()">
+              <span class="rm-media-zoom"><svg lucideImage size="11"></svg></span>
+            </button>
+            <div class="rm-rich-body">
+              <p *ngIf="n.text" class="rm-notes">{{ n.text }}</p>
+              <div class="rm-rich-links" *ngIf="n.fileUrl || n.chatUrl">
+                <a *ngIf="n.fileUrl" class="rm-att-pill" [href]="n.fileUrl" target="_blank" rel="noopener">
+                  <svg lucideFileText size="12"></svg>
+                  <span>{{ n.fileName || 'Attachment' }}</span>
+                  <svg lucideExternalLink size="11"></svg>
+                </a>
+                <a *ngIf="n.chatUrl" class="rm-chat-link" [href]="n.chatUrl" target="mira-chat" (click)="openChatLink($event, n.chatUrl)">
+                  <svg lucideMessageCircle size="12"></svg>
+                  <span>Open in MIRA Chat</span>
+                  <svg lucideExternalLink size="11"></svg>
+                </a>
+              </div>
+            </div>
+          </div>
+        </ng-container>
+      </div>
+      <span class="rm-when">{{ when(r) }}</span>
+      <div class="rm-acts">
+        <div class="rm-snz" *ngIf="r.status === 'ACTIVE'">
+          <button type="button" class="rm-icon" title="Snooze" aria-label="Snooze" (click)="snoozeFor.set(snoozeFor() === r.id ? 0 : r.id)"><svg lucideClock size="16"></svg></button>
+          <div class="rm-menu" *ngIf="snoozeFor() === r.id">
+            <button type="button" (click)="snooze(r, { minutes: 60 })">1 hour</button>
+            <button type="button" (click)="snooze(r, { minutes: 240 })">4 hours</button>
+            <button type="button" (click)="snooze(r, { until: 'tomorrow' })">Tomorrow 9 AM</button>
+          </div>
+        </div>
+        <button type="button" class="rm-icon" title="Edit" aria-label="Edit" (click)="openForm(undefined, r)"><svg lucidePencil size="16"></svg></button>
+        <button type="button" class="rm-icon danger" title="Delete" aria-label="Delete" (click)="remove(r)"><svg lucideTrash2 size="16"></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty State -->
+  <div class="rm-empty" *ngIf="!loading() && !shown().length">
+    <div class="rm-empty-ico"><svg lucideAlarmClock size="24"></svg></div>
+    <h3>{{ tab() === 'overdue' ? 'Nothing overdue' : tab() === 'done' ? 'Nothing done yet' : (rows().length ? 'No matching reminders' : 'Set your first reminder') }}</h3>
+    <p>{{ tab() === 'overdue' ? 'You are completely caught up on overdue alerts.' : tab() === 'done' ? 'Completed reminders will appear here.' : (rows().length ? 'Try adjusting your search or category filter.' : 'Type it in plain words above, or click New reminder to schedule renewals and recurring tasks.') }}</p>
+    <div class="rm-empty-actions">
+      <button *ngIf="q() || cat()" type="button" class="rm-btn" (click)="q.set(''); cat.set('')">Clear filters</button>
+      <button *ngIf="tab() === 'upcoming' && !rows().length" type="button" class="rm-btn primary" (click)="openForm()">
+        <svg lucidePlus size="15"></svg>
+        <span>New reminder</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Photo preview lightbox -->
+<div class="rm-lightbox" *ngIf="lightboxUrl() as imgUrl" (click)="lightboxUrl.set(null)" role="dialog" aria-modal="true" aria-label="Image preview">
+  <button type="button" class="rm-lb-close" title="Close" (click)="lightboxUrl.set(null)"><svg lucideX size="20"></svg></button>
+  <img [src]="imgUrl" alt="Reminder attachment" (click)="$event.stopPropagation()">
+</div>
+
+<!-- Add / edit drawer -->
+<div class="rm-scrim" *ngIf="form() as f" (click)="form.set(null)">
+  <aside class="rm-drawer" role="dialog" aria-modal="true" aria-label="Reminder" (click)="$event.stopPropagation()">
+    <header>
+      <div class="rm-drawer-title">
+        <div class="rm-drawer-ico"><svg lucideAlarmClock size="18"></svg></div>
+        <div>
+          <b>{{ f.id ? 'Edit reminder' : 'New reminder' }}</b>
+          <small>Private to you · alerts on screen and by email</small>
+        </div>
+      </div>
+      <button type="button" class="rm-icon" aria-label="Close" (click)="form.set(null)"><svg lucideX size="17"></svg></button>
+    </header>
+
+    <div class="rm-form">
+      <section class="rm-sec">
+        <div class="rm-sec-title">Details</div>
+        <label class="rm-field">
+          <span>What <em class="rm-req">*</em></span>
+          <input [ngModel]="f.title" (ngModelChange)="setF('title', $event)" maxlength="200" placeholder="Renew ces-pl.com domain">
+        </label>
+        <div class="rm-field">
+          <span>Category</span>
+          <div class="rm-chips wrap">
+            <button type="button" class="rm-chip" *ngFor="let c of cats" [class.on]="f.category === c.key" (click)="setF('category', c.key)">{{ c.label }}</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="rm-sec">
+        <div class="rm-sec-title">Schedule</div>
+        <div class="rm-two">
+          <label class="rm-field"><span>Date <em class="rm-req">*</em></span><input type="date" [ngModel]="f.date" (ngModelChange)="setF('date', $event)"></label>
+          <label class="rm-field"><span>Time <em class="rm-req">*</em></span><input type="time" [ngModel]="f.time" (ngModelChange)="setF('time', $event)"></label>
+        </div>
+        <label class="rm-field">
+          <span>Repeat</span>
+          <select class="rm-select" [ngModel]="f.repeat" (ngModelChange)="setF('repeat', $event)">
+            <option *ngFor="let o of repeats" [value]="o.key">{{ o.label }}</option>
+          </select>
+        </label>
+        <label class="rm-field" *ngIf="f.repeat === 'EVERY_N_DAYS'">
+          <span>Every how many days</span>
+          <input type="number" min="1" max="3650" [ngModel]="f.repeatEvery" (ngModelChange)="setF('repeatEvery', $event)">
+        </label>
+        <div class="rm-field" *ngIf="f.repeat === 'WEEKLY'">
+          <span>On</span>
+          <div class="rm-chips">
+            <button type="button" class="rm-chip" *ngFor="let d of dayNames; let i = index" [class.on]="f.weekDays.includes(i)" (click)="toggleDay(i)">{{ d }}</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="rm-sec">
+        <div class="rm-sec-title">Alerts &amp; delivery</div>
+        <div class="rm-field">
+          <span>Early warnings (days before)</span>
+          <div class="rm-chips wrap">
+            <button type="button" class="rm-chip" *ngFor="let w of warnChoices" [class.on]="f.warnDays.includes(w)" (click)="toggleWarn(w)">{{ w }}</button>
+            <button type="button" class="rm-chip on" *ngFor="let w of f.warnDays" [hidden]="warnChoices.includes(w)" (click)="toggleWarn(w)">{{ w }} ✕</button>
+            <input class="rm-mini" type="number" min="1" max="365" [ngModel]="customWarn()" (ngModelChange)="customWarn.set($event)" (keydown.enter)="addCustomWarn()" placeholder="Other" aria-label="Other number of days">
+          </div>
+          <small class="rm-help" *ngIf="formPreview()">{{ formPreview() }}</small>
+        </div>
+        <div class="rm-toggles">
+          <label class="rm-toggle-card" [class.on]="f.workdaysOnly">
+            <input type="checkbox" [ngModel]="f.workdaysOnly" (ngModelChange)="setF('workdaysOnly', $event)">
+            <span><b>Working days only</b><small>Holds the alert on your off days and approved leave, then sends it on your next working day.</small></span>
+          </label>
+          <label class="rm-toggle-card" [class.on]="f.emailOn">
+            <input type="checkbox" [ngModel]="f.emailOn" (ngModelChange)="setF('emailOn', $event)">
+            <span><b>Also email me</b><small>Every alert also goes to your work email.</small></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="rm-sec">
+        <label class="rm-field">
+          <span>Notes <em class="rm-opt">Optional</em></span>
+          <textarea rows="3" [ngModel]="f.notes" (ngModelChange)="setF('notes', $event)" maxlength="2000" placeholder="Account, plan or anything useful when it comes up"></textarea>
+        </label>
+      </section>
+    </div>
+
+    <footer>
+      <button type="button" class="rm-btn" (click)="form.set(null)">Cancel</button>
+      <button type="button" class="rm-btn primary" (click)="save()" [disabled]="saving()">
+        <svg lucideCheck size="15"></svg>
+        <span>{{ saving() ? 'Saving…' : f.id ? 'Save changes' : 'Add reminder' }}</span>
+      </button>
+    </footer>
+  </aside>
+</div>

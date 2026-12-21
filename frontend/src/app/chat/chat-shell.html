@@ -28,6 +28,7 @@
         <svg lucideSearch size="18"></svg>
         <input [ngModel]="search()" (ngModelChange)="onSearchInput($event)" (keydown)="onSearchKey($event)" (focus)="searchOpen.set(!!search().trim())"
                (blur)="closeSearch()" placeholder="Search people, groups and messages" aria-label="Search people, chats and messages">
+        <button *ngIf="!search()" type="button" class="search-kbd-btn" title="Quick chat switcher (⌘K)" (mousedown)="$event.preventDefault()" (click)="openQuickSwitcher()">⌘K</button>
         <button *ngIf="search()" type="button" class="icon-btn" title="Clear" (mousedown)="$event.preventDefault()" (click)="clearSearch()"><svg lucideX size="18"></svg></button>
       </label>
       <div class="search-drop" *ngIf="searchOpen()" (mousedown)="$event.preventDefault()">
@@ -39,6 +40,7 @@
               <img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt="">{{ p.avatarUrl ? '' : initials(p.name) }}
               <span class="presence" [ngClass]="personView(p).presence"></span></span>
             <span class="sd-text"><span [innerHTML]="highlight(p.name)"></span><small>{{ p.designation }}</small></span>
+            <span class="work-pill sd-work-pill" *ngIf="workBadgeOf(p.userId) as wb" [ngClass]="'wp-' + wb.state.toLowerCase()">{{ wb.label }}</span>
           </button>
         </ng-container>
         <ng-container *ngIf="searchGroups().length">
@@ -136,6 +138,8 @@
       <button type="button" class="rail-btn" [class.on]="page() === 'files'" title="Files" data-label="Files" (click)="showPage('files')"><span class="rail-fill"><svg lucideFiles size="22"></svg></span></button>
       <button type="button" class="rail-btn" [class.on]="page() === 'activity'" title="Activity" data-label="Activity" (click)="showPage('activity')"><span class="rail-fill"><svg lucideBell size="22"></svg></span>
         <span class="rail-count" *ngIf="activityNew() > 0 && page() !== 'activity'">{{ activityNew() > 99 ? '99+' : activityNew() }}</span></button>
+      <button type="button" class="rail-btn" [class.on]="page() === 'saved'" title="Saved messages" data-label="Saved" (click)="showPage('saved')"><span class="rail-fill"><svg lucideBookmark size="21"></svg></span>
+        <span class="rail-count saved-cnt" *ngIf="savedMsgs().length > 0 && page() !== 'saved'">{{ savedMsgs().length > 99 ? '99+' : savedMsgs().length }}</span></button>
       <span class="rail-spacer"></span>
 
     </nav>
@@ -260,6 +264,72 @@
       </div>
     </aside>
 
+    <!-- Saved messages (21 Dec 2026) -->
+    <aside class="chat-list saved-page" *ngIf="page() === 'saved'">
+      <div class="list-head"><h1>Saved</h1><small class="head-count" *ngIf="savedMsgs().length">{{ savedMsgs().length }}</small></div>
+      <div class="list-filters">
+        <button type="button" class="chip" [class.on]="savedKind() === 'all'" (click)="savedKind.set('all')">All</button>
+        <button type="button" class="chip" [class.on]="savedKind() === 'photo'" (click)="savedKind.set('photo')">Photos</button>
+        <button type="button" class="chip" [class.on]="savedKind() === 'file'" (click)="savedKind.set('file')">Files</button>
+        <button type="button" class="chip" [class.on]="savedKind() === 'text'" (click)="savedKind.set('text')">Messages</button>
+      </div>
+      <label class="files-find"><svg lucideSearch size="15"></svg><input [ngModel]="savedQuery()" (ngModelChange)="savedQuery.set($event)" placeholder="Search saved messages" aria-label="Search saved messages">
+        <button *ngIf="savedQuery()" type="button" class="icon-btn" title="Clear" (click)="savedQuery.set('')"><svg lucideX size="14"></svg></button></label>
+      <div class="list-items">
+        <div class="list-blank" *ngIf="!savedShown().length">
+          <span class="blank-ico"><svg lucideBookmark size="24"></svg></span>
+          <b>{{ savedMsgs().length ? 'No matching bookmarks' : 'No saved messages yet' }}</b>
+          <small>Hover any message and click the bookmark icon to keep it handy here.</small>
+        </div>
+        <ng-container *ngFor="let sec of savedSections()">
+          <div class="sec-label">{{ sec.label }}</div>
+          <div class="saved-card" *ngFor="let s of sec.items" (click)="jumpTo(s.conversationId, s.id)" role="button" tabindex="0">
+            <div class="saved-head">
+              <span class="avatar xs saved-av" [style.background]="person(s.senderId).color[0]" [style.color]="person(s.senderId).color[1]">
+                <img *ngIf="person(s.senderId).avatarUrl" [src]="person(s.senderId).avatarUrl" alt="">{{ person(s.senderId).avatarUrl ? '' : person(s.senderId).initials }}
+              </span>
+              <div class="saved-meta">
+                <div class="saved-who">
+                  <b>{{ s.senderName }}</b>
+                  <span class="saved-in">in {{ s.chatTitle }}</span>
+                </div>
+                <small>{{ timeLabel(s.at) }}</small>
+              </div>
+              <button type="button" class="icon-btn saved-rm" title="Remove bookmark" (click)="unsaveById(s.id, $event)"><svg lucideX size="13"></svg></button>
+            </div>
+
+            <!-- Photo thumbnail preview -->
+            <div class="saved-photo-wrap" *ngIf="savedPhotoOf(s) as imgUrl" (click)="openSavedPhoto(s, $event)" title="Preview photo">
+              <img [src]="imgUrl" [alt]="s.fileName || 'Saved photo'" loading="lazy">
+              <span class="saved-photo-badge"><svg lucideImage size="11"></svg> Photo</span>
+            </div>
+
+            <!-- Document / file preview -->
+            <div class="saved-file" *ngIf="!savedPhotoOf(s) && s.kind === 'file' && s.fileName"
+                 [class.pdf-clickable]="s.fileUrl && isPdf({ name: s.fileName, url: s.fileUrl })"
+                 (click)="s.fileUrl && isPdf({ name: s.fileName, url: s.fileUrl }) && openPdf(s.fileUrl, s.fileName, s.senderName, s.at, $event)">
+              <span class="saved-file-ico"><svg lucideFileText size="15"></svg></span>
+              <span class="saved-file-name">{{ s.fileName }}</span>
+              <a *ngIf="s.fileUrl" class="icon-btn saved-dl" [href]="s.fileUrl" target="_blank" rel="noopener" title="Open file" (click)="$event.stopPropagation()"><svg lucideDownload size="14"></svg></a>
+            </div>
+
+            <!-- Voice message pill -->
+            <div class="saved-file" *ngIf="s.kind === 'audio'">
+              <span class="saved-file-ico"><svg lucideMic size="15"></svg></span>
+              <span class="saved-file-name">Voice message</span>
+            </div>
+
+            <!-- Message text / caption -->
+            <p class="saved-body" *ngIf="s.text">{{ s.text }}</p>
+
+            <div class="saved-foot">
+              <span class="saved-jump">Jump to message <svg lucideChevronRight size="12"></svg></span>
+            </div>
+          </div>
+        </ng-container>
+      </div>
+    </aside>
+
     <!-- Files -->
     <aside class="chat-list files-page" *ngIf="page() === 'files'">
       <div class="list-head"><h1>Files</h1><small class="head-count" *ngIf="allFiles().length">{{ allFiles().length }}</small></div>
@@ -353,9 +423,18 @@
         <span *ngIf="!c.isGroup" class="avatar lg" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">
           <img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
         <span class="row-text">
-          <span class="row-top"><b>{{ title(c) }}</b><small *ngIf="st().showTimes">{{ c.lastMessage ? timeLabel(c.lastMessage.at) : '' }}</small></span>
+          <span class="row-top">
+            <span class="row-title-wrap">
+              <b>{{ title(c) }}</b>
+              <span class="work-pill sm" *ngIf="!c.isGroup && workBadgeOf(other(c).id) as wb" [ngClass]="'wp-' + wb.state.toLowerCase()">{{ wb.label }}</span>
+            </span>
+            <small *ngIf="st().showTimes">{{ c.lastMessage ? timeLabel(c.lastMessage.at) : '' }}</small>
+          </span>
           <span class="row-bottom">
-            <span class="row-preview" *ngIf="st().previews">{{ lastPreview(c) }}</span>
+            <span class="row-preview" *ngIf="st().previews">
+              <ng-container *ngIf="draftOf(c) as d; else normalPrev"><em class="draft-tag">Draft:</em> {{ d }}</ng-container>
+              <ng-template #normalPrev>{{ lastPreview(c) }}</ng-template>
+            </span>
             <span class="row-badge" *ngIf="c.unread > 0 && c.id !== currentId()">{{ c.unread > 99 ? '99+' : c.unread }}</span>
             <span class="row-badge dot-only" *ngIf="!c.unread && c.markedUnread" aria-label="Marked as unread"></span>
             <svg *ngIf="c.muted" lucideBellOff size="13" class="muted-ico" aria-label="Muted"></svg>
@@ -464,8 +543,13 @@
         <span *ngIf="c.isGroup" class="avatar group-av"><img *ngIf="c.avatarUrl" [src]="c.avatarUrl" alt=""><svg *ngIf="!c.avatarUrl" lucideUsers size="17"></svg></span>
         <span *ngIf="!c.isGroup" class="avatar clickable" (click)="clickPerson(other(c).id)" [style.background]="other(c).color[0]" [style.color]="other(c).color[1]">
           <img *ngIf="other(c).avatarUrl" [src]="other(c).avatarUrl" alt="">{{ other(c).avatarUrl ? '' : other(c).initials }}<span class="presence" [ngClass]="other(c).presence"></span></span>
-        <span class="head-name"><h2 class="clickable" (click)="c.isGroup ? showSide.set(true) : clickPerson(other(c).id)">{{ title(c) }}</h2>
-          <small *ngIf="!c.isGroup" class="head-status">{{ presenceLabel(other(c).id) }}<ng-container *ngIf="other(c).statusMessage"> · {{ other(c).statusMessage }}</ng-container></small></span>
+        <span class="head-name">
+          <span class="head-name-row">
+            <h2 class="clickable" (click)="c.isGroup ? showSide.set(true) : clickPerson(other(c).id)">{{ title(c) }}</h2>
+            <span class="work-pill" *ngIf="!c.isGroup && workBadgeOf(other(c).id) as wb" [ngClass]="'wp-' + wb.state.toLowerCase()">{{ wb.label }}</span>
+          </span>
+          <small *ngIf="!c.isGroup" class="head-status">{{ presenceLabel(other(c).id) }}<ng-container *ngIf="other(c).statusMessage"> · {{ other(c).statusMessage }}</ng-container></small>
+        </span>
         <span class="read-only" *ngIf="!c.member || orgView()"><svg lucideEye size="13"></svg> Read-only</span>
         <div class="conv-tabs">
           <button type="button" [class.on]="tab() === 'chat'" (click)="tab.set('chat')">Chat</button>
@@ -491,17 +575,39 @@
         <div class="stage" *ngIf="staged().length" (keydown)="onCaptionKey($event)">
           <div class="stage-top">
             <button type="button" class="icon-btn" title="Cancel" (click)="cancelStaged()"><svg lucideX size="20"></svg></button>
-            <span>{{ staged()[stagedIndex()]?.file?.name }}</span>
+            <div class="stage-top-meta" *ngIf="staged()[stagedIndex()] as cur">
+              <b>{{ cur.file.name }}</b>
+              <small>{{ cur.ext }} · {{ sizeMb(cur.file.size) }} MB</small>
+            </div>
           </div>
           <div class="stage-main" *ngIf="staged()[stagedIndex()] as cur">
-            <img *ngIf="cur.url" [src]="cur.url" [alt]="cur.file.name">
-            <div class="stage-doc" *ngIf="!cur.url"><svg lucideFileText size="64"></svg><b>{{ cur.file.name }}</b><small>{{ sizeMb(cur.file.size) }} MB</small></div>
+            <img *ngIf="cur.kind === 'image' && cur.url" [src]="cur.url" [alt]="cur.file.name">
+            <div class="stage-pdf-wrap" *ngIf="cur.kind === 'pdf' && cur.safeUrl">
+              <iframe class="stage-pdf" [src]="cur.safeUrl" [title]="cur.file.name"></iframe>
+            </div>
+            <video *ngIf="cur.kind === 'video' && cur.url" class="stage-video" [src]="cur.url" controls playsinline></video>
+            <div class="stage-doc stage-audio" *ngIf="cur.kind === 'audio' && cur.url">
+              <div class="stage-ext-badge audio"><svg lucideMic size="28"></svg></div>
+              <b>{{ cur.file.name }}</b>
+              <small>{{ sizeMb(cur.file.size) }} MB</small>
+              <audio [src]="cur.url" controls></audio>
+            </div>
+            <div class="stage-text-wrap" *ngIf="cur.kind === 'text'">
+              <div class="stage-text-head"><span>{{ cur.file.name }}</span><small>{{ cur.ext }}</small></div>
+              <pre class="stage-text-pre">{{ cur.textPreview ?? 'Loading preview…' }}</pre>
+            </div>
+            <div class="stage-doc" *ngIf="cur.kind === 'doc'">
+              <div class="stage-ext-badge">{{ cur.ext }}</div>
+              <b>{{ cur.file.name }}</b>
+              <small>{{ sizeMb(cur.file.size) }} MB · No inline preview available</small>
+            </div>
           </div>
           <div class="stage-bottom">
             <input class="stage-caption" [(ngModel)]="caption" placeholder="Add a caption" aria-label="Caption">
             <div class="stage-strip">
               <div class="stage-thumb" *ngFor="let x of staged(); let i = index" [class.on]="i === stagedIndex()" (click)="stagedIndex.set(i)">
-                <img *ngIf="x.url" [src]="x.url" alt=""><svg *ngIf="!x.url" lucideFileText size="22"></svg>
+                <img *ngIf="x.kind === 'image' && x.url" [src]="x.url" alt="">
+                <span *ngIf="x.kind !== 'image'" class="stage-thumb-ext" [ngClass]="'ext-' + x.kind">{{ x.ext }}</span>
                 <button type="button" class="stage-x" title="Remove" (click)="$event.stopPropagation(); removeStaged(i)"><svg lucideX size="11"></svg></button>
               </div>
               <button type="button" class="stage-add" title="Add more" *ngIf="staged().length < 10" (click)="pickFile()"><svg lucidePlus size="22"></svg></button>
@@ -608,18 +714,20 @@
                         </a>
                       </div>
                       <div class="file-stack" *ngIf="!isImage(m)">
-                        <div class="file-card" *ngFor="let x of g">
+                        <div class="file-card" *ngFor="let x of g" [class.pdf-clickable]="isPdf(x.attachment)" (click)="isPdf(x.attachment) && openPdf(x.attachment!.url, x.attachment!.name, person(x.senderId).name, x.at)">
                           <svg lucideFileText size="24" class="file-ico"></svg>
-                          <div><b>{{ x.attachment!.name }}</b><small>{{ sizeMb(x.attachment!.size) }} MB</small></div>
-                          <a class="icon-btn" [href]="x.attachment!.url" target="_blank" rel="noopener" title="Open or download"><svg lucideDownload size="16"></svg></a>
+                          <div><b>{{ x.attachment!.name }}</b><small>{{ sizeMb(x.attachment!.size) }} MB<ng-container *ngIf="isPdf(x.attachment)"> · Preview PDF</ng-container></small></div>
+                          <button *ngIf="isPdf(x.attachment)" type="button" class="icon-btn" title="Preview PDF" (click)="openPdf(x.attachment!.url, x.attachment!.name, person(x.senderId).name, x.at, $event)"><svg lucideEye size="15"></svg></button>
+                          <a class="icon-btn" [href]="x.attachment!.url" target="_blank" rel="noopener" [attr.download]="x.attachment!.name" title="Download" (click)="$event.stopPropagation()"><svg lucideDownload size="16"></svg></a>
                         </div>
                         <small class="stack-count">{{ g.length }} files</small>
                       </div>
                     </ng-container>
-                    <div class="file-card" *ngIf="m.attachment && !isImage(m) && !isAudio(m) && !albums().map.has(i)">
+                    <div class="file-card" *ngIf="m.attachment && !isImage(m) && !isAudio(m) && !albums().map.has(i)" [class.pdf-clickable]="isPdf(m.attachment)" (click)="isPdf(m.attachment) && openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at)">
                       <svg lucideFileText size="26" class="file-ico"></svg>
-                      <div><b>{{ m.attachment.name }}</b><small>{{ sizeMb(m.attachment.size) }} MB</small></div>
-                      <a class="icon-btn" [href]="m.attachment.url" target="_blank" rel="noopener" title="Open or download"><svg lucideDownload size="16"></svg></a>
+                      <div><b>{{ m.attachment.name }}</b><small>{{ sizeMb(m.attachment.size) }} MB<ng-container *ngIf="isPdf(m.attachment)"> · Preview PDF</ng-container></small></div>
+                      <button *ngIf="isPdf(m.attachment)" type="button" class="icon-btn" title="Preview PDF" (click)="openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at, $event)"><svg lucideEye size="15"></svg></button>
+                      <a class="icon-btn" [href]="m.attachment.url" target="_blank" rel="noopener" [attr.download]="m.attachment.name" title="Download" (click)="$event.stopPropagation()"><svg lucideDownload size="16"></svg></a>
                     </div>
                     <div class="voice-card" *ngIf="m.attachment && isAudio(m)"><svg lucideMic size="18" class="voice-ico"></svg><audio controls preload="metadata" [src]="m.attachment.url" (loadedmetadata)="fixDuration($event)"></audio></div>
                     <a class="link-card" *ngIf="linkFor(m) as lk" [href]="lk.url" target="_blank" rel="noopener">
@@ -649,6 +757,8 @@
                     <button type="button" *ngIf="canPin()" [title]="pinnedMsg()?.id === m.id ? 'Unpin' : 'Pin to top of chat'" (click)="pinMessage(pinnedMsg()?.id === m.id ? null : m)"><svg *ngIf="pinnedMsg()?.id !== m.id" lucidePin size="15"></svg><svg *ngIf="pinnedMsg()?.id === m.id" lucidePinOff size="15"></svg></button>
                     <button type="button" *ngIf="isMe(m) || isSuper()" title="Message info: who has seen it" (click)="openInfo(m)"><svg lucideInfo size="15"></svg></button>
                   </ng-container>
+                  <button type="button" [class.saved-on]="isSaved(m.id)" [title]="isSaved(m.id) ? 'Remove bookmark' : 'Save message'" (click)="toggleSave(m)"><svg lucideBookmark size="15"></svg></button>
+                  <button type="button" title="Remind me about this" (click)="openRemind(m)"><svg lucideAlarmClock size="15"></svg></button>
                   <button type="button" *ngIf="m.text" title="Copy text" (click)="copyText(m)"><svg lucideFiles size="15"></svg></button>
                   <button type="button" *ngIf="canDelete(m)" class="del" [title]="isMe(m) ? 'Delete' : 'Delete (Super Admin)'" (click)="remove(m)"><svg lucideTrash2 size="15"></svg></button>
                 </div>
@@ -700,10 +810,11 @@
               </div>
             </div>
             <ng-container *ngIf="!loadingMsgs()">
-              <div class="file-card" *ngFor="let m of sharedDocs()">
+              <div class="file-card" *ngFor="let m of sharedDocs()" [class.pdf-clickable]="isPdf(m.attachment)" (click)="isPdf(m.attachment) && openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at)">
                 <svg lucideFileText size="26" class="file-ico"></svg>
                 <div><b>{{ m.attachment!.name }}</b><small>{{ person(m.senderId).name }} · {{ timeLabel(m.at) }} · {{ sizeMb(m.attachment!.size) }} MB</small></div>
-                <a class="icon-btn" [href]="m.attachment!.url" target="_blank" rel="noopener" title="Open or download"><svg lucideDownload size="16"></svg></a>
+                <button *ngIf="isPdf(m.attachment)" type="button" class="icon-btn" title="Preview PDF" (click)="openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at, $event)"><svg lucideEye size="15"></svg></button>
+                <a class="icon-btn" [href]="m.attachment!.url" target="_blank" rel="noopener" [attr.download]="m.attachment!.name" title="Download" (click)="$event.stopPropagation()"><svg lucideDownload size="16"></svg></a>
               </div>
               <p class="msgs-empty" *ngIf="!sharedDocs().length">Documents shared in this chat show here.</p>
               <p class="msgs-empty" *ngIf="hasMore()">Only files from loaded messages show here. <button type="button" class="link" (click)="loadOlder()">Load older</button></p>
@@ -774,6 +885,7 @@
           <small class="side-sub" *ngIf="!c.isGroup">{{ other(c).designation }}</small>
           <small class="side-sub" *ngIf="c.isGroup">Group · {{ c.members.length }} members</small>
           <span class="side-status" *ngIf="!c.isGroup"><span class="status-dot" [ngClass]="other(c).presence"></span>{{ presenceLabel(other(c).id) }}</span>
+          <span class="work-pill side-work-pill" *ngIf="!c.isGroup && workBadgeOf(other(c).id) as wb" [ngClass]="'wp-' + wb.state.toLowerCase()">{{ wb.label }}</span>
           <p class="side-msg" *ngIf="!c.isGroup && other(c).statusMessage">“{{ other(c).statusMessage }}”</p>
           <button type="button" class="view-profile" *ngIf="!c.isGroup" (click)="openProfile(other(c).id)"><svg lucideUser size="14"></svg> View profile</button>
 
@@ -822,7 +934,7 @@
             <div class="side-file" *ngFor="let m of sharedFiles()">
               <svg *ngIf="!isImage(m)" lucideFileText size="18" class="file-ico"></svg>
               <svg *ngIf="isImage(m)" lucideImage size="18" class="file-ico img"></svg>
-              <div><a [href]="m.attachment!.url" target="_blank" rel="noopener">{{ m.attachment!.name }}</a><small>{{ person(m.senderId).name }} · {{ timeLabel(m.at) }}</small></div>
+              <div><a [href]="m.attachment!.url" target="_blank" rel="noopener" (click)="isPdf(m.attachment) && openPdf(m.attachment!.url, m.attachment!.name, person(m.senderId).name, m.at, $event)">{{ m.attachment!.name }}</a><small>{{ person(m.senderId).name }} · {{ timeLabel(m.at) }}</small></div>
             </div>
             <p class="side-empty" *ngIf="!sharedFiles().length">No files yet.</p>
           </div>
@@ -944,57 +1056,179 @@
         </ng-container>
 
         <ng-container *ngSwitchCase="'admin'">
-          <section class="set-card"><h3><svg lucideShieldCheck size="17"></svg>Company chats</h3>
-            <div class="set-row"><span>View all company chats<small>Read any chat and delete any message. Everything you open here is read-only for you.</small></span>
-              <button type="button" class="btn primary" (click)="openAllChats()"><svg lucideEye size="15"></svg> Open</button></div>
+          <!-- Company chats oversight hero card -->
+          <section class="set-card sa-hero">
+            <div class="sa-hero-ico"><svg lucideShieldCheck size="20"></svg></div>
+            <div class="sa-hero-copy">
+              <h3>Company chats</h3>
+              <p>Read any conversation and moderate messages across the organisation. Chats open in read-only mode.</p>
+            </div>
+            <button type="button" class="btn primary sa-open-btn" (click)="openAllChats()">
+              <svg lucideEye size="15"></svg>
+              <span>View all chats</span>
+            </button>
           </section>
-          <section class="set-card"><h3><svg lucideChartColumn size="17"></svg>Usage</h3>
-            <div class="stat-grid" *ngIf="!adminStats()" aria-busy="true" aria-label="Loading usage stats">
-              <div class="skel-stat" *ngFor="let i of [1,2,3,4,5,6]">
-                <span class="skel skel-bar" style="width:46px; height:22px"></span>
-                <span class="skel skel-sub" style="width:82px; margin-top:4px"></span>
+
+          <!-- Workspace usage metrics -->
+          <section class="set-card sa-card">
+            <div class="sa-card-head">
+              <h3><svg lucideChartColumn size="17"></svg>Usage overview</h3>
+              <span class="sa-sub-tag">Live metrics</span>
+            </div>
+            <div class="sa-kpi-grid" *ngIf="!adminStats()" aria-busy="true" aria-label="Loading usage stats">
+              <div class="sa-kpi" *ngFor="let i of [1,2,3,4,5,6,7]">
+                <span class="skel sa-kpi-ico-skel"></span>
+                <span class="sa-kpi-txt">
+                  <span class="skel skel-bar" style="width:48px; height:20px"></span>
+                  <span class="skel skel-sub" style="width:88px; margin-top:4px"></span>
+                </span>
               </div>
             </div>
-            <div class="stat-grid" *ngIf="adminStats() as a">
-              <div><b>{{ a.chats }}</b><small>Chats</small></div><div><b>{{ a.groups }}</b><small>Group chats</small></div>
-              <div><b>{{ a.messages }}</b><small>Messages</small></div><div><b>{{ a.messagesThisWeek }}</b><small>Messages this week</small></div>
-              <div><b>{{ a.activePeopleThisWeek }}</b><small>People chatting this week</small></div><div><b>{{ a.files }}</b><small>Files</small></div>
-              <div><b>{{ mb(a.storageBytes) }}</b><small>Storage used</small></div>
+            <div class="sa-kpi-grid" *ngIf="adminStats() as a">
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico blue"><svg lucideMessageCircle size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ a.chats }}</b><small>Chats</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico violet"><svg lucideUsersRound size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ a.groups }}</b><small>Group chats</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico sky"><svg lucideSendHorizontal size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ a.messages }}</b><small>Total messages</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico green"><svg lucideCalendar size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ a.messagesThisWeek }}</b><small>Messages this week</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico amber"><svg lucideUsers size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ a.activePeopleThisWeek }}</b><small>Active this week</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico slate"><svg lucideFiles size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ a.files }}</b><small>Shared files</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico teal"><svg lucideArchive size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ mb(a.storageBytes) }}</b><small>Storage used</small></span>
+              </div>
             </div>
           </section>
+
           <!-- 21 Dec 2026: who called whom, when, how long. No audio is stored. -->
-          <section class="set-card call-log"><h3><svg lucidePhone size="17"></svg>Call log<small class="cl-note">No audio or video is ever recorded</small></h3>
-            <div class="cl-bar">
-              <label class="files-find cl-find"><svg lucideSearch size="15"></svg><input [ngModel]="logQuery()" (ngModelChange)="logQuery.set($event)" placeholder="Search by person" aria-label="Search call log"></label>
-              <div class="cl-chips">
-                <button type="button" class="chip" *ngFor="let f of logFilters" [class.on]="logFilter() === f.key" (click)="logFilter.set(f.key)">{{ f.label }}</button>
+          <section class="set-card sa-card call-log">
+            <div class="sa-card-head">
+              <h3><svg lucidePhone size="17"></svg>Call log</h3>
+              <span class="cl-privacy"><svg lucideShieldCheck size="13"></svg>No audio or video is ever recorded</span>
+            </div>
+
+            <div class="cl-kpi-grid" *ngIf="logStats() as st">
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico blue"><svg lucidePhone size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ st.total }}</b><small>Total calls</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico green"><svg lucideCircleCheck size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ st.answered }}</b><small>Answered</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico red"><svg lucidePhoneMissed size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ st.missed }}</b><small>Missed / declined</small></span>
+              </div>
+              <div class="sa-kpi">
+                <span class="sa-kpi-ico sky"><svg lucideCalendar size="16"></svg></span>
+                <span class="sa-kpi-txt"><b>{{ st.talk }}</b><small>Total talk time</small></span>
               </div>
             </div>
-            <div class="stat-grid cl-stats" *ngIf="logStats() as st">
-              <div><b>{{ st.total }}</b><small>Calls</small></div><div><b>{{ st.answered }}</b><small>Answered</small></div>
-              <div><b>{{ st.missed }}</b><small>Missed / declined</small></div><div><b>{{ st.talk }}</b><small>Total talk time</small></div>
+
+            <div class="cl-bar">
+              <label class="files-find cl-find">
+                <svg lucideSearch size="15"></svg>
+                <input [ngModel]="logQuery()" (ngModelChange)="logQuery.set($event)" placeholder="Search by person..." aria-label="Search call log">
+                <button *ngIf="logQuery()" type="button" class="icon-btn" title="Clear" (click)="logQuery.set('')"><svg lucideX size="14"></svg></button>
+              </label>
+              <div class="cl-chips">
+                <button type="button" class="chip" *ngFor="let f of logFilters" [class.on]="logFilter() === f.key" (click)="logFilter.set(f.key)">
+                  {{ f.label }}<em *ngIf="logStats()">{{ logFilterCount(f.key) }}</em>
+                </button>
+              </div>
             </div>
-            <div class="cl-table" *ngIf="logShown().length">
+
+            <!-- Loading skeleton -->
+            <div class="cl-table cl-skel-table" *ngIf="!callLog()" aria-busy="true" aria-label="Loading call log">
+              <div class="cl-row cl-head"><span>When</span><span>From</span><span>To</span><span>Type</span><span>Result</span><span>Length</span></div>
+              <div class="cl-row" *ngFor="let i of [1,2,3,4]">
+                <span class="skel skel-bar" style="width:92px"></span>
+                <span class="skel skel-bar" style="width:74%"></span>
+                <span class="skel skel-bar" style="width:68%"></span>
+                <span class="skel skel-bar" style="width:54px"></span>
+                <span class="skel skel-bar" style="width:66px; border-radius:999px"></span>
+                <span class="skel skel-bar" style="width:36px"></span>
+              </div>
+            </div>
+
+            <div class="cl-table" *ngIf="callLog() && logShown().length">
               <div class="cl-row cl-head"><span>When</span><span>From</span><span>To</span><span>Type</span><span>Result</span><span>Length</span></div>
               <div class="cl-row" *ngFor="let r of logShown()">
-                <span>{{ r.createdAt | date:'d MMM, h:mm a' }}</span>
+                <span class="cl-when">{{ r.createdAt | date:'d MMM, h:mm a' }}</span>
                 <span class="cl-name">{{ r.startedBy }}</span>
                 <span class="cl-name">{{ r.isGroup ? (r.groupName || 'Group') : logTo(r) }}</span>
-                <span><svg *ngIf="r.kind === 'VIDEO'" lucideVideo size="14"></svg><svg *ngIf="r.kind !== 'VIDEO'" lucidePhone size="14"></svg> {{ r.kind === 'VIDEO' ? 'Video' : 'Audio' }}</span>
+                <span>
+                  <span class="cl-type" [class.video]="r.kind === 'VIDEO'">
+                    <svg *ngIf="r.kind === 'VIDEO'" lucideVideo size="12"></svg>
+                    <svg *ngIf="r.kind !== 'VIDEO'" lucidePhone size="12"></svg>
+                    {{ r.kind === 'VIDEO' ? 'Video' : 'Audio' }}
+                  </span>
+                </span>
                 <span><i class="cl-st" [ngClass]="'st-' + r.status.toLowerCase()">{{ logStatus(r.status) }}</i></span>
                 <span class="cl-dur">{{ r.status === 'ENDED' ? fmtCall(r.durationSec || 0) : '—' }}</span>
               </div>
             </div>
-            <p class="msgs-empty" *ngIf="callLog() && !logShown().length">{{ callLog()!.length ? 'No calls match.' : 'No calls yet.' }}</p>
-            <p class="msgs-empty" *ngIf="!callLog()">Loading…</p>
+
+            <div class="cl-empty" *ngIf="callLog() && !logShown().length">
+              <svg lucidePhone size="20"></svg>
+              <span>{{ callLog()!.length ? 'No calls match your filter.' : 'No calls recorded yet.' }}</span>
+            </div>
           </section>
         </ng-container>
 
         <ng-container *ngSwitchCase="'about'">
           <section class="set-card about"><img [src]="chatIcon" alt="" width="56" height="56">
             <div><b>MIRA Chat</b><small>Version 1.0 · December 2026</small>
-              <p>Chat with anyone in the company: 1:1 and group chats, files up to 50 MB, reactions, replies, mentions and status. Calls come next.</p>
+              <p>Chat and call anyone in the company: 1:1 and group chats, audio &amp; video calls, files up to 50 MB, reactions, replies, mentions, bookmarks, and reminders.</p>
               <button type="button" class="btn" (click)="backToMira()"><svg lucideArrowLeft size="15"></svg> Back to MIRA</button></div>
+          </section>
+
+          <section class="set-card sa-card policy-card">
+            <div class="sa-card-head">
+              <h3><svg lucideShieldCheck size="17"></svg>Workspace privacy &amp; data policy</h3>
+              <span class="sa-sub-tag">Company workspace</span>
+            </div>
+            <p class="policy-intro">MIRA Chat is an official workplace communication tool. Here is how your messages, calls, and personal items are handled:</p>
+            <div class="policy-list">
+              <div class="policy-item">
+                <span class="policy-ico blue"><svg lucideMessageCircle size="15"></svg></span>
+                <div>
+                  <b>Messages &amp; shared files</b>
+                  <small>Retained as company records under organisational policy. Authorised Super Admins have read-only compliance access and message moderation rights.</small>
+                </div>
+              </div>
+              <div class="policy-item">
+                <span class="policy-ico green"><svg lucidePhone size="15"></svg></span>
+                <div>
+                  <b>Audio &amp; video calls are never recorded</b>
+                  <small>Live calls are private and never recorded or stored. Only basic call metadata (participants, time, and duration) is logged.</small>
+                </div>
+              </div>
+              <div class="policy-item">
+                <span class="policy-ico violet"><svg lucideBookmark size="15"></svg></span>
+                <div>
+                  <b>Reminders &amp; bookmarks are private to you</b>
+                  <small>Your saved bookmarks and personal MIRA Reminders are strictly private—only you can view or manage them.</small>
+                </div>
+              </div>
+            </div>
           </section>
         </ng-container>
       </div>
@@ -1077,6 +1311,172 @@
   <span class="icon-btn" title="Dismiss" (click)="$event.stopPropagation(); notice.set(null)"><svg lucideX size="14"></svg></span>
 </button>
 
+<!-- One-time Workplace Communication Notice -->
+<div class="modal-bg pm-backdrop" *ngIf="showPolicyNotice() && !booting()">
+  <div class="modal policy-modal" role="dialog" aria-modal="true" aria-labelledby="policy-title">
+    <div class="policy-hero">
+      <img [src]="chatIcon" alt="MIRA Chat" class="policy-logo" width="48" height="48">
+      <span class="policy-eyebrow"><svg lucideShieldCheck size="12"></svg> Official company workspace</span>
+      <h2 id="policy-title">Welcome to MIRA Chat</h2>
+      <p>Fast, secure messaging &amp; calls for your team. Here’s how your data is handled:</p>
+    </div>
+
+    <div class="policy-body">
+      <div class="policy-sheet">
+        <div class="policy-row">
+          <span class="policy-ico blue"><svg lucideMessageCircle size="15"></svg></span>
+          <div class="policy-txt">
+            <div class="policy-row-top"><b>Messages &amp; files</b><span class="policy-pill blue">Company record</span></div>
+            <small>Retained under company policy and accessible to authorised Super Admins for security and compliance.</small>
+          </div>
+        </div>
+        <div class="policy-row">
+          <span class="policy-ico green"><svg lucidePhone size="15"></svg></span>
+          <div class="policy-txt">
+            <div class="policy-row-top"><b>Audio &amp; video calls</b><span class="policy-pill green">Never recorded</span></div>
+            <small>Live calls are never recorded or stored—only basic logs (participants, time, and duration) are kept.</small>
+          </div>
+        </div>
+        <div class="policy-row">
+          <span class="policy-ico violet"><svg lucideBookmark size="15"></svg></span>
+          <div class="policy-txt">
+            <div class="policy-row-top"><b>Bookmarks &amp; reminders</b><span class="policy-pill violet">Only you</span></div>
+            <small>Your saved messages and personal reminders stay strictly private and visible only to you.</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rmc-foot policy-foot">
+      <button type="button" class="policy-link" (click)="openPolicySettings()"><svg lucideSettings size="13"></svg><span>View in Settings</span></button>
+      <button type="button" class="btn primary rmc-btn policy-cta" (click)="ackPolicyNotice()"><span>Continue to MIRA Chat</span><svg lucideChevronRight size="15"></svg></button>
+    </div>
+  </div>
+</div>
+
+<!-- In-app PDF Preview modal -->
+<div class="modal-bg pm-backdrop" *ngIf="pdfViewer() as pv" (click)="pdfViewer.set(null)">
+  <div class="modal pdf-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="pv.name">
+    <div class="pdf-head">
+      <div class="pdf-ico"><svg lucideFileText size="18"></svg></div>
+      <div class="pdf-title">
+        <b>{{ pv.name }}</b>
+        <small>Shared by {{ pv.sender }} · {{ timeLabel(pv.at) }}</small>
+      </div>
+      <div class="pdf-acts">
+        <a class="pdf-btn" [href]="pv.url" target="_blank" rel="noopener" title="Open in new tab">
+          <svg lucideExternalLink size="14"></svg><span>Open</span>
+        </a>
+        <a class="pdf-btn primary" [href]="pv.url" [attr.download]="pv.name" target="_blank" rel="noopener" title="Download PDF">
+          <svg lucideDownload size="14"></svg><span>Download</span>
+        </a>
+        <button type="button" class="icon-btn" title="Close (Esc)" aria-label="Close PDF preview" (click)="pdfViewer.set(null)"><svg lucideX size="18"></svg></button>
+      </div>
+    </div>
+    <div class="pdf-body">
+      <iframe class="pdf-frame" [src]="pv.safeUrl" [title]="pv.name"></iframe>
+    </div>
+  </div>
+</div>
+
+<!-- Message → Reminder modal -->
+<div class="modal-bg pm-backdrop" *ngIf="remindMsg() as rm" (click)="remindMsg.set(null)">
+  <div class="modal rm-chat-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Remind me">
+    <div class="rmc-head">
+      <div class="rmc-ico"><svg lucideAlarmClock size="18"></svg></div>
+      <div class="rmc-title">
+        <h2>Remind me</h2>
+        <small>Private to you · links back to this chat</small>
+      </div>
+      <button type="button" class="icon-btn rmc-x" title="Close" (click)="remindMsg.set(null)"><svg lucideX size="16"></svg></button>
+    </div>
+
+    <div class="rmc-body">
+      <div class="rmc-quote" [class.has-thumb]="isImage(rm)">
+        <img *ngIf="isImage(rm)" class="rmc-thumb" [src]="rm.attachment!.url" [alt]="rm.attachment!.name">
+        <div class="rmc-quote-txt">
+          <b>{{ rm.senderId === meId() ? 'You' : person(rm.senderId).name }} <small>· {{ clock(rm.at) }}</small></b>
+          <span>{{ rm.text || (isImage(rm) ? (rm.attachment?.name || 'Photo') : isAudio(rm) ? 'Voice message' : rm.attachment?.name) }}</span>
+        </div>
+      </div>
+
+      <div class="rmc-presets">
+        <button type="button" class="rmc-preset" *ngFor="let p of remindPresetItems()" [class.selected]="remindPicked() === p.key" [disabled]="remindSaving()" (click)="selectRemindPreset(p)">
+          <span class="rmc-p-txt">
+            <b>{{ p.label }}</b>
+            <small>{{ p.sub }}</small>
+          </span>
+          <span class="rmc-p-check" *ngIf="remindPicked() === p.key"><svg lucideCheck size="13"></svg></span>
+        </button>
+      </div>
+
+      <div class="rmc-sep"><span>Or pick a custom time</span></div>
+
+      <div class="rmc-custom">
+        <label class="rmc-field">
+          <span>Reminder title</span>
+          <input [ngModel]="remindTitle()" (ngModelChange)="remindTitle.set($event)" maxlength="200" placeholder="What to remind you about">
+        </label>
+        <div class="rmc-two">
+          <label class="rmc-field"><span>Date</span><input type="date" [ngModel]="remindDate()" (ngModelChange)="remindDate.set($event); remindPicked.set('')"></label>
+          <label class="rmc-field"><span>Time</span><input type="time" [ngModel]="remindTime()" (ngModelChange)="remindTime.set($event); remindPicked.set('')"></label>
+        </div>
+        <label class="rmc-field">
+          <span>Repeat</span>
+          <select class="rmc-select" [ngModel]="remindRepeat()" (ngModelChange)="remindRepeat.set($event)">
+            <option *ngFor="let o of remindRepeats" [value]="o.key">{{ o.label }}</option>
+          </select>
+        </label>
+        <label class="rmc-field" *ngIf="remindRepeat() === 'EVERY_N_DAYS'">
+          <span>Every how many days</span>
+          <input type="number" min="1" max="3650" [ngModel]="remindEvery()" (ngModelChange)="remindEvery.set($event)">
+        </label>
+      </div>
+    </div>
+
+    <div class="rmc-foot">
+      <button type="button" class="btn rmc-btn" (click)="remindMsg.set(null)">Cancel</button>
+      <button type="button" class="btn primary rmc-btn" [disabled]="remindSaving()" (click)="saveMessageReminder()">
+        <svg lucideAlarmClock size="14"></svg>
+        <span>{{ remindSaving() ? 'Saving…' : 'Set reminder' }}</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Chat Switcher (⌘K) -->
+<div class="modal-bg pm-backdrop" *ngIf="quickOpen()" (click)="quickOpen.set(false)">
+  <div class="modal qs-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Quick chat switcher">
+    <div class="qs-bar">
+      <svg lucideSearch size="17" class="qs-ico"></svg>
+      <input class="qs-input" [ngModel]="quickQuery()" (ngModelChange)="quickQuery.set($event); quickIdx.set(0)" (keydown)="onQuickKey($event)"
+             placeholder="Jump to a person or group chat…" aria-label="Jump to chat">
+      <kbd class="qs-esc">Esc</kbd>
+    </div>
+    <div class="qs-list">
+      <button type="button" class="qs-row" *ngFor="let item of quickResults(); let i = index" [class.active]="i === quickIdx()" (mouseenter)="quickIdx.set(i)" (click)="pickQuick(item)">
+        <span *ngIf="item.isGroup" class="avatar sm group-av"><svg lucideUsers size="15"></svg></span>
+        <span *ngIf="!item.isGroup && item.userId" class="avatar sm" [style.background]="person(item.userId).color[0]" [style.color]="person(item.userId).color[1]">
+          <img *ngIf="person(item.userId).avatarUrl" [src]="person(item.userId).avatarUrl" alt="">{{ person(item.userId).avatarUrl ? '' : person(item.userId).initials }}
+          <span class="presence" [ngClass]="person(item.userId).presence"></span>
+        </span>
+        <span class="qs-txt">
+          <b>{{ item.name }}</b>
+          <small>{{ item.sub }}</small>
+        </span>
+        <span class="work-pill sm" *ngIf="!item.isGroup && item.userId && workBadgeOf(item.userId) as wb" [ngClass]="'wp-' + wb.state.toLowerCase()">{{ wb.label }}</span>
+        <span class="row-badge" *ngIf="item.unread && item.unread > 0">{{ item.unread > 99 ? '99+' : item.unread }}</span>
+      </button>
+      <p class="msgs-empty" *ngIf="!quickResults().length">No matching chats or people.</p>
+    </div>
+    <div class="qs-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+      <span><kbd>↵</kbd> Open</span>
+      <span><kbd>⌘B</kbd> Bold · <kbd>⌘I</kbd> Italic · <kbd>⌘E</kbd> Code</span>
+    </div>
+  </div>
+</div>
+
 <!-- Profile card -->
 <div class="modal-bg pm-backdrop" *ngIf="profileCard() as pc" (click)="profileCard.set(null)">
   <div class="modal profile-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="pm-title">
@@ -1096,6 +1496,7 @@
           <span class="status-dot" [ngClass]="presenceOf(pc.userId)"></span>
           {{ presenceLabel(pc.userId) }}
         </span>
+        <span class="work-pill pm-work-pill" *ngIf="workBadgeOf(pc.userId) as wb" [ngClass]="'wp-' + wb.state.toLowerCase()">{{ wb.label }}</span>
         <span class="pm-msg" *ngIf="person(pc.userId).statusMessage">“{{ person(pc.userId).statusMessage }}”</span>
       </div>
 

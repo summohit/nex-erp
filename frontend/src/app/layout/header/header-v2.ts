@@ -8,6 +8,7 @@ import { Router, NavigationEnd, RouterModule } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { AuthService } from '../../services/auth.service';
 import { NotificationsService } from '../../services/notifications.service';
+import { RemindersService } from '../../services/reminders.service';
 import { AttendanceService } from '../../services/attendance';
 import { TicketService } from '../../services/ticket.service';
 import { SpotlightSearchComponent } from '../../shared/components/spotlight-search/spotlight-search.component';
@@ -32,7 +33,7 @@ import {
   LucideArrowRight,
   LucideMenu,
   LucideArrowUpDown,
-  LucideFolderLock
+  LucideFolderLock, LucideAlarmClock
 } from '@lucide/angular';
 import { HotToastService } from '@ngneat/hot-toast';
 import { DialogService } from '../../shared/services/dialog.service';
@@ -56,7 +57,7 @@ import { VaultService } from '../../services/vault.service';
     LucideSearch, LucideBell, LucideUser, LucideLogOut,
     LucideChevronDown, LucideX, LucideKanban, LucideClock,
     LucidePlay, LucideSquare, LucideLoader2, LucideLock, LucideEye, LucideEyeOff,
-    LucideArrowRight, LucideMenu, LucideArrowUpDown, LucideFolderLock
+    LucideArrowRight, LucideMenu, LucideArrowUpDown, LucideFolderLock, LucideAlarmClock
   ],
   templateUrl: './header-v2.html',
   styleUrls: ['./header-v2.css']
@@ -686,6 +687,7 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
     return true;
   })();
   /** Chat opens as its own app in a new tab, like Vault (19 Dec 2026). */
+  remCount = inject(RemindersService).count;
   openChat() {
     window.open('/chat', 'mira-chat')?.focus();
   }

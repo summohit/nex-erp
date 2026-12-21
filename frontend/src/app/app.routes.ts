@@ -175,6 +175,11 @@ export const routes: Routes = [
         loadComponent: loadEmployeeList
       },
       {
+        // Personal reminders (21 Dec 2026): everyone, private to each person.
+        path: 'reminders',
+        loadComponent: () => import('./reminders/reminders').then(m => m.RemindersComponent)
+      },
+      {
         // Letterhead generator (21 Dec 2026): Super Admin only.
         path: 'employees/letterhead',
         canActivate: [superAdminGuard],

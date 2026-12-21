@@ -455,6 +455,11 @@ export class MailService {
     });
   }
 
+  /** Personal reminder email (21 Dec 2026). */
+  async sendReminderEmail(params: { to: string; subject: string; html: string }) {
+    return this.sendWithRetry({ from: `"MIRA" <${this.fromEmail}>`, to: params.to, envelope: { from: this.fromEmail, to: params.to }, subject: params.subject, html: params.html });
+  }
+
   /** Nightly work report (14 Dec 2026): summary in the body, full Excel attached. SMTP only — Brevo drops attachments. */
   async sendNightlyWorkReportEmail(params: { to: string[]; subject: string; html: string; xlsx: Buffer; fileName: string }) {
     const { to, subject, html, xlsx, fileName } = params;

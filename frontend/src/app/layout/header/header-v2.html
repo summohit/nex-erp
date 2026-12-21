@@ -24,10 +24,10 @@
 
   <!-- Global Search Input Trigger -->
   <div class="global-search-container" (click)="openSpotlight()">
-    <svg lucideSearch size="16" class="search-icon"></svg>
-    <input type="text" 
+    <svg lucideSearch size="15" class="search-icon"></svg>
+    <input type="text"
            readonly
-           placeholder="Search" 
+           placeholder="Search anything..."
            class="global-search-input cursor-pointer">
     <span class="search-kbd">⌘K</span>
   </div>
@@ -35,86 +35,97 @@
   <!-- Every action sits in one right-aligned group -->
   <div class="topbar-actions">
 
-  <!-- Global Systray Clock-in Widget -->
+  <!-- Zone 2: Unified Attendance Capsule -->
   <div class="clock-systray-widget" [class.is-active]="isClockedIn()">
     <div class="clock-timer-display">
       <div class="status-indicator-wrapper">
         <div class="status-indicator-dot"></div>
       </div>
-      <svg lucideClock size="14" class="clock-icon-muted"></svg>
       <span class="timer-digits" *ngIf="isClockedIn()">{{ timerStr() }}</span>
       <span class="timer-digits" *ngIf="!isClockedIn() && totalHoursStr()">{{ totalHoursStr() }}</span>
       <span class="timer-digits" *ngIf="!isClockedIn() && !totalHoursStr()">{{ timerStr() }}</span>
     </div>
 
-    <div class="clock-divider"></div>
-
-    <button 
-      type="button" 
+    <button
+      type="button"
       (click)="toggleClock()"
       [disabled]="isClocking()"
       class="btn-clock-action"
       [class.btn-clock-in]="!isClockedIn()"
       [class.btn-clock-out]="isClockedIn()"
       [title]="isClockedIn() ? 'Clock Out of your current shift' : 'Clock In to start your shift'">
-      <svg lucidePlay size="12" *ngIf="!isClockedIn() && !isClocking()" fill="currentColor"></svg>
-      <svg lucideSquare size="12" *ngIf="isClockedIn() && !isClocking()" fill="currentColor"></svg>
+      <svg lucidePlay size="11" *ngIf="!isClockedIn() && !isClocking()" fill="currentColor"></svg>
+      <svg lucideSquare size="11" *ngIf="isClockedIn() && !isClocking()" fill="currentColor"></svg>
       <svg lucideLoader2 size="12" *ngIf="isClocking()" class="spinner-icon"></svg>
       <span>{{ isClocking() ? 'Processing…' : (isClockedIn() ? 'Clock out' : 'Clock in') }}</span>
     </button>
   </div>
 
-  <!-- Ask MIRA (30 Nov 2026): header button for Super Admin; the floating one covered table actions -->
+  <!-- Ask MIRA (30 Nov 2026): header button for Super Admin -->
   <button type="button" class="btn-ask-mira" *ngIf="isMiraAllowed() && !askMiraHidden" (click)="openAskMira()" title="Ask MIRA (⌘/Ctrl + J)" aria-label="Ask MIRA">
-    <span aria-hidden="true">✦</span><span class="btn-arrange-label">Ask MIRA</span>
+    <span aria-hidden="true">✦</span><span class="header-app-label">Ask MIRA</span>
   </button>
 
-  <!-- Arrange my menu: moved into the profile menu (14 Dec 2026). -->
+  <div class="header-divider hide-sm"></div>
 
-  <!-- Document Vault (14 Dec 2026): opens as its own app in a new tab -->
-  <button type="button" class="btn-arrange-menu btn-header-vault" (click)="openVault()"
-          [title]="vaultUnopened() > 0 ? vaultUnopened() + ' new unopened document(s) in Document Vault' : 'Document Vault (opens in a new tab)'"
-          aria-label="Document Vault">
-    <svg lucideFolderLock size="16"></svg><span class="btn-arrange-label">Document Vault</span>
-    <span class="vault-count-badge" *ngIf="vaultUnopened() > 0">{{ vaultUnopened() > 99 ? '99+' : vaultUnopened() }}</span>
-  </button>
+  <!-- Zone 3: Uniform Quick Apps -->
+  <div class="topbar-apps">
+    <!-- Document Vault (14 Dec 2026): opens as its own app in a new tab -->
+    <button type="button" class="header-app-btn btn-header-vault" (click)="openVault()"
+            [title]="vaultUnopened() > 0 ? vaultUnopened() + ' new unopened document(s) in Document Vault' : 'Document Vault (opens in a new tab)'"
+            aria-label="Document Vault">
+      <svg lucideFolderLock size="15"></svg>
+      <span class="header-app-label">Vault</span>
+      <span class="header-app-count red" *ngIf="vaultUnopened() > 0">{{ vaultUnopened() > 99 ? '99+' : vaultUnopened() }}</span>
+    </button>
 
-  <!-- Chat (19 Dec 2026): opens as its own app in a new tab, like Vault -->
-  <button type="button" class="btn-header-chat" (click)="openChat()" title="Chat (opens in a new tab)" aria-label="Chat">
-    <img [src]="chatIcon" alt="" width="22" height="22">
-    <span class="vault-count-badge chat-count-badge" *ngIf="chatUnread() > 0">{{ chatUnread() > 99 ? '99+' : chatUnread() }}</span>
-  </button>
+    <!-- Chat (19 Dec 2026): opens as its own app in a new tab, like Vault -->
+    <button type="button" class="header-app-btn btn-header-chat-app" (click)="openChat()" title="MIRA Chat (opens in a new tab)" aria-label="Chat">
+      <img [src]="chatIcon" alt="" width="18" height="18" class="header-chat-ico">
+      <span class="header-app-label">Chat</span>
+      <span class="header-app-count red" *ngIf="chatUnread() > 0">{{ chatUnread() > 99 ? '99+' : chatUnread() }}</span>
+    </button>
 
-  <!-- Tickets (Helpdesk) -->
-  <button
-    class="btn-header-tickets"
-    routerLink="/crm/tickets"
-    type="button"
-    [title]="canSeeTicketAlerts() && openTicketCount() > 0
-      ? openTicketCount() + ' open ticket(s) awaiting the team'
-      : 'Helpdesk & Tickets'">
-    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ticket-btn-icon">
-      <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
-      <path d="M13 5v2"/>
-      <path d="M13 17v2"/>
-      <path d="M13 11v2"/>
-    </svg>
-    <span class="btn-tickets-text">Tickets</span>
-
-    <span class="ticket-count-badge"
-          *ngIf="canSeeTicketAlerts() && openTicketCount() > 0">
-      {{ openTicketCount() > 99 ? '99+' : openTicketCount() }}
-    </span>
-  </button>
-
-  <!-- Notifications Bell -->
-  <div class="relative">
-    <button class="btn-header-icon" (click)="toggleNotifications()" type="button" title="Notifications">
-      <svg lucideBell size="18"></svg>
-      <span class="notification-badge" *ngIf="notificationsService.unreadCount() > 0">
-        {{ notificationsService.unreadCount() > 99 ? '99+' : notificationsService.unreadCount() }}
+    <!-- Tickets (Helpdesk) -->
+    <button
+      class="header-app-btn btn-header-tickets"
+      routerLink="/crm/tickets"
+      type="button"
+      [title]="canSeeTicketAlerts() && openTicketCount() > 0
+        ? openTicketCount() + ' open ticket(s) awaiting the team'
+        : 'Helpdesk & Tickets'">
+      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ticket-btn-icon">
+        <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+        <path d="M13 5v2"/>
+        <path d="M13 17v2"/>
+        <path d="M13 11v2"/>
+      </svg>
+      <span class="header-app-label">Tickets</span>
+      <span class="header-app-count blue" *ngIf="canSeeTicketAlerts() && openTicketCount() > 0">
+        {{ openTicketCount() > 99 ? '99+' : openTicketCount() }}
       </span>
     </button>
+  </div>
+
+  <div class="header-divider hide-sm"></div>
+
+  <!-- Zone 4: Uniform Utility Alerts -->
+  <div class="topbar-alerts">
+    <!-- Reminders (21 Dec 2026): personal, private; count = due today + overdue -->
+    <a routerLink="/reminders" class="btn-header-icon btn-header-rem" [class.has-due]="remCount() > 0"
+       [title]="remCount() > 0 ? remCount() + ' reminder(s) due today or overdue' : 'My reminders'" aria-label="Reminders">
+      <svg lucideAlarmClock size="17"></svg>
+      <span class="header-dot-badge amber" *ngIf="remCount() > 0">{{ remCount() > 99 ? '99+' : remCount() }}</span>
+    </a>
+
+    <!-- Notifications Bell -->
+    <div class="relative">
+      <button class="btn-header-icon" (click)="toggleNotifications()" type="button" title="Notifications" aria-label="Notifications">
+        <svg lucideBell size="17"></svg>
+        <span class="header-dot-badge blue" *ngIf="notificationsService.unreadCount() > 0">
+          {{ notificationsService.unreadCount() > 99 ? '99+' : notificationsService.unreadCount() }}
+        </span>
+      </button>
 
     <!-- Notifications Dropdown -->
     <div class="header-popover notifications-popover" *ngIf="isNotificationOpen()" (click)="$event.stopPropagation()">
@@ -178,6 +189,7 @@
         View all notifications
         <svg lucideArrowRight size="14"></svg>
       </a>
+    </div>
     </div>
   </div>
 

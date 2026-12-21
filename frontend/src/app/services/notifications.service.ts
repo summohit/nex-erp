@@ -60,6 +60,8 @@ export class NotificationsService {
   unreadCount = signal<number>(0);
   /** MIRA Chat events (19 Dec 2026): message, message-updated, read, typing, presence, conversation. */
   readonly teamChat = new Subject<any>();
+  /** Every new notification as it arrives (Reminders pop-up listens for type REMINDER). */
+  readonly incoming = new Subject<NotificationItem>();
 
   constructor() {
     this.initSocket();
@@ -107,6 +109,9 @@ export class NotificationsService {
     this.socket.on('notification', (newNotif: NotificationItem) => {
       this.notifications.update(list => [newNotif, ...list]);
       this.unreadCount.update(c => c + 1);
+      this.incoming.next(newNotif);
+      // Reminders have their own pop-up with Done / Snooze (21 Dec 2026).
+      if ((newNotif as any).type === 'REMINDER') return;
 
       // Show real-time toast banner
       this.toast.info(`🔔 ${newNotif.title}: ${newNotif.message}`, {

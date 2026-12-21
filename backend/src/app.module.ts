@@ -17,6 +17,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { LettersModule } from './letters/letters.module';
 import { LetterheadsModule } from './letterheads/letterheads.module';
+import { RemindersModule } from './reminders/reminders.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { AccountControlsModule } from './account-controls/account-controls.module';
@@ -64,7 +65,7 @@ import { DemoRequestsModule } from './demo-requests/demo-requests.module';
       throttlers: [{ name: 'default', ttl: seconds(60), limit: 60 }],
     }),
     CommonModule, AuthModule, UsersModule, PrismaModule, UploadModule, MasterDataModule, CompanyModule, PermissionsModule, EmployeesModule, OnboardingModule, AttendanceModule, LettersModule,
-    LetterheadsModule, LeavesModule, PayrollModule, AppreciationModule, AssetsModule, AiModule, PublicJobsModule, RecruitmentModule, ProjectsModule, MailModule, CompanySeederModule, NotificationsModule, EventsModule, MenusModule, PerformanceModule, OffboardingModule, KioskModule, ClientsModule, CrmModule, SalesModule, DashboardModule, FieldVisitsModule, SystemSettingsModule, LeadFormsModule, AppDownloadModule, TicketsModule, TasksModule, TimesheetsModule, NoticesModule, VaultModule, WorkReportModule, ApprovalsModule, LifecycleModule, WfhModule, ChatWidgetModule, TeamChatModule, PrivacyModule, AccountControlsModule, DemoRequestsModule],
+    LetterheadsModule, LeavesModule, PayrollModule, AppreciationModule, AssetsModule, AiModule, PublicJobsModule, RecruitmentModule, ProjectsModule, MailModule, CompanySeederModule, NotificationsModule, EventsModule, MenusModule, PerformanceModule, OffboardingModule, KioskModule, ClientsModule, CrmModule, SalesModule, DashboardModule, FieldVisitsModule, SystemSettingsModule, LeadFormsModule, AppDownloadModule, TicketsModule, TasksModule, TimesheetsModule, NoticesModule, VaultModule, WorkReportModule, ApprovalsModule, LifecycleModule, WfhModule, ChatWidgetModule, TeamChatModule, PrivacyModule, AccountControlsModule, DemoRequestsModule, RemindersModule],
   controllers: [AppController],
   providers: [AppService],
 })

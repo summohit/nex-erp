@@ -1636,8 +1636,337 @@ button.menu-link {
 .la-go { font-size: .8rem; font-weight: 700; color: #dc2626; }
 .la-empty { text-align: center; color: #94a3b8; padding: 16px; }
 
-/* Chat (19 Dec 2026) */
-.btn-header-chat { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; color: #475569; cursor: pointer; flex-shrink: 0; }
-.btn-header-chat:hover { color: #1373e5; border-color: #bfdbfe; background: #eff6ff; }
-.btn-header-chat { position: relative; }
-.chat-count-badge { position: absolute; top: -6px; right: -7px; }
+/* ── Unified 4-Zone MIRA Top Bar (21 Dec 2026) ──────────────────────────── */
+.topbar {
+  height: 60px;
+  padding: 0 20px;
+  gap: 12px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.btn-sidebar-toggle {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #475569;
+  box-shadow: none;
+}
+.btn-sidebar-toggle:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+/* Zone 1: Clean single-border Search */
+.global-search-container {
+  height: 36px;
+  width: 260px;
+  max-width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  box-shadow: none;
+  padding: 0 8px 0 34px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.global-search-container .search-icon {
+  left: 11px;
+  color: #94a3b8;
+}
+.global-search-container:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+.global-search-container:focus-within {
+  background: #ffffff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.global-search-input {
+  height: 100%;
+  padding: 0 38px 0 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  color: #0f172a;
+}
+.search-kbd {
+  right: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-bottom-width: 1px;
+  border-radius: 6px;
+  padding: 1px 6px;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.header-divider {
+  width: 1px;
+  height: 20px;
+  background: #e2e8f0;
+  flex-shrink: 0;
+}
+
+/* Zone 2: Unified Attendance Capsule */
+.clock-systray-widget {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 3px 3px 3px 10px;
+  gap: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  box-shadow: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.clock-systray-widget:hover {
+  border-color: #cbd5e1;
+}
+.clock-systray-widget.is-active {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+}
+.clock-timer-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.status-indicator-dot {
+  width: 7px;
+  height: 7px;
+  background: #94a3b8;
+}
+.clock-systray-widget.is-active .status-indicator-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+}
+.timer-digits {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+.clock-systray-widget.is-active .timer-digits {
+  color: #065f46;
+}
+.btn-clock-action {
+  height: 28px;
+  border-radius: 7px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.btn-clock-action.btn-clock-in {
+  background: #2563eb;
+  color: #ffffff;
+}
+.btn-clock-action.btn-clock-in:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+.btn-clock-action.btn-clock-out {
+  background: #e11d48;
+  color: #ffffff;
+}
+.btn-clock-action.btn-clock-out:hover:not(:disabled) {
+  background: #be123c;
+}
+
+/* Zone 3: Uniform Quick Apps (Vault, Chat, Tickets) */
+.topbar-apps {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.header-app-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.header-app-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+.btn-header-chat-app:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+.header-chat-ico {
+  border-radius: 5px;
+  display: block;
+  flex-shrink: 0;
+}
+.ticket-btn-icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+  color: #475569;
+}
+.header-app-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.header-app-count.blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.header-app-count.red {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+/* Zone 4: Uniform Utility Alert Icon Buttons (Reminders + Bell) */
+.topbar-alerts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.btn-header-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #475569;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.btn-header-icon:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.btn-header-rem.has-due {
+  color: #d97706;
+  background: transparent;
+  border: 0;
+}
+.btn-header-rem.has-due:hover {
+  background: #fffbeb;
+  color: #b45309;
+}
+.header-dot-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px #ffffff;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.header-dot-badge.amber { background: #f59e0b; }
+.header-dot-badge.blue { background: #2563eb; }
+
+/* Profile Trigger */
+.user-profile-trigger {
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  padding: 4px 8px 4px 5px;
+  gap: 9px;
+  transition: background-color 0.15s ease;
+}
+.user-profile-trigger:hover {
+  background: #f1f5f9;
+}
+
+/* Ask MIRA button aligned with 36px height */
+.btn-ask-mira {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  margin-left: 0;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #6542f5, #8438ed);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(101, 66, 245, 0.25);
+}
+.btn-ask-mira:hover { filter: brightness(1.07); }
+
+/* Responsive adaptation: collapse app labels on medium screens, tidy on mobile */
+@media (min-width: 1025px) { .btn-sidebar-toggle.no-submenu { display: none; } }
+@media (max-width: 1240px) {
+  .global-search-container { width: 200px; }
+  .header-app-label { display: none; }
+  .header-app-btn { padding: 0 9px; }
+}
+@media (max-width: 900px) {
+  .topbar { padding: 0 12px; gap: 8px; }
+  .global-search-container { width: 160px; }
+  .hide-sm { display: none; }
+  .topbar-actions { gap: 6px; }
+}
+@media (max-width: 640px) {
+  .global-search-container { width: 36px; padding: 0; justify-content: center; }
+  .global-search-container .search-icon { position: static; }
+  .global-search-input, .search-kbd { display: none; }
+  .clock-timer-display { display: none; }
+  .clock-systray-widget { padding: 3px; }
+  .btn-header-vault { display: none; }
+}

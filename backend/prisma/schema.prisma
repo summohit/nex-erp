@@ -8,6 +8,7 @@ datasource db {
 
 // SaaS Tenant
 model Company {
+  reminders Reminder[]
   id       Int     @id @default(autoincrement())
   name     String
   domain   String? @unique
@@ -135,6 +136,7 @@ model Company {
 
 // Authentication & RBAC
 model User {
+  reminders Reminder[]
   /// Notices this person has dismissed from their dashboard.
   noticeReads              NoticeRead[]
   noticeRecipients         NoticeRecipient[]          @relation("NoticeRecipients")
@@ -6259,4 +6261,35 @@ model TeamChatCallParticipant {
 
   @@unique([callId, userId])
   @@index([userId])
+}
+
+/// Personal reminders (21 Dec 2026). Private to the owner; renewals with early warnings, repeats.
+model Reminder {
+  id           Int       @id @default(autoincrement())
+  companyId    Int
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  notes        String?
+  category     String    @default("OTHER") // SERVER, DOMAIN, SSL, LICENCE, INSURANCE, OTHER
+  dueAt        DateTime
+  repeat       String    @default("NONE") // NONE, DAILY, WEEKDAYS, WEEKLY, MONTHLY, YEARLY, EVERY_N_DAYS
+  repeatEvery  Int?
+  weekDays     String? // "1,3,5" (0 = Sunday) for WEEKLY
+  warnDays     String? // "30,7,1" days before dueAt
+  workdaysOnly Boolean   @default(false)
+  emailOn      Boolean   @default(true)
+  status       String    @default("ACTIVE") // ACTIVE, DONE
+  nextAlertAt  DateTime?
+  sentKeys     String    @default("")
+  snoozedUntil DateTime?
+  lastDoneAt   DateTime?
+  doneCount    Int       @default(0)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([nextAlertAt])
 }

@@ -5,17 +5,19 @@ import { accountFrozen } from './core/account-frozen';
 import { AuthService } from './services/auth.service';
 import { VaultNoticeModalComponent } from './vault/vault-notice-modal';
 import { CallWindowComponent } from './shared/components/call-window/call-window';
+import { ReminderPopupComponent } from './shared/components/reminder-popup/reminder-popup';
 import { TeamChatCallsService } from './services/team-chat-calls.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, CommonModule, VaultNoticeModalComponent, CallWindowComponent],
+  imports: [RouterOutlet, CommonModule, VaultNoticeModalComponent, CallWindowComponent, ReminderPopupComponent],
   template: `
     <router-outlet></router-outlet>
     <app-vault-notice-modal></app-vault-notice-modal>
     <!-- 21 Dec 2026: MIRA Chat calls ring and run in whichever MIRA tab is open. -->
     <app-call-window *ngIf="signedIn()"></app-call-window>
+    <app-reminder-popup *ngIf="signedIn()"></app-reminder-popup>
     <!-- 11 Dec 2026: account frozen — blocks everything until they sign out -->
     <div class="frz-overlay" *ngIf="frozen() as f">
       <div class="frz-box" role="alertdialog" aria-modal="true" aria-labelledby="frz-title">

@@ -53,15 +53,55 @@ export class TeamChatService {
   /** Active employees who can be added to a chat. */
   async people(companyId: number) {
     await this.loadStatuses();
-    const rows = await this.prisma.employee.findMany({
-      where: { companyId, isCompanyAccount: false, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
-      select: { userId: true, firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } } },
-      orderBy: { firstName: 'asc' },
-    });
-    return rows.map((e) => this.personOut(e));
+    const [rows, work] = await Promise.all([
+      this.prisma.employee.findMany({
+        where: { companyId, isCompanyAccount: false, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
+        select: { id: true, userId: true, firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } } },
+        orderBy: { firstName: 'asc' },
+      }),
+      this.loadWorkState(companyId),
+    ]);
+    return rows.map((e) => this.personOut(e, work.get(e.id)));
   }
 
-  private personOut(e: any) {
+  /** Today's live Attendance & approved Leave state per employee (IST) for auto-presence. */
+  private async loadWorkState(companyId: number): Promise<Map<number, { workState: string; workLabel: string }>> {
+    const map = new Map<number, { workState: string; workLabel: string }>();
+    try {
+      const ist = new Date(Date.now() + 330 * 60000);
+      const y = ist.getUTCFullYear(), m = ist.getUTCMonth(), d = ist.getUTCDate();
+      const dateOnly = new Date(Date.UTC(y, m, d));
+      const dayStart = new Date(Date.UTC(y, m, d, 0, 0, 0) - 330 * 60000);
+      const dayEnd = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - 330 * 60000);
+      const [leaves, atts] = await Promise.all([
+        this.prisma.leaveRequest.findMany({
+          where: { status: 'APPROVED', deletedAt: null, startDate: { lte: dayEnd }, endDate: { gte: dayStart }, employee: { companyId } },
+          select: { employeeId: true, isHalfDay: true, halfDayPeriod: true },
+        }),
+        this.prisma.attendance.findMany({
+          where: { date: dateOnly, employee: { companyId } },
+          select: { employeeId: true, clockIn: true, clockOut: true, isOnsite: true },
+        }),
+      ]);
+      for (const a of atts) {
+        if (a.clockIn && !a.clockOut) {
+          map.set(a.employeeId, a.isOnsite ? { workState: 'ONSITE', workLabel: 'On-site' } : { workState: 'CLOCKED_IN', workLabel: 'Clocked in' });
+        } else if (a.clockIn && a.clockOut) {
+          map.set(a.employeeId, { workState: 'CLOCKED_OUT', workLabel: 'Clocked out' });
+        }
+      }
+      for (const l of leaves) {
+        if (!l.isHalfDay) {
+          map.set(l.employeeId, { workState: 'ON_LEAVE', workLabel: 'On Leave' });
+        } else if (!map.has(l.employeeId)) {
+          map.set(l.employeeId, { workState: 'ON_LEAVE', workLabel: l.halfDayPeriod ? `On Leave (${l.halfDayPeriod})` : 'Half-day Leave' });
+        }
+      }
+    } catch { /* non-fatal: fall back to online/offline */ }
+    return map;
+  }
+
+  private personOut(e: any, work?: { workState: string; workLabel: string }) {
     return {
       userId: e.userId,
       name: `${e.firstName || ''} ${e.lastName || ''}`.trim(),
@@ -69,6 +109,8 @@ export class TeamChatService {
       avatarUrl: e.avatarUrl || null,
       online: this.gateway.isOnline(e.userId),
       ...this.statusOf(e.userId),
+      workState: work?.workState || null,
+      workLabel: work?.workLabel || null,
     };
   }
 
