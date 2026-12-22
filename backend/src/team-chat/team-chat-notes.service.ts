@@ -71,8 +71,8 @@ export class TeamChatNotesService implements OnModuleInit, OnModuleDestroy {
     const speakerUserId = Number(body?.speakerUserId) || null;
     const speakerName = String(body?.speakerName || 'Someone').replace(/[<>]/g, '').slice(0, 80);
     const atMs = Math.max(0, Math.min(24 * 3600_000, Math.round(Number(body?.atMs) || 0)));
-    const recent = await this.prisma.teamChatMeetingNoteLine.findMany({ where: { noteId }, orderBy: { atMs: 'desc' }, take: 3, select: { text: true } });
-    const prompt = 'Office meeting in India, English and Hindi mixed (Hinglish). Keep names and numbers exact. ' + recent.map((r) => r.text).reverse().join(' ');
+    // Only a fixed hint: feeding earlier lines made Whisper repeat them as if said again (test 22 Dec 2026).
+    const prompt = 'Office meeting in India, English and Hindi mixed (Hinglish). Keep names and numbers exact.';
     const t0 = Date.now();
     const raw = await this.ai.transcribe(file.buffer, file.originalname || 'piece.webm', file.mimetype, prompt);
     const text = raw || '';

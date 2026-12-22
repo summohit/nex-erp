@@ -23,7 +23,7 @@ export class AiService {
   }
 
   /** Speech to text with Groq Whisper Large v3 Turbo (MIRA notes, 22 Dec 2026). Returns null on failure. */
-  async transcribe(audio: Buffer, filename: string, mime: string, prompt?: string): Promise<string | null> {
+  async transcribe(audio: Buffer, filename: string, mime: string, prompt?: string, retry = true): Promise<string | null> {
     const key = this.apiKey;
     if (!key) return null;
     try {
@@ -34,11 +34,17 @@ export class AiService {
       form.append('temperature', '0');
       if (prompt) form.append('prompt', prompt.slice(0, 800));
       const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
-      if (!response.ok) { console.error('[MIRA notes] Groq transcribe error:', response.status, (await response.text()).slice(0, 300)); return null; }
+      if (!response.ok) {
+        console.error('[MIRA notes] Groq transcribe error:', response.status, (await response.text()).slice(0, 300));
+        if (retry && (response.status === 429 || response.status >= 500)) { await new Promise((r) => setTimeout(r, 800)); return this.transcribe(audio, filename, mime, prompt, false); }
+        return null;
+      }
       const data: any = await response.json();
       return typeof data?.text === 'string' ? data.text.trim() : null;
     } catch (err: any) {
-      console.error('[MIRA notes] Groq transcribe error:', err.message || err);
+      console.error('[MIRA notes] Groq transcribe error:', err.message || err, retry ? '(trying once more)' : '');
+      // A network blip ("fetch failed"): try once more before giving up on this piece.
+      if (retry) { await new Promise((r) => setTimeout(r, 800)); return this.transcribe(audio, filename, mime, prompt, false); }
       return null;
     }
   }
