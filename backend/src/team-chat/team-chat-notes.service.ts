@@ -242,11 +242,11 @@ export class TeamChatNotesService implements OnModuleInit, OnModuleDestroy {
       const s = (n.summary || {}) as any as NoteSummary;
       const head = `${n.meeting.title} (${n.startedAt.toISOString().slice(0, 10)})\nSummary: ${s.summary || ''}\nDecisions: ${(s.decisions || []).join('; ')}\nActions: ${(s.actions || []).map((a) => a.text + (a.owner ? ` [${a.owner}]` : '')).join('; ')}`;
       const hits = n.lines.filter((l) => score(l.text) > 0).slice(0, body?.noteId ? 200 : 12).map((l) => `[${mmss(l.atMs)}] ${l.speakerName}: ${l.text}`).join('\n');
-      return { id: n.id, title: n.meeting.title, at: n.startedAt, text: `#${n.id} ${head}${hits ? '\nQuotes:\n' + hits : ''}`, rank: score(head) * 2 + (hits ? hits.split('\n').length : 0) };
+      return { id: n.id, title: n.meeting.title, at: n.startedAt, text: `${head}${hits ? '\nQuotes:\n' + hits : ''}`, rank: score(head) * 2 + (hits ? hits.split('\n').length : 0) };
     }).sort((a, b) => b.rank - a.rank).slice(0, body?.noteId ? 1 : 10);
     const ctx = blocks.map((b) => b.text).join('\n\n').slice(0, 40000);
     const answer = await this.ai.chatCompletion([
-      { role: 'system', content: 'Answer questions about company meetings using only the meeting notes given. Plain English, short. Mention which meeting and date. If the notes do not say, answer: "The meeting notes don\'t say." Never invent.' },
+      { role: 'system', content: 'Answer questions about company meetings using only the meeting notes given. Plain English, short. Mention which meeting and date by name and date only, never any ID or number like #3. You may use bullet points or a small table when listing several items. If the notes do not say, answer: "The meeting notes don\'t say." Never invent.' },
       { role: 'user', content: `Notes:\n${ctx}\n\nQuestion: ${q}` },
     ], { maxTokens: 600, temperature: 0.2 });
     this.log.log(`ASK by user ${u.sub}${body?.noteId ? ` on note ${body.noteId}` : ''}: ${notes.length} notes searched, ${blocks.filter((b) => b.rank > 0).length} matched, answer ${answer ? 'ok' : 'FAILED'}`);

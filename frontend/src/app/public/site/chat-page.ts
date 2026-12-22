@@ -2,9 +2,10 @@ import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, inject, signal
 import { RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { SiteIcon } from './site-icon';
+import { IconName } from './site-data';
 import { DemoDialog } from './demo-dialog.service';
 
-interface ChatFeature { id: string; tab: string; icon: string; eye: string; title: string; lead: string; pts: string[] }
+interface ChatFeature { id: string; tab: string; icon: IconName; eye: string; title: string; lead: string; pts: string[] }
 
 /**
  * MIRA Chat product page (22 Dec 2026). Layout pattern: centred hero, auto-rotating feature
@@ -37,14 +38,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     { val: '2 clicks', label: 'From a message to a project task' },
   ];
 
-  marquee = [
+  marquee: { icon: IconName; t: string }[] = [
     { icon: 'users', t: 'Group for every site' }, { icon: 'folder', t: 'Message → Task' }, { icon: 'sparkles', t: 'Catch me up' },
     { icon: 'phone', t: 'One-click calls' }, { icon: 'calendar', t: 'Meet with RSVP' }, { icon: 'lock', t: 'Private Assistant' },
     { icon: 'bell', t: 'Remind me about this' }, { icon: 'file', t: '50 MB files' }, { icon: 'zap', t: 'Scheduled send' },
     { icon: 'check', t: 'Clocked-in status' }, { icon: 'layers', t: 'Rewrite in Hindi' }, { icon: 'trending', t: 'Live MIRA link cards' },
   ];
 
-  problems = [
+  problems: { icon: IconName; title: string; desc: string }[] = [
     { icon: 'phone', title: 'Scattered', desc: 'Personal phone numbers, five apps and no single record of what was said.' },
     { icon: 'lock', title: 'Unsafe', desc: 'People who left the company still sit in work groups and read everything.' },
     { icon: 'folder', title: 'Lost', desc: '"Can you do this by Friday?" scrolls away and never becomes a task.' },
@@ -72,7 +73,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       pts: ['“How many CL do I have?”, “What’s my shift?”, “What is the WFH rule?”', 'Managers can ask about their own team’s leave and attendance', 'Read-only: it links you to the right page instead of changing data', 'Private: nobody, not even the Super Admin, reads your questions', 'If it doesn’t know, it says “please ask HR” instead of guessing'] },
   ];
 
-  extras = [
+  extras: { icon: IconName; title: string; desc: string }[] = [
     { icon: 'trending', title: 'MIRA link cards', desc: 'Paste a project, task, ticket, lead or Vault link and it becomes a live card with current status.' },
     { icon: 'clock', title: 'Reminders', desc: '“Remind me about this” on any message, with repeats, early warnings, pop-up, bell and email.' },
     { icon: 'users', title: 'Knows your people', desc: 'Clocked in, on leave or offline next to every name, plus designation and manager on the profile card.' },
