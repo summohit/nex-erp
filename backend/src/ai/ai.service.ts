@@ -22,6 +22,27 @@ export class AiService {
     return '';
   }
 
+  /** Speech to text with Groq Whisper Large v3 Turbo (MIRA notes, 22 Dec 2026). Returns null on failure. */
+  async transcribe(audio: Buffer, filename: string, mime: string, prompt?: string): Promise<string | null> {
+    const key = this.apiKey;
+    if (!key) return null;
+    try {
+      const form = new FormData();
+      form.append('file', new Blob([new Uint8Array(audio)], { type: mime || 'audio/webm' }), filename || 'audio.webm');
+      form.append('model', 'whisper-large-v3-turbo');
+      form.append('response_format', 'json');
+      form.append('temperature', '0');
+      if (prompt) form.append('prompt', prompt.slice(0, 800));
+      const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
+      if (!response.ok) { console.error('[MIRA notes] Groq transcribe error:', response.status, (await response.text()).slice(0, 300)); return null; }
+      const data: any = await response.json();
+      return typeof data?.text === 'string' ? data.text.trim() : null;
+    } catch (err: any) {
+      console.error('[MIRA notes] Groq transcribe error:', err.message || err);
+      return null;
+    }
+  }
+
   /**
    * Plain chat completion for the website chat bot. Returns null instead of
    * throwing when there is no key or Groq fails, so the caller can fall back to

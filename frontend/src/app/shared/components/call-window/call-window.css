@@ -705,3 +705,14 @@
 @media (max-width: 700px) {
   .cw-people.tp, .cw-add.tp, .cw-chat.tp { position: absolute; inset: 60px 8px 82px; width: auto; margin: 0; z-index: 7; }
 }
+
+/* MIRA notes (22 Dec 2026): recording pill, host button, live captions */
+.cw-notes-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: rgba(239, 68, 68, 0.14); color: #fca5a5; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
+.cw-notes-pill i { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; animation: cw-rec 1.4s ease-in-out infinite; }
+.cw-st.rec { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+.cw-caps { position: absolute; left: 50%; bottom: 96px; z-index: 7; transform: translateX(-50%); width: min(720px, calc(100% - 48px)); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.cw-caps p { margin: 0; padding: 7px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.72); color: #f3f4f6; font-size: 14.5px; line-height: 1.45; animation: cw-cap-in 0.25s ease-out; }
+.cw-caps b { margin-right: 8px; color: #93c5fd; font-weight: 600; }
+@keyframes cw-rec { 50% { opacity: 0.35; } }
+@keyframes cw-cap-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .cw-notes-pill i, .cw-caps p { animation: none; } }

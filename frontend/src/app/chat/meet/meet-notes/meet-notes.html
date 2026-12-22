@@ -1,0 +1,166 @@
+<!-- List -->
+<ng-container *ngIf="!note() && !noteLoading()">
+  <div class="mn-head">
+    <div>
+      <b>MIRA notes</b>
+      <span>Summaries, decisions and action items from meetings you attended</span>
+    </div>
+    <label class="mn-search"><svg lucideSearch size="15"></svg><input type="search" placeholder="Search notes" [ngModel]="q()" (ngModelChange)="q.set($event)"></label>
+  </div>
+
+  <form class="mn-ask" (submit)="$event.preventDefault(); ask('all')">
+    <span class="mn-ask-ic"><svg lucideSparkles size="16"></svg></span>
+    <input name="q" [(ngModel)]="question" maxlength="500" placeholder="Ask about your meetings, e.g. What did we decide about the DC switch?">
+    <button type="submit" [disabled]="asking() || question.trim().length < 3" aria-label="Ask">
+      <span *ngIf="asking()" class="mn-spin"></span><svg *ngIf="!asking()" lucideSendHorizontal size="16"></svg>
+    </button>
+  </form>
+  <div class="mn-answer" *ngIf="answer() as a">
+    <div class="mn-answer-top"><small>{{ a.q }}</small><button type="button" (click)="answer.set(null)" aria-label="Close"><svg lucideX size="14"></svg></button></div>
+    <p>{{ a.text }}</p>
+    <div class="mn-src" *ngIf="a.sources.length"><button type="button" *ngFor="let s of a.sources" (click)="open(s.id)">{{ s.title }} · {{ stamp(s.at) }}</button></div>
+  </div>
+
+  <div class="mn-list" *ngIf="loading()" aria-busy="true"><div class="mn-card sk" *ngFor="let i of [1,2,3]"></div></div>
+
+  <div class="mn-list" *ngIf="!loading() && shown().length">
+    <button type="button" class="mn-card" *ngFor="let r of shown(); trackBy: trackId" (click)="open(r.id)">
+      <span class="mn-card-ic"><svg lucideNotebookPen size="17"></svg></span>
+      <span class="mn-card-main">
+        <span class="mn-card-top"><b>{{ r.title }}</b><em class="mn-st" [ngClass]="r.status.toLowerCase()">{{ statusLabel(r.status) }}</em></span>
+        <span class="mn-card-sum" *ngIf="r.summary?.summary">{{ r.summary?.summary }}</span>
+        <span class="mn-card-meta">
+          <span><svg lucideClock size="12"></svg>{{ stamp(r.startedAt) }}<ng-container *ngIf="dur(r)"> · {{ dur(r) }}</ng-container></span>
+          <span><svg lucideUsers size="12"></svg>{{ r.people }} {{ r.people === 1 ? 'person' : 'people' }} · Host: {{ r.isHost ? 'You' : r.hostName }}</span>
+          <span *ngIf="r.summary?.actions?.length"><svg lucideListChecks size="12"></svg>{{ r.summary?.actions?.length }} action items</span>
+        </span>
+      </span>
+    </button>
+  </div>
+
+  <div class="mn-empty" *ngIf="!loading() && !shown().length">
+    <span class="mn-empty-ic"><svg lucideNotebookPen size="28"></svg></span>
+    <b>{{ q() ? 'No notes match your search' : 'No meeting notes yet' }}</b>
+    <span>In a MIRA Meet meeting, the host clicks <b>Start MIRA notes</b> in the top bar. When the meeting ends, the summary, decisions and action items appear here and in chat.</span>
+  </div>
+</ng-container>
+
+<div class="mn-list" *ngIf="noteLoading()" aria-busy="true"><div class="mn-card sk tall"></div></div>
+
+<!-- One meeting -->
+<ng-container *ngIf="note() as n">
+  <div class="mn-d-head">
+    <button type="button" class="mn-back" (click)="back()"><svg lucideChevronLeft size="16"></svg>All notes</button>
+    <div class="mn-d-title">
+      <h2>{{ n.title }}</h2>
+      <span>{{ stamp(n.startedAt) }}<ng-container *ngIf="dur(n)"> · {{ dur(n) }}</ng-container> · <em class="mn-st" [ngClass]="n.status.toLowerCase()">{{ statusLabel(n.status) }}</em></span>
+    </div>
+    <div class="mn-ppl">
+      <span class="mn-av" *ngFor="let p of n.people.slice(0, 6)" [title]="p.name" [style.background]="p.avatarUrl ? null : color(p.name)">
+        <img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt=""><ng-container *ngIf="!p.avatarUrl">{{ initials(p.name) }}</ng-container>
+      </span>
+      <span class="mn-av more" *ngIf="n.people.length > 6">+{{ n.people.length - 6 }}</span>
+      <button type="button" class="mn-btn" *ngIf="n.isHost" (click)="openShare()"><svg lucideShare size="14"></svg>Share</button>
+    </div>
+  </div>
+
+  <div class="mn-wait" *ngIf="n.status === 'RECORDING' || n.status === 'PROCESSING'">
+    <span class="mn-spin"></span>
+    {{ n.status === 'RECORDING' ? 'MIRA is still taking notes in this meeting. The summary comes when the host stops notes or the meeting ends.' : 'MIRA is writing the summary. This takes about a minute.' }}
+  </div>
+  <div class="mn-fail" *ngIf="n.status === 'FAILED'"><svg lucideTriangleAlert size="15"></svg>{{ n.error || 'The summary could not be written. The transcript is saved below.' }}</div>
+
+  <div class="mn-cols">
+    <div class="mn-col">
+      <section class="mn-sec" *ngIf="n.summary as s">
+        <h3><svg lucideSparkles size="15"></svg>Summary</h3>
+        <p class="mn-sum">{{ s.summary || 'No summary.' }}</p>
+      </section>
+
+      <section class="mn-sec" *ngIf="n.summary?.decisions?.length">
+        <h3><svg lucideCheck size="15"></svg>Decisions</h3>
+        <ul class="mn-ul"><li *ngFor="let d of n.summary?.decisions">{{ d }}</li></ul>
+      </section>
+
+      <section class="mn-sec" *ngIf="n.summary?.actions?.length">
+        <h3><svg lucideListChecks size="15"></svg>Action items</h3>
+        <div class="mn-act" *ngFor="let a of n.summary?.actions">
+          <span class="mn-act-txt"><b>{{ a.text }}</b><small><ng-container *ngIf="a.owner">{{ a.owner }}</ng-container><ng-container *ngIf="a.owner && a.due"> · </ng-container><ng-container *ngIf="a.due">{{ a.due }}</ng-container><ng-container *ngIf="!a.owner && !a.due">No owner named</ng-container></small></span>
+          <button type="button" class="mn-btn" [class.done]="isDone(a)" (click)="makeTask(a)"><svg *ngIf="!isDone(a)" lucideClipboardList size="14"></svg><svg *ngIf="isDone(a)" lucideCheck size="14"></svg>{{ isDone(a) ? 'Task form opened' : 'Make task' }}</button>
+        </div>
+      </section>
+
+      <section class="mn-sec" *ngIf="n.summary?.questions?.length">
+        <h3><svg lucideCircleHelp size="15"></svg>Open questions</h3>
+        <ul class="mn-ul"><li *ngFor="let d of n.summary?.questions">{{ d }}</li></ul>
+      </section>
+
+      <section class="mn-sec">
+        <h3><svg lucideSparkles size="15"></svg>Ask about this meeting</h3>
+        <form class="mn-ask small" (submit)="$event.preventDefault(); ask('this')">
+          <input name="q1" [(ngModel)]="question" maxlength="500" placeholder="Who is handling the vendor follow-up?">
+          <button type="submit" [disabled]="asking() || question.trim().length < 3" aria-label="Ask"><span *ngIf="asking()" class="mn-spin"></span><svg *ngIf="!asking()" lucideSendHorizontal size="16"></svg></button>
+        </form>
+        <div class="mn-answer" *ngIf="answer() as a"><div class="mn-answer-top"><small>{{ a.q }}</small><button type="button" (click)="answer.set(null)" aria-label="Close"><svg lucideX size="14"></svg></button></div><p>{{ a.text }}</p></div>
+      </section>
+    </div>
+
+    <div class="mn-col">
+      <section class="mn-sec">
+        <h3><svg lucideAudioLines size="15"></svg>Recording</h3>
+        <ng-container *ngIf="n.hasAudio">
+          <audio #player *ngIf="audioUrl()" [src]="audioUrl()" controls class="mn-audio"></audio>
+          <button type="button" class="mn-btn" *ngIf="!audioUrl()" [disabled]="audioLoading()" (click)="loadAudio()"><span *ngIf="audioLoading()" class="mn-spin"></span>{{ audioLoading() ? 'Loading audio…' : 'Play the recording' }}</button>
+          <small class="mn-note">Audio is deleted after 30 days ({{ audioLeft(n) }} days left). The notes stay.</small>
+        </ng-container>
+        <small class="mn-note" *ngIf="!n.hasAudio">{{ n.audioDeletedAt ? 'The audio was deleted after 30 days. The notes and transcript stay.' : 'No audio was saved for this meeting.' }}</small>
+      </section>
+
+      <section class="mn-sec mn-tr">
+        <div class="mn-tr-head">
+          <h3>Transcript <small>{{ n.lines.length }} lines</small></h3>
+          <label class="mn-search sm"><svg lucideSearch size="14"></svg><input type="search" placeholder="Search transcript" [ngModel]="lineQ()" (ngModelChange)="lineQ.set($event)"></label>
+        </div>
+        <div class="mn-lines">
+          <div class="mn-line" *ngFor="let l of lines(); trackBy: trackId">
+            <button type="button" class="mn-time" (click)="seek(l.atMs)" [disabled]="!n.hasAudio" [title]="n.hasAudio ? 'Play from here' : ''">{{ mmss(l.atMs) }}</button>
+            <span class="mn-line-txt"><b [style.color]="color(l.speakerName)">{{ l.speakerName }}</b>{{ l.text }}</span>
+          </div>
+          <p class="mn-note" *ngIf="!lines().length">{{ lineQ() ? 'Nothing matches.' : 'Nobody spoke while MIRA notes was on.' }}</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</ng-container>
+
+<!-- Action item → task: project picker -->
+<div class="mn-modal-bg" *ngIf="taskFor() as t" (click)="taskFor.set(null)">
+  <div class="mn-modal" (click)="$event.stopPropagation()" role="dialog" aria-label="Make a task">
+    <div class="mn-modal-head"><h3>Make a task</h3><button type="button" (click)="taskFor.set(null)" aria-label="Close"><svg lucideX size="18"></svg></button></div>
+    <p class="mn-quote">{{ t.text }}<small *ngIf="t.owner">Suggested owner: {{ t.owner }}</small></p>
+    <p class="mn-note">Pick the project. Its Create Task form opens in a new tab with this item filled in. The usual approval rules apply.</p>
+    <input class="mn-input" type="search" placeholder="Search projects" [(ngModel)]="projQ" autofocus>
+    <div class="mn-pick">
+      <p class="mn-note" *ngIf="!projects()"><span class="mn-spin"></span> Loading projects…</p>
+      <p class="mn-note" *ngIf="projects() && !projList().length">No projects found.</p>
+      <button type="button" *ngFor="let p of projList()" (click)="taskIn(p.id)"><span class="mn-pick-ic">{{ (p.name || '?').charAt(0) }}</span><span class="mn-pick-name"><b>{{ p.name }}</b><small *ngIf="p.code">{{ p.code }}</small></span><em *ngIf="isLast(p.id)">Last used</em></button>
+    </div>
+  </div>
+</div>
+
+<!-- Share (host) -->
+<div class="mn-modal-bg" *ngIf="shareOpen()" (click)="shareOpen.set(false)">
+  <div class="mn-modal" (click)="$event.stopPropagation()" role="dialog" aria-label="Share notes">
+    <div class="mn-modal-head"><h3>Share these notes</h3><button type="button" (click)="shareOpen.set(false)" aria-label="Close"><svg lucideX size="18"></svg></button></div>
+    <p class="mn-note">People who attended can already see them. Add teammates who missed the meeting.</p>
+    <input class="mn-input" type="search" placeholder="Type a name" [(ngModel)]="shareQ">
+    <div class="mn-pick">
+      <button type="button" *ngFor="let p of shareList()" (click)="togglePick(p.userId)" [class.on]="picked().has(p.userId)">
+        <span class="mn-av" [style.background]="p.avatarUrl ? null : color(p.name)"><img *ngIf="p.avatarUrl" [src]="p.avatarUrl" alt=""><ng-container *ngIf="!p.avatarUrl">{{ initials(p.name) }}</ng-container></span>
+        <span class="mn-pick-name"><b>{{ p.name }}</b></span>
+        <svg *ngIf="picked().has(p.userId)" lucideCheck size="16"></svg>
+      </button>
+    </div>
+    <button type="button" class="mn-primary" [disabled]="!picked().size || sharing()" (click)="doShare()">{{ sharing() ? 'Sharing…' : 'Share with ' + picked().size }}</button>
+  </div>
+</div>

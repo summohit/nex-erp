@@ -348,6 +348,8 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   page = signal<'chats' | 'activity' | 'files' | 'settings' | 'calls' | 'saved' | 'meet'>('chats');
   /** Meeting to show from a link (/chat?page=meet&meet=ID). */
   meetFocus = signal<number | null>(null);
+  /** MIRA notes to open from a link (/chat?page=meet&notes=ID). */
+  meetNotes = signal<number | null>(null);
   /** Which Meet section the rail opened: Meet → links, Calendar → calendar view. */
   meetTab = signal<'links' | 'calendar'>('links');
   // ── Everyday Messaging Power-Ups (21 Dec 2026): Quick Switcher, Saved Messages, Markdown, Drafts ──
@@ -1252,6 +1254,7 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
     // MIRA Meet (21 Dec 2026): /chat?page=meet[&meet=ID][&join=ID]
     if (this.route.snapshot.queryParamMap.get('page') === 'meet') {
       this.meetFocus.set(Number(this.route.snapshot.queryParamMap.get('meet')) || null);
+      this.meetNotes.set(Number(this.route.snapshot.queryParamMap.get('notes')) || null);
       setTimeout(() => this.showPage('meet'));
       const j = Number(this.route.snapshot.queryParamMap.get('join'));
       if (j) setTimeout(() => this.calls.joinMeeting(j, true), 600);

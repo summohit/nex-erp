@@ -5,8 +5,9 @@ import { HotToastService } from '@ngneat/hot-toast';
 import {
   LucideLink, LucideHash, LucideCalendar, LucideCalendarDays, LucideVideo, LucideEllipsis, LucideX, LucideCopy, LucidePencil, LucideTrash2,
   LucideRepeat, LucideUsers, LucideMail, LucideChevronLeft, LucideChevronRight, LucideClock, LucideSearch, LucideCheck, LucideDoorOpen,
-  LucideLayoutGrid, LucideList, LucideClipboardList, LucideDownload, LucideCircleHelp, LucideTriangleAlert, LucideSparkles,
+  LucideLayoutGrid, LucideList, LucideClipboardList, LucideDownload, LucideCircleHelp, LucideTriangleAlert, LucideSparkles, LucideNotebookPen,
 } from '@lucide/angular';
+import { MeetNotesComponent } from './meet-notes/meet-notes';
 import { AgGridAngular } from 'ag-grid-angular';
 import { AllCommunityModule, ModuleRegistry, ColDef, CellClickedEvent } from 'ag-grid-community';
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -14,14 +15,14 @@ import { MeetingsService, Meeting, MeetSlot, Rsvp, Busy, AttSession } from '../.
 import { TeamChatService, TcPerson, TcConversation } from '../../services/team-chat.service';
 import { TeamChatCallsService } from '../../services/team-chat-calls.service';
 
-type Tab = 'links' | 'scheduled' | 'calendar' | 'cancelled';
+type Tab = 'links' | 'scheduled' | 'calendar' | 'cancelled' | 'notes';
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** MIRA Meet (21 Dec 2026, like Teams Meet): meeting links, schedule for later, join with ID, calendar. */
 @Component({
   selector: 'app-meet',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideLink, LucideHash, LucideCalendar, LucideCalendarDays, LucideVideo, LucideEllipsis, LucideX, LucideCopy, LucidePencil,
+  imports: [CommonModule, FormsModule, MeetNotesComponent, LucideNotebookPen, LucideLink, LucideHash, LucideCalendar, LucideCalendarDays, LucideVideo, LucideEllipsis, LucideX, LucideCopy, LucidePencil,
     LucideTrash2, LucideRepeat, LucideUsers, LucideMail, LucideChevronLeft, LucideChevronRight, LucideClock, LucideSearch, LucideCheck, LucideDoorOpen,
     LucideLayoutGrid, LucideList, AgGridAngular, LucideClipboardList, LucideDownload, LucideCircleHelp, LucideTriangleAlert, LucideSparkles],
   templateUrl: './meet.html',
@@ -36,6 +37,9 @@ export class MeetComponent implements OnInit {
   @Input() focusId: number | null = null;
   /** Chat's dark mode: the tables switch to AG Grid's own dark theme (the app's light table style forces white). */
   @Input() dark = false;
+  /** MIRA notes to open from a link (/chat?page=meet&notes=ID). */
+  notesId: number | null = null;
+  @Input() set openNotes(id: number | null) { if (id) { this.notesId = id; setTimeout(() => this.setTab('notes')); } }
   /** Opens on this section (the chat rail's Calendar button opens 'calendar'). */
   @Input() set startTab(t: Tab | null) { if (t) setTimeout(() => this.setTab(t)); }
 

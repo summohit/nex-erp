@@ -74,7 +74,7 @@
     <button type="button" class="header-app-btn btn-header-vault" (click)="openVault()"
             [attr.data-tip]="vaultUnopened() > 0 ? 'Vault · ' + vaultUnopened() + ' new' : 'Document Vault'"
             aria-label="Document Vault">
-      <svg lucideFolderLock size="18"></svg>
+      <img src="/images/mira-vault-mark.svg" alt="" width="22" height="22" class="header-chat-ico">
       <span class="header-app-count red" *ngIf="vaultUnopened() > 0">{{ vaultUnopened() > 99 ? '99+' : vaultUnopened() }}</span>
     </button>
 

@@ -6,6 +6,7 @@ import { BackgroundBlur, supportsBackgroundProcessors } from '@livekit/track-pro
 import { environment } from '../../environments/environment';
 import { NotificationsService } from './notifications.service';
 import { AuthService } from './auth.service';
+import { MeetingNotesRecorder } from './meeting-notes-recorder';
 
 /** Shapes match backend/src/team-chat/team-chat-calls.service.ts (21 Dec 2026). */
 export interface CallPart { userId: number; state: string; name?: string | null; avatarUrl?: string | null; joinedAt?: string | null; leftAt?: string | null }
@@ -87,6 +88,17 @@ export class TeamChatCallsService {
   /** Name of the guest who just knocked: shows a small Admit / Deny card at the top of the call. */
   knockName = signal('');
   private meetApi = `${environment.apiUrl}/team-chat/meetings`;
+  private notesApi = `${environment.apiUrl}/team-chat/notes`;
+  /** MIRA notes (22 Dec 2026): on for this meeting (everyone sees it), live captions, my CC choice. */
+  notesOn = signal(false);
+  notesBusy = signal(false);
+  /** Goes up when a summary I can see is ready (Meet page reloads its list). */
+  notesReady = signal(0);
+  captions = signal<{ key: number; name: string; text: string }[]>([]);
+  ccOn = signal(localStorage.getItem('miraCc') !== '0');
+  private notesId: number | null = null;
+  private recorder: MeetingNotesRecorder | null = null;
+  private resumeNotes = false;
   /** "Asha added you to a call" on the ring card when you were added mid-call. */
   ringNote = signal('');
   // in-call chat
@@ -259,11 +271,13 @@ export class TeamChatCallsService {
   joinMeeting(id: number, withVideo = true) {
     if (this.phase() !== 'idle') { this.toast.error(this.meeting()?.id === id ? 'You are already in this meeting.' : 'You are already in a call.'); return; }
     this.phase.set('connecting');
-    this.http.post<{ token: string; url: string; meeting: MeetRef; waiting: LobbyGuest[] }>(`${this.meetApi}/${id}/join`, {}).subscribe({
+    this.http.post<{ token: string; url: string; meeting: MeetRef; waiting: LobbyGuest[]; notes?: { id: number } | null }>(`${this.meetApi}/${id}/join`, {}).subscribe({
       next: (r) => {
         this.meeting.set(r.meeting); this.lobby.set(r.waiting || []);
+        this.notesOn.set(!!r.notes); this.resumeNotes = !!r.notes && r.meeting.isHost;
         this.call.set({ id: 0, conversationId: 0, kind: withVideo ? 'VIDEO' : 'AUDIO', status: 'ONGOING', startedById: r.meeting.hostId, createdAt: '', answeredAt: null, endedAt: null, durationSec: null, isGroup: true, groupName: r.meeting.title, groupAvatar: null, participants: [] });
         this.peer.set({ name: r.meeting.title, avatarUrl: null });
+        this.camOn.set(withVideo);
         this.startClock();
         this.connect(r.url, r.token, withVideo).catch(() => this.reset('Could not join the meeting.'));
       },
@@ -295,6 +309,7 @@ export class TeamChatCallsService {
     navigator.clipboard?.writeText(`${m.title}\nJoin: ${m.link}\nMeeting ID: ${m.code} · Passcode: ${m.passcode}`).then(() => this.toast.success('Invite copied'), () => this.toast.error('Could not copy.'));
   }
   private onMeet(e: any) {
+    if (e.what === 'notes-ready') { this.notesReady.update((n) => n + 1); this.toast.show('📝 Meeting notes are ready. Open Meet → MIRA notes.', { duration: 6000 }); return; }
     if (e.what === 'invite') {
       if (this.meeting()?.id === e.meetingId || this.phase() !== 'idle') return; // already in it, or on another call
       this.meetInvite.set({ meetingId: e.meetingId, title: e.title, hostName: e.hostName, hostAvatar: e.hostAvatar });
@@ -394,6 +409,7 @@ export class TeamChatCallsService {
     if (!p || !topic?.startsWith('mira-')) return;
     let d: any; try { d = JSON.parse(dec.decode(payload)); } catch { return; }
     const name = p.name || d.name || d.from || 'Someone';
+    if (topic === 'mira-notes') { this.onNotesData(d, name); return; }
     if (topic === 'mira-react') { if (CALL_EMOJIS.includes(d.e)) this.showReaction(d.e, name); return; }
     if (topic === 'mira-chat' && typeof d.text === 'string') { this.addIncoming({ id: String(d.id || this.uid()), fromId: p.identity, name, local: false, at: Date.now(), text: d.text.slice(0, 2000) }); return; }
     if (topic === 'mira-file') {
@@ -426,6 +442,72 @@ export class TeamChatCallsService {
     }
   }
   private blip() { this.tone('msg'); }
+
+  // ── MIRA notes (22 Dec 2026) ──
+  /** Host only. Starts recording and live transcription for this meeting; everyone is told. */
+  startNotes(resume = false) {
+    const m = this.meeting();
+    if (!m?.isHost || !this.room || this.recorder || this.notesBusy()) return;
+    if (!MeetingNotesRecorder.supported()) { this.toast.error('This browser cannot record. Use Chrome or Edge to take MIRA notes.'); return; }
+    this.notesBusy.set(true);
+    this.http.post<{ id: number }>(`${this.notesApi}/start/${m.id}`, {}).subscribe({
+      next: (r) => {
+        this.notesBusy.set(false);
+        if (!this.room || this.meeting()?.id !== m.id) return;
+        this.notesId = r.id;
+        const id = r.id;
+        this.recorder = new MeetingNotesRecorder(this.room, {
+          segment: (blob, speakerUserId, speakerName, atMs) => new Promise<void>((done) => {
+            const f = new FormData();
+            f.append('file', blob, 'piece.webm'); f.append('speakerName', speakerName); f.append('atMs', String(Math.round(atMs)));
+            if (speakerUserId) f.append('speakerUserId', String(speakerUserId));
+            this.http.post<{ text: string }>(`${this.notesApi}/${id}/segment`, f).subscribe({
+              next: (x) => { console.info('[MIRA notes] transcript', speakerName, x?.text ? `"${x.text.slice(0, 80)}"` : '(nothing heard)'); if (x?.text) { this.addCaption(speakerName, x.text); this.sendData('mira-notes', { t: 'line', name: speakerName, text: x.text.slice(0, 600) })?.catch(() => {}); } done(); },
+              error: (e) => { console.warn('[MIRA notes] piece upload failed', e?.status, e?.error?.message || e?.message); done(); },
+            });
+          }),
+          audio: (blob) => new Promise<void>((done) => {
+            const f = new FormData(); f.append('file', blob, 'audio.webm');
+            this.http.post(`${this.notesApi}/${id}/audio`, f).subscribe({ next: () => done(), error: (e) => { console.warn('[MIRA notes] audio upload failed', e?.status, e?.error?.message || e?.message); done(); } });
+          }),
+        });
+        this.recorder.start();
+        this.notesOn.set(true);
+        this.sendData('mira-notes', { t: 'state', on: true })?.catch(() => {});
+        if (!resume) { this.tone('join'); this.toast.show('MIRA notes is on. Everyone in the meeting can see it.', { duration: 3500 }); }
+      },
+      error: (e) => { this.notesBusy.set(false); this.toast.error(e?.error?.message || 'Could not start MIRA notes.'); },
+    });
+  }
+  /** Host only. Sends the last pieces, then MIRA writes the summary and posts it in chat. */
+  async stopNotes() {
+    const rec = this.recorder, id = this.notesId;
+    if (!rec || !id) return;
+    this.recorder = null; this.notesId = null;
+    this.notesOn.set(false); this.notesBusy.set(true);
+    this.sendData('mira-notes', { t: 'state', on: false })?.catch(() => {});
+    this.tone('leave');
+    await rec.finish();
+    this.http.post(`${this.notesApi}/${id}/stop`, {}).subscribe({
+      next: () => { this.notesBusy.set(false); this.toast.success('MIRA notes stopped. The summary will be in chat in a minute.', { duration: 4500 }); },
+      error: () => { this.notesBusy.set(false); this.toast.error('Could not stop MIRA notes. It will stop by itself in a few minutes.'); },
+    });
+  }
+  toggleCc() { const on = !this.ccOn(); this.ccOn.set(on); localStorage.setItem('miraCc', on ? '1' : '0'); }
+  private addCaption(name: string, text: string) {
+    const c = { key: Date.now() + Math.random(), name, text: String(text).slice(0, 600) };
+    this.captions.set([...this.captions(), c].slice(-3));
+    setTimeout(() => this.captions.set(this.captions().filter((x) => x.key !== c.key)), 9000);
+  }
+  private onNotesData(d: any, from: string) {
+    if (d?.t === 'state') {
+      const on = !!d.on;
+      if (on && !this.notesOn()) { this.tone('join'); this.toast.show(`${from} turned on MIRA notes. This meeting is being recorded and transcribed.`, { duration: 5000 }); }
+      if (!on && this.notesOn()) this.toast.show('MIRA notes stopped.', { duration: 2500 });
+      this.notesOn.set(on);
+      if (!on) this.captions.set([]);
+    } else if (d?.t === 'line' && typeof d.text === 'string') this.addCaption(String(d.name || 'Someone').slice(0, 80), d.text);
+  }
   /** Short, quiet notification tones made with Web Audio (no sound files). */
   tone(kind: 'join' | 'leave' | 'knock' | 'hand' | 'msg' | 'drop' | 'back' | 'weak') {
     const notes: Record<string, [number, number, number][]> = {
@@ -569,7 +651,7 @@ export class TeamChatCallsService {
     const r = () => this.zone.run(() => this.refresh());
     room
       // Soft join / leave tones (22 Dec 2026)
-      .on(RoomEvent.ParticipantConnected, () => { r(); if (this.phase() === 'live') this.tone('join'); })
+      .on(RoomEvent.ParticipantConnected, () => { r(); if (this.phase() === 'live') this.tone('join'); if (this.recorder) this.sendData('mira-notes', { t: 'state', on: true })?.catch(() => {}); })
       .on(RoomEvent.ParticipantDisconnected, () => { r(); if (this.room) this.tone('leave'); })
       .on(RoomEvent.TrackSubscribed, (t: RemoteTrack) => { if (t.kind === Track.Kind.Audio) this.attachAudio(t); r(); })
       .on(RoomEvent.TrackUnsubscribed, (t: RemoteTrack) => { t.detach().forEach((el) => el.remove()); r(); })
@@ -604,6 +686,8 @@ export class TeamChatCallsService {
       this.loadDevices();
       if (this.devicesOpen()) this.watchMic();
       this.zone.run(() => { if (this.phase() === 'connecting') this.phase.set('live'); this.refresh(); });
+      // The host reloaded or rejoined while MIRA notes was on: carry on taking notes.
+      if (this.resumeNotes) { this.resumeNotes = false; this.zone.run(() => this.startNotes(true)); }
     } catch (e: any) {
       this.zone.run(() => { this.toast.error('Could not connect the call. Check your internet and try again.'); this.hangup(); });
     }
@@ -628,8 +712,12 @@ export class TeamChatCallsService {
       quality: p.connectionQuality === ConnectionQuality.Excellent ? 3 : p.connectionQuality === ConnectionQuality.Good ? 2 : p.connectionQuality === ConnectionQuality.Poor ? 1 : 0,
       hand: p.attributes?.['hand'] === '1',
     })));
+    // The camera button always shows the real camera state (22 Dec 2026: a meeting showed it as off while it was on).
+    this.camOn.set(room.localParticipant.isCameraEnabled);
     this.noticeHands();
     this.noticeLost();
+
+    this.recorder?.sync();
     if (this.phase() === 'outgoing' && room.remoteParticipants.size) { this.stopRing(); this.phase.set('live'); this.startClock(); }
   }
 
@@ -673,6 +761,11 @@ export class TeamChatCallsService {
     for (const m of this.chatMsgs()) if (m.file?.url) URL.revokeObjectURL(m.file.url);
     this.chatMsgs.set([]); this.chatOpen.set(false); this.chatUnread.set(0); this.chatBubbles.set([]); this.reactions.set([]); this.incomingFiles.clear(); this.handsBefore = new Set(); this.lostBefore = new Set();
     this.stopMeter(); this.devicesOpen.set(false);
+    // Leaving ends MIRA notes: the last pieces are sent, then the summary is written.
+    const rec = this.recorder, nid = this.notesId;
+    this.recorder = null; this.notesId = null; this.resumeNotes = false;
+    this.notesOn.set(false); this.notesBusy.set(false); this.captions.set([]);
+    if (rec && nid) rec.finish().finally(() => this.http.post(`${this.notesApi}/${nid}/stop`, {}).subscribe({ error: () => {} }));
     if (message) this.toast.show(message, { duration: 3500 });
   }
 

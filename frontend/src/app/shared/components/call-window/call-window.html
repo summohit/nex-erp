@@ -70,6 +70,7 @@
         <span *ngIf="calls.phase() === 'connecting'">Connecting…</span>
         <span *ngIf="calls.phase() === 'live'"><i class="cw-live-dot"></i>{{ calls.reconnecting() ? 'Reconnecting…' : fmt(calls.elapsed()) }}</span>
       </div>
+      <span class="cw-notes-pill" *ngIf="calls.notesOn()" role="status" title="This meeting is being recorded and transcribed by MIRA notes"><i></i>MIRA notes</span>
       <span class="cw-q" *ngIf="meTile() as me" [title]="qualityLabel(me.quality)" [ngClass]="'q' + me.quality"><i *ngFor="let b of bars" [class.lit]="me.quality >= b"></i></span>
       <nav class="cw-side-tools" aria-label="Call panels">
         <button type="button" class="cw-st" [class.on]="calls.chatOpen()" (click)="toggleChatPanel()" data-tip="Chat" aria-label="Chat during the call">
@@ -80,6 +81,12 @@
         </button>
         <button type="button" class="cw-st" [class.on]="addOpen()" [disabled]="calls.phase() !== 'live' && calls.phase() !== 'outgoing'" (click)="openAdd()" data-tip="Add people" aria-label="Add people">
           <svg lucideUserPlus size="18"></svg>
+        </button>
+        <button type="button" class="cw-st" *ngIf="calls.meeting()?.isHost" [class.rec]="calls.notesOn()" [disabled]="calls.phase() !== 'live' || calls.notesBusy()" (click)="calls.notesOn() ? calls.stopNotes() : calls.startNotes()" [attr.data-tip]="calls.notesOn() ? 'Stop MIRA notes' : 'Start MIRA notes'" aria-label="MIRA notes">
+          <svg lucideNotebookPen size="18"></svg>
+        </button>
+        <button type="button" class="cw-st" *ngIf="calls.notesOn()" [class.on]="calls.ccOn()" (click)="calls.toggleCc()" [attr.data-tip]="calls.ccOn() ? 'Hide captions' : 'Show captions'" aria-label="Live captions">
+          <svg *ngIf="calls.ccOn()" lucideCaptions size="18"></svg><svg *ngIf="!calls.ccOn()" lucideCaptionsOff size="18"></svg>
         </button>
         <button type="button" class="cw-st" (click)="toggleFull()" [attr.data-tip]="isFull() ? 'Exit full screen' : 'Full screen'" aria-label="Full screen">
           <svg *ngIf="!isFull()" lucideMaximize size="17"></svg><svg *ngIf="isFull()" lucideMinimize size="17"></svg>
@@ -128,6 +135,11 @@
       <i class="cw-d-sep"></i>
       <button type="button" class="cw-d cw-d-leave" (click)="calls.hangup()" data-tip="Leave" aria-label="Leave the call"><svg lucidePhoneOff size="19"></svg></button>
     </nav>
+
+    <!-- MIRA notes live captions (22 Dec 2026) -->
+    <div class="cw-caps" *ngIf="calls.notesOn() && calls.ccOn() && calls.captions().length" aria-live="polite">
+      <p *ngFor="let c of calls.captions(); trackBy: trackPop"><b>{{ c.name }}</b>{{ c.text }}</p>
+    </div>
 
     <div class="cw-reacts" aria-hidden="true">
       <span class="cw-react" *ngFor="let r of calls.reactions(); trackBy: trackPop" [style.left.%]="r.x">{{ r.emoji }}<small>{{ r.name }}</small></span>

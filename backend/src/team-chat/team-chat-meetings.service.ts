@@ -58,7 +58,7 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ── helpers ──
-  private async names(ids: number[]) {
+  async names(ids: number[]) {
     const emps = await this.prisma.employee.findMany({ where: { userId: { in: ids } }, select: { userId: true, firstName: true, lastName: true, avatarUrl: true } });
     const m = new Map<number, { name: string; avatarUrl: string | null }>();
     for (const e of emps) if (e.userId) m.set(e.userId, { name: `${e.firstName || ''} ${e.lastName || ''}`.trim() || 'Someone', avatarUrl: e.avatarUrl || null });
@@ -281,7 +281,7 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     }
   }
   /** Posts in the host's 1:1 chat with that person, creating the chat if they have never talked. */
-  private async dm(u: ChatUser, other: number, text: string) {
+  async dm(u: ChatUser, other: number, text: string) {
     let c = await this.prisma.teamChatConversation.findFirst({
       where: { companyId: u.companyId, isGroup: false, AND: [{ members: { some: { userId: u.sub } } }, { members: { some: { userId: other } } }] },
     });
@@ -572,7 +572,8 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     if (m.hostId === u.sub) await this.prisma.teamChatMeeting.update({ where: { id }, data: { lastStartedAt: new Date() } });
     const waiting = m.hostId === u.sub ? await this.lobby(u, id) : [];
     return { token: await this.token(m.roomName, String(u.sub), me?.name || 'Me', m.hostId === u.sub), url: this.publicUrl(),
-      meeting: { id: m.id, title: m.title, code: m.code, passcode: m.passcode, link: this.link(m), isHost: m.hostId === u.sub, hostId: m.hostId }, waiting };
+      meeting: { id: m.id, title: m.title, code: m.code, passcode: m.passcode, link: this.link(m), isHost: m.hostId === u.sub, hostId: m.hostId }, waiting,
+      notes: await this.prisma.teamChatMeetingNote.findFirst({ where: { meetingId: m.id, status: 'RECORDING' }, select: { id: true, startedAt: true } }).catch(() => null) };
   }
   private async roomFull(room: string) {
     try { const ps = await this.rooms().listParticipants(room); if (ps.length >= MAX_GROUP) throw new BadRequestException(`This meeting is full (${MAX_GROUP} people).`); }
@@ -625,7 +626,8 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     const m = await this.byCode(code);
     const host = (await this.names([m.hostId])).get(m.hostId)?.name || 'The host';
     const company = await this.prisma.company.findUnique({ where: { id: m.companyId }, select: { name: true } }).catch(() => null);
-    return { title: m.title, hostName: host, companyName: company?.name || null, scheduled: m.scheduled, nextAt: this.nextStart(m), durationMin: m.durationMin };
+    const notesOn = !!(await this.prisma.teamChatMeetingNote.findFirst({ where: { meetingId: m.id, status: 'RECORDING' }, select: { id: true } }).catch(() => null));
+    return { title: m.title, hostName: host, companyName: company?.name || null, scheduled: m.scheduled, nextAt: this.nextStart(m), durationMin: m.durationMin, notesOn };
   }
   async knock(code: string, body: { name?: string; passcode?: string }) {
     const m = await this.byCode(code);
@@ -648,7 +650,8 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     if (!g || g.meeting.status !== 'ACTIVE') throw new NotFoundException('This request has expired. Open the link again.');
     if (g.status !== 'ADMITTED') return { status: g.status };
     await this.roomFull(g.meeting.roomName);
-    return { status: g.status, title: g.meeting.title, url: this.publicUrl(), token: await this.token(g.meeting.roomName, `guest-${g.id}`, `${g.name} (guest)`) };
+    const notesOn = !!(await this.prisma.teamChatMeetingNote.findFirst({ where: { meetingId: g.meetingId, status: 'RECORDING' }, select: { id: true } }).catch(() => null));
+    return { status: g.status, title: g.meeting.title, url: this.publicUrl(), token: await this.token(g.meeting.roomName, `guest-${g.id}`, `${g.name} (guest)`), notesOn };
   }
 
   // ── reminder 10 minutes before ──

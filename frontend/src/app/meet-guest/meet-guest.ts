@@ -31,7 +31,10 @@ export class MeetGuestComponent implements OnInit, OnDestroy {
 
   code = '';
   step = signal<Step>('loading');
-  info = signal<{ title: string; hostName: string; companyName: string | null; scheduled: boolean; nextAt: string | null; durationMin: number } | null>(null);
+  info = signal<{ title: string; hostName: string; companyName: string | null; scheduled: boolean; nextAt: string | null; durationMin: number; notesOn?: boolean } | null>(null);
+  /** MIRA notes (22 Dec 2026): the host is recording and transcribing; guests are told and see captions. */
+  notesOn = signal(false);
+  captions = signal<{ key: number; name: string; text: string }[]>([]);
   name = signal(localStorage.getItem('miraGuestName') || '');
   passcode = signal('');
   err = signal('');
@@ -51,7 +54,7 @@ export class MeetGuestComponent implements OnInit, OnDestroy {
     this.code = String(this.route.snapshot.paramMap.get('code') || '').replace(/\D/g, '');
     this.passcode.set(this.route.snapshot.queryParamMap.get('p') || '');
     this.svc.guestInfo(this.code).subscribe({
-      next: (r) => { this.info.set(r); this.step.set('form'); },
+      next: (r) => { this.info.set(r); this.notesOn.set(!!r.notesOn); this.step.set('form'); },
       error: (e) => { this.err.set(e?.error?.message || 'This meeting link is not valid.'); this.step.set('error'); },
     });
   }
@@ -85,7 +88,7 @@ export class MeetGuestComponent implements OnInit, OnDestroy {
     this.svc.guestStatus(this.secret).subscribe({
       next: (r) => {
         if (r.status === 'DENIED') { this.stopPoll(); this.step.set('denied'); }
-        else if (r.status === 'ADMITTED' && r.token && r.url && this.step() === 'waiting') { this.stopPoll(); this.connect(r.url, r.token); }
+        else if (r.status === 'ADMITTED' && r.token && r.url && this.step() === 'waiting') { this.stopPoll(); this.notesOn.set(!!r.notesOn); this.connect(r.url, r.token); }
       },
       error: (e) => { if (e?.status === 404) { this.stopPoll(); this.err.set(e?.error?.message || 'The meeting ended.'); this.step.set('error'); } },
     });
@@ -104,6 +107,7 @@ export class MeetGuestComponent implements OnInit, OnDestroy {
       .on(RoomEvent.TrackUnsubscribed, (t: RemoteTrack) => { t.detach().forEach((el) => el.remove()); r(); })
       .on(RoomEvent.TrackMuted, r).on(RoomEvent.TrackUnmuted, r).on(RoomEvent.LocalTrackPublished, r).on(RoomEvent.LocalTrackUnpublished, r)
       .on(RoomEvent.ActiveSpeakersChanged, r)
+      .on(RoomEvent.DataReceived, (payload: Uint8Array, p?: Participant, _k?: any, topic?: string) => this.zone.run(() => this.onData(payload, p, topic)))
       .on(RoomEvent.Disconnected, (why?: DisconnectReason) => this.zone.run(() => {
         this.room = null; this.tiles.set([]);
         this.step.set(why === DisconnectReason.PARTICIPANT_REMOVED ? 'denied' : 'left');
@@ -137,6 +141,16 @@ export class MeetGuestComponent implements OnInit, OnDestroy {
     if (!this.room) return; const on = !this.sharing();
     try { await this.room.localParticipant.setScreenShareEnabled(on); this.sharing.set(on); } catch { this.sharing.set(false); }
     this.refresh();
+  }
+  private onData(payload: Uint8Array, p?: Participant, topic?: string) {
+    if (topic !== 'mira-notes' || !p) return;
+    let d: any; try { d = JSON.parse(new TextDecoder().decode(payload)); } catch { return; }
+    if (d?.t === 'state') { this.notesOn.set(!!d.on); if (!d.on) this.captions.set([]); }
+    else if (d?.t === 'line' && typeof d.text === 'string') {
+      const c = { key: Date.now() + Math.random(), name: String(d.name || 'Someone').slice(0, 80), text: d.text.slice(0, 600) };
+      this.captions.set([...this.captions(), c].slice(-3));
+      setTimeout(() => this.captions.set(this.captions().filter((x) => x.key !== c.key)), 9000);
+    }
   }
   leave() { this.room?.disconnect().catch(() => {}); this.step.set('left'); }
   initials(n: string) { return n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase(); }

@@ -1,9 +1,10 @@
 import {
-  Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Request, UploadedFile, UseGuards, UseInterceptors,
+  Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Request, Res, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { TeamChatCallsService } from './team-chat-calls.service';
 import { TeamChatMeetingsService } from './team-chat-meetings.service';
+import { TeamChatNotesService } from './team-chat-notes.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { TeamChatAiService } from './team-chat-ai.service';
 import { TeamChatAssistantService } from './team-chat-assistant.service';
@@ -237,4 +238,26 @@ export class TeamChatMeetGuestController {
   @Get('status/:secret') status(@Param('secret') secret: string) { return this.meet.guestStatus(secret); }
   @Get(':code') info(@Param('code') code: string) { return this.meet.guestInfo(code); }
   @Post(':code/knock') knock(@Param('code') code: string, @Body() b: any) { return this.meet.knock(code, b || {}); }
+}
+
+/** MIRA notes (22 Dec 2026): AI notetaker for MIRA Meet. */
+@Controller('team-chat/notes')
+@UseGuards(AuthGuard)
+export class TeamChatNotesController {
+  constructor(private readonly notes: TeamChatNotesService) {}
+  @Get() list(@Request() req) { return this.notes.list(req.user); }
+  @Post('ask') ask(@Request() req, @Body() b: any) { return this.notes.ask(req.user, b || {}); }
+  @Post('start/:meetingId') start(@Request() req, @Param('meetingId', ParseIntPipe) id: number) { return this.notes.start(req.user, id); }
+  @Get(':id') get(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.notes.get(req.user, id); }
+  @Get(':id/audio') async audio(@Request() req, @Param('id', ParseIntPipe) id: number, @Res() res: any) {
+    const file = await this.notes.audioFile(req.user, id);
+    res.setHeader('Content-Type', 'audio/webm'); res.setHeader('Cache-Control', 'private, no-store');
+    return res.sendFile(file);
+  }
+  @Post(':id/segment') @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 3 * 1024 * 1024, files: 1 } }))
+  segment(@Request() req, @Param('id', ParseIntPipe) id: number, @UploadedFile() file: Express.Multer.File, @Body() b: any) { return this.notes.segment(req.user, id, file, b || {}); }
+  @Post(':id/audio') @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024, files: 1 } }))
+  addAudio(@Request() req, @Param('id', ParseIntPipe) id: number, @UploadedFile() file: Express.Multer.File) { return this.notes.audio(req.user, id, file); }
+  @Post(':id/stop') stop(@Request() req, @Param('id', ParseIntPipe) id: number) { return this.notes.stop(req.user, id); }
+  @Post(':id/share') share(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.notes.share(req.user, id, b?.userIds); }
 }

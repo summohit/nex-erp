@@ -34,7 +34,7 @@ export class MeetingsService {
   suggest(b: { userIds: number[]; startAt: string; durationMin: number; excludeId?: number | null }) { return this.http.post<string[]>(`${this.api}/suggest`, b); }
   lookup(code: string, passcode: string) { return this.http.post<Meeting>(`${this.api}/lookup`, { code, passcode }); }
   // guests (no login)
-  guestInfo(code: string) { return this.http.get<{ title: string; hostName: string; companyName: string | null; scheduled: boolean; nextAt: string | null; durationMin: number }>(`${environment.apiUrl}/meet-guest/${encodeURIComponent(code)}`); }
+  guestInfo(code: string) { return this.http.get<{ title: string; hostName: string; companyName: string | null; scheduled: boolean; nextAt: string | null; durationMin: number; notesOn?: boolean }>(`${environment.apiUrl}/meet-guest/${encodeURIComponent(code)}`); }
   knock(code: string, name: string, passcode: string) { return this.http.post<{ secret: string; status: string }>(`${environment.apiUrl}/meet-guest/${encodeURIComponent(code)}/knock`, { name, passcode }); }
-  guestStatus(secret: string) { return this.http.get<{ status: string; token?: string; url?: string; title?: string }>(`${environment.apiUrl}/meet-guest/status/${encodeURIComponent(secret)}`); }
+  guestStatus(secret: string) { return this.http.get<{ status: string; token?: string; url?: string; title?: string; notesOn?: boolean }>(`${environment.apiUrl}/meet-guest/status/${encodeURIComponent(secret)}`); }
 }

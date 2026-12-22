@@ -20,6 +20,7 @@
             <button type="button" [class.off]="!micOn()" (click)="micOn.set(!micOn())"><svg *ngIf="micOn()" lucideMic size="18"></svg><svg *ngIf="!micOn()" lucideMicOff size="18"></svg>{{ micOn() ? 'Mic on' : 'Mic off' }}</button>
             <button type="button" [class.off]="!camOn()" (click)="camOn.set(!camOn())"><svg *ngIf="camOn()" lucideVideo size="18"></svg><svg *ngIf="!camOn()" lucideVideoOff size="18"></svg>{{ camOn() ? 'Camera on' : 'Camera off' }}</button>
           </div>
+          <p class="g-notes" *ngIf="notesOn()"><i></i>MIRA notes is on. This meeting is being recorded and transcribed. By joining you agree to be recorded.</p>
           <p class="g-err" *ngIf="err()">{{ err() }}</p>
           <button type="button" class="g-btn" (click)="ask()">Ask to join</button>
           <button type="button" class="g-link" *ngIf="loggedIn()" (click)="joinAsMe()">I work here: join with my MIRA account</button>
@@ -41,7 +42,8 @@
   </ng-container>
 
   <ng-container *ngIf="step() === 'in'">
-    <header class="g-top"><b>{{ info()?.title }}</b><span>Guest</span></header>
+    <header class="g-top"><b>{{ info()?.title }}</b><span>Guest</span><span class="g-rec" *ngIf="notesOn()" title="This meeting is being recorded and transcribed"><i></i>MIRA notes</span></header>
+    <div class="g-caps" *ngIf="notesOn() && captions().length" aria-live="polite"><p *ngFor="let c of captions()"><b>{{ c.name }}</b>{{ c.text }}</p></div>
     <div class="g-grid" [style.grid-template-columns]="'repeat(' + cols() + ', minmax(0, 1fr))'">
       <div class="g-cell" *ngFor="let t of tiles(); trackBy: trackTile" [class.speaking]="t.speaking">
         <video *ngIf="t.screen || t.video" [lkTrack]="t.screen || t.video" autoplay playsinline muted [class.mirror]="t.local && !t.screen"></video>

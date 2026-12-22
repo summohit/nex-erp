@@ -632,7 +632,7 @@
       <div class="new-empty"><img [src]="chatIcon" alt="" width="160" height="160"><h3>Welcome to MIRA Chat</h3><p>Pick a chat on the left, or start a new one.</p>
         <button type="button" class="btn-primary" (click)="startCompose()">New chat</button></div>
     </main>
-    <app-meet *ngIf="page() === 'meet'" [focusId]="meetFocus()" [startTab]="meetTab()" [dark]="isDark()"></app-meet>
+    <app-meet *ngIf="page() === 'meet'" [focusId]="meetFocus()" [startTab]="meetTab()" [openNotes]="meetNotes()" [dark]="isDark()"></app-meet>
     <main class="chat-main" *ngIf="page() !== 'meet' && !composing() && !(page() === 'chats' && asstOpen()) && current() as c">
       <div class="conv-head">
         <button type="button" class="icon-btn mobile-back" title="Back to chats" aria-label="Back to chats" (click)="backToList()"><svg lucideArrowLeft size="18"></svg></button>
@@ -659,7 +659,14 @@
             <button type="button" title="Video call" aria-label="Video call" (click)="startCall(c, 'VIDEO')" [disabled]="calls.phase() !== 'idle'"><svg lucideVideo size="18"></svg></button>
             <button type="button" title="Audio call" aria-label="Audio call" (click)="startCall(c, 'AUDIO')" [disabled]="calls.phase() !== 'idle'"><svg lucidePhone size="17"></svg></button>
           </div>
-          <button type="button" class="box-btn ai-cu-btn" [class.loading]="catchUp()?.loading" *ngIf="c.member && !orgView()" [class.active]="!!catchUp()" title="Catch me up: MIRA AI summary" aria-label="Catch me up" (click)="catchUp() ? catchUp.set(null) : runCatchUp()"><svg lucideSparkles size="17"></svg><span>Catch me up</span></button>
+          <button type="button" class="box-btn ai-cu-btn" [class.loading]="catchUp()?.loading" *ngIf="c.member && !orgView()" [class.active]="!!catchUp()" title="Catch me up: MIRA AI summary" aria-label="Catch me up" (click)="catchUp() ? catchUp.set(null) : runCatchUp()">
+            <svg class="ai-star-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <defs><linearGradient id="miraAiGrad1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#6366f1"/><stop offset="55%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs>
+              <path fill="url(#miraAiGrad1)" d="M10.2 2.4c.3-.9 1.3-.9 1.6 0l1.5 4.4c.3.9 1 1.6 1.9 1.9l4.4 1.5c.9.3.9 1.3 0 1.6l-4.4 1.5c-.9.3-1.6 1-1.9 1.9l-1.5 4.4c-.3.9-1.3.9-1.6 0l-1.5-4.4c-.3-.9-1-1.6-1.9-1.9L2.4 11.8c-.9-.3-.9-1.3 0-1.6l4.4-1.5c.9-.3 1.6-1 1.9-1.9l1.5-4.4z"/>
+              <path fill="url(#miraAiGrad1)" opacity=".88" d="M18.6 14.5c.2-.5.8-.5 1 0l.6 1.7c.1.4.4.7.8.8l1.7.6c.5.2.5.8 0 1l-1.7.6c-.4.1-.7.4-.8.8l-.6 1.7c-.2.5-.8.5-1 0l-.6-1.7c-.1-.4-.4-.7-.8-.8l-1.7-.6c-.5-.2-.5-.8 0-1l1.7-.6c.4-.1.7-.4.8-.8l.6-1.7z"/>
+            </svg>
+            <span>Catch me up</span>
+          </button>
           <button type="button" class="box-btn" [class.active]="findOpen()" title="Search in this chat" (click)="toggleFind()"><svg lucideSearch size="17"></svg></button>
           <button type="button" class="box-btn" [class.active]="showSide()" title="Chat details" (click)="showSide.set(!showSide())"><svg lucidePanelRight size="18"></svg></button>
         </div>
@@ -1195,7 +1202,15 @@
                 <div class="compose-line" [hidden]="recording()" [class.ai-busy]="rewriting()" [class.tall]="composeTall()">
                   <textarea #box rows="1" [(ngModel)]="draft" (ngModelChange)="onDraftInput()" (click)="onDraftInput()" (keydown)="onKey($event)" (paste)="onPaste($event)" placeholder="Type a message or drop a file…" aria-label="Message"></textarea>
                   <span class="ai-rw-wrap">
-                    <button type="button" class="icon-btn" [class.active]="rewriteOpen()" [class.spin]="rewriting()" [disabled]="rewriting()" title="Rewrite with MIRA AI" aria-label="Rewrite with MIRA AI" (click)="rewriteOpen.set(!rewriteOpen())"><svg lucideWandSparkles size="19"></svg></button>
+                    <button type="button" class="icon-btn ai-rw-btn" [class.active]="rewriteOpen()" [class.spin]="rewriting()" [disabled]="rewriting()" title="Rewrite with MIRA AI" aria-label="Rewrite with MIRA AI" (click)="rewriteOpen.set(!rewriteOpen())">
+                      <svg class="ai-wand-svg" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+                        <defs><linearGradient id="miraAiGrad2" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#6366f1"/><stop offset="55%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#ec4899"/></linearGradient></defs>
+                        <path fill="url(#miraAiGrad2)" d="M4.2 19.8a1.5 1.5 0 0 1 0-2.12l9.4-9.4a1.5 1.5 0 0 1 2.12 0l.01.01a1.5 1.5 0 0 1 0 2.12l-9.4 9.4a1.5 1.5 0 0 1-2.13-.01z"/>
+                        <path fill="url(#miraAiGrad2)" d="M16.6 2.2c.22-.65 1.08-.65 1.3 0l.75 2.2c.16.47.53.84 1 1l2.2.75c.65.22.65 1.08 0 1.3l-2.2.75c-.47.16-.84.53-1 1l-.75 2.2c-.22.65-1.08.65-1.3 0l-.75-2.2c-.16-.47-.53-.84-1-1l-2.2-.75c-.65-.22-.65-1.08 0-1.3l2.2-.75c.47-.16.84-.53 1-1l.75-2.2z"/>
+                        <circle cx="8.5" cy="5.5" r="1.25" fill="#8b5cf6" opacity=".85"/>
+                        <circle cx="19" cy="14.5" r="1.1" fill="#ec4899" opacity=".8"/>
+                      </svg>
+                    </button>
                     <div class="ai-rw-scrim" *ngIf="rewriteOpen()" (click)="rewriteOpen.set(false)"></div>
                     <span class="ai-rw-menu" *ngIf="rewriteOpen()" role="menu">
                       <span class="ai-rw-head"><span class="ai-cu-ic"><svg lucideWandSparkles size="14"></svg></span><span><b>Rewrite with MIRA AI</b><small>{{ draft.trim() ? 'Pick how to change your message' : 'Type a message first' }}</small></span></span>

@@ -18,6 +18,10 @@
       <span class="mt-nav-ic"><svg lucideCalendarDays size="16"></svg></span>
       <span class="mt-nav-lbl">Calendar view</span>
     </button>
+    <button type="button" [class.on]="tab() === 'notes'" (click)="setTab('notes')">
+      <span class="mt-nav-ic"><svg lucideNotebookPen size="16"></svg></span>
+      <span class="mt-nav-lbl">MIRA notes</span>
+    </button>
     <button type="button" [class.on]="tab() === 'cancelled'" (click)="setTab('cancelled')">
       <span class="mt-nav-ic"><svg lucideTrash2 size="16"></svg></span>
       <span class="mt-nav-lbl">Cancelled</span>
@@ -26,7 +30,8 @@
   </nav>
 
   <section class="mt-main">
-    <div class="mt-actions">
+    <app-meet-notes *ngIf="tab() === 'notes'" [openId]="notesId"></app-meet-notes>
+    <div class="mt-actions" *ngIf="tab() !== 'notes'">
       <button type="button" class="mt-big primary" (click)="openCreate(tab() !== 'links')">
         <span class="mt-big-ic">
           <svg *ngIf="tab() === 'links'" lucideLink size="20"></svg>

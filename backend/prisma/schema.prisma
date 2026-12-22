@@ -6344,6 +6344,7 @@ model TeamChatMeeting {
   invites            TeamChatMeetingInvite[]
   guests             TeamChatMeetingGuest[]
   attendance         TeamChatMeetingAttendance[]
+  noteSessions       TeamChatMeetingNote[]
 
   @@index([companyId, hostId])
   @@index([startAt])
@@ -6393,4 +6394,41 @@ model TeamChatMeetingGuest {
   decidedAt DateTime?
 
   @@index([meetingId, status])
+}
+
+/// MIRA notes (22 Dec 2026): AI notetaker for MIRA Meet. The host switches it on; audio kept 30 days, notes forever.
+model TeamChatMeetingNote {
+  id             Int                       @id @default(autoincrement())
+  meetingId      Int
+  meeting        TeamChatMeeting           @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  companyId      Int
+  startedById    Int
+  startedAt      DateTime                  @default(now())
+  endedAt        DateTime?
+  status         String                    @default("RECORDING") // RECORDING, PROCESSING, READY, FAILED
+  audioPath      String?
+  audioBytes     Int?
+  audioDeletedAt DateTime?
+  summary        Json?                     // { summary, decisions[], questions[], actions[{ text, owner, ownerUserId }] }
+  attendeeIds    String                    @default("") // comma separated user ids who were in the meeting
+  error          String?
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+  lines          TeamChatMeetingNoteLine[]
+
+  @@index([meetingId])
+  @@index([companyId, startedAt])
+}
+
+model TeamChatMeetingNoteLine {
+  id            Int                 @id @default(autoincrement())
+  noteId        Int
+  note          TeamChatMeetingNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  atMs          Int                 // time into the notes, in ms
+  speakerUserId Int?
+  speakerName   String
+  text          String
+  createdAt     DateTime            @default(now())
+
+  @@index([noteId, atMs])
 }
