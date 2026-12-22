@@ -1,3 +1,4 @@
+import { ProjectsService } from '../services/projects';
 import { finalize } from 'rxjs';
 import type { CatchUp } from '../services/team-chat.service';
 import { MeetComponent } from './meet/meet';
@@ -10,7 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
-  LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
+  LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideListPlus, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
   LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
   LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
   LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
@@ -76,7 +77,7 @@ export interface ViewPerson { id: number; name: string; initials: string; design
   host: { '[class.dark]': 'isDark()', '(document:keydown.escape)': 'onDocEsc()', '(document:keydown)': 'onDocKey($event)' },
   imports: [
 MeetComponent,     CommonModule, FormsModule, DatePresetFilterComponent,
-    LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
+    LucideAtSign, LucideUser, LucideSettings, LucidePalette, LucideCircleDot, LucideInfo, LucideListPlus, LucideCalendar, LucideKeyboard, LucidePanelLeft, LucideList, LucideMonitor, LucideChartColumn, LucideArrowLeft, LucideRotateCcw, LucideExternalLink, LucideVolume2, LucideVolumeX, LucideBell, LucideCheck, LucideCheckCheck, LucideChevronDown, LucideDownload, LucideEllipsis,
     LucideFileText, LucideFiles, LucideFilter, LucideImage, LucideLayoutGrid, LucideMessageCircle, LucidePaperclip,
     LucidePencil, LucidePhone, LucidePin, LucideReply, LucideSearch, LucideSendHorizontal, LucideShieldCheck,
     LucideSmile, LucideSquarePen, LucideTrash2, LucideType, LucideUserPlus, LucideUsers, LucideUsersRound,
@@ -99,6 +100,7 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private api = inject(TeamChatService);
+  private projectsApi = inject(ProjectsService);
   private live = inject(NotificationsService);
   private destroyRef = inject(DestroyRef);
 
@@ -214,6 +216,8 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   sending = signal(false);
   allPeople = signal<TcPerson[]>([]);
   onlineIds = signal<Set<number>>(new Set());
+  /** Who is on a call or in a meeting now (22 Dec 2026): shown as "On a call", like Teams. */
+  inCallMap = signal<Record<number, 'call' | 'meeting'>>({});
   typing = signal<Map<number, { userId: number; until: number }>>(new Map());
 
   currentId = signal<number | null>(null);
@@ -740,6 +744,39 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
     { key: 'EVERY_N_DAYS', label: 'Every N days' },
   ];
 
+  /** Message → Task (22 Dec 2026): pick a project here, then the project page opens with its full Create Task form filled in. */
+  taskFor = signal<TcMessage | null>(null);
+  taskProjects = signal<{ id: number; name: string; code?: string }[] | null>(null);
+  taskQuery = '';
+  taskLastProject = computed(() => Number(localStorage.getItem('miraChatTaskProject:' + (this.current()?.id ?? '')) || 0));
+  taskProjectList() {
+    const q = this.taskQuery.trim().toLowerCase(), all = this.taskProjects() || [], last = this.taskLastProject();
+    const list = q ? all.filter(p => `${p.name} ${p.code || ''}`.toLowerCase().includes(q)) : all;
+    return [...list].sort((a, b) => (b.id === last ? 1 : 0) - (a.id === last ? 1 : 0));
+  }
+  openMakeTask(m: TcMessage) {
+    this.taskFor.set(m); this.taskQuery = '';
+    if (!this.taskProjects()) {
+      this.projectsApi.getProjects().subscribe({
+        next: (rows: any[]) => this.taskProjects.set((rows || []).filter(p => !p.archived && p.status !== 'ARCHIVED').map(p => ({ id: p.id, name: p.name, code: p.code }))),
+        error: (e) => { this.taskProjects.set([]); this.fail(e); },
+      });
+    }
+  }
+  makeTaskIn(projectId: number) {
+    const m = this.taskFor(), c = this.current();
+    if (!m || !c) return;
+    const plain = String(m.text || '').replace(/[*_~`#>]/g, '').trim();
+    const first = plain.split('\n').find(l => l.trim()) || 'Task from chat';
+    const who = this.isMe(m) ? 'me' : this.person(m.senderId).name;
+    const link = `${location.origin}/chat?c=${c.id}&m=${m.id}`;
+    const description = `${this.html(m.text || '')}<p><br></p><p><em>From MIRA Chat — ${who}, ${new Date(m.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</em> · <a href="${link}" target="_blank">Open message</a></p>`;
+    const key = 'miraChatTask:' + Date.now().toString(36);
+    localStorage.setItem(key, JSON.stringify({ title: first.slice(0, 120), description, convId: c.id, msgId: m.id }));
+    localStorage.setItem('miraChatTaskProject:' + c.id, String(projectId));
+    this.taskFor.set(null);
+    window.open(`/projects/${projectId}?newTask=${encodeURIComponent(key)}`, '_blank');
+  }
   openRemind(m: TcMessage) {
     const existing = this.msgReminder(m.id);
     if (existing) { this.openEditReminder(existing); return; }
@@ -1181,6 +1218,7 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
 
     const syncPeople = () => this.api.people().subscribe({ next: p => {
       this.allPeople.set(p); this.onlineIds.set(new Set(p.filter(x => x.online).map(x => x.userId)));
+      this.inCallMap.set(Object.fromEntries(p.filter(x => x.inCall).map(x => [x.userId, x.inCall!])));
       this.statusMap.set(new Map(p.map(x => [x.userId, { status: x.status || 'AUTO', statusMessage: x.statusMessage || null, statusUntil: x.statusUntil || null }])));
       const wm = new Map<number, { state: string; label: string }>();
       for (const x of p) if (x.workState && x.workLabel) wm.set(x.userId, { state: x.workState, label: x.workLabel });
@@ -1372,6 +1410,7 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
     // Calls list stays current when a call ends.
     if (e.kind === 'call' && e.what === 'ended') this.loadCalls();
     switch (e.kind) {
+      case 'oncall': this.inCallMap.set(e.inCall || {}); break;
       case 'presence': {
         const s = new Set(this.onlineIds()); e.online ? s.add(e.userId) : s.delete(e.userId); this.onlineIds.set(s); break;
       }
@@ -1507,6 +1546,7 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
   presenceOf(userId: number): Presence {
     const me = userId === this.meId();
     const st = me ? this.myStatus().status : this.statusFor(userId).status;
+    if (this.inCallMap()[userId]) return 'busy';
     if (!me && !this.onlineIds().has(userId)) return 'offline';
     if (st === 'AUTO' && this.workMap().get(userId)?.state === 'ON_LEAVE') return 'away';
     return STATUS_OPTIONS.find(o => o.key === st)?.cls || 'online';
@@ -1519,6 +1559,7 @@ export class ChatShellComponent implements OnInit, OnDestroy, DoCheck {
     const st = this.statusFor(userId).status;
     const w = this.workMap().get(userId);
     const p = this.presenceOf(userId);
+    if (this.inCallMap()[userId]) return this.inCallMap()[userId] === 'meeting' ? 'In a meeting' : 'On a call';
     if (st === 'AUTO' && w?.state === 'ON_LEAVE') return w.label;
     if (p === 'offline') return st === 'AUTO' && w?.state === 'CLOCKED_OUT' ? 'Clocked out' : 'Offline';
     if (st === 'AUTO' && w?.state === 'ONSITE') return 'Available · On-site';

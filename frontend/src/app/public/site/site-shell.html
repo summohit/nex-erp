@@ -5,7 +5,7 @@
     <nav class="links" aria-label="Main">
       <div class="has-menu" (mouseenter)="setMenu(true)" (mouseleave)="setMenu(false)">
         <button type="button" class="link" [attr.aria-expanded]="menuOpen()" (click)="setMenu(!menuOpen())">
-          Products <svg class="caret" [class.up]="menuOpen()" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Features <svg class="caret" [class.up]="menuOpen()" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         @if (menuOpen()) {
           <div class="mega" role="menu">
@@ -40,138 +40,13 @@
                 </div>
               }
             </div>
-            @for (pv of [activePreview()]; track pv.key) {
-              <aside class="mega-side">
-                <div class="ms-head">
-                  <span class="ms-tag"><i></i>{{ pv.tag }}</span>
-                  <span class="ms-ico"><site-icon [name]="pv.icon" [size]="15" /></span>
-                </div>
-                <h4>{{ pv.title }}</h4>
 
-                <!-- Miniature product window mockup per hovered link -->
-                <div class="ms-win">
-                  <div class="mw-top">
-                    <span class="mw-ws"><img src="/mira-small-logo.png" alt="" />{{ pv.winTitle }}</span>
-                    <em class="mw-badge" [class.soon]="pv.soon">{{ pv.winBadge }}</em>
-                  </div>
-                  <div class="mw-body">
-                    @switch (pv.key) {
-                      @case ('vault') {
-                        <div class="mw-vault">
-                          <div class="mw-vr on"><i class="ft r">PDF</i><span><b>Leave Policy 2027</b><small>Everyone · v4</small></span><em class="ok">Live</em></div>
-                          <div class="mw-vr"><i class="ft b">DOCX</i><span><b>Travel Allowance</b><small>Field staff · v2</small></span><em class="am">Review</em></div>
-                          <div class="mw-vr"><i class="ft g">XLSX</i><span><b>Holiday List · Noida</b><small>Noida · v1</small></span><em class="ok">Live</em></div>
-                          <div class="mw-wm"><site-icon name="lock" [size]="11" /> Watermarked · Karan Shah · EMP0142</div>
-                        </div>
-                      }
-                      @case ('hrms') {
-                        <div class="mw-list">
-                          <div class="mw-r"><i class="av">A</i><span><b>Ananya Rao</b><small>Engineering</small></span><em class="ok">Active</em></div>
-                          <div class="mw-r"><i class="av a">K</i><span><b>Karan Shah</b><small>Sales · Onboarding</small></span><em class="bl">Review</em></div>
-                          <div class="mw-r"><i class="av g">M</i><span><b>Meera Nair</b><small>Finance</small></span><em class="ok">Active</em></div>
-                          <div class="mw-bar"><span>Profiles verified</span><i><u style="width:94%"></u></i><b>94%</b></div>
-                        </div>
-                      }
-                      @case ('attendance') {
-                        <div class="mw-kpis">
-                          <div><small>Present</small><b>142</b></div>
-                          <div><small>Late</small><b class="am">2</b></div>
-                          <div><small>Leave</small><b class="gr">6</b></div>
-                        </div>
-                        <div class="mw-list">
-                          <div class="mw-r"><i class="av">K</i><span><b>Karan Shah</b><small>GPS · 09:41 AM</small></span><em class="ok">In</em></div>
-                          <div class="mw-r"><i class="av g">M</i><span><b>Meera Nair</b><small>Biometric · 09:28</small></span><em class="ok">In</em></div>
-                        </div>
-                      }
-                      @case ('payroll') {
-                        <div class="mw-pay-h"><span>Net payout · Dec</span><b>₹68.2L</b></div>
-                        <div class="mw-slip">
-                          <div><span>Basic + HRA</span><b>₹48,000</b></div>
-                          <div><span>Allowances</span><b>₹7,600</b></div>
-                          <div><span>PF &amp; TDS</span><b class="neg">−₹3,840</b></div>
-                          <div class="tot"><span>Karan Shah · Net</span><b>₹51,760</b></div>
-                        </div>
-                      }
-                      @case ('recruitment') {
-                        <div class="mw-kpis">
-                          <div><small>Applied</small><b>214</b></div>
-                          <div><small>Interview</small><b class="bl">12</b></div>
-                          <div><small>Offers</small><b class="gr">3</b></div>
-                        </div>
-                        <div class="mw-list">
-                          <div class="mw-r on"><i class="av g">P</i><span><b>Priya Menon</b><small>6 yrs · Top match</small></span><em class="ok">Offer</em></div>
-                          <div class="mw-r"><i class="av">R</i><span><b>Rohan Das</b><small>4 yrs · Noida</small></span><em class="bl">Round 2</em></div>
-                        </div>
-                      }
-                      @case ('projects') {
-                        <div class="mw-list">
-                          <div class="mw-r"><i class="dot bl"></i><span><b>HVAC Commissioning</b><small>PRJ/1225/04 · 14h</small></span><em class="bl">Doing</em></div>
-                          <div class="mw-r"><i class="dot gr"></i><span><b>Panel Wiring Audit</b><small>PRJ/1225/02 · 8h</small></span><em class="ok">Done</em></div>
-                          <div class="mw-r"><i class="dot am"></i><span><b>Fix Snag List</b><small>PRJ/1225/04 · 5h</small></span><em class="am">High</em></div>
-                          <div class="mw-bar"><span>Sprint hours</span><i><u style="width:78%"></u></i><b>184h</b></div>
-                        </div>
-                      }
-                      @case ('field-visits') {
-                        <div class="mw-map">
-                          <svg viewBox="0 0 240 62" aria-hidden="true">
-                            <path d="M16 46 C 58 14, 96 52, 142 22 S 196 36, 224 14" fill="none" stroke="#1a73e8" stroke-width="2.5" stroke-dasharray="4 3" stroke-linecap="round"/>
-                            <circle cx="16" cy="46" r="4.5" fill="#1fb370"/>
-                            <circle cx="142" cy="22" r="4.5" fill="#1a73e8"/>
-                            <circle cx="224" cy="14" r="5" fill="#e3912b"/>
-                          </svg>
-                          <div class="mw-map-f"><span>Noida Sector 62 → Okhla</span><b>14.2 km · ₹128</b></div>
-                        </div>
-                        <div class="mw-r"><i class="av a">K</i><span><b>Live check-in photo</b><small>Verified · 11:20 AM</small></span><em class="ok">Logged</em></div>
-                      }
-                      @case ('crm') {
-                        <div class="mw-pay-h"><span>Open pipeline</span><b>₹18.4L</b></div>
-                        <div class="mw-list">
-                          <div class="mw-r"><i class="dot bl"></i><span><b>Apex Infra</b><small>QT-204 · Proposal</small></span><b>₹6.8L</b></div>
-                          <div class="mw-r"><i class="dot gr"></i><span><b>Metro Grid</b><small>QT-198 · Won</small></span><b>₹9.2L</b></div>
-                          <div class="mw-r"><i class="dot am"></i><span><b>Kaveri Tech</b><small>Follow-up today</small></span><b>₹2.4L</b></div>
-                        </div>
-                      }
-                      @case ('mobile') {
-                        <div class="mw-phone">
-                          <div class="mp-top"><span>09:41 AM</span><em>GPS Verified</em></div>
-                          <div class="mp-card">
-                            <b>Clocked in · General</b>
-                            <small>CL 6/10 · SL 8/8 · 2 approvals</small>
-                          </div>
-                          <div class="mp-pills"><span>Clock-in</span><span>Approvals</span><span>Vault</span></div>
-                        </div>
-                      }
-                      @default {
-                        <div class="mw-kpis">
-                          <div><small>Attendance</small><b>142</b></div>
-                          <div><small>Leave</small><b class="bl">6</b></div>
-                          <div><small>Payroll</small><b class="gr">₹68.2L</b></div>
-                        </div>
-                        <div class="mw-list">
-                          <div class="mw-r"><i class="ft r">PDF</i><span><b>Leave Policy 2027</b><small>Document Vault · v4</small></span><em class="ok">Live</em></div>
-                          <div class="mw-r"><i class="av">A</i><span><b>3 joiners onboarding</b><small>HRMS · Ready</small></span><em class="bl">Review</em></div>
-                        </div>
-                      }
-                    }
-                  </div>
-                </div>
-
-                <div class="ms-foot">
-                  @if (pv.slug) {
-                    <a class="ms-cta" [routerLink]="['/product', pv.slug]" (click)="setMenu(false)">
-                      {{ pv.ctaLabel }} <site-icon name="arrow" [size]="14" />
-                    </a>
-                  } @else {
-                    <a class="ms-cta" href="#" (click)="setMenu(false); demo.open($event)">
-                      {{ pv.ctaLabel }} <site-icon name="arrow" [size]="14" />
-                    </a>
-                  }
-                </div>
-              </aside>
-            }
           </div>
         }
       </div>
+      <a class="link" routerLink="/product/chat">Chat</a>
+      <a class="link" routerLink="/product/vault">Vault</a>
+      <a class="link" routerLink="/product/mobile">Mobile</a>
       <a class="link" routerLink="/security-overview">Security</a>
     </nav>
 
@@ -197,8 +72,11 @@
       @if (mobilePanel() === 'main') {
         <nav class="mm-main">
           <button type="button" class="mm-row" (click)="mobilePanel.set('products')">
-            Products <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Features <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
+          <a class="mm-row" routerLink="/product/chat">Chat</a>
+          <a class="mm-row" routerLink="/product/vault">Vault</a>
+          <a class="mm-row" routerLink="/product/mobile">Mobile</a>
           <a class="mm-row" routerLink="/security-overview">Security</a>
           <a class="mm-row" routerLink="/connect-with-sales">Connect with sales</a>
           <a class="mm-row" href="#" (click)="mobileOpen.set(false); demo.open($event)">Get a demo</a>
@@ -206,7 +84,7 @@
       } @else {
         <button type="button" class="mm-back" (click)="mobilePanel.set('main')">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Products
+          Features
         </button>
         <div class="mm-sub">
           @for (g of groups; track g.title) {

@@ -160,6 +160,23 @@ export class MeetComponent implements OnInit {
     if (d.toDateString() === tm.toDateString()) return 'Tomorrow';
     return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   }
+  /** A guest's readable name: "priya.sharma@acme.com" → "Priya Sharma". */
+  guestName(n?: string | null) {
+    const v = String(n || '').trim();
+    if (!v.includes('@')) return v || 'Guest';
+    return v.split('@')[0].split(/[._\-+]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Guest';
+  }
+  /** Two letters for a guest: "Priya Sharma" → PS, "pritishagnihotriwork@…" → PR. */
+  guestInitials(n?: string | null) {
+    const g = this.guestName(n), w = g.split(/\s+/).filter(Boolean);
+    return (w.length > 1 ? w[0][0] + w[1][0] : g.slice(0, 2)).toUpperCase();
+  }
+  guestBg(n?: string | null) { return this.guestColor(n); }
+  private guestColor(n?: string | null) {
+    const c = ['#0ea5e9', '#8b5cf6', '#f59e0b', '#10b981', '#ec4899', '#6366f1'];
+    let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return c[h % c.length];
+  }
   initials(n?: string | null) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase(); }
 
   // ── join with ID ──
@@ -278,7 +295,9 @@ export class MeetComponent implements OnInit {
   private esc(s: any) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!)); }
   private avHtml(i: { name: string; avatarUrl: string | null; userId: number | null }) {
     return i.avatarUrl ? `<img class="mt-gav" src="${this.esc(i.avatarUrl)}" alt="" title="${this.esc(i.name)}">`
-      : `<span class="mt-gav" title="${this.esc(i.name)}">${i.userId ? this.esc(this.initials(i.name)) : '✉'}</span>`;
+      : i.userId ? `<span class="mt-gav" title="${this.esc(i.name)}">${this.esc(this.initials(i.name))}</span>`
+      // Guest from outside the company (22 Dec 2026): initials from the name or email, a colour of their own and a "Guest" tag.
+      : `<span class="mt-gav guest" style="background:${this.guestColor(i.name)}" title="${this.esc(this.guestName(i.name))} · Guest">${this.esc(this.guestInitials(i.name))}</span>`;
   }
   private pill(text: string, tone: string) { return `<span class="mt-gpill t-${tone}"><i></i>${this.esc(text)}</span>`; }
   private ico(act: string, label: string, svg: string, tone = '') {
@@ -320,7 +339,7 @@ export class MeetComponent implements OnInit {
     if (e.column.getColId() === 'act') return;
     this.detail.set({ m, at: m.nextAt || m.startAt || m.createdAt });
   }
-  inviteNames(m: Meeting) { const n = m.invites.map((i) => (i.name || '').split(' ')[0]); return n.length > 3 ? `${n.slice(0, 3).join(', ')} +${n.length - 3}` : n.join(', '); }
+  inviteNames(m: Meeting) { const n = m.invites.map((i) => (i.userId ? (i.name || '') : this.guestName(i.name)).split(' ')[0]); return n.length > 3 ? `${n.slice(0, 3).join(', ')} +${n.length - 3}` : n.join(', '); }
   rsvpWord(r?: string | null) { return r === 'ACCEPTED' ? 'Accepted' : r === 'MAYBE' ? 'Maybe' : r === 'DECLINED' ? 'Declined' : 'No answer'; }
   rsvpLine(m: Meeting) {
     const c = m.rsvpCounts; if (!c) return '';

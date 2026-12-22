@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { inCallMap } from './team-chat-oncall';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { PushService } from '../notifications/push/push.service';
 import { storeUploadedFile } from '../upload/store-uploaded-file';
@@ -68,15 +69,16 @@ export class TeamChatService implements OnModuleInit, OnModuleDestroy {
   /** Active employees who can be added to a chat. */
   async people(companyId: number) {
     await this.loadStatuses();
-    const [rows, work] = await Promise.all([
+    const [rows, work, inCall] = await Promise.all([
       this.prisma.employee.findMany({
         where: { companyId, isCompanyAccount: false, offboardingStatus: { not: 'SEPARATED' }, user: { status: 'ACTIVE' } },
         select: { id: true, userId: true, firstName: true, lastName: true, avatarUrl: true, designation: { select: { name: true } } },
         orderBy: { firstName: 'asc' },
       }),
       this.loadWorkState(companyId),
+      inCallMap(this.prisma, companyId).catch(() => ({} as Record<number, 'call' | 'meeting'>)),
     ]);
-    return rows.map((e) => this.personOut(e, work.get(e.id)));
+    return rows.map((e) => ({ ...this.personOut(e, work.get(e.id)), inCall: inCall[e.userId] || null }));
   }
 
   /** Today's live Attendance & approved Leave state per employee (IST) for auto-presence. */
@@ -956,6 +958,22 @@ export class TeamChatService implements OnModuleInit, OnModuleDestroy {
     const url = target.toString();
     try {
       const projM = p.match(/^\/projects\/(\d+)$/);
+      // 22 Dec 2026: a task link (/projects/:id?task=:issueId) — "Make a task" from a chat message.
+      const taskId = projM ? Number(target.searchParams.get('task') || 0) : 0;
+      if (projM && taskId) {
+        const t = await (this.prisma as any).issue.findFirst({
+          where: { id: taskId, companyId: u.companyId, projectId: Number(projM[1]) },
+          select: { key: true, title: true, approvalState: true, dueDate: true, column: { select: { name: true } },
+            assignee: { select: { firstName: true, lastName: true } }, project: { select: { name: true } } },
+        });
+        if (t) {
+          const waiting = /^PENDING/.test(t.approvalState || '');
+          const who = t.assignee ? `${t.assignee.firstName || ''} ${t.assignee.lastName || ''}`.trim() : 'Unassigned';
+          const due = t.dueDate ? ` · Due ${new Date(t.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}` : '';
+          return { url, site: `MIRA · Task ${t.key}`, title: t.title, description: `${t.project?.name || 'Project'} · ${who}${due}`, image: null, mira: true, module: 'task',
+            badge: t.approvalState === 'REJECTED' ? 'Rejected' : waiting ? 'Waiting for approval' : (t.column?.name || null) };
+        }
+      }
       if (projM) {
         const pr = await (this.prisma as any).project.findFirst({ where: { id: Number(projM[1]), companyId: u.companyId }, select: { name: true, code: true, status: true } });
         if (pr) return { url, site: 'MIRA · Project', title: pr.name, description: pr.code ? `Project ${pr.code}` : 'Project workspace', image: null, mira: true, module: 'project', badge: pr.status || null };

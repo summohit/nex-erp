@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { randomBytes, randomInt, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { inCallMap } from './team-chat-oncall';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MailService } from '../mail/mail.service';
@@ -206,6 +207,19 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     return this.out(m, u.sub);
   }
 
+  /** Add people while the meeting is on (22 Dec 2026): company people get a bell + chat message + email, guests an email. */
+  async addPeople(u: ChatUser, id: number, body: any) {
+    const before = await this.mine(u, id, true);
+    const had = new Set(before.invites.map((i) => (i.userId ? 'u' + i.userId : 'e' + i.email)));
+    const userIds = (await this.validUsers(u, body?.userIds)).filter((x) => !had.has('u' + x));
+    const emails = this.validEmails(body?.emails).filter((x) => !had.has('e' + x));
+    if (!userIds.length && !emails.length) throw new BadRequestException('They are already invited.');
+    await this.prisma.teamChatMeetingInvite.createMany({ data: [...userIds.map((userId) => ({ meetingId: id, userId })), ...emails.map((email) => ({ meetingId: id, email }))] });
+    const m = await this.prisma.teamChatMeeting.findUnique({ where: { id }, include: { invites: true } });
+    await this.announce(u, m, userIds, emails, true, null, false, true);
+    return { added: userIds.length + emails.length, meeting: this.out(m, u.sub) };
+  }
+
   async cancel(u: ChatUser, id: number, reason?: string) {
     const m = await this.mine(u, id, true);
     const why = String(reason || '').trim().slice(0, 500) || null;
@@ -241,7 +255,7 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Bell + email (with a calendar file) + optional card in a chat. */
-  private async announce(u: ChatUser, m: any, userIds: number[], emails: string[], sendEmail: boolean, postId: number | null, changed: boolean) {
+  private async announce(u: ChatUser, m: any, userIds: number[], emails: string[], sendEmail: boolean, postId: number | null, changed: boolean, liveNow = false) {
     const host = (await this.names([u.sub])).get(u.sub)?.name || 'Someone';
     const next = this.nextStart(m);
     const when = m.scheduled && next ? `${fmtIst(next)} IST · ${m.durationMin} min${m.repeat !== 'NONE' ? ' · ' + this.repeatText(m) : ''}` : 'Anytime';
@@ -257,6 +271,13 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     if (userIds.length) {
       const text = `📅 ${changed ? 'Meeting updated' : 'I scheduled a meeting with you'}: ${m.title}\n${when}\nJoin: ${this.link(m)}\nMeeting ID: ${m.code} · Passcode: ${m.passcode}`;
       for (const id of userIds) await this.dm(u, id, text).catch((e) => this.log.warn(`meeting dm: ${e?.message}`));
+      // Meeting is on now (22 Dec 2026): ring them with a Join / Decline card, like a Teams meeting invite.
+      let live = liveNow;
+      if (!live && !changed) live = ((await this.rooms().listParticipants(m.roomName).catch(() => [])) as any[]).length > 0;
+      if (live) {
+        const me = (await this.names([u.sub])).get(u.sub);
+        this.gateway.sendTeamChat(userIds, { kind: 'meet', what: 'invite', meetingId: m.id, title: m.title, hostName: me?.name || host, hostAvatar: me?.avatarUrl || null });
+      }
     }
   }
   /** Posts in the host's 1:1 chat with that person, creating the chat if they have never talked. */
@@ -298,14 +319,43 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
   }
   private async sendInvite(to: string, m: any, host: string, when: string, changed: boolean) {
     const link = this.link(m);
-    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:10px">
-      <p style="color:#64748b;font-size:13px;margin:0 0 6px">${changed ? 'Meeting updated' : 'You are invited'} · MIRA Meet</p>
-      <h2 style="margin:0 0 6px;color:#0f172a;font-size:20px">${esc(m.title)}</h2>
-      <p style="color:#334155;font-size:14px;margin:0 0 16px">${esc(when)}<br>Host: ${esc(host)}</p>
-      <a href="${esc(link)}" style="display:inline-block;background:#4f52b2;color:#fff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:600">Join the meeting</a>
-      <p style="color:#475569;font-size:13px;margin:18px 0 0">Meeting ID: <b>${esc(m.code)}</b> · Passcode: <b>${esc(m.passcode)}</b></p>
-      ${m.notes ? `<p style="color:#475569;font-size:13px;white-space:pre-wrap">${esc(m.notes)}</p>` : ''}
-      <p style="color:#94a3b8;font-size:12px;margin-top:18px">People outside the company wait in the lobby until the host lets them in.</p></div>`;
+    // Branded invite (22 Dec 2026): MIRA logo, clear details, one big Join button, a plain link as a fallback.
+    const row = (label: string, value: string) => `<tr><td style="padding:9px 0;width:120px;color:#64748b;font-size:13px;vertical-align:top">${label}</td><td style="padding:9px 0;color:#0f172a;font-size:14px;font-weight:600">${value}</td></tr>`;
+    const font = "font-family:'Segoe UI',Inter,Arial,sans-serif";
+    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:28px 12px;${font}"><tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden">
+    <tr><td style="padding:20px 28px;border-bottom:1px solid #eef2f6">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td><img src="${APP_URL}/mira-small-logo.png" alt="MIRA" height="30" style="display:block;height:30px;border:0"></td>
+        <td align="right"><span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600">MIRA Meet</span></td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="height:4px;background:linear-gradient(90deg,#1373e5,#16a34a);background-color:#1373e5;font-size:0;line-height:0">&nbsp;</td></tr>
+    <tr><td style="padding:28px 28px 8px">
+      <p style="margin:0 0 6px;color:#2563eb;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">${changed ? 'Meeting updated' : 'You are invited'}</p>
+      <h1 style="margin:0 0 6px;color:#0f172a;font-size:24px;line-height:1.25;font-weight:700">${esc(m.title)}</h1>
+      <p style="margin:0;color:#475569;font-size:14px">${esc(host)} has ${changed ? 'updated this meeting' : 'invited you to a meeting'}.</p>
+    </td></tr>
+    <tr><td style="padding:16px 28px 4px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #eef2f6;border-bottom:1px solid #eef2f6">
+        ${row('When', esc(when))}
+        ${row('Host', esc(host))}
+        ${row('Meeting ID', esc(m.code))}
+        ${row('Passcode', `<span style="font-family:Consolas,Menlo,monospace;letter-spacing:.04em">${esc(m.passcode)}</span>`)}
+      </table>
+    </td></tr>
+    ${m.notes ? `<tr><td style="padding:14px 28px 0"><div style="padding:12px 14px;border-radius:10px;background:#f8fafc;color:#334155;font-size:13.5px;line-height:1.55;white-space:pre-wrap">${esc(m.notes)}</div></td></tr>` : ''}
+    <tr><td align="center" style="padding:26px 28px 8px">
+      <a href="${esc(link)}" style="display:inline-block;background:#1373e5;color:#ffffff;text-decoration:none;padding:13px 34px;border-radius:10px;font-size:15px;font-weight:600">Join the meeting</a>
+    </td></tr>
+    <tr><td align="center" style="padding:6px 28px 24px">
+      <p style="margin:0;color:#94a3b8;font-size:12px">Or open this link: <a href="${esc(link)}" style="color:#2563eb;word-break:break-all">${esc(link)}</a></p>
+    </td></tr>
+    <tr><td style="padding:14px 28px;background:#f8fafc;border-top:1px solid #eef2f6;color:#64748b;font-size:12px;line-height:1.5">
+      ${m.scheduled ? 'A calendar file is attached, so you can add this meeting to Outlook or Google Calendar. ' : ''}People outside the company wait in the lobby until the host lets them in.
+    </td></tr>
+  </table>
+</td></tr></table>`;
     await this.mail.sendMeetingInvite({ to, subject: `${changed ? 'Updated: ' : 'Invitation: '}${m.title}${m.scheduled ? ' · ' + when.split(' · ')[0] : ''}`, html, ics: m.scheduled ? this.ics(m, host) : null });
   }
 
@@ -370,7 +420,8 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     const rooms = (await this.rooms().listRooms()).filter((r) => r.name.startsWith('meet-') && r.numParticipants > 0);
     const now = new Date();
     if (rooms.length) {
-      const meets = await this.prisma.teamChatMeeting.findMany({ where: { roomName: { in: rooms.map((r) => r.name) } }, select: { id: true, roomName: true } });
+      const meets = await this.prisma.teamChatMeeting.findMany({ where: { roomName: { in: rooms.map((r) => r.name) } }, select: { id: true, roomName: true, companyId: true } });
+      for (const m of meets) this.onCallSeen.set(m.companyId, this.onCallSeen.get(m.companyId) ?? '');
       for (const m of meets) {
         const ps = await this.rooms().listParticipants(m.roomName).catch(() => []);
         const open = await this.prisma.teamChatMeetingAttendance.findMany({ where: { meetingId: m.id, leftAt: null } });
@@ -388,7 +439,14 @@ export class TeamChatMeetingsService implements OnModuleInit, OnModuleDestroy {
     // Anyone not seen for 45 s has left.
     const stale = await this.prisma.teamChatMeetingAttendance.findMany({ where: { leftAt: null, lastSeenAt: { lt: new Date(+now - 45_000) } }, select: { id: true, lastSeenAt: true }, take: 500 });
     for (const r of stale) await this.prisma.teamChatMeetingAttendance.update({ where: { id: r.id }, data: { leftAt: r.lastSeenAt } });
+    // "In a meeting" status in MIRA Chat (22 Dec 2026): tell the company when the list changes.
+    for (const [companyId, before] of [...this.onCallSeen]) {
+      const map = await inCallMap(this.prisma, companyId), key = JSON.stringify(map);
+      if (key !== before) this.gateway.sendTeamChatCompany(companyId, { kind: 'oncall', inCall: map });
+      if (key === '{}') this.onCallSeen.delete(companyId); else this.onCallSeen.set(companyId, key);
+    }
   }
+  private onCallSeen = new Map<number, string>();
   /** Who joined, when and for how long: host and Super Admin only (decided 21 Dec 2026). One block per day the meeting ran. */
   async attendance(u: ChatUser, id: number) {
     const m = await this.prisma.teamChatMeeting.findFirst({ where: { id, companyId: u.companyId }, include: { invites: true } });

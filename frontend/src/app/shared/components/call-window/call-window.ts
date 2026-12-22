@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Track } from 'livekit-client';
 import {
   LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp,
-  LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, LucideLink, LucideUserX,
+  LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, LucideLink, LucideUserX, LucideMail, LucideShare, LucideChevronDown,
 } from '@lucide/angular';
 import { TeamChatService, TcPerson } from '../../../services/team-chat.service';
 import { TeamChatCallsService, fmt, CALL_EMOJIS, CallChatMsg } from '../../../services/team-chat-calls.service';
@@ -28,7 +28,7 @@ export class LkTrackDirective implements OnChanges, OnDestroy {
 @Component({
   selector: 'app-call-window',
   standalone: true,
-  imports: [CommonModule, LkTrackDirective, LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp, LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, LucideLink, LucideUserX, FormsModule],
+  imports: [CommonModule, LkTrackDirective, LucideMic, LucideMicOff, LucideVideo, LucideVideoOff, LucidePhone, LucidePhoneOff, LucideMonitorUp, LucideMinimize2, LucideMaximize2, LucideHand, LucideSettings, LucideUsers, LucideX, LucidePictureInPicture2, LucideSparkles, LucideVolume2, LucideMessageSquare, LucideSmilePlus, LucidePaperclip, LucideSendHorizontal, LucideDownload, LucideFile, LucideUserPlus, LucideSearch, LucideCheck, LucideSmile, LucideEllipsis, LucideArrowUp, LucideMaximize, LucideMinimize, LucideLink, LucideUserX, LucideMail, LucideShare, LucideChevronDown, FormsModule],
   templateUrl: './call-window.html',
   styleUrl: './call-window.css',
 })
@@ -52,6 +52,19 @@ export class CallWindowComponent {
   /** Grid columns for 1..25 people. */
   cols = computed(() => { const n = this.calls.tiles().length + this.ringTiles().length; return n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5; });
   showPeople = signal(false);
+  peopleQ = signal('');
+  lobbyOpen = signal(true);
+  inOpen = signal(true);
+  shownTiles = computed(() => { const q = this.peopleQ().trim().toLowerCase(); return this.calls.tiles().filter((t) => !q || t.name.toLowerCase().includes(q)); });
+  /** "Organiser" for the meeting host, "Guest" for people from outside, else nothing special. */
+  roleOf(t: { userId: number; id: string }) {
+    const m = this.calls.meeting();
+    if (m && t.userId === m.hostId) return 'Organiser';
+    if (/^guest-/.test(t.id) || !t.userId) return 'Guest';
+    return m ? 'Attendee' : 'In the call';
+  }
+  /** The guest who just knocked, while still waiting. */
+  knockGuest = computed(() => { const n = this.calls.knockName(); return n ? this.calls.lobby().find((g) => g.name === n) || null : null; });
   hands = computed(() => this.calls.tiles().filter((t) => t.hand).length);
   bars = [1, 2, 3];
   trackTile = (_: number, t: { id: string }) => t.id;
@@ -79,23 +92,64 @@ export class CallWindowComponent {
     const q = this.addQ().trim().toLowerCase(), on = this.onCallIds();
     return this.people().filter((p) => !on.has(p.userId) && (!q || (p.name + ' ' + (p.designation || '')).toLowerCase().includes(q))).slice(0, 60);
   });
+  togglePeoplePanel() {
+    const next = !this.showPeople();
+    if (next) {
+      this.addOpen.set(false);
+      if (this.calls.chatOpen()) this.calls.toggleChat();
+    }
+    this.showPeople.set(next);
+  }
+  toggleChatPanel() {
+    const next = !this.calls.chatOpen();
+    if (next) {
+      this.showPeople.set(false);
+      this.addOpen.set(false);
+    }
+    this.calls.toggleChat();
+  }
   openAdd() {
-    this.addOpen.set(!this.addOpen()); this.picked.set([]); this.addQ.set('');
+    const next = !this.addOpen();
+    if (next) {
+      this.showPeople.set(false);
+      if (this.calls.chatOpen()) this.calls.toggleChat();
+    }
+    this.addOpen.set(next); this.picked.set([]); this.addQ.set(''); this.guestEmails.set([]); this.emailDraft.set('');
     if (this.addOpen() && !this.people().length) this.chatApi.people().subscribe({ next: (r) => this.people.set(r || []), error: () => {} });
   }
   togglePick(id: number) { const p = this.picked(); this.picked.set(p.includes(id) ? p.filter((x) => x !== id) : [...p, id]); }
-  ringPicked() { this.calls.invite(this.picked()); this.picked.set([]); this.addOpen.set(false); }
+  ringPicked() {
+    if (this.calls.meeting()) { this.calls.addToMeeting(this.picked(), this.guestEmails()); this.guestEmails.set([]); }
+    else this.calls.invite(this.picked());
+    this.picked.set([]); this.addOpen.set(false);
+  }
+  // Guests by email, for meetings (22 Dec 2026)
+  guestEmails = signal<string[]>([]);
+  emailDraft = signal('');
+  emailOk = (e: string) => /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i.test(e.trim());
+  addEmail() {
+    const parts = this.emailDraft().split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const good = parts.filter(this.emailOk), cur = this.guestEmails();
+    if (good.length) this.guestEmails.set([...cur, ...good.filter((x) => !cur.includes(x))].slice(0, 50));
+    this.emailDraft.set(parts.filter((x) => !this.emailOk(x)).join(' '));
+  }
+  dropEmail(e: string) { this.guestEmails.set(this.guestEmails().filter((x) => x !== e)); }
+  addCount() { return this.picked().length + (this.calls.meeting() ? this.guestEmails().length : 0); }
   avatarOf(p: TcPerson) { return p.avatarUrl; }
 
   // ── in-call chat ──
   emojis = CALL_EMOJIS;
   draft = signal('');
   emojiOpen = signal(false);
+  chatEmoji = signal(false);
   trackMsg = (_: number, m: CallChatMsg) => m.id;
   send() { const t = this.draft(); if (!t.trim()) return; this.calls.sendChat(t); this.draft.set(''); }
   pickFile(ev: Event) { const i = ev.target as HTMLInputElement; const f = i.files?.[0]; if (f) this.calls.sendFile(f); i.value = ''; }
   reactWith(e: string) { this.calls.react(e); this.emojiOpen.set(false); }
-  openChatFromBubble() { if (this.calls.minimised()) this.calls.minimised.set(false); if (!this.calls.chatOpen()) this.calls.toggleChat(); }
+  openChatFromBubble() {
+    if (this.calls.minimised()) this.calls.minimised.set(false);
+    if (!this.calls.chatOpen()) this.toggleChatPanel();
+  }
   /** Splits text into plain parts and links (rendered as text nodes, never HTML). */
   parts(t: string) {
     const out: { t: string; url?: string }[] = [];

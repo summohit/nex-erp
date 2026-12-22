@@ -72,17 +72,15 @@
   <div class="topbar-apps">
     <!-- Document Vault (14 Dec 2026): opens as its own app in a new tab -->
     <button type="button" class="header-app-btn btn-header-vault" (click)="openVault()"
-            [title]="vaultUnopened() > 0 ? vaultUnopened() + ' new unopened document(s) in Document Vault' : 'Document Vault (opens in a new tab)'"
+            [attr.data-tip]="vaultUnopened() > 0 ? 'Vault · ' + vaultUnopened() + ' new' : 'Document Vault'"
             aria-label="Document Vault">
-      <svg lucideFolderLock size="15"></svg>
-      <span class="header-app-label">Vault</span>
+      <svg lucideFolderLock size="18"></svg>
       <span class="header-app-count red" *ngIf="vaultUnopened() > 0">{{ vaultUnopened() > 99 ? '99+' : vaultUnopened() }}</span>
     </button>
 
     <!-- Chat (19 Dec 2026): opens as its own app in a new tab, like Vault -->
-    <button type="button" class="header-app-btn btn-header-chat-app" (click)="openChat()" title="MIRA Chat (opens in a new tab)" aria-label="Chat">
-      <img [src]="chatIcon" alt="" width="18" height="18" class="header-chat-ico">
-      <span class="header-app-label">Chat</span>
+    <button type="button" class="header-app-btn btn-header-chat-app" (click)="openChat()" [attr.data-tip]="chatUnread() > 0 ? 'Chat · ' + chatUnread() + ' unread' : 'MIRA Chat'" aria-label="Chat">
+      <img [src]="chatIcon" alt="" width="20" height="20" class="header-chat-ico">
       <span class="header-app-count red" *ngIf="chatUnread() > 0">{{ chatUnread() > 99 ? '99+' : chatUnread() }}</span>
     </button>
 
@@ -91,16 +89,14 @@
       class="header-app-btn btn-header-tickets"
       routerLink="/crm/tickets"
       type="button"
-      [title]="canSeeTicketAlerts() && openTicketCount() > 0
-        ? openTicketCount() + ' open ticket(s) awaiting the team'
-        : 'Helpdesk & Tickets'">
-      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ticket-btn-icon">
+      aria-label="Tickets"
+      [attr.data-tip]="canSeeTicketAlerts() && openTicketCount() > 0 ? 'Tickets · ' + openTicketCount() + ' open' : 'Tickets'">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ticket-btn-icon">
         <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
         <path d="M13 5v2"/>
         <path d="M13 17v2"/>
         <path d="M13 11v2"/>
       </svg>
-      <span class="header-app-label">Tickets</span>
       <span class="header-app-count blue" *ngIf="canSeeTicketAlerts() && openTicketCount() > 0">
         {{ openTicketCount() > 99 ? '99+' : openTicketCount() }}
       </span>
@@ -113,14 +109,14 @@
   <div class="topbar-alerts">
     <!-- Reminders (21 Dec 2026): personal, private; count = due today + overdue -->
     <a routerLink="/reminders" class="btn-header-icon btn-header-rem" [class.has-due]="remCount() > 0"
-       [title]="remCount() > 0 ? remCount() + ' reminder(s) due today or overdue' : 'My reminders'" aria-label="Reminders">
+       [attr.data-tip]="remCount() > 0 ? 'Reminders · ' + remCount() + ' due' : 'Reminders'" aria-label="Reminders">
       <svg lucideAlarmClock size="17"></svg>
       <span class="header-dot-badge amber" *ngIf="remCount() > 0">{{ remCount() > 99 ? '99+' : remCount() }}</span>
     </a>
 
     <!-- Notifications Bell -->
     <div class="relative">
-      <button class="btn-header-icon" (click)="toggleNotifications()" type="button" title="Notifications" aria-label="Notifications">
+      <button class="btn-header-icon" (click)="toggleNotifications()" type="button" [attr.data-tip]="isNotificationOpen() ? null : 'Notifications'" aria-label="Notifications">
         <svg lucideBell size="17"></svg>
         <span class="header-dot-badge blue" *ngIf="notificationsService.unreadCount() > 0">
           {{ notificationsService.unreadCount() > 99 ? '99+' : notificationsService.unreadCount() }}

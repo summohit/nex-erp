@@ -29,6 +29,8 @@ export interface CallTile {
   video: Track | null; screen: Track | null;
   /** 0 = unknown/lost, 1 poor, 2 good, 3 excellent. */
   quality: number; hand: boolean;
+  /** Their connection is lost for now; LiveKit keeps them in the room while they reconnect. */
+  lost?: boolean;
 }
 /** A call going on in one of my chats (group "Join" banner). */
 export interface LiveCall { id: number; conversationId: number; kind: 'AUDIO' | 'VIDEO'; status: string; startedById: number; answeredAt: string | null; joined: number[] }
@@ -77,7 +79,13 @@ export class TeamChatCallsService {
   handUp = signal(false);
   // MIRA Meet
   meeting = signal<MeetRef | null>(null);
+  /** Someone invited me to a meeting that is on now: a ringing Join / Decline card (22 Dec 2026). */
+  meetInvite = signal<{ meetingId: number; title: string; hostName: string; hostAvatar: string | null } | null>(null);
+  private inviteRing: { stop: () => void } | null = null;
+  private inviteTimer: any = null;
   lobby = signal<LobbyGuest[]>([]);
+  /** Name of the guest who just knocked: shows a small Admit / Deny card at the top of the call. */
+  knockName = signal('');
   private meetApi = `${environment.apiUrl}/team-chat/meetings`;
   /** "Asha added you to a call" on the ring card when you were added mid-call. */
   ringNote = signal('');
@@ -274,15 +282,29 @@ export class TeamChatCallsService {
     const m = this.meeting(); if (!m || t.local) return;
     this.http.post(`${this.meetApi}/${m.id}/remove`, { identity: t.id }).subscribe({ next: () => this.toast.show(`${t.name} removed`), error: (e) => this.toast.error(e?.error?.message || 'Could not remove them.') });
   }
+  /** Invite company people and guests (by email) to the meeting that is on now. */
+  addToMeeting(userIds: number[], emails: string[]) {
+    const m = this.meeting(); if (!m) return;
+    this.http.post<{ added: number }>(`${this.meetApi}/${m.id}/add-people`, { userIds, emails }).subscribe({
+      next: (r) => this.toast.success(`Invited ${r.added} ${r.added === 1 ? 'person' : 'people'}. They got a link to join.`),
+      error: (e) => this.toast.error(e?.error?.message || 'Could not invite them.'),
+    });
+  }
   copyMeetingLink() {
     const m = this.meeting(); if (!m) return;
     navigator.clipboard?.writeText(`${m.title}\nJoin: ${m.link}\nMeeting ID: ${m.code} · Passcode: ${m.passcode}`).then(() => this.toast.success('Invite copied'), () => this.toast.error('Could not copy.'));
   }
   private onMeet(e: any) {
+    if (e.what === 'invite') {
+      if (this.meeting()?.id === e.meetingId || this.phase() !== 'idle') return; // already in it, or on another call
+      this.meetInvite.set({ meetingId: e.meetingId, title: e.title, hostName: e.hostName, hostAvatar: e.hostAvatar });
+      this.ringInvite();
+      return;
+    }
     if (e.what === 'lobby') {
       if (this.meeting()?.id === e.meetingId) {
         this.lobby.set(e.waiting || []);
-        if (e.knock) { this.toast.show(`${e.knock} is waiting in the lobby`); this.blip(); }
+        if (e.knock) { this.knockName.set(e.knock); this.tone('knock'); setTimeout(() => { if (this.knockName() === e.knock) this.knockName.set(''); }, 9000); }
       } else if (e.knock) this.toast.show(`${e.knock} is waiting to join "${e.title}". Join the meeting to let them in.`, { duration: 6000 });
     }
     if (e.what === 'soon' && this.meeting()?.id !== e.meetingId) this.toast.show(`📅 "${e.title}" starts soon. Open Meet to join.`, { duration: 8000 });
@@ -403,10 +425,29 @@ export class TeamChatCallsService {
       this.blip();
     }
   }
-  private blip() {
-    try { const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
-      o.frequency.value = 920; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.2); setTimeout(() => ctx.close().catch(() => {}), 400);
+  private blip() { this.tone('msg'); }
+  /** Short, quiet notification tones made with Web Audio (no sound files). */
+  tone(kind: 'join' | 'leave' | 'knock' | 'hand' | 'msg' | 'drop' | 'back' | 'weak') {
+    const notes: Record<string, [number, number, number][]> = {
+      join: [[660, 0, 0.16], [990, 0.11, 0.26]],
+      leave: [[880, 0, 0.16], [587, 0.11, 0.28]],
+      knock: [[523, 0, 0.12], [523, 0.16, 0.12], [784, 0.42, 0.18], [1047, 0.56, 0.32]],
+      hand: [[784, 0, 0.2], [1047, 0.12, 0.3]],
+      msg: [[1175, 0, 0.14]],
+      drop: [[440, 0, 0.22], [330, 0.2, 0.34]],
+      back: [[523, 0, 0.14], [659, 0.1, 0.14], [784, 0.2, 0.26]],
+      weak: [[392, 0, 0.18]],
+    };
+    try {
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)(), t = ctx.currentTime;
+      let end = 0;
+      for (const [f, st, d] of notes[kind]) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t + st); g.gain.exponentialRampToValueAtTime(kind === 'knock' ? 0.09 : 0.06, t + st + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + st + d);
+        o.connect(g).connect(ctx.destination); o.start(t + st); o.stop(t + st + d + 0.02); end = Math.max(end, st + d);
+      }
+      setTimeout(() => ctx.close().catch(() => {}), (end + 0.3) * 1000);
     } catch { /* no sound */ }
   }
 
@@ -527,7 +568,9 @@ export class TeamChatCallsService {
     this.room = room;
     const r = () => this.zone.run(() => this.refresh());
     room
-      .on(RoomEvent.ParticipantConnected, r).on(RoomEvent.ParticipantDisconnected, r)
+      // Soft join / leave tones (22 Dec 2026)
+      .on(RoomEvent.ParticipantConnected, () => { r(); if (this.phase() === 'live') this.tone('join'); })
+      .on(RoomEvent.ParticipantDisconnected, () => { r(); if (this.room) this.tone('leave'); })
       .on(RoomEvent.TrackSubscribed, (t: RemoteTrack) => { if (t.kind === Track.Kind.Audio) this.attachAudio(t); r(); })
       .on(RoomEvent.TrackUnsubscribed, (t: RemoteTrack) => { t.detach().forEach((el) => el.remove()); r(); })
       .on(RoomEvent.TrackMuted, r).on(RoomEvent.TrackUnmuted, r)
@@ -537,7 +580,15 @@ export class TeamChatCallsService {
       .on(RoomEvent.ParticipantAttributesChanged, r)
       .on(RoomEvent.DataReceived, (payload: Uint8Array, p?: Participant, _k?: any, topic?: string) => this.zone.run(() => this.onData(payload, p, topic)))
       .on(RoomEvent.MediaDevicesChanged, () => this.zone.run(() => this.loadDevices()))
-      .on(RoomEvent.ConnectionStateChanged, (s: ConnectionState) => this.zone.run(() => this.reconnecting.set(s === ConnectionState.Reconnecting)))
+      .on(RoomEvent.ConnectionStateChanged, (s: ConnectionState) => this.zone.run(() => {
+        // Like Google Meet (22 Dec 2026): warning tone when my connection drops, a soft tone when it is back.
+        const was = this.reconnecting(), now = s === ConnectionState.Reconnecting || s === ConnectionState.SignalReconnecting;
+        this.reconnecting.set(now);
+        if (now && !was) this.tone('drop');
+        if (!now && was && s === ConnectionState.Connected) { this.tone('back'); this.toast.show('You are back online', { duration: 2500 }); }
+      }))
+      .on(RoomEvent.Reconnecting, () => this.zone.run(() => { if (!this.reconnecting()) { this.reconnecting.set(true); this.tone('drop'); } }))
+      .on(RoomEvent.Reconnected, () => this.zone.run(() => { if (this.reconnecting()) { this.reconnecting.set(false); this.tone('back'); this.toast.show('You are back online', { duration: 2500 }); } }))
       .on(RoomEvent.Disconnected, (why?: DisconnectReason) => this.zone.run(() => {
         if (this.room !== room || this.phase() === 'idle') return;
         // Joined from another window or device: only this window steps out; the call keeps going.
@@ -573,13 +624,22 @@ export class TeamChatCallsService {
       speaking: p.isSpeaking, micOn: p.isMicrophoneEnabled,
       video: p.getTrackPublication(Track.Source.Camera)?.track && !p.getTrackPublication(Track.Source.Camera)?.isMuted ? p.getTrackPublication(Track.Source.Camera)!.track! : null,
       screen: p.getTrackPublication(Track.Source.ScreenShare)?.track || null,
+      lost: p.connectionQuality === ConnectionQuality.Lost,
       quality: p.connectionQuality === ConnectionQuality.Excellent ? 3 : p.connectionQuality === ConnectionQuality.Good ? 2 : p.connectionQuality === ConnectionQuality.Poor ? 1 : 0,
       hand: p.attributes?.['hand'] === '1',
     })));
     this.noticeHands();
+    this.noticeLost();
     if (this.phase() === 'outgoing' && room.remoteParticipants.size) { this.stopRing(); this.phase.set('live'); this.startClock(); }
   }
 
+  /** A teammate's connection dropped: one low tone and a note; nothing when it comes back on its own. */
+  private lostBefore = new Set<string>();
+  private noticeLost() {
+    const now = new Set(this.tiles().filter((t) => t.lost && !t.local).map((t) => t.id));
+    for (const t of this.tiles()) if (t.lost && !t.local && !this.lostBefore.has(t.id)) { this.tone('weak'); this.toast.show(`${t.name}'s connection dropped. Reconnecting…`, { duration: 3000 }); }
+    this.lostBefore = now;
+  }
   /** Shows a pop-up and a soft chime when someone else raises a hand. */
   private noticeHands() {
     const now = new Set(this.tiles().filter((t) => t.hand).map((t) => t.id));
@@ -592,17 +652,7 @@ export class TeamChatCallsService {
     }
     this.handsBefore = now;
   }
-  private chime() {
-    try {
-      const ctx = new AudioContext(), t = ctx.currentTime;
-      [[784, 0], [1047, 0.12]].forEach(([f, s]) => {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + s); g.gain.exponentialRampToValueAtTime(0.08, t + s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + s + 0.35);
-        o.connect(g).connect(ctx.destination); o.start(t + s); o.stop(t + s + 0.4);
-      });
-      setTimeout(() => ctx.close().catch(() => {}), 800);
-    } catch { /* no sound */ }
-  }
+  private chime() { this.tone('hand'); }
 
   private startClock(at?: string | null) {
     if (!this.startedAt()) this.startedAt.set(at ? new Date(at).getTime() : Date.now());
@@ -618,10 +668,10 @@ export class TeamChatCallsService {
     clearInterval(this.tick); this.tick = null;
     this.phase.set('idle'); this.call.set(null); this.peer.set(null); this.tiles.set([]);
     this.micOn.set(true); this.camOn.set(false); this.sharing.set(false); this.minimised.set(false);
-    this.startedAt.set(null); this.reconnecting.set(false); this.handUp.set(false); this.handPops.set([]); this.ringNote.set(''); this.meeting.set(null); this.lobby.set([]);
+    this.startedAt.set(null); this.reconnecting.set(false); this.handUp.set(false); this.handPops.set([]); this.ringNote.set(''); this.meeting.set(null); this.lobby.set([]); this.knockName.set('');
     // In-call chat ends with the call: nothing is kept.
     for (const m of this.chatMsgs()) if (m.file?.url) URL.revokeObjectURL(m.file.url);
-    this.chatMsgs.set([]); this.chatOpen.set(false); this.chatUnread.set(0); this.chatBubbles.set([]); this.reactions.set([]); this.incomingFiles.clear(); this.handsBefore = new Set();
+    this.chatMsgs.set([]); this.chatOpen.set(false); this.chatUnread.set(0); this.chatBubbles.set([]); this.reactions.set([]); this.incomingFiles.clear(); this.handsBefore = new Set(); this.lostBefore = new Set();
     this.stopMeter(); this.devicesOpen.set(false);
     if (message) this.toast.show(message, { duration: 3500 });
   }
@@ -649,6 +699,30 @@ export class TeamChatCallsService {
     } catch { this.ring = null; }
   }
   private stopRing() { this.ring?.stop(); this.ring = null; }
+  /** Soft meeting-invite ring: rings for 30 s, the card stays until answered or closed. */
+  private ringInvite() {
+    this.stopInviteRing();
+    try {
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      let alive = true;
+      const beep = () => {
+        if (!alive) return;
+        const t = ctx.currentTime;
+        for (const [f, s, d] of [[659, 0, 0.22], [784, 0.18, 0.22], [988, 0.36, 0.4]]) {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'sine'; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, t + s); g.gain.exponentialRampToValueAtTime(0.12, t + s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + s + d);
+          o.connect(g).connect(ctx.destination); o.start(t + s); o.stop(t + s + d + 0.05);
+        }
+      };
+      beep();
+      const iv = setInterval(beep, 2600);
+      this.inviteRing = { stop: () => { alive = false; clearInterval(iv); ctx.close().catch(() => {}); } };
+    } catch { this.inviteRing = null; }
+    this.inviteTimer = setTimeout(() => this.stopInviteRing(), 30_000);
+  }
+  stopInviteRing() { this.inviteRing?.stop(); this.inviteRing = null; clearTimeout(this.inviteTimer); this.inviteTimer = null; }
+  closeInvite() { this.stopInviteRing(); this.meetInvite.set(null); }
 
   // ── history ──
   history() { return this.http.get<CallHistoryRow[]>(`${this.api}/history`); }

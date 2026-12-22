@@ -271,7 +271,7 @@
       <span *ngIf="!m.isHost">Host: {{ m.hostName }}</span>
     </span>
     <span class="mt-card-ppl" *ngIf="m.invites.length">
-      <span class="mt-av" *ngFor="let i of m.invites.slice(0, 5)" [title]="i.name + (m.isHost && i.userId ? ' · ' + rsvpWord(i.rsvp) : '')" [ngClass]="m.isHost && i.userId ? 'ra-' + (i.rsvp || 'NONE') : ''"><img *ngIf="i.avatarUrl" [src]="i.avatarUrl" alt=""><svg *ngIf="!i.userId" lucideMail size="11"></svg>{{ i.avatarUrl || !i.userId ? '' : initials(i.name) }}</span>
+      <span class="mt-av" *ngFor="let i of m.invites.slice(0, 5)" [class.guest]="!i.userId" [style.background]="!i.userId && !i.avatarUrl ? guestBg(i.name) : null" [title]="(i.userId ? i.name : guestName(i.name) + ' · Guest') + (m.isHost && i.userId ? ' · ' + rsvpWord(i.rsvp) : '')" [ngClass]="m.isHost && i.userId ? 'ra-' + (i.rsvp || 'NONE') : ''"><img *ngIf="i.avatarUrl" [src]="i.avatarUrl" alt="">{{ i.avatarUrl ? '' : (i.userId ? initials(i.name) : guestInitials(i.name)) }}</span>
       <small>{{ inviteNames(m) }}</small>
     </span>
     <span class="mt-rsvp-sum" *ngIf="m.isHost && rsvpLine(m)">{{ rsvpLine(m) }}</span>

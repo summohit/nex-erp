@@ -134,7 +134,8 @@ const MEGA_PREVIEWS: Record<string, MegaPreview> = {
 export class SiteShell {
   private router = inject(Router);
 
-  groups = PRODUCT_GROUPS;
+  /** Chat, Vault and Mobile have their own top-bar links, so the Features menu leaves them out (22 Dec 2026). */
+  groups = PRODUCT_GROUPS.map(g => ({ ...g, items: g.items.filter(p => !['vault', 'mobile', 'chat'].includes(p.slug)) })).filter(g => g.items.length);
   demoHref = DEMO_HREF;
   demo = inject(DemoDialog);
   showSignup = environment.publicSignupEnabled;

@@ -6729,10 +6729,10 @@ app-page-header, .payroll-container app-page-header { position: relative; z-inde
 
 /* KPI cards: label first, then the big number (matches the shared design) */
 .kpi-summary-grid .kpi-info { display: flex !important; flex-direction: column !important; gap: 2px; min-width: 0; }
-.kpi-summary-grid .kpi-label { order: -1; text-transform: none !important; letter-spacing: 0 !important; font-size: 13.5px !important; font-weight: 600 !important; color: #334155 !important; }
-.kpi-summary-grid .kpi-value { font-size: 26px !important; }
-.kpi-summary-grid .kpi-icon-wrapper { width: 52px !important; height: 52px !important; border-radius: 50% !important; flex: 0 0 52px; }
-.kpi-summary-grid .kpi-card { padding: 18px 20px !important; border-radius: 16px !important; gap: 16px !important; box-shadow: 0 1px 2px rgba(15,23,42,.04) !important; }
+.kpi-summary-grid .kpi-label { order: -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none !important; letter-spacing: 0 !important; font-size: 12.5px !important; font-weight: 600 !important; color: #334155 !important; }
+.kpi-summary-grid .kpi-value { font-size: clamp(17px, 1.45vw, 21px) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: -.01em; }
+.kpi-summary-grid .kpi-icon-wrapper { width: 42px !important; height: 42px !important; border-radius: 50% !important; flex: 0 0 42px; }
+.kpi-summary-grid .kpi-card { min-width: 0; overflow: hidden; padding: 16px 18px !important; border-radius: 16px !important; gap: 14px !important; box-shadow: 0 1px 2px rgba(15,23,42,.04) !important; }
 
 /* Deductions breakdown panel */
 .ded-panel { margin: 16px 0; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; overflow: hidden; }

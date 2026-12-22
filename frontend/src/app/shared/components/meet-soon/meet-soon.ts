@@ -1,7 +1,8 @@
 import { Component, NgZone, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { LucideVideo, LucideX } from '@lucide/angular';
+import { LucideVideo, LucideX, LucidePhoneOff } from '@lucide/angular';
+import { HotToastService } from '@ngneat/hot-toast';
 import { MeetingsService, TodayMeet } from '../../../services/meetings.service';
 import { TeamChatCallsService } from '../../../services/team-chat-calls.service';
 
@@ -12,8 +13,21 @@ const SNOOZE_MS = 5 * 60_000;
 @Component({
   selector: 'app-meet-soon',
   standalone: true,
-  imports: [CommonModule, LucideVideo, LucideX],
+  imports: [CommonModule, LucideVideo, LucideX, LucidePhoneOff],
   template: `
+    <!-- Invited to a meeting that is on now: ringing card (22 Dec 2026) -->
+    <div class="mi" *ngIf="calls.meetInvite() as v" role="alertdialog" aria-label="Meeting invite">
+      <div class="mi-head">
+        <span class="mi-av"><img *ngIf="v.hostAvatar" [src]="v.hostAvatar" alt=""><ng-container *ngIf="!v.hostAvatar">{{ initials(v.hostName) }}</ng-container><i class="mi-pulse"></i></span>
+        <span class="mi-txt"><small>{{ v.hostName }} invited you to join</small><b>{{ v.title }}</b><em><span class="mi-live"></span>Meeting in progress</em></span>
+        <button type="button" class="mi-x" aria-label="Close" (click)="calls.closeInvite()"><svg lucideX size="16"></svg></button>
+      </div>
+      <div class="mi-btns">
+        <button type="button" class="mi-no" (click)="declineInvite(v.meetingId)"><svg lucidePhoneOff size="16"></svg>Decline</button>
+        <button type="button" class="mi-yes" (click)="joinInvite(v.meetingId)"><svg lucideVideo size="16"></svg>Join now</button>
+      </div>
+    </div>
+
     <div class="ms" *ngIf="shown() as m" role="alert">
       <div class="ms-top">
         <span class="ms-ic"><svg lucideVideo size="16"></svg></span>
@@ -29,6 +43,28 @@ const SNOOZE_MS = 5 * 60_000;
     </div>
   `,
   styles: [`
+    .mi { position: fixed; right: 20px; top: 76px; z-index: 3050; width: 360px; max-width: calc(100vw - 32px); padding: 16px; border-radius: 16px; background: #1f1f1f; color: #fff; border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 20px 50px rgba(0, 0, 0, .45); font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; animation: mi-in .4s cubic-bezier(.34, 1.56, .64, 1); }
+    @keyframes mi-in { from { transform: translateY(-14px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+    .mi-head { display: flex; align-items: center; gap: 12px; }
+    .mi-av { position: relative; width: 48px; height: 48px; flex: none; border-radius: 50%; background: #5b5fc7; display: grid; place-items: center; font-size: 16px; font-weight: 600; }
+    .mi-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    .mi-pulse { position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(127, 133, 245, .8); animation: mi-pulse 1.6s ease-out infinite; }
+    @keyframes mi-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(1.4); opacity: 0; } }
+    .mi-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .mi-txt small { font-size: 12.5px; color: #bdbdbd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mi-txt b { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mi-txt em { display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-size: 12px; color: #86efac; }
+    .mi-live { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; animation: mi-blink 1.4s ease-in-out infinite; }
+    @keyframes mi-blink { 50% { opacity: .3; } }
+    .mi-x { align-self: flex-start; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #a8a8a8; cursor: pointer; display: grid; place-items: center; }
+    .mi-x:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+    .mi-btns { display: flex; gap: 10px; }
+    .mi-btns button { flex: 1; height: 40px; border: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 14px Inter, sans-serif; color: #fff; cursor: pointer; transition: filter .15s ease, transform .15s ease; }
+    .mi-btns button:hover { filter: brightness(1.1); }
+    .mi-btns button:active { transform: scale(.97); }
+    .mi-no { background: #dc2626; }
+    .mi-yes { background: #16a34a; }
+    @media (prefers-reduced-motion: reduce) { .mi, .mi-pulse, .mi-live { animation: none; } }
     .ms { position: fixed; right: 20px; bottom: 20px; z-index: 2600; width: 340px; max-width: calc(100vw - 32px); padding: 14px 16px; border-radius: 12px; background: #0f172a; color: #fff; box-shadow: 0 16px 40px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 6px; font-family: Inter, sans-serif; animation: ms-in .25s ease-out; }
     @keyframes ms-in { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
     .ms-top { display: flex; align-items: flex-start; gap: 10px; }
@@ -43,7 +79,8 @@ const SNOOZE_MS = 5 * 60_000;
 })
 export class MeetSoonComponent implements OnInit, OnDestroy {
   private api = inject(MeetingsService);
-  private calls = inject(TeamChatCallsService);
+  calls = inject(TeamChatCallsService);
+  private toast = inject(HotToastService);
   private router = inject(Router);
   private zone = inject(NgZone);
   private list: TodayMeet[] = [];
@@ -86,6 +123,16 @@ export class MeetSoonComponent implements OnInit, OnDestroy {
   timeText(m: TodayMeet) { return new Date(m.at!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   dismiss(m: TodayMeet) { localStorage.setItem(this.key(m), 'done'); this.shown.set(null); }
   snooze(m: TodayMeet) { localStorage.setItem(this.key(m), String(Date.now() + SNOOZE_MS)); this.shown.set(null); }
+  initials(n?: string | null) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase(); }
+  joinInvite(id: number) {
+    this.calls.closeInvite();
+    if (this.router.url.startsWith('/chat')) this.calls.joinMeeting(id, true);
+    else window.open(`/chat?page=meet&join=${id}`, 'mira-chat')?.focus();
+  }
+  declineInvite(id: number) {
+    this.calls.closeInvite();
+    this.api.rsvp(id, 'DECLINED' as any).subscribe({ next: () => this.toast.show('Declined. The host can see your answer.'), error: () => undefined });
+  }
   join(m: TodayMeet) {
     localStorage.setItem(this.key(m), 'done'); this.shown.set(null);
     if (this.router.url.startsWith('/chat')) this.calls.joinMeeting(m.id, true);

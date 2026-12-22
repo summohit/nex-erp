@@ -4,7 +4,7 @@ import { Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 /** MIRA Chat (19 Dec 2026) API. Shapes match backend/src/team-chat/team-chat.service.ts. */
-export interface TcPerson { userId: number; name: string; designation: string; avatarUrl: string | null; online: boolean; role?: string; lastReadMessageId?: number | null; status?: string; statusMessage?: string | null; statusUntil?: string | null; workState?: 'ON_LEAVE' | 'CLOCKED_IN' | 'CLOCKED_OUT' | 'ONSITE' | null; workLabel?: string | null }
+export interface TcPerson { userId: number; name: string; designation: string; avatarUrl: string | null; online: boolean; role?: string; lastReadMessageId?: number | null; status?: string; statusMessage?: string | null; statusUntil?: string | null; workState?: 'ON_LEAVE' | 'CLOCKED_IN' | 'CLOCKED_OUT' | 'ONSITE' | null; workLabel?: string | null; inCall?: 'call' | 'meeting' | null }
 export interface TcConversation {
   id: number; isGroup: boolean; name: string | null; avatarUrl: string | null; createdById: number; lastMessageAt: string;
   member: boolean; pinned: boolean; muted: boolean; unread: number; members: TcPerson[];

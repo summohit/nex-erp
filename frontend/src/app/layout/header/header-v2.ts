@@ -688,8 +688,11 @@ export class HeaderComponentV2 implements OnInit, OnDestroy {
   })();
   /** Chat opens as its own app in a new tab, like Vault (19 Dec 2026). */
   remCount = inject(RemindersService).count;
+  /** 22 Dec 2026: Chat opens in its own browser window (not a tab); a second click brings that window forward. */
   openChat() {
-    window.open('/chat', 'mira-chat')?.focus();
+    const w = Math.min(1400, screen.availWidth - 40), h = Math.min(900, screen.availHeight - 40);
+    const left = Math.max(0, Math.round((screen.availWidth - w) / 2)), top = Math.max(0, Math.round((screen.availHeight - h) / 2));
+    window.open('/chat', 'mira-chat-window', `popup=yes,width=${w},height=${h},left=${left},top=${top}`)?.focus();
   }
 
   /** Arrange menu now lives in the profile menu (14 Dec 2026). */

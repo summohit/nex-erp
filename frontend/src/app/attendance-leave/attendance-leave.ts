@@ -255,7 +255,10 @@ export class AttendanceLeaveComponent implements OnInit {
     const days = this.filteredMonthlyGrid();
     return {
       present: days.filter((day) => day.status === 'Present' || day.status === 'Half Day' || day.status === 'Late').length,
-      working: days.filter((day) => !day.isFuture && day.status !== 'Day Off' && day.status !== 'Holiday').length,
+      // 22 Dec 2026: same basis as All Attendance — leave days sit outside the fraction,
+      // and an off day or holiday counts only when it was actually worked.
+      working: days.filter((day) => !day.isFuture && day.status !== 'On Leave' && day.status !== 'Empty'
+        && (!['Day Off', 'Holiday'].includes(day.status))).length,
     };
   });
 

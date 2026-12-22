@@ -11,6 +11,7 @@ import { VaultPage } from './vault-page';
 import { FieldVisitsPage } from './field-visits-page';
 import { CrmPage } from './crm-page';
 import { MobilePage } from './mobile-page';
+import { ChatPage } from './chat-page';
 import { PRODUCTS, PRODUCT_GROUPS, DEMO_HREF, NavProduct } from './site-data';
 import { environment } from '../../../environments/environment';
 
@@ -18,7 +19,7 @@ import { environment } from '../../../environments/environment';
 @Component({
   selector: 'app-site-product',
   standalone: true,
-  imports: [RouterLink, SiteIcon, SiteMock, ProductApp, ProjectsPage, VaultPage, FieldVisitsPage, CrmPage, MobilePage],
+  imports: [RouterLink, SiteIcon, SiteMock, ProductApp, ProjectsPage, VaultPage, FieldVisitsPage, CrmPage, MobilePage, ChatPage],
   templateUrl: './product.html',
   styleUrls: ['./site-common.css', './product.css'],
 })
@@ -34,7 +35,7 @@ export class SiteProduct implements OnDestroy {
 
   page = computed(() => {
     const p = PRODUCTS[this.slug()];
-    if (!p && this.slug() && !['projects', 'vault', 'field-visits', 'crm', 'mobile'].includes(this.slug())) queueMicrotask(() => this.router.navigateByUrl('/'));
+    if (!p && this.slug() && !['projects', 'vault', 'field-visits', 'crm', 'mobile', 'chat'].includes(this.slug())) queueMicrotask(() => this.router.navigateByUrl('/'));
     return p;
   });
 

@@ -1,0 +1,267 @@
+<!-- MIRA Chat product page (22 Dec 2026). Every visual is a live CSS mock that loops while on screen. -->
+
+<!-- Animated product visual, one per feature id -->
+<ng-template #vis let-id>
+  @switch (id) {
+    @case ('chats') {
+      <div class="mk anim mk-chats">
+        <aside class="mk-side">
+          <div class="ms-r on"><i class="av b">S</i><span><b>Site team · Noida</b><small>Switch is live</small></span><em class="wa">3</em></div>
+          <div class="ms-r"><i class="av a">A</i><span><b>Arshi Badar</b><small>Leave approved 👍</small></span></div>
+          <div class="ms-r"><i class="av g">R</i><span><b>Rahul Verma</b><small class="typing-t">typing…</small></span></div>
+          <div class="ms-r"><i class="av p">D</i><span><b>Design review</b><small>📷 Photo</small></span></div>
+        </aside>
+        <div class="mk-main">
+          <div class="mk-head"><b>Site team · Noida</b><span class="mk-pill">12 members</span></div>
+          <div class="bub l s1"><i class="av b">K</i><p>Is the DC switch migration done?</p></div>
+          <div class="bub r s2"><p><b>Yes</b>, live since 6 PM:<br>• Core switch swapped<br>• VLANs checked</p></div>
+          <div class="bub l s3"><i class="av a">A</i><p class="file">📎 handover-notes.pdf <small>1.2 MB</small></p></div>
+          <div class="react s4">👍 3 &nbsp;🎉 2</div>
+          <div class="bub l s5 dots"><i class="av g">R</i><p><span></span><span></span><span></span></p></div>
+          <div class="mk-compose"><span class="cursor">Great work, team</span><b>➤</b></div>
+        </div>
+      </div>
+    }
+    @case ('calls') {
+      <div class="mk anim mk-calls">
+        <div class="call-grid">
+          <div class="tile t1"><i class="av b big">K</i><span>Karan</span><u class="spk"></u></div>
+          <div class="tile t2"><i class="av a big">A</i><span>Arshi</span></div>
+          <div class="tile t3"><i class="av g big">R</i><span>Rahul</span></div>
+          <div class="tile t4 add"><i class="av p big">M</i><span>Meera joined</span></div>
+        </div>
+        <div class="call-react">❤️</div>
+        <div class="call-bar"><span>🎤</span><span>📷</span><span>🖥️</span><span>😊</span><span class="end">⏹</span><em>12:48</em></div>
+      </div>
+    }
+    @case ('meet') {
+      <div class="mk anim mk-meet">
+        <div class="cal">
+          <div class="cal-h"><b>Tue 22 Dec</b><span>Free / busy</span></div>
+          @for (h of ['10 AM','11 AM','12 PM','1 PM','2 PM']; track h; let i = $index) {
+            <div class="cal-r"><small>{{ h }}</small><i [class.busy]="i === 1 || i === 3"></i></div>
+          }
+          <div class="cal-ev"><b>Sprint review</b><small>12:00 · Weekly · 6 going</small></div>
+        </div>
+        <div class="meet-pop"><b>⏰ Starts in 2 minutes</b><span>Sprint review · Join now</span></div>
+        <div class="lobby"><i class="av p">G</i><span><b>Guest in lobby</b><small>client@partner.com</small></span><em>Admit</em></div>
+      </div>
+    }
+    @case ('task') {
+      <div class="mk anim mk-task">
+        <div class="bub l t-msg"><i class="av b">K</i><p>Can someone migrate the DC switch before Friday?</p></div>
+        <div class="t-menu"><span>↩ Reply</span><span>📌 Pin</span><span class="hl">☑ Make a task</span><span>⏰ Remind me</span></div>
+        <div class="t-form">
+          <div class="tf-h">Create task · Honda Plant</div>
+          <div class="tf-f"><small>Title</small><b class="type">C9200 switch migration – DC</b></div>
+          <div class="tf-f"><small>Due</small><b>26 Dec</b></div>
+          <div class="tf-btn">Create</div>
+        </div>
+        <div class="t-card"><b>📋 CES/0926/10-75</b><span>C9200 switch migration · Karan · Due 26 Dec</span><em>Waiting for approval</em></div>
+      </div>
+    }
+    @case ('ai') {
+      <div class="mk anim mk-ai">
+        <div class="ai-btn">✨ Catch me up</div>
+        <div class="ai-sum">
+          <b>Summary of 148 messages</b>
+          <p class="l1">✅ Decided: go live on 26 Dec</p>
+          <p class="l2">❓ Open: who signs the client handover?</p>
+          <p class="l3">👤 Karan owes the test report by Thu</p>
+        </div>
+        <div class="ai-rw">
+          <div class="rw-before">pls send report asap</div>
+          <div class="rw-chip">🪄 Make it polite</div>
+          <div class="rw-after">Could you please share the report when you get a moment? Thank you!</div>
+        </div>
+      </div>
+    }
+    @case ('assistant') {
+      <div class="mk anim mk-asst">
+        <div class="as-head"><img src="/mira-small-logo.png" alt="" /><b>MIRA Assistant</b><em>🔒 Private</em></div>
+        <div class="as-q q1">How many CL do I have?</div>
+        <div class="as-a a1"><b>You have 6 Casual Leave left</b> for 2026 (10 allotted, 4 taken).<small>From: your leave balance</small></div>
+        <div class="as-q q2">What is the WFH rule?</div>
+        <div class="as-a a2"><b>Up to 2 WFH days a month</b>, with your manager’s approval.<small>From: Leave Policy 2027 · Vault</small></div>
+        <div class="as-chips"><span>My shift</span><span>Holidays this month</span><span>Team on leave</span></div>
+      </div>
+    }
+  }
+</ng-template>
+
+<!-- 1. Hero -->
+<section class="cp-hero">
+  <div class="hero-bg" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><span class="grid"></span></div>
+  <span class="cp-eye"><img class="eye-logo" src="/images/mira-chat-icon-64.png" alt="" />MIRA CHAT <em>New</em></span>
+  <h1>Talk, call and meet<br /><span class="grad">where the work already is</span></h1>
+  <p>Chat, calls and meetings built into MIRA. Every conversation sits next to the people, tasks, leave and attendance it is about, so nothing gets lost in another app.</p>
+  <div class="cp-cta">
+    <a class="btn-p" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+    <a class="btn-s" routerLink="/pricing">See pricing</a>
+  </div>
+  <span class="cp-note">Included with MIRA · No extra app · Light and dark mode · Works on phones</span>
+  <div class="cp-hero-vis" data-reveal (mousemove)="tilt($event)" (mouseleave)="untilt($event)">
+    <span class="glow" aria-hidden="true"></span>
+    <ng-container *ngTemplateOutlet="vis; context: { $implicit: 'chats' }" />
+    <div class="float f1">📋 Task created from message</div>
+    <div class="float f2">✨ 148 messages summed up</div>
+    <div class="float f3">🟢 Arshi is clocked in</div>
+  </div>
+</section>
+
+<!-- 2. Trust bar -->
+<section class="wrap cp-metrics" data-reveal>
+  @for (m of metrics; track m.label) {
+    <div><b>{{ m.val }}</b><span>{{ m.label }}</span></div>
+  }
+</section>
+
+<!-- 2b. Moving strip of things people do in MIRA Chat -->
+<div class="cp-marquee" aria-hidden="true">
+  <div class="mq-track">
+    @for (k of [0, 1]; track k) {
+      @for (c of marquee; track c.t) { <span><i><site-icon [name]="c.icon" [size]="15" /></i>{{ c.t }}</span> }
+    }
+  </div>
+</div>
+
+<!-- 3. Problem -->
+<section class="wrap cp-sec">
+  <div class="cp-h" data-reveal>
+    <span class="cp-eye">THE PROBLEM</span>
+    <h2>Work is asked for in chat,<br /><span class="grad">and forgotten in chat</span></h2>
+    <p>Most teams run on WhatsApp groups, a separate video tool and an HR system that knows nothing about either.</p>
+  </div>
+  <div class="cp-prob">
+    @for (p of problems; track p.title; let i = $index) {
+      <article data-reveal [style.--i]="i"><span class="ic"><site-icon [name]="p.icon" [size]="20" /></span><h3>{{ p.title }}</h3><p>{{ p.desc }}</p></article>
+    }
+  </div>
+</section>
+
+<!-- 4. Feature tabs (auto-rotate) -->
+<section class="cp-tabs-sec">
+  <div class="wrap">
+    <div class="cp-h" data-reveal>
+      <span class="cp-eye">ONE PLACE FOR EVERY CONVERSATION</span>
+      <h2>Everything your team needs<br /><span class="grad">to talk and get work done</span></h2>
+    </div>
+    <div class="cp-tabs" role="tablist" (mouseenter)="tabPaused.set(true)" (mouseleave)="tabPaused.set(false)">
+      @for (f of features; track f.id; let i = $index) {
+        <button type="button" role="tab" [class.on]="activeTab() === i" [attr.aria-selected]="activeTab() === i" (click)="pickTab(i)">
+          <site-icon [name]="f.icon" [size]="16" />{{ f.tab }}
+          @if (activeTab() === i) { <u class="prog" [class.paused]="tabPaused()" [style.animation-duration.ms]="TAB_MS"></u> }
+        </button>
+      }
+    </div>
+    @for (f of [features[activeTab()]]; track f.id) {
+      <div class="cp-tab-panel">
+        <div class="tp-copy">
+          <h3>{{ f.title }}</h3>
+          <p>{{ f.lead }}</p>
+          <ul>@for (pt of f.pts.slice(0, 3); track pt) { <li>{{ pt }}</li> }</ul>
+        </div>
+        <div class="tp-vis" (mousemove)="tilt($event)" (mouseleave)="untilt($event)"><ng-container *ngTemplateOutlet="vis; context: { $implicit: f.id }" /></div>
+      </div>
+    }
+  </div>
+</section>
+
+<!-- 5. Feature deep dives (alternating) -->
+@for (f of features; track f.id; let i = $index) {
+  <section class="wrap cp-feat" [class.rev]="i % 2 === 1" [id]="'f-' + f.id">
+    <div class="cf-copy" data-reveal>
+      <span class="cp-eye">{{ f.eye }}</span>
+      <h2>{{ f.title }}</h2>
+      <p>{{ f.lead }}</p>
+      <ul class="ticks">@for (pt of f.pts; track pt) { <li>{{ pt }}</li> }</ul>
+    </div>
+    <div class="cf-vis" data-reveal (mousemove)="tilt($event)" (mouseleave)="untilt($event)"><ng-container *ngTemplateOutlet="vis; context: { $implicit: f.id }" /></div>
+  </section>
+}
+
+<!-- 6. More built in -->
+<section class="wrap cp-sec">
+  <div class="cp-h" data-reveal><span class="cp-eye">AND MORE, BUILT IN</span><h2>Small things that<br /><span class="grad">save hours every week</span></h2></div>
+  <div class="cp-extras">
+    @for (x of extras; track x.title; let i = $index) {
+      <article data-reveal [style.--i]="i"><span class="ic"><site-icon [name]="x.icon" [size]="20" /></span><h3>{{ x.title }}</h3><p>{{ x.desc }}</p></article>
+    }
+  </div>
+</section>
+
+<!-- 7. Roles -->
+<section class="cp-dark">
+  <div class="wrap">
+    <div class="cp-h" data-reveal><span class="cp-eye light">BUILT FOR EVERY ROLE</span><h2>One chat, <span class="grad">four kinds of wins</span></h2></div>
+    <div class="cp-roles">
+      @for (r of roles; track r.who; let i = $index) {
+        <article data-reveal [style.--i]="i"><b>{{ r.who }}</b><p>{{ r.what }}</p></article>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- 8. Security -->
+<section class="wrap cp-sec">
+  <div class="cp-h" data-reveal><span class="cp-eye">PRIVACY, SECURITY AND CONTROL</span><h2>Company conversations<br /><span class="grad">stay with the company</span></h2></div>
+  <div class="cp-sec-grid">
+    @for (s of security; track s.title; let i = $index) {
+      <article data-reveal [style.--i]="i"><span class="ic"><site-icon name="lock" [size]="18" /></span><div><b>{{ s.title }}</b><p>{{ s.desc }}</p></div></article>
+    }
+  </div>
+</section>
+
+<!-- 9. Comparison -->
+<section class="wrap cp-sec">
+  <div class="cp-h" data-reveal><span class="cp-eye">WHY MIRA CHAT</span><h2>Other tools chat.<br /><span class="grad">MIRA Chat knows your company.</span></h2></div>
+  <div class="cx" data-reveal>
+    <div class="cx-head">
+      <div class="cx-f"><b>What you get</b><small>Typical set-ups, Dec 2026</small></div>
+      <div class="cx-c me"><span class="cx-logo"><img src="/mira-small-logo.png" alt="" /></span><b>MIRA Chat</b><small>Included with MIRA</small></div>
+      <div class="cx-c"><span class="cx-logo plain"><site-icon name="phone" [size]="18" /></span><b>WhatsApp groups</b><small>Personal app</small></div>
+      <div class="cx-c"><span class="cx-logo plain"><site-icon name="layers" [size]="18" /></span><b>Teams / Slack</b><small>Separate licence</small></div>
+    </div>
+    @for (c of compare; track c.f; let i = $index, last = $last) {
+      <div class="cx-row" [class.last]="last" [style.--i]="i">
+        <div class="cx-f">{{ c.f }}</div>
+        <div class="cx-c me"><span class="st y"><site-icon name="check" [size]="13" /></span><span>{{ c.m }}</span></div>
+        <div class="cx-c"><span class="st" [class]="'st ' + c.ws">@if (c.ws === 'y') { <site-icon name="check" [size]="13" /> } @else if (c.ws === 'n') { ✕ } @else { ~ }</span><span>{{ c.w }}</span></div>
+        <div class="cx-c"><span class="st" [class]="'st ' + c.ts">@if (c.ts === 'y') { <site-icon name="check" [size]="13" /> } @else if (c.ts === 'n') { ✕ } @else { ~ }</span><span>{{ c.t }}</span></div>
+      </div>
+    }
+    <div class="cx-legend"><span><i class="st y"><site-icon name="check" [size]="11" /></i>Built in</span><span><i class="st m">~</i>Partly / with add-ons</span><span><i class="st n">✕</i>Not available</span><em>Other tools’ features vary by plan and add-ons.</em></div>
+  </div>
+  <div class="cp-why">
+    <article data-reveal><b>Vs WhatsApp</b><p>Same speed, but company-owned, no phone numbers, and people who leave are out the same day.</p></article>
+    <article data-reveal><b>Vs Teams / Slack</b><p>No extra licence, and it understands your HR, projects and approvals out of the box.</p></article>
+    <article data-reveal><b>Vs a separate video tool</b><p>Call from the chat you are already in; meetings sit on the same calendar as leave and holidays.</p></article>
+  </div>
+</section>
+
+<!-- 10–11. Dark ending (same as every MIRA product page): FAQ + beam + CTA -->
+<div class="dk">
+  <section class="dk-blk">
+    <h2 class="dk-h" data-reveal>MIRA Chat questions, <span class="g">answered</span></h2>
+    <div class="dk-faq" data-reveal>
+      @for (f of faqs; track f.q; let i = $index) {
+        <div class="qa" [class.open]="openFaq() === i" [style.--d]="i" (mousemove)="spot($event)">
+          <button type="button" (click)="toggleFaq(i)" [attr.aria-expanded]="openFaq() === i">
+            <span>{{ f.q }}</span><i class="pm" aria-hidden="true"></i>
+          </button>
+          <div class="ans"><div><p>{{ f.a }}</p></div></div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="dk-blk dk-cta">
+    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="beam" data-reveal aria-hidden="true"><i></i></div>
+    <h2 class="dk-h big" data-reveal>See MIRA Chat with<br /><span class="g">your own team’s data</span></h2>
+    <p class="dk-sub" data-reveal>We set it up with your people, groups and projects, and walk you through it in a 30-minute demo.</p>
+    <div class="dk-row" data-reveal>
+      <a class="btn-glow" href="#" (click)="demo.open($event)">Book a demo <site-icon name="arrow" [size]="18" /></a>
+      <a class="btn-line" routerLink="/pricing">See pricing</a>
+    </div>
+  </section>
+</div>

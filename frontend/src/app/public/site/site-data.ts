@@ -11,7 +11,7 @@ export const SALES_EMAIL = 'ces.techteam@gmail.com';
 export const DEMO_HREF = `mailto:${SALES_EMAIL}?subject=MIRA%20demo%20request`;
 
 export type IconName =
-  | 'users' | 'clock' | 'wallet' | 'briefcase' | 'trending' | 'folder' | 'map'
+  | 'folderLock' | 'users' | 'clock' | 'wallet' | 'briefcase' | 'trending' | 'folder' | 'map'
   | 'file' | 'shield' | 'phone' | 'sparkles' | 'check' | 'arrow' | 'chart'
   | 'calendar' | 'userPlus' | 'userMinus' | 'fingerprint' | 'lock' | 'zap'
   | 'building' | 'layers' | 'bell' | 'receipt';

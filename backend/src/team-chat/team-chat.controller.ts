@@ -213,6 +213,7 @@ export class TeamChatMeetingsController {
   @Post('lookup') lookup(@Request() req, @Body() b: any) { return this.meet.lookup(req.user, b?.code, b?.passcode); }
   @Post() create(@Request() req, @Body() b: any) { return this.meet.create(req.user, b || {}); }
   @Patch(':id') update(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.meet.update(req.user, id, b || {}); }
+  @Post(':id/add-people') addPeople(@Request() req, @Param('id', ParseIntPipe) id: number, @Body() b: any) { return this.meet.addPeople(req.user, id, b || {}); }
   @Get('today') today(@Request() req) { return this.meet.today(req.user); }
   @Get('my-answers') myAnswers(@Request() req) { return this.meet.myAnswers(req.user); }
   @Post('rsvp') rsvpByCode(@Request() req, @Body() b: any) { return this.meet.rsvpByCode(req.user, b); }

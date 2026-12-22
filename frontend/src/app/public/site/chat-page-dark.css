@@ -1,0 +1,40 @@
+.dk { margin-top: 96px; background: #04060b; color: #fff; background-image: radial-gradient(60% 40% at 50% 0%, rgba(26,115,232,.18), transparent 70%); overflow: hidden; }
+.dk-blk { position: relative; max-width: 1000px; margin: 0 auto; padding: 110px 24px 30px; text-align: center; }
+.dk-h { color: #fff; font-family: var(--head); font-weight: 600; font-size: clamp(32px, 4vw, 52px); letter-spacing: -0.035em; line-height: 1.1; }
+.dk-h.big { font-size: clamp(36px, 5vw, 64px); }
+.g { background: linear-gradient(95deg, #3b8cff, #19c2b0 55%, #6fe08a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.dk-faq { max-width: 820px; margin: 44px auto 0; display: grid; gap: 12px; text-align: left; }
+.qa { position: relative; background: #0b101b; border: 1px solid #ffffff14; border-radius: 16px; overflow: hidden; transition: border-color .3s, background .3s; }
+.qa::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .3s; pointer-events: none; background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(59,140,255,.18), transparent 60%); }
+.qa:hover::before { opacity: 1; }
+.qa.open { border-color: #3b8cff55; background: #0d1424; }
+.qa button { position: relative; z-index: 1; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px 24px; background: none; border: 0; color: #e8edf5; font: 600 17px Inter, sans-serif; text-align: left; cursor: pointer; }
+.pm { position: relative; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 1px solid #ffffff26; transition: background .3s, transform .35s; }
+.pm::before, .pm::after { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 1.6px; margin: -.8px 0 0 -5.5px; background: #fff; transition: transform .35s; }
+.pm::after { transform: rotate(90deg); }
+.qa.open .pm { background: linear-gradient(140deg, #1a73e8, #19c2b0); border-color: transparent; transform: rotate(180deg); }
+.qa.open .pm::after { transform: rotate(0); }
+.ans { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s cubic-bezier(.2,.8,.2,1); }
+.ans > div { overflow: hidden; }
+.qa.open .ans { grid-template-rows: 1fr; }
+.ans p { padding: 0 24px 22px; color: #a7b0c0; font-size: 16px; line-height: 1.65; }
+
+.beam { position: relative; width: 2px; height: 120px; margin: 0 auto 40px; background: linear-gradient(#ffffff00, #ffffff26 30%, #ffffff26 70%, #ffffff00); overflow: hidden; }
+.beam i { position: absolute; left: 0; width: 2px; height: 80px; top: -80px; background: linear-gradient(#ffffff00, #fff, #ffffff00); animation: runBeam 2.4s cubic-bezier(.5,0,.5,1) infinite; }
+@keyframes runBeam { to { top: 100%; } }
+.dk-cta { padding-top: 40px; padding-bottom: 130px; }
+.aurora { position: absolute; inset: 10% -20% -10%; pointer-events: none; filter: blur(70px); opacity: .55; }
+.aurora i { position: absolute; width: 46%; height: 60%; border-radius: 50%; animation: drift 14s ease-in-out infinite; }
+.aurora i:nth-child(1) { left: 8%; top: 30%; background: #1a73e8; }
+.aurora i:nth-child(2) { right: 8%; top: 20%; background: #19c2b0; animation-delay: -5s; }
+.aurora i:nth-child(3) { left: 30%; top: 55%; background: #2a5bd7; animation-delay: -9s; }
+@keyframes drift { 33% { transform: translate(8%, -10%) scale(1.1); } 66% { transform: translate(-8%, 6%) scale(.95); } }
+.dk-cta > *:not(.aurora) { position: relative; z-index: 1; }
+.dk-sub { margin-top: 22px; color: #a7b0c0; font-size: 18px; }
+.dk-row { display: flex; gap: 14px; justify-content: center; margin-top: 36px; flex-wrap: wrap; }
+.btn-glow { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 32px; border-radius: 999px; color: #04060b; background: #fff; font: 600 17px Inter, sans-serif; text-decoration: none; transition: transform .2s; box-shadow: 0 20px 60px -10px rgba(59,140,255,.6); }
+.btn-glow::before { content: ''; position: absolute; inset: -2px; border-radius: inherit; z-index: -1; background: linear-gradient(95deg, #3b8cff, #19c2b0, #6fe08a, #3b8cff); background-size: 300% 100%; animation: sheen 4s linear infinite; filter: blur(8px); opacity: .8; }
+@keyframes sheen { to { background-position: 300% 0; } }
+.btn-glow:hover { transform: translateY(-2px) scale(1.02); }
+.btn-line { display: inline-flex; align-items: center; height: 56px; padding: 0 28px; border-radius: 999px; color: #fff; border: 1px solid #ffffff33; text-decoration: none; font: 600 17px Inter, sans-serif; transition: border-color .2s, background .2s; }
+.btn-line:hover { border-color: #fff; background: #ffffff0d; }

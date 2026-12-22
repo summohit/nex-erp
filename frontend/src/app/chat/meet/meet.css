@@ -1227,3 +1227,8 @@
   .mt-att { width: calc(100vw - 16px); max-height: calc(100vh - 32px); padding: 12px; }
   .mt-days button { width: 34px; }
 }
+
+/* Guest avatars in the meetings table (22 Dec 2026) */
+.mt-ag ::ng-deep .mt-gav.guest { color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1; letter-spacing: .02em; }
+:host-context(.dark) .mt-ag ::ng-deep .mt-gav.guest { color: #fff; }
+.mt-av.guest { color: #fff; line-height: 1; font-weight: 700; }

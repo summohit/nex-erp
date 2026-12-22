@@ -1,3 +1,4 @@
+import { TeamChatService } from '../../services/team-chat.service';
 import { finalize } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { Component, signal, computed, effect, inject, OnInit, OnDestroy, ViewChild, ElementRef, ViewEncapsulation } from '@angular/core';
@@ -162,6 +163,10 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   private roles = inject(RoleService);
   router = inject(Router);
   private projectsService = inject(ProjectsService);
+  private teamChatApi = inject(TeamChatService);
+  /** Message → Task (22 Dec 2026): a Create Task form opened from a chat message, and the chat to post the task card back to. */
+  private pendingChatTaskKey: string | null = null;
+  private chatTaskOrigin: { convId: number; msgId: number } | null = null;
   private uploadService = inject(UploadService);
   private authService = inject(AuthService);
   private toast = inject(HotToastService);
@@ -624,6 +629,32 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
    * see it) we land on the board silently rather than explaining a task they
    * were not going to be shown anyway.
    */
+  private consumePendingChatTask() {
+    const key = this.pendingChatTaskKey;
+    if (!key) return;
+    this.pendingChatTaskKey = null;
+    let d: any = null;
+    try { d = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
+    localStorage.removeItem(key);
+    this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    if (!d) return;
+    this.openCreateIssue(undefined, d.title || '');
+    this.issueForm.description = d.description || '';
+    this.chatTaskOrigin = d.convId ? { convId: Number(d.convId), msgId: Number(d.msgId) } : null;
+  }
+
+  /** After a task made from a chat message is saved, reply to that message with the task link (shown as a task card). */
+  private postTaskToChat(newId: number) {
+    const o = this.chatTaskOrigin;
+    this.chatTaskOrigin = null;
+    if (!o || !newId) return;
+    const url = `${location.origin}/projects/${this.projectId}?task=${newId}`;
+    this.teamChatApi.send(o.convId, `📋 Task created: ${url}`, o.msgId || undefined).subscribe({
+      next: () => this.toast.success('Task card posted in the chat'),
+      error: () => this.toast.error('Task created, but the card could not be posted in the chat'),
+    });
+  }
+
   private consumePendingTaskDeepLink() {
     const id = this.pendingTaskDeepLink;
     if (!id) return;
@@ -2435,6 +2466,8 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
     this.route.queryParamMap.subscribe(q => {
       const task = q.get('task');
       if (task && !isNaN(Number(task))) this.pendingTaskDeepLink = Number(task);
+      const nt = q.get('newTask');
+      if (nt && nt.startsWith('miraChatTask:')) this.pendingChatTaskKey = nt;
       // Delivery → Tickets links straight to a project's Tickets tab (14 Dec 2026).
       if (q.get('tab') === 'tickets') this.activeProjectTab.set('tickets');
       // Already on this board (e.g. "View task" from the clock-out prompt):
@@ -2869,6 +2902,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
             // captured in ngOnInit but can only be acted on here, once
             // allIssues() is populated.
             this.consumePendingTaskDeepLink();
+            this.consumePendingChatTask();
           },
           error: () => {
             this.isLoading.set(false);
@@ -4366,6 +4400,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   }
 
   closeDrawer() {
+    if (!this.savingIssue()) this.chatTaskOrigin = null; // a cancelled chat task posts nothing
     const issue = this.selectedIssue();
     if (issue) {
       this.socketService.leaveIssue(issue.id);
@@ -7133,6 +7168,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
           this.draftMembers.set([]);
 
           const newId = createdIssue?.id || createdIssue?.issue?.id;
+          this.postTaskToChat(newId);
           if (pendingMembers.length > 0 && newId) {
             const attachRequests = pendingMembers.map(m =>
               this.projectsService.toggleIssueMember(this.projectId, newId, m.id)

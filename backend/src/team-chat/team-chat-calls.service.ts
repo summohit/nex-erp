@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { inCallMap } from './team-chat-oncall';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { PushService } from '../notifications/push/push.service';
 import { ChatUser } from './team-chat.service';
@@ -84,7 +85,13 @@ export class TeamChatCallsService implements OnModuleDestroy {
       ids = Array.from(new Set([...ids, ...mem.map((m) => m.userId)]));
     }
     this.gateway.sendTeamChat(ids, { kind: 'call', what, call: c, ...extra });
+    this.broadcastOnCall(callId).catch(() => undefined);
     return c;
+  }
+  /** Tell the whole company who is on a call now, so MIRA Chat shows "On a call" (22 Dec 2026). */
+  private async broadcastOnCall(callId: number) {
+    const call = await this.prisma.teamChatCall.findUnique({ where: { id: callId }, select: { companyId: true } });
+    if (call) this.gateway.sendTeamChatCompany(call.companyId, { kind: 'oncall', inCall: await inCallMap(this.prisma, call.companyId) });
   }
 
   /** Updates the call line in the chat so everyone sees "Call · 4:12" / "Missed call". */

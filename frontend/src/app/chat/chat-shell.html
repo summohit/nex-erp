@@ -491,6 +491,24 @@
       <button type="button" *ngIf="rm.c.archived" (click)="setArchived(rm.c, false)"><svg lucideArchiveRestore size="16"></svg>Unarchive chat</button>
     </div>
 
+    <!-- Message → Task: project picker (22 Dec 2026) -->
+    <div class="modal-bg" *ngIf="taskFor() as tm" (click)="taskFor.set(null)">
+      <div class="modal mt-modal" (click)="$event.stopPropagation()" role="dialog" aria-label="Make a task">
+        <div class="modal-head"><h3>Make a task</h3><button type="button" class="icon-btn" title="Close" (click)="taskFor.set(null)"><svg lucideX size="18"></svg></button></div>
+        <p class="mt-quote">{{ tm.text }}</p>
+        <p class="mt-hint">Pick the project. Its Create Task form opens in a new tab with this message filled in. The usual approval rules apply.</p>
+        <input class="mt-search" type="search" placeholder="Search projects" [(ngModel)]="taskQuery" autofocus>
+        <div class="mt-list">
+          <div class="mt-empty" *ngIf="!taskProjects()"><span class="row-spin mt-spin"></span>Loading projects…</div>
+          <div class="mt-empty" *ngIf="taskProjects() && !taskProjectList().length">No projects found.</div>
+          <button type="button" class="mt-proj" *ngFor="let p of taskProjectList()" (click)="makeTaskIn(p.id)">
+            <span class="mt-ic">{{ (p.name || '?').charAt(0) }}</span>
+            <span class="mt-name"><b>{{ p.name }}</b><small *ngIf="p.code">{{ p.code }}</small></span>
+            <em *ngIf="p.id === taskLastProject()">Last used</em>
+          </button>
+        </div>
+      </div>
+    </div>
     <!-- Message info (21 Dec 2026) -->
     <div class="modal-bg" *ngIf="infoMsg() as im" (click)="closeInfo()">
       <div class="modal info-modal" (click)="$event.stopPropagation()" role="dialog" aria-label="Message info">
@@ -910,6 +928,7 @@
                         </ng-container>
                         <button type="button" role="menuitem" (click)="toggleSave(m)"><svg lucideBookmark size="15"></svg>{{ isSaved(m.id) ? 'Remove bookmark' : 'Save message' }}</button>
                         <button type="button" role="menuitem" (click)="openRemind(m)"><svg lucideAlarmClock size="15"></svg>{{ msgReminder(m.id) ? 'Change reminder' : 'Remind me about this' }}</button>
+                        <button type="button" role="menuitem" *ngIf="m.text && c.member && !orgView()" (click)="openMakeTask(m)"><svg lucideListPlus size="15"></svg>Make a task</button>
                         <button type="button" role="menuitem" *ngIf="m.text" (click)="copyText(m)"><svg lucideFiles size="15"></svg>Copy text</button>
                         <button type="button" role="menuitem" *ngIf="c.member && !orgView() && (isMe(m) || isSuper())" (click)="openInfo(m)"><svg lucideInfo size="15"></svg>Message info</button>
                         <ng-container *ngIf="canDelete(m)"><hr><button type="button" role="menuitem" class="danger" (click)="remove(m)"><svg lucideTrash2 size="15"></svg>{{ isMe(m) ? 'Delete' : 'Delete (Super Admin)' }}</button></ng-container>
