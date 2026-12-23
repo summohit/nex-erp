@@ -122,6 +122,21 @@ export class AttendanceService {
     return { halfDaySource: 'LATE', halfDayReason: `Late clock-in${row.clockIn ? ' (' + t(row.clockIn) + ')' : ''}` };
   }
 
+  /**
+   * Did the roster give this person a day off on one of their usual working
+   * days in the same Mon–Sun week? Then a weekly-off day they were rostered to
+   * work was swapped, not extra, and earns no comp-off (23 Dec 2026).
+   */
+  private async hasSwapDayOff(employeeId: number, date: Date, shiftWorkingDays: string | null, weeklyOffs: string | null): Promise<boolean> {
+    const DAY = 86400000;
+    const start = new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * DAY);
+    const rows = await this.prisma.shiftRosterEntry.findMany({
+      where: { employeeId, isDayOff: true, date: { gte: start, lt: new Date(start.getTime() + 7 * DAY) } },
+      select: { date: true },
+    });
+    return rows.some((r) => !isRestDay(new Date(r.date), null, shiftWorkingDays, weeklyOffs));
+  }
+
   private async grantCompOffIfEligible(attendanceId: number): Promise<void> {
     const attendance = await this.prisma.attendance.findUnique({
       where: { id: attendanceId },
@@ -134,14 +149,31 @@ export class AttendanceService {
     const holiday = await this.isHoliday(attendance.employee.companyId, date);
     const entry = await this.prisma.shiftRosterEntry.findUnique({
       where: { employeeId_date: { employeeId: attendance.employeeId, date } },
-      select: { isDayOff: true, onsiteApprovalStatus: true },
+      select: { isDayOff: true, onsiteApprovalStatus: true, note: true },
     });
     // The same rest-day rule payroll uses: the roster row, else a shift that
     // actually has days off, else the branch weekly off. Before 15 Oct 2026
     // every Sunday counted, so rostered Sunday shifts earned comp-off.
+    //
+    // 23 Dec 2026: approving a field visit writes an on-site roster row
+    // (isDayOff false, note "Field visit <number>") for every trip day, so that
+    // row always said "working day" and no field visit on a day off ever
+    // earned comp-off. The visit's own row is ignored here; the day is judged
+    // by the shift and weekly off it would have had without the visit.
+    const visitRow = entry?.note?.startsWith('Field visit ') ?? false;
     const own = personalDaysOff(attendance.employee as any);
-    const dayOff = isRestDay(date, entry, own.shiftWorkingDays, own.weeklyOffs);
-    if (!dayOff && !holiday) return;
+    const dayOff = isRestDay(date, visitRow ? null : entry, own.shiftWorkingDays, own.weeklyOffs);
+
+    // 23 Dec 2026: a weekly-off day the roster put the person on to work
+    // (e.g. a Saturday or Sunday shift) also earns 1 day, a half day or late
+    // included, unless the roster gave them another day off in the same
+    // Mon–Sun week: that swap day already covers it.
+    let rosteredWeekOff = false;
+    const rosteredOn = !!entry && !visitRow && !entry.isDayOff && entry.onsiteApprovalStatus !== 'PENDING';
+    if (rosteredOn && !holiday && isRestDay(date, null, own.shiftWorkingDays, own.weeklyOffs)) {
+      rosteredWeekOff = !(await this.hasSwapDayOff(attendance.employeeId, date, own.shiftWorkingDays, own.weeklyOffs));
+    }
+    if (!dayOff && !holiday && !rosteredWeekOff) return;
 
     // Comp-off is earned only for an approved field visit that day (decided
     // 15 Oct 2026); clocking in on a day off by itself no longer credits it.
@@ -158,7 +190,7 @@ export class AttendanceService {
       where: { companyId: attendance.employee.companyId, isOptional: true, date: { gte: date, lt: new Date(date.getTime() + 86400000) } },
       select: { id: true },
     }) : null;
-    if (!onVisit && !optionalHoliday) return;
+    if (!onVisit && !optionalHoliday && !rosteredWeekOff) return;
 
     const companyId = attendance.employee.companyId;
     const year = date.getUTCFullYear();
@@ -198,7 +230,7 @@ export class AttendanceService {
             employeeId: attendance.employeeId,
             leaveTypeId: leaveType.id,
             date,
-            reason: 'ATTENDANCE_DAY_OFF',
+            reason: rosteredWeekOff && !onVisit && !optionalHoliday ? 'WEEK_OFF' : 'ATTENDANCE_DAY_OFF',
             year,
           },
         });
